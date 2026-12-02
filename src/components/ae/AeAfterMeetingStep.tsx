@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   ArrowRight,
   Camera,
   Check,
@@ -675,7 +676,7 @@ export function AeAfterMeetingStep({
   return (
     <div className="space-y-4">
       {/* Crisp Parchment 3-Tab Segmented Bar — Always ONE crisp row on 430px & real mobile */}
-      <div className="glass-card flex flex-wrap items-center justify-between gap-2 rounded-2xl p-2.5 sm:p-3.5">
+      <div className="glass-card flex flex-wrap items-center justify-between gap-2.5 rounded-2xl p-2.5 sm:p-3.5">
         <div className="glass-pill grid grid-cols-3 keep-3-col w-full gap-1 rounded-xl p-1 lg:w-auto">
           {(
             [
@@ -690,7 +691,7 @@ export function AeAfterMeetingStep({
                 key={t.id}
                 type="button"
                 onClick={() => changeSubTab(t.id)}
-                className={`compact-pill inline-flex min-w-0 items-center justify-center gap-1 rounded-[9px] px-2 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                className={`compact-pill inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[9px] px-2 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
                   active
                     ? 'btn-claret'
                     : 'text-[#5c4c47] hover:text-[#1c1013]'
@@ -699,7 +700,9 @@ export function AeAfterMeetingStep({
                 <span
                   className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] text-[10px] font-bold ${
                     active
-                      ? 'bg-white/20 text-[#fdfaf5]'
+                      ? t.done
+                        ? 'bg-[#2f7b55] text-[#fdfaf5] ring-1 ring-[#7fe0ab]/45'
+                        : 'bg-white/20 text-[#fdfaf5]'
                       : t.done
                         ? 'bg-[#e7f2ec] text-[#1e5a3d] border border-[#bedbc9]'
                         : 'bg-[#e8e0d3] text-[#6c5b55]'
@@ -713,7 +716,7 @@ export function AeAfterMeetingStep({
             );
           })}
         </div>
-        <span className="desktop-only-view text-xs text-[#7c6b65]">
+        <span className="desktop-only-view text-xs font-medium text-[#7c6b65]">
           Stage 2 of 4 · Capture → Recap (EN/AR) → Verify reply
         </span>
       </div>
@@ -724,13 +727,13 @@ export function AeAfterMeetingStep({
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0">
             <span className="eyebrow-rule">
-              AE / BD · Stage 2 of 4 · After the Meeting
+              Stage 2 of 4 · After the Meeting
             </span>
             <h2 className="font-display mt-1 text-2xl sm:text-[32px] font-bold leading-tight text-[#1c1013]">
               Meeting Debrief
             </h2>
-            <p className="mt-1 text-xs text-[#6c5b55]">
-              Voice note is the GCC default. Switch anytime to consent-gated recording, handwritten notes photo, or remote transcript.
+            <p className="mt-1 text-xs sm:text-sm text-[#6c5b55]">
+              Record a 60-second voice note, upload notebook photos, or paste a call transcript to structure priorities.
             </p>
           </div>
 
@@ -1265,13 +1268,13 @@ export function AeAfterMeetingStep({
             </div>
           );
         })()}
-        <div className="mt-5 flex justify-end">
+        <div className="mt-5 flex items-center justify-end border-t border-[#e3dace] pt-4">
           <button
             type="button"
             onClick={() => changeSubTab('recap')}
             className="btn-sage inline-flex items-center gap-2 rounded-[10px] px-5 py-2.5 text-xs font-semibold cursor-pointer"
           >
-            Continue to Bilingual Recap <ArrowRight className="h-3.5 w-3.5" />
+            Continue to Send Recap <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
@@ -1280,12 +1283,12 @@ export function AeAfterMeetingStep({
       {/* SECTION B: BILINGUAL RECAP (EN / AR RTL + BACK-TRANSLATION + SIDE-BY-SIDE CONFIRMATION LADDER) */}
       {subTab === 'recap' && (
       <div className="animate-glass-in grid items-start gap-4 lg:grid-cols-12">
-        <div className="glass-card rounded-2xl p-3.5 sm:p-6 lg:col-span-8">
-        <div className="flex flex-wrap items-start justify-between gap-2.5">
+        <div className="glass-card rounded-2xl p-4 sm:p-6 lg:col-span-8">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <span className="eyebrow-rule">Bilingual Follow-Up Draft</span>
+            <span className="eyebrow-rule">Step 2 of 3 · Bilingual Follow-Up Draft</span>
             <div className="mt-1 flex flex-wrap items-center gap-2">
-              <h3 className="font-display text-xl sm:text-[26px] font-bold leading-tight text-[#1c1013]">Bilingual Follow-Up Recap</h3>
+              <h2 className="font-display text-2xl sm:text-[28px] font-bold leading-tight text-[#1c1013]">Bilingual Follow-Up Recap</h2>
               <span
                 title="Behaviour 4: WhyLine prepares the draft; you review and send from your own Gmail, Outlook, or WhatsApp."
                 className="inline-flex items-center gap-1 rounded-md border border-[#bedbc9] bg-[#eaf4ee] px-2 py-0.5 text-[10.5px] font-semibold text-[#1e5a3d]"
@@ -1293,8 +1296,8 @@ export function AeAfterMeetingStep({
                 <ShieldCheck className="h-3 w-3 shrink-0 text-[#2f7b55]" /> Never sent automatically
               </span>
             </div>
-            <p className="mt-1 text-xs text-[#6c5b55]">
-              Arabic is generated from English with the GCC enterprise glossary, back-translated for accuracy, and formatted RTL.
+            <p className="mt-1 text-xs sm:text-sm text-[#6c5b55]">
+              Review the English and RTL Arabic draft, then open it in Gmail, Outlook, or WhatsApp to send yourself.
             </p>
           </div>
 
@@ -1508,9 +1511,9 @@ export function AeAfterMeetingStep({
           <button
             type="button"
             onClick={() => changeSubTab('debrief')}
-            className="btn-parchment rounded-[10px] px-4 py-2 text-xs font-semibold text-[#5c4c47] cursor-pointer"
+            className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-semibold text-[#5c4c47] cursor-pointer"
           >
-            Back to Debrief
+            <ArrowLeft className="h-3.5 w-3.5" /> Back to Debrief
           </button>
           <button
             type="button"
@@ -1523,7 +1526,7 @@ export function AeAfterMeetingStep({
         </div>
 
         {/* Prototype p. 6 Side-by-Side E9 Confirmation per Priority Live Ladder (Collapsible on Mobile/iPhone) */}
-        <aside className="glass-tint-violet rounded-2xl p-3.5 sm:p-5 lg:col-span-4 space-y-3">
+        <aside className="glass-tint-violet rounded-2xl p-4 sm:p-5 lg:col-span-4 space-y-3">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -1658,13 +1661,13 @@ export function AeAfterMeetingStep({
 
       {/* SECTION C: BUYER REPLY POINT-BY-POINT PARSER */}
       {subTab === 'reply' && (
-      <div className="glass-card animate-glass-in rounded-2xl p-3.5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-2.5">
+      <div className="glass-card animate-glass-in rounded-2xl p-4 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <span className="eyebrow-rule">Step 3 of 3 · Buyer Written Verification</span>
-            <h3 className="font-display mt-1 text-xl sm:text-[28px] font-bold leading-tight text-[#1c1013]">Buyer&rsquo;s Reply — Read Point by Point</h3>
-            <p className="mt-1 text-xs text-[#6c5b55]">
-              Paste or forward the buyer&rsquo;s email/WhatsApp response (WhyLine never reads your inbox in V1). Corrections move letters back to <strong className="text-[#1c1013]">Buyer stated</strong>.
+            <h2 className="font-display mt-1 text-2xl sm:text-[28px] font-bold leading-tight text-[#1c1013]">Buyer&rsquo;s Reply — Point by Point</h2>
+            <p className="mt-1 text-xs sm:text-sm text-[#6c5b55]">
+              Paste the buyer&rsquo;s email or WhatsApp reply to verify each point — corrections drop letters back to <strong className="text-[#1c1013]">Buyer stated</strong>.
             </p>
           </div>
           <button
@@ -1839,16 +1842,16 @@ export function AeAfterMeetingStep({
           <button
             type="button"
             onClick={() => changeSubTab('recap')}
-            className="btn-parchment rounded-[10px] px-4 py-2 text-xs font-semibold text-[#5c4c47] cursor-pointer"
+            className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-semibold text-[#5c4c47] cursor-pointer"
           >
-            Back to Recap
+            <ArrowLeft className="h-3.5 w-3.5" /> Back to Recap
           </button>
           <button
             type="button"
             onClick={onNextStep}
-            className="btn-sage inline-flex items-center gap-2 rounded-[10px] px-5 py-2.5 text-sm font-semibold cursor-pointer"
+            className="btn-sage inline-flex items-center gap-2 rounded-[10px] px-5 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer"
           >
-            Next: Qualification Wheel <ArrowRight className="h-4 w-4" />
+            Continue to Qualification Wheel <ArrowRight className="h-4 w-4" />
           </button>
         </div>
       </div>

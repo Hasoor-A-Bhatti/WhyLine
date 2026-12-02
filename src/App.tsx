@@ -561,15 +561,15 @@ export function App() {
           </nav>
         )}
 
-        {/* Right: Botanical Sage APIs Button + iPhone 16 Pro Max + Setup + Reset */}
+        {/* Right: APIs Status + Calm/Inspector + Phone Preview + Set up + Reset */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={() => setConnectionsModalOpen(true)}
             className={`compact-pill inline-flex items-center gap-1.5 rounded-lg border font-semibold transition cursor-pointer active:scale-95 ${
               compactPhone
-                ? 'px-2 py-1 text-[11px]'
-                : 'px-2 py-1 text-[11px] sm:px-3 sm:py-1.5 sm:text-xs'
+                ? 'h-7 px-2 text-[11px]'
+                : 'h-7 px-2 text-[11px] sm:h-8 sm:px-2.5 sm:text-xs'
             } ${
               liveServicesCount > 0
                 ? 'border-[#c3decb] bg-[#e7f2ec] text-[#1f593c] hover:bg-[#dcece3]'
@@ -596,13 +596,8 @@ export function App() {
                     <span className="hidden sm:inline">{liveServicesLabel}</span>
                   </>
                 )
-              ) : compactPhone ? (
-                'Preview Mode'
               ) : (
-                <>
-                  <span className="sm:hidden">Preview Mode</span>
-                  <span className="hidden sm:inline">Preview Mode · Connect APIs</span>
-                </>
+                'Preview · APIs'
               )}
             </span>
           </button>
@@ -611,15 +606,15 @@ export function App() {
             <button
               type="button"
               onClick={() => setCalmMode((v) => !v)}
-              className={`compact-pill hidden lg:inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer active:scale-95 whitespace-nowrap ${
+              className={`compact-pill hidden lg:inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition cursor-pointer active:scale-95 whitespace-nowrap ${
                 calmMode
                   ? 'border-[#d6cab9] bg-[#f7f2e8] text-[#4a3731] hover:bg-[#efe7d8]'
                   : 'btn-parchment text-[#5c4c47] hover:text-[#1c1013]'
               }`}
               title={
                 calmMode
-                  ? 'Calm Space is ON (generous white space; Deal Flow rail opens inside deals). Click to show full side-by-side Inspector.'
-                  : 'Inspector View is ON. Click to switch to Calm Space white-space layout.'
+                  ? 'Calm layout is ON (generous white space; Deal Flow rail opens inside deals). Click to show full side-by-side Inspector.'
+                  : 'Inspector layout is ON. Click to switch to Calm layout.'
               }
             >
               {calmMode ? (
@@ -627,7 +622,7 @@ export function App() {
               ) : (
                 <PanelRight className="h-3.5 w-3.5 shrink-0 text-[#541625]" />
               )}
-              <span>{calmMode ? 'Calm Space' : 'Inspector'}</span>
+              <span>{calmMode ? 'Calm' : 'Inspector'}</span>
             </button>
           )}
 
@@ -636,13 +631,13 @@ export function App() {
             onClick={() => setPhonePreview((v) => !v)}
             className={`compact-pill items-center rounded-lg font-semibold transition cursor-pointer active:scale-95 whitespace-nowrap ${
               phonePreview
-                ? 'inline-flex gap-1 px-2 py-1 text-[11px] btn-claret'
-                : 'hidden lg:inline-flex gap-1.5 px-3 py-1.5 text-xs btn-parchment text-[#1c1013]'
+                ? 'inline-flex h-7 gap-1 px-2 text-[11px] btn-claret'
+                : 'hidden lg:inline-flex h-8 gap-1.5 px-2.5 text-xs btn-parchment text-[#1c1013]'
             }`}
             title={
               phonePreview
                 ? 'Return to full Desktop workspace'
-                : 'Preview iPhone 16 Pro Max (430 × 932) layout'
+                : 'Preview iPhone 16 Pro Max (430 × 932)'
             }
           >
             {phonePreview ? (
@@ -650,14 +645,14 @@ export function App() {
             ) : (
               <Smartphone className="h-3.5 w-3.5 shrink-0 text-[#5c4c47]" />
             )}
-            <span>{phonePreview ? 'Desktop' : 'iPhone 16 Pro Max'}</span>
+            <span>{phonePreview ? 'Desktop' : 'Phone'}</span>
           </button>
 
           {!compactPhone && (
             <button
               type="button"
               onClick={() => setInSetup((s) => !s)}
-              className={`compact-pill hidden lg:inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer active:scale-95 whitespace-nowrap ${
+              className={`compact-pill hidden lg:inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition cursor-pointer active:scale-95 whitespace-nowrap ${
                 inSetup
                   ? 'btn-claret'
                   : 'btn-parchment text-[#5c4c47] hover:text-[#1c1013]'
@@ -901,7 +896,7 @@ export function App() {
     return (
       <aside
         aria-label="Deal Flow rail"
-        className="no-print hidden lg:block w-[300px] xl:w-[320px] shrink-0 sticky top-[76px] select-none"
+        className="no-print hidden lg:block w-[300px] xl:w-[320px] shrink-0 sticky top-[78px] select-none"
       >
         <div className="glass-dock relative overflow-hidden rounded-[24px] p-5">
           {/* Soft Ambient Sage & Blush Refraction Glows behind lower signal card */}
@@ -1232,14 +1227,14 @@ export function App() {
       key={activeMode}
       className="animate-glass-in min-w-0 flex-1"
     >
-      {/* Desktop Deal Breadcrumb + 1-Line Stage Orientation Cue when inside an opened AE deal */}
+      {/* Desktop Deal Breadcrumb + 5-Word Stage Guide when inside an opened AE deal */}
       {!phonePreview && isAeDealView && openedAccount && (
-        <div className="no-print mb-6 hidden lg:flex items-center justify-between gap-4 rounded-xl border border-[#e3dace]/80 bg-[#fffdf9]/80 px-4 py-2.5 text-xs backdrop-blur-md">
+        <div className="no-print mb-5 hidden lg:flex items-center justify-between gap-4 rounded-xl border border-[#e3dace]/90 bg-[#fffdf9]/85 px-4 py-2.5 text-xs backdrop-blur-md">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={handleCloseDeal}
-              className="btn-parchment compact-pill inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[#541625] cursor-pointer"
+              className="btn-parchment compact-pill inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[#541625] cursor-pointer"
             >
               <ArrowLeft className="h-3 w-3" /> All Accounts
             </button>
@@ -1250,21 +1245,24 @@ export function App() {
             {activeDealStageInfo && (
               <>
                 <span className="text-[#c9beb0]">·</span>
-                <span className="rounded-md border border-[#e4cfd4] bg-[#f8ecef] px-2 py-0.5 text-[11px] font-semibold text-[#541625]">
-                  {activeDealStageInfo.stage}. {activeDealStageInfo.label}
+                <span className="shrink-0 rounded-md border border-[#e4cfd4] bg-[#f8ecef] px-2 py-0.5 text-[11px] font-semibold text-[#541625]">
+                  Stage {activeDealStageInfo.stage} · {activeDealStageInfo.short}
                 </span>
               </>
             )}
           </div>
-          <span className="shrink-0 text-[11px] font-medium text-[#6c5b55]">
-            {aeStage === 1
-              ? 'Read 60-sec brief before your call'
-              : aeStage === 2
-                ? 'Capture debrief, send recap & verify buyer reply'
-                : aeStage === 3
-                  ? 'Confirm qualification letter by letter'
-                  : 'Review & approve safe HubSpot write-back'}
-          </span>
+          <div className="flex shrink-0 items-center gap-3 text-[11px] font-medium text-[#6c5b55]">
+            <span aria-hidden="true" className="h-3.5 w-px bg-[#dfd5c6]" />
+            <span>
+              {aeStage === 1
+                ? 'Read 60-sec brief before call'
+                : aeStage === 2
+                  ? 'Debrief, recap & buyer reply'
+                  : aeStage === 3
+                    ? 'Confirm qualification letter by letter'
+                    : 'Review & approve HubSpot sync'}
+            </span>
+          </div>
         </div>
       )}
 
@@ -1496,10 +1494,10 @@ export function App() {
               } ${
                 !inSetup && role === 'ae'
                   ? isAePortfolioView && calmMode
-                    ? 'max-w-[960px] gap-10 px-4 py-4 sm:px-8 sm:py-8 lg:py-11'
-                    : 'max-w-[1340px] gap-8 xl:gap-10 px-4 py-4 sm:px-6 sm:py-6 lg:py-8'
+                    ? 'max-w-[980px] gap-8 px-4 py-4 sm:px-8 sm:py-7 lg:py-9'
+                    : 'max-w-[1340px] gap-7 xl:gap-8 px-4 py-4 sm:px-6 sm:py-6 lg:py-7'
                   : calmMode
-                    ? 'max-w-[1040px] gap-8 px-4 py-4 sm:px-8 sm:py-8 lg:py-11'
+                    ? 'max-w-[1040px] gap-8 px-4 py-4 sm:px-8 sm:py-7 lg:py-9'
                     : 'max-w-[1220px] gap-6 px-3 py-3 sm:px-6 sm:py-5 lg:py-6'
               }`}
             >

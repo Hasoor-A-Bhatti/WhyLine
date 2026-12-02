@@ -185,113 +185,117 @@ export function AeUpdateCrmStep({
     const isStageOpen = Boolean(openStages[stage]);
 
     return (
-      <div className="glass-card flex flex-col rounded-2xl p-4 sm:p-5">
-        {/* Column Header + Bulk Stage Action (Always immediately reachable on mobile!) */}
-        <div className="space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${
-                stage === 1
-                  ? 'border-[#e8d39f] bg-[#faf2de] text-[#835e18]'
-                  : 'border-[#bedbc9] bg-[#e7f2ec] text-[#1e5a3d]'
-              }`}
-            >
+      <div className="glass-card flex h-full flex-col rounded-2xl p-4 sm:p-5">
+        {/* Column Header + Bulk Stage Action (Symmetrical height & alignment on desktop) */}
+        <div className="flex flex-1 flex-col justify-between gap-3">
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span
-                className={`h-1.5 w-1.5 shrink-0 rounded-[2px] ${
-                  stage === 1 ? 'bg-[#b38225]' : 'bg-[#2f7b55]'
+                className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-[10.5px] font-bold ${
+                  stage === 1
+                    ? 'border-[#e8d39f] bg-[#faf2de] text-[#835e18]'
+                    : 'border-[#bedbc9] bg-[#e7f2ec] text-[#1e5a3d]'
                 }`}
-              />
-              {badgeLabel}
-            </span>
-            <span className="text-[11px] font-semibold text-[#7c6b65] tabular-nums">
-              {syncedCount} of {fields.length} synced
-            </span>
-          </div>
-
-          <div className="min-w-0">
-            <h3 className="font-display text-lg sm:text-xl font-bold leading-snug text-[#1c1013]">{title}</h3>
-            <p className="mt-0.5 text-xs text-[#6c5b55]">{subtitle}</p>
-          </div>
-
-          {/* Stage 2 verification guardrail */}
-          {stage === 2 && !stage2Verified && !allSynced && (
-            <div className="flex items-start gap-2 rounded-xl border border-[#e8d39f] bg-[#faf2de] px-3 py-2 text-[11px] font-medium text-[#7c5612]">
-              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#b38225]" />
-              <span>Verify a buyer reply in Stage 2 (After Meeting) before syncing Stage 2.</span>
-            </div>
-          )}
-
-          {/* Primary Approve & Send to HubSpot CTA + Collapsible Field Table Toggle */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <button
-              type="button"
-              disabled={
-                allSynced ||
-                fields.length === 0 ||
-                isBusySyncing ||
-                (stage === 2 && !stage2Verified)
-              }
-              onClick={() => handleApproveStage(stage)}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-[10px] px-3.5 py-2 text-xs font-semibold transition ${
-                allSynced
-                  ? 'border border-[#bedbc9] bg-[#e7f2ec] text-[#1e5a3d] cursor-default'
-                  : stage === 1
-                    ? 'btn-claret cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed'
-                    : 'btn-sage cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed'
-              }`}
-            >
-              {syncingTarget === `stage-${stage}` ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : allSynced ? (
-                <CheckCircle2 className="h-3.5 w-3.5" />
-              ) : (
-                <Send className="h-3.5 w-3.5" />
-              )}
-              {syncingTarget === `stage-${stage}`
-                ? 'Sending...'
-                : allSynced
-                  ? `Stage ${stage} Sent to HubSpot`
-                  : `Approve & Send Stage ${stage} to HubSpot`}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setOpenStages((prev) => ({ ...prev, [stage]: !prev[stage] }))}
-              aria-expanded={isStageOpen}
-              className="btn-parchment compact-pill inline-flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[11px] font-semibold text-[#541625] cursor-pointer"
-            >
-              <span>
-                {isStageOpen
-                  ? `Hide ${fields.length} mapped fields`
-                  : `Show ${fields.length} mapped fields`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 shrink-0 rounded-[2px] ${
+                    stage === 1 ? 'bg-[#b38225]' : 'bg-[#2f7b55]'
+                  }`}
+                />
+                {badgeLabel}
               </span>
-              {isStageOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-            </button>
-          </div>
+              <span className="rounded-md border border-[#e3dace] bg-[#f7f2e9] px-2 py-0.5 text-[10.5px] font-semibold text-[#5c4c47] tabular-nums">
+                {syncedCount} of {fields.length} synced
+              </span>
+            </div>
 
-          {/* Compact Summary Preview Strip (Visible when collapsed) */}
-          {!isStageOpen && fields.length > 0 && (
-            <div className="glass-inset flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-[11px]">
-              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                {fields.slice(0, 3).map((f) => (
-                  <code
-                    key={f.id}
-                    className="max-w-full truncate rounded border border-[#e4cfd4] bg-[#f7eef0] px-1.5 py-0.5 text-[10px] font-semibold text-[#541625]"
-                  >
-                    {f.hubspotProperty}
-                  </code>
-                ))}
-                {fields.length > 3 && (
-                  <span className="text-[10px] font-semibold text-[#7c6b65]">
-                    +{fields.length - 3} more
-                  </span>
-                )}
+            <div className="min-w-0">
+              <h3 className="font-display text-lg sm:text-xl font-bold leading-snug text-[#1c1013]">{title}</h3>
+              <p className="mt-1 text-xs leading-relaxed text-[#6c5b55]">{subtitle}</p>
+            </div>
+
+            {/* Stage 2 verification guardrail */}
+            {stage === 2 && !stage2Verified && !allSynced && (
+              <div className="flex items-start gap-2 rounded-xl border border-[#e8d39f] bg-[#faf2de] px-3 py-2 text-[11px] font-medium text-[#7c5612]">
+                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#b38225]" />
+                <span>Verify a buyer reply in Stage 2 (After Meeting) before syncing Stage 2.</span>
               </div>
-              <span className="shrink-0 font-semibold text-[#6c5b55] tabular-nums">
-                {pendingCount > 0 ? `${pendingCount} pending` : 'All synced'}
-              </span>
+            )}
+          </div>
+
+          <div className="space-y-2.5 pt-1">
+            {/* Primary Approve & Send to HubSpot CTA + Collapsible Field Table Toggle */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                disabled={
+                  allSynced ||
+                  fields.length === 0 ||
+                  isBusySyncing ||
+                  (stage === 2 && !stage2Verified)
+                }
+                onClick={() => handleApproveStage(stage)}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-semibold transition ${
+                  allSynced
+                    ? 'border border-[#bedbc9] bg-[#e7f2ec] text-[#1e5a3d] cursor-default'
+                    : stage === 1
+                      ? 'btn-claret cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed'
+                      : 'btn-sage cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed'
+                }`}
+              >
+                {syncingTarget === `stage-${stage}` ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : allSynced ? (
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                ) : (
+                  <Send className="h-3.5 w-3.5" />
+                )}
+                {syncingTarget === `stage-${stage}`
+                  ? 'Sending...'
+                  : allSynced
+                    ? `Stage ${stage} Sent to HubSpot`
+                    : `Approve & Send Stage ${stage} to HubSpot`}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setOpenStages((prev) => ({ ...prev, [stage]: !prev[stage] }))}
+                aria-expanded={isStageOpen}
+                className="btn-parchment compact-pill inline-flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[11px] font-semibold text-[#541625] cursor-pointer"
+              >
+                <span>
+                  {isStageOpen
+                    ? `Hide ${fields.length} fields`
+                    : `Inspect ${fields.length} fields`}
+                </span>
+                {isStageOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              </button>
             </div>
-          )}
+
+            {/* Compact Summary Preview Strip (Visible when collapsed) */}
+            {!isStageOpen && fields.length > 0 && (
+              <div className="glass-inset flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-[11px]">
+                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                  {fields.slice(0, 3).map((f) => (
+                    <code
+                      key={f.id}
+                      className="max-w-full truncate rounded border border-[#e4cfd4] bg-[#f7eef0] px-1.5 py-0.5 text-[10px] font-semibold text-[#541625]"
+                    >
+                      {f.hubspotProperty}
+                    </code>
+                  ))}
+                  {fields.length > 3 && (
+                    <span className="text-[10px] font-semibold text-[#7c6b65]">
+                      +{fields.length - 3} more
+                    </span>
+                  )}
+                </div>
+                <span className="shrink-0 font-semibold text-[#6c5b55] tabular-nums">
+                  {pendingCount > 0 ? `${pendingCount} pending` : 'All synced'}
+                </span>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Collapsible Field Payload Cards */}
@@ -394,9 +398,9 @@ export function AeUpdateCrmStep({
 
         <div className="relative flex flex-wrap items-start justify-between gap-2.5">
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="eyebrow-rule !text-[#e8d5c8]">
-                AE / BD · Stage 4 of 4 · HubSpot Write-Back
+                Stage 4 of 4 · HubSpot Write-Back
               </span>
               {hubspotLive ? (
                 <span className="inline-flex items-center gap-1 rounded-md border border-[#6bd49c]/35 bg-[#2f7b55]/35 px-2 py-0.5 text-[10px] font-bold text-[#e6f7ee] backdrop-blur-md">
@@ -415,13 +419,9 @@ export function AeUpdateCrmStep({
               Update CRM — {account.name}
             </h2>
             <p className="mt-1 text-xs text-[#e3d2c9]">
-              Writes strictly to{' '}
+              Approve Stage 1 (Rep says) and Stage 2 (Buyer confirmed) to write{' '}
               <code className="rounded bg-white/12 px-1.5 py-0.5 font-semibold text-[#eedba6]">whyline_*</code>{' '}
-              properties &amp; timeline notes; Amount, Close Date, Stage &amp; Owner stay untouched.
-            </p>
-            <p className="mt-1 text-[11px] text-[#d8c4bb]">
-              <strong className="text-[#fdfaf5]">Stage 1</strong> syncs <em>Rep Says</em> (Brief &amp; Debrief notes) ·{' '}
-              <strong className="text-[#fdfaf5]">Stage 2</strong> syncs <em>Buyer Confirmed</em> (Verified Reply &amp; Qualification Wheel).
+              properties only — Amount, Close Date, Stage &amp; Owner stay untouched.
             </p>
           </div>
         </div>
@@ -566,18 +566,18 @@ export function AeUpdateCrmStep({
         </div>
       )}
 
-      {/* Side-by-Side Stage 1 & Stage 2 (Matches Prototype p. 8, Fits One Viewport) */}
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      {/* Side-by-Side Stage 1 & Stage 2 (Symmetrical Heights & Aligned CTAs) */}
+      <div className="grid items-stretch gap-4 lg:grid-cols-2">
         {renderStageColumn(
-          'Stage 1 · Company Brief & Debrief · Rep says',
-          'Company Brief & Signals → whyline_*',
+          'Stage 1 · Rep says',
+          'Company Brief & Debrief → whyline_*',
           'Captured from Brief & voice debrief right after the call — clearly labeled "Rep says".',
           1,
           stage1Fields
         )}
 
         {renderStageColumn(
-          'Stage 2 · Qualification Wheel · Buyer confirmed',
+          'Stage 2 · Buyer confirmed',
           'Qualification Wheel → whyline_*',
           'Verified against the buyer’s written reply and explicit seller clicks on the Wheel.',
           2,

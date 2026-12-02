@@ -261,18 +261,18 @@ export function AeQualificationStep({
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0">
             <span className="eyebrow-rule">
-              AE / BD · Stage 3 of 4 · Qualification as Evidence
+              Stage 3 of 4 · Qualification Evidence
             </span>
             <h2 className="font-display mt-1 text-2xl sm:text-[32px] font-bold leading-tight text-[#1c1013] break-words">
               {account.qualification.dealName}
             </h2>
-            <p className="mt-1 text-xs text-[#6c5b55]">
-              MEDDPICC evidence stored underneath · Switch framework view anytime · Individual letter evidence (no single % score).
+            <p className="mt-1 text-xs sm:text-sm text-[#6c5b55]">
+              Switch framework views anytime over the same MEDDPICC record — click any letter to update status by seller click.
             </p>
           </div>
 
           <div className="flex min-w-0 max-w-full flex-col gap-2 lg:items-end">
-            <div className="glass-pill flex max-w-full items-center gap-0.5 overflow-x-auto no-scrollbar whitespace-nowrap rounded-xl p-1">
+            <div className="glass-pill flex max-w-full flex-nowrap items-center gap-0.5 overflow-x-auto no-scrollbar whitespace-nowrap rounded-xl p-1">
               {(['MEDDPICC', 'BANT', 'SPICED', 'NONE', 'CUSTOM'] as FrameworkKey[]).map((fw) => (
                 <button
                   key={fw}
@@ -308,62 +308,64 @@ export function AeQualificationStep({
         </div>
 
         {/* Wheel + Commit Verdict + No Happy Ears */}
-        <div className="mt-4 grid items-center gap-4 border-t border-[#e3dace] pt-4 lg:grid-cols-12">
-          <div className="glass-inset overflow-hidden rounded-2xl p-3 sm:p-4 lg:col-span-5">
+        <div className="mt-4 grid items-stretch gap-4 border-t border-[#e3dace] pt-4 lg:grid-cols-12">
+          <div className="glass-inset flex items-center justify-center overflow-hidden rounded-2xl p-4 sm:p-5 lg:col-span-5">
             <QualificationWheel items={items} activeCode={activeKey} onSelect={handleSelectWheel} />
           </div>
 
-          <div className="space-y-2.5 lg:col-span-7">
-            {/* Commit Verdict */}
-            <div
-              className={`rounded-2xl p-3.5 sm:p-4 ${
-                missingForCommit.length === 0
-                  ? 'glass-tint-sky text-[#1e5a3d]'
-                  : 'glass-tint-violet text-[#5c3e0d]'
-              }`}
-            >
-              <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em]">
-                {missingForCommit.length === 0 ? (
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-[#2f7b55]" />
-                ) : (
-                  <AlertCircle className="h-4 w-4 shrink-0 text-[#8f6920]" />
-                )}
-                Commit Verdict
-              </div>
-              <p className="font-display mt-1 text-base sm:text-lg font-bold text-[#1c1013] break-words">{commitVerdict}</p>
-              <p className="mt-1 text-xs text-[#5c4c47]">
-                Deal envelope: <strong className="text-[#1c1013]">${account.qualification.dealValueUsd.toLocaleString()}</strong> · Target{' '}
-                <strong className="text-[#1c1013]">{account.qualification.targetCloseQuarter}</strong> · Owner: {account.qualification.ownerName}
-              </p>
-            </div>
-
-            {/* Collapsible "No Happy Ears" Rules */}
-            <div className="glass-inset overflow-hidden rounded-2xl">
-              <button
-                type="button"
-                onClick={() => setRulesOpen((v) => !v)}
-                aria-expanded={rulesOpen}
-                className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left transition hover:bg-white/40 cursor-pointer"
+          <div className="flex flex-col justify-between gap-3 lg:col-span-7">
+            <div className="space-y-3">
+              {/* Commit Verdict */}
+              <div
+                className={`rounded-2xl p-4 sm:p-5 ${
+                  missingForCommit.length === 0
+                    ? 'glass-tint-sky text-[#1e5a3d]'
+                    : 'glass-tint-violet text-[#5c3e0d]'
+                }`}
               >
-                <div className="flex min-w-0 items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#541625]">
-                  <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-[#541625]" />
-                  <span className="truncate">&ldquo;No Happy Ears&rdquo; Evidence Rules</span>
+                <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em]">
+                  {missingForCommit.length === 0 ? (
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[#2f7b55]" />
+                  ) : (
+                    <AlertCircle className="h-4 w-4 shrink-0 text-[#8f6920]" />
+                  )}
+                  Commit Verdict
                 </div>
-                <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-[#541625]">
-                  {rulesOpen ? 'Hide' : '3 rules'}
-                  {rulesOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                </span>
-              </button>
-              {rulesOpen && (
-                <ul className="animate-accordion space-y-1.5 border-t border-[#e3dace] px-3.5 pb-3.5 pt-2.5 text-xs text-[#5c4c47]">
-                  <li>• Only an explicit click by the seller changes a letter&rsquo;s status.</li>
-                  <li>• Buyer tone, enthusiasm, and unanswered recap points (silence) NEVER count as confirmation.</li>
-                  <li>• A buyer correction on any number or scope automatically drops that letter back to <strong className="text-[#1c1013]">Buyer stated</strong>.</li>
-                </ul>
-              )}
+                <p className="font-display mt-1.5 text-base sm:text-lg font-bold text-[#1c1013] break-words">{commitVerdict}</p>
+                <p className="mt-1.5 text-xs text-[#5c4c47]">
+                  Deal envelope: <strong className="text-[#1c1013]">${account.qualification.dealValueUsd.toLocaleString()}</strong> · Target{' '}
+                  <strong className="text-[#1c1013]">{account.qualification.targetCloseQuarter}</strong> · Owner: {account.qualification.ownerName}
+                </p>
+              </div>
+
+              {/* Collapsible "No Happy Ears" Rules */}
+              <div className="glass-inset overflow-hidden rounded-2xl">
+                <button
+                  type="button"
+                  onClick={() => setRulesOpen((v) => !v)}
+                  aria-expanded={rulesOpen}
+                  className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left transition hover:bg-white/40 cursor-pointer"
+                >
+                  <div className="flex min-w-0 items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#541625]">
+                    <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-[#541625]" />
+                    <span className="truncate">&ldquo;No Happy Ears&rdquo; Evidence Rules</span>
+                  </div>
+                  <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-[#541625]">
+                    {rulesOpen ? 'Hide' : '3 rules'}
+                    {rulesOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                  </span>
+                </button>
+                {rulesOpen && (
+                  <ul className="animate-accordion space-y-1.5 border-t border-[#e3dace] px-4 pb-3.5 pt-2.5 text-xs text-[#5c4c47]">
+                    <li>• Only an explicit click by the seller changes a letter&rsquo;s status.</li>
+                    <li>• Buyer tone, enthusiasm, and unanswered recap points (silence) NEVER count as confirmation.</li>
+                    <li>• A buyer correction on any number or scope automatically drops that letter back to <strong className="text-[#1c1013]">Buyer stated</strong>.</li>
+                  </ul>
+                )}
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setPocOpen(true)}
@@ -426,22 +428,22 @@ export function AeQualificationStep({
                     setActiveKey(rowKey);
                   }
                 }}
-                className="glass-card scroll-mt-24 flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 transition hover:border-[#541625]/25 cursor-pointer"
+                className="glass-card scroll-mt-24 flex items-center justify-between gap-3 rounded-2xl px-4 py-3 transition hover:border-[#541625]/30 cursor-pointer"
               >
-                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
                   <span
-                    className="inline-flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-[#fdfaf5] shadow-xs"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-[#fdfaf5] shadow-xs"
                     style={{ backgroundColor: STATUS_META[item.status].hex }}
                   >
                     {item.displayCode}
                   </span>
-                  <span className="min-w-0 truncate text-xs sm:text-sm font-bold text-[#1c1013]">{item.displayName}</span>
+                  <span className="min-w-0 shrink-0 text-xs sm:text-sm font-bold text-[#1c1013]">{item.displayName}</span>
                   <span className="desktop-only-view min-w-0 flex-1 truncate text-xs text-[#7c6b65]">
                     {item.evidence}
                   </span>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="flex shrink-0 items-center gap-2.5">
                   <StatusPill status={item.status} compact />
                   <div className="desktop-only-view items-center gap-1 md:flex" title={`Proof progression: ${item.status}`}>
                     {ALL_STATUSES.map((st, idx) => (
@@ -594,6 +596,24 @@ export function AeQualificationStep({
             </div>
           );
         })}
+      </div>
+
+      {/* Bottom Stage Navigation Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[#e3dace] pt-4">
+        <button
+          type="button"
+          onClick={() => setPocOpen(true)}
+          className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-semibold text-[#27161a] cursor-pointer"
+        >
+          <FileCheck2 className="h-3.5 w-3.5 shrink-0 text-[#541625]" /> Presales Handover Pack
+        </button>
+        <button
+          type="button"
+          onClick={onNextStep}
+          className="btn-claret inline-flex items-center gap-1.5 rounded-[10px] px-5 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer"
+        >
+          Continue to HubSpot Update <ArrowRight className="h-4 w-4" />
+        </button>
       </div>
 
       {/* Edit / Upload Custom Framework Modal (E21) */}

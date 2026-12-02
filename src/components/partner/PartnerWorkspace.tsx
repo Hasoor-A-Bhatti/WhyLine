@@ -169,13 +169,13 @@ export function PartnerWorkspace({ accounts, onOpenAccount }: PartnerWorkspacePr
     <div className="space-y-5">
       {/* Editorial Serif Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
+        <div className="min-w-0">
           <span className="eyebrow-rule">Partner Manager · Joint Ecosystem Matrix</span>
           <h2 className="font-display mt-2 text-3xl sm:text-4xl font-bold leading-tight text-[#1c1013]">
             Vendor Match Matrix
           </h2>
           <p className="mt-1 text-xs sm:text-sm text-[#6c5b55]">
-            Which partner accounts fit each vendor ecosystem, joint active wins ranked first.
+            Compare partner accounts across vendors — click any fit badge to inspect co-sell plays, with joint active wins ranked first.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -185,47 +185,48 @@ export function PartnerWorkspace({ accounts, onOpenAccount }: PartnerWorkspacePr
         </div>
       </div>
 
-      {/* Open Hairline-Divided KPI Strip — Always single horizontal row on phone */}
-      <div className="grid grid-cols-3 keep-3-col divide-x divide-[#dfd6c7] border-y border-[#dfd6c7] py-3">
-        <div className="min-w-0 pr-2 sm:pr-6">
-          <div className="truncate text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.12em] text-[#7c6b65]">
-            Joint Active
+      {/* Framed Architectural Parchment KPI Strip — Matches Homepage */}
+      <div className="rounded-2xl border border-[#e5ddd0] bg-[#fffdf9]/75 px-4 py-3 md:px-6 md:py-4 backdrop-blur-md">
+        <div className="grid grid-cols-3 keep-3-col divide-x divide-[#e5ddd0]">
+          <div className="min-w-0 pr-2 sm:pr-6">
+            <div className="truncate text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.12em] text-[#7c6b65]">
+              Joint Active
+            </div>
+            <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span className="font-display kpi-numeral text-3xl sm:text-4xl font-bold leading-none text-[#1e5a3d] tabular-nums">
+                {totalJointActive}
+              </span>
+              <span className="text-[10.5px] sm:text-xs text-[#6c5b55] leading-tight">Easy-win plays</span>
+            </div>
           </div>
-          <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="font-display kpi-numeral text-3xl sm:text-4xl font-bold leading-none text-[#1e5a3d] tabular-nums">
-              {totalJointActive}
-            </span>
-            <span className="text-[10.5px] sm:text-xs text-[#6c5b55] leading-tight">Easy-win plays</span>
+          <div className="min-w-0 px-2 sm:px-6">
+            <div className="truncate text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.12em] text-[#7c6b65]">
+              Co-Sell Ready
+            </div>
+            <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span className="font-display kpi-numeral text-3xl sm:text-4xl font-bold leading-none text-[#835e18] tabular-nums">
+                {totalCoSellReady}
+              </span>
+              <span className="text-[10.5px] sm:text-xs text-[#6c5b55] leading-tight">Warm intro fit</span>
+            </div>
           </div>
-        </div>
-        <div className="min-w-0 px-2 sm:px-6">
-          <div className="truncate text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.12em] text-[#7c6b65]">
-            Co-Sell Ready
-          </div>
-          <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="font-display kpi-numeral text-3xl sm:text-4xl font-bold leading-none text-[#835e18] tabular-nums">
-              {totalCoSellReady}
-            </span>
-            <span className="text-[10.5px] sm:text-xs text-[#6c5b55] leading-tight">Warm intro fit</span>
-          </div>
-        </div>
-        <div className="min-w-0 pl-2 sm:pl-6">
-          <div className="truncate text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.12em] text-[#7c6b65]">
-            Portfolio
-          </div>
-          <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="font-display kpi-numeral text-3xl sm:text-4xl font-bold leading-none text-[#541625] tabular-nums">
-              {sortedAccounts.length}
-            </span>
-            <span className="text-[10.5px] sm:text-xs text-[#6c5b55] leading-tight">{vendors.length} vendors</span>
+          <div className="min-w-0 pl-2 sm:pl-6">
+            <div className="truncate text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.12em] text-[#7c6b65]">
+              Portfolio
+            </div>
+            <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span className="font-display kpi-numeral text-3xl sm:text-4xl font-bold leading-none text-[#541625] tabular-nums">
+                {sortedAccounts.length}
+              </span>
+              <span className="text-[10.5px] sm:text-xs text-[#6c5b55] leading-tight">{vendors.length} vendors</span>
+            </div>
           </div>
         </div>
       </div>
 
       {/* Warm Antique Champagne Pilot Banner */}
-      <div className="glass-tint-violet rounded-xl px-4 py-3 text-xs font-medium text-[#5c3e0b]">
-        <strong className="text-[#4a3108]">Pilot, delivered by hand first.</strong> Every account is
-        matched against your vendor ecosystem, scored by installed-base posture, and ranked with joint active wins at the top.
+      <div className="glass-tint-violet rounded-xl px-4 py-2.5 text-xs font-medium text-[#5c3e0b]">
+        <strong className="text-[#4a3108]">Pilot, delivered by hand first.</strong> Accounts are scored by installed-base posture and ranked with joint active plays at the top.
       </div>
 
       {/* Desktop Account × Vendor Matrix (Crisp Architectural Glass Card) */}
@@ -234,13 +235,13 @@ export function PartnerWorkspace({ accounts, onOpenAccount }: PartnerWorkspacePr
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-[#e3dace] text-[10px] font-bold uppercase tracking-[0.14em] text-[#8a7972]">
-                <th className="py-3.5 pl-5 pr-3">Account</th>
+                <th className="px-5 py-3.5">Account</th>
                 {vendors.map((vendor) => (
-                  <th key={vendor} className="py-3.5 px-3 text-center whitespace-nowrap">
+                  <th key={vendor} className="w-[140px] min-w-[132px] px-3 py-3.5 text-center whitespace-nowrap">
                     {vendor}
                   </th>
                 ))}
-                <th className="py-3.5 pl-3 pr-5 text-right">Brief</th>
+                <th className="px-5 py-3.5 text-right">Brief</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#e3dace]">
@@ -250,11 +251,11 @@ export function PartnerWorkspace({ accounts, onOpenAccount }: PartnerWorkspacePr
                   <tr
                     key={acc.id}
                     onClick={() => setDrawerState({ account: acc })}
-                    className={`cursor-pointer transition-colors hover:bg-[#faf6ef]/75 ${
+                    className={`cursor-pointer transition-colors hover:bg-[#faf6ef]/80 ${
                       isLeave ? 'opacity-65' : ''
                     }`}
                   >
-                    <td className="py-4 pl-5 pr-3 align-middle min-w-[230px]">
+                    <td className="px-5 py-3.5 align-middle min-w-[235px]">
                       <div className="flex items-center gap-3">
                         <div
                           className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-display text-xs font-bold ${
@@ -288,7 +289,7 @@ export function PartnerWorkspace({ accounts, onOpenAccount }: PartnerWorkspacePr
                       return (
                         <td
                           key={vendor}
-                          className="py-4 px-3 align-middle text-center whitespace-nowrap"
+                          className="w-[140px] min-w-[132px] px-3 py-3.5 align-middle text-center whitespace-nowrap"
                         >
                           <button
                             type="button"
@@ -297,16 +298,16 @@ export function PartnerWorkspace({ accounts, onOpenAccount }: PartnerWorkspacePr
                               e.stopPropagation();
                               setDrawerState({ account: acc, focusedVendor: vendor });
                             }}
-                            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${meta.pillClass}`}
+                            className={`inline-flex min-w-[108px] items-center justify-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-semibold transition hover:shadow-xs cursor-pointer ${meta.pillClass}`}
                           >
-                            <span className={`h-1.5 w-1.5 rounded-[2px] ${meta.dotClass}`} />
+                            <span className={`h-1.5 w-1.5 shrink-0 rounded-[2px] ${meta.dotClass}`} />
                             {meta.label}
                           </button>
                         </td>
                       );
                     })}
 
-                    <td className="py-4 pl-3 pr-5 align-middle text-right whitespace-nowrap">
+                    <td className="px-5 py-3.5 align-middle text-right whitespace-nowrap">
                       <button
                         type="button"
                         onClick={(e) => {

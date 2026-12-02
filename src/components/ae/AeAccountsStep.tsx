@@ -433,7 +433,6 @@ export function AeAccountsStep({
     return (
       <div
         onClick={(e) => e.stopPropagation()}
-        onDoubleClick={(e) => e.stopPropagation()}
         className="animate-accordion mt-3.5 space-y-3 border-t border-[#e6ddd0] pt-3.5 cursor-default"
       >
         {/* Full WhyNow Signal Card */}
@@ -561,12 +560,12 @@ export function AeAccountsStep({
         isCompactPhone
           ? 'space-y-3.5'
           : calmMode
-            ? 'space-y-5 md:space-y-9'
-            : 'space-y-3.5 md:space-y-5'
+            ? 'space-y-5 md:space-y-7'
+            : 'space-y-4 md:space-y-5'
       }
     >
       {/* ============================================================
-          EDITORIAL HEADER BLOCK (Clean Split Layout for Instant Glance)
+          EDITORIAL HEADER BLOCK (Clean Left/Right Baseline Alignment)
       ============================================================ */}
       <section className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between md:gap-6">
         <div className="min-w-0">
@@ -581,36 +580,28 @@ export function AeAccountsStep({
             <span className="mobile-only-flex eyebrow-rule !text-[9.5px] !tracking-[0.12em]">
               AE / BD · PORTFOLIO
             </span>
-            {hubspotLive ? (
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-lg border border-[#c3decb] bg-[#e7f2ec] font-medium text-[#1f593c] ${
-                  isCompactPhone
-                    ? 'max-w-[205px] px-2 py-0.5 text-[10.5px]'
-                    : 'max-w-[205px] px-2 py-0.5 text-[10.5px] md:max-w-none md:px-2.5 md:py-0.5 md:text-[11px]'
-                }`}
-              >
-                <Database className="h-3 w-3 shrink-0 opacity-75" />
-                <span className="truncate">HubSpot Live</span>
-              </span>
-            ) : (
-              <button
-                type="button"
-                onClick={onOpenConnections}
-                title={`Preview sample data (${hubspotPortalName}) — click to connect live HubSpot`}
-                className={`compact-pill inline-flex items-center gap-1.5 rounded-lg border border-[#e8d39f] bg-[#faf2de] font-semibold text-[#7c5612] transition hover:bg-[#f5e7c4] cursor-pointer ${
-                  isCompactPhone
-                    ? 'max-w-[205px] px-2 py-0.5 text-[10.5px]'
-                    : 'max-w-[205px] px-2 py-0.5 text-[10.5px] md:max-w-none md:px-2.5 md:py-0.5 md:text-[11px]'
-                }`}
-              >
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#c3912e]" />
-                <Database className="h-3 w-3 shrink-0 opacity-75" />
-                <span className="truncate">HubSpot: Sample Data</span>
-              </button>
-            )}
+            <div className="mobile-only-flex items-center">
+              {hubspotLive ? (
+                <span className="inline-flex max-w-[180px] items-center gap-1.5 rounded-lg border border-[#c3decb] bg-[#e7f2ec] px-2 py-0.5 text-[10.5px] font-medium text-[#1f593c]">
+                  <Database className="h-3 w-3 shrink-0 opacity-75" />
+                  <span className="truncate">HubSpot Live</span>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onOpenConnections}
+                  title={`Preview sample data (${hubspotPortalName}) — click to connect live HubSpot`}
+                  className="compact-pill inline-flex max-w-[185px] items-center gap-1.5 rounded-lg border border-[#e8d39f] bg-[#faf2de] px-2 py-0.5 text-[10.5px] font-semibold text-[#7c5612] transition hover:bg-[#f5e7c4] cursor-pointer"
+                >
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#c3912e]" />
+                  <Database className="h-3 w-3 shrink-0 opacity-75" />
+                  <span className="truncate">HubSpot: Sample</span>
+                </button>
+              )}
+            </div>
           </div>
 
-          <h1 className="font-display mt-2 text-[28px] md:text-[42px] font-bold tracking-tight text-[#1c1013] leading-[1.08]">
+          <h1 className="font-display mt-2 text-[28px] md:text-[40px] font-bold tracking-tight text-[#1c1013] leading-[1.08]">
             Your Deal Portfolio
           </h1>
 
@@ -621,17 +612,39 @@ export function AeAccountsStep({
                 : 'mt-1.5 max-w-md text-[12px] leading-snug text-[#5c4c47] md:text-[13.5px] md:leading-relaxed'
             }
           >
-            Pick any account to open its 4-stage Deal Flow.
+            Click any account to open its 4-stage Deal Flow.
           </p>
         </div>
 
-        {/* Desktop Action Buttons (Aligned Cleanly Right) */}
-        <div className="desktop-only-view flex shrink-0 flex-wrap items-center gap-2.5">
+        {/* Desktop Right Controls (Compact HubSpot Status + Import + Research New Account) */}
+        <div className="desktop-only-view flex shrink-0 flex-wrap items-center gap-2">
+          {hubspotLive ? (
+            <span
+              title={`Connected to ${hubspotPortalName}`}
+              className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-[#c3decb] bg-[#e7f2ec] px-3 text-[11px] font-semibold text-[#1f593c]"
+            >
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#2f7b55]" />
+              <Database className="h-3 w-3 shrink-0 opacity-80" />
+              <span>HubSpot Live</span>
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenConnections}
+              title={`Preview sample data (${hubspotPortalName}) — click to connect live HubSpot`}
+              className="compact-pill inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-[#e8d39f] bg-[#faf2de] px-3 text-[11px] font-semibold text-[#7c5612] transition hover:bg-[#f5e7c4] cursor-pointer"
+            >
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#c3912e]" />
+              <Database className="h-3 w-3 shrink-0 opacity-80" />
+              <span>HubSpot · Sample</span>
+            </button>
+          )}
+
           <button
             type="button"
             disabled={syncingHubspot}
             onClick={handleSyncHubspot}
-            className="btn-parchment inline-flex items-center gap-2 rounded-[10px] px-4 py-2.5 text-xs font-semibold cursor-pointer disabled:opacity-50"
+            className="btn-parchment inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3.5 text-xs font-semibold cursor-pointer disabled:opacity-50"
           >
             {syncingHubspot ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin text-[#541625]" />
@@ -644,7 +657,7 @@ export function AeAccountsStep({
           <button
             type="button"
             onClick={() => setModalOpen(true)}
-            className="btn-claret inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2.5 text-xs font-semibold cursor-pointer"
+            className="btn-claret inline-flex h-9 items-center gap-1.5 rounded-[10px] px-4 text-xs font-semibold cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
             Research New Account
@@ -715,8 +728,15 @@ export function AeAccountsStep({
       {heroEntry && (
         <section>
           <div
-            onClick={() => onSelectAccount?.(heroEntry.acc.id)}
-            className="claret-velvet-hero relative overflow-hidden rounded-[22px] p-5 sm:p-6 text-[#fdfaf5] cursor-pointer"
+            onClick={() => {
+              onSelectAccount?.(heroEntry.acc.id);
+              onOpenDeal(
+                heroEntry.acc.id,
+                heroEntry.progress.nextAction.stage,
+                heroEntry.progress.nextAction.subTab
+              );
+            }}
+            className="claret-velvet-hero relative overflow-hidden rounded-[22px] p-5 sm:p-6 text-[#fdfaf5] cursor-pointer transition-transform duration-200 hover:-translate-y-[1px]"
           >
             {/* Architectural Color-Block Glass Refraction Layer behind the bottom frosted bar */}
             <div
@@ -733,30 +753,30 @@ export function AeAccountsStep({
             />
 
             {/* Desktop Top 2-Column Content Row */}
-            <div className="desktop-only-view relative z-10 flex flex-row items-start justify-between gap-4">
+            <div className="desktop-only-view relative z-10 flex flex-row items-start justify-between gap-6 lg:gap-8">
               {/* Left: Eyebrow + Giant Playfair Time + Venue */}
-              <div className="shrink-0 w-[34%]">
+              <div className="shrink-0 w-[31%]">
                 <span className="eyebrow-rule !text-[#dfc4cb]">
                   UP NEXT · {heroParsedMeeting?.eyebrowDay || 'PRIORITY'}
                 </span>
-                <div className="hero-clock-time font-display mt-2 text-[58px] font-bold tracking-tight text-[#fdfaf5] leading-none tabular-nums">
+                <div className="hero-clock-time font-display mt-2.5 text-[54px] lg:text-[58px] font-bold tracking-tight text-[#fdfaf5] leading-none tabular-nums">
                   {heroParsedMeeting?.heroTime || '14:30'}
                 </div>
-                <div className="mt-2.5 text-xs font-medium text-[#e5cdd3]">
+                <div className="mt-2.5 text-xs font-medium text-[#e5cdd3] leading-snug">
                   {heroParsedMeeting?.heroMeta || `${heroEntry.acc.hqCity}, ${heroEntry.acc.region}`}
                 </div>
               </div>
 
               {/* Right: Account Name + Badges + Champagne CTA + Details Toggle */}
               <div className="min-w-0 flex-1">
-                <h2 className="font-display text-[26px] font-bold leading-tight text-[#fdfaf5]">
+                <h2 className="font-display text-[25px] lg:text-[27px] font-bold leading-tight text-[#fdfaf5]">
                   {heroEntry.acc.name}
                 </h2>
                 <p className="mt-1 text-xs text-[#d8bec5]">
                   {heroEntry.acc.hqCity}, {heroEntry.acc.region} · {heroEntry.acc.industry}
                 </p>
 
-                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                <div className="mt-3 flex flex-wrap items-center gap-1.5">
                   <TimingBadge
                     verdict={heroEntry.acc.timingVerdict}
                     leaveLabel={heroEntry.acc.leaveUntilLabel}
@@ -770,11 +790,12 @@ export function AeAccountsStep({
                   {heroHasDoNotMention && <DoNotMentionBadge dark />}
                 </div>
 
-                <div className="mt-3.5 flex flex-wrap items-center gap-2.5">
+                <div className="mt-4 flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
+                      onSelectAccount?.(heroEntry.acc.id);
                       onOpenDeal(
                         heroEntry.acc.id,
                         heroEntry.progress.nextAction.stage,
@@ -853,6 +874,7 @@ export function AeAccountsStep({
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
+                    onSelectAccount?.(heroEntry.acc.id);
                     onOpenDeal(
                       heroEntry.acc.id,
                       heroEntry.progress.nextAction.stage,
@@ -887,11 +909,10 @@ export function AeAccountsStep({
             {/* Bottom Refracted Liquid Glass 5-Step Progress Bar */}
             <div
               onClick={(e) => e.stopPropagation()}
-              onDoubleClick={(e) => e.stopPropagation()}
               className={
                 isCompactPhone
                   ? 'claret-refracted-bar relative z-10 mt-3 rounded-2xl px-2 py-2.5'
-                  : 'claret-refracted-bar relative z-10 mt-3 md:mt-5 rounded-2xl px-2 py-2.5 sm:px-5 sm:py-3.5'
+                  : 'claret-refracted-bar relative z-10 mt-4 md:mt-5 rounded-2xl px-2 py-2.5 sm:px-5 sm:py-3.5'
               }
             >
               <div className="relative grid grid-cols-5 keep-5-col items-start gap-0.5">
@@ -1029,86 +1050,88 @@ export function AeAccountsStep({
       )}
 
       {/* ============================================================
-          OPEN ARCHITECTURAL 3-COLUMN KPI STRIP (NO BOXED CARDS!)
+          NEAT ARCHITECTURAL 3-COLUMN KPI BAND
       ============================================================ */}
       <section aria-label="Today's portfolio focus">
-        <div className="grid grid-cols-3 keep-3-col divide-x divide-[#dfd6c7] py-0.5 md:py-1">
-          {[
-            {
-              id: 'meetings' as const,
-              eyebrow: 'MEETINGS UPCOMING',
-              shortEyebrow: 'MEETINGS',
-              count: focusCounts.meetings,
-              sub: 'Review 60-sec Brief',
-              numColor: 'text-[#491220]',
-            },
-            {
-              id: 'debriefs' as const,
-              eyebrow: 'DEBRIEFS NEEDED',
-              shortEyebrow: 'DEBRIEFS',
-              count: focusCounts.debriefs,
-              sub: 'Voice note or photo',
-              numColor: 'text-[#1c1013]',
-            },
-            {
-              id: 'waiting' as const,
-              eyebrow: 'REPLIES / CRM WAITING',
-              shortEyebrow: 'WAITING',
-              count: focusCounts.waiting,
-              sub: 'Verify or approve sync',
-              numColor: 'text-[#8a651d]',
-            },
-          ].map((kpi) => {
-            const active = kpiFilter === kpi.id;
-            return (
-              <button
-                key={kpi.id}
-                type="button"
-                onClick={() => setKpiFilter((f) => (f === kpi.id ? 'none' : kpi.id))}
-                className={`group flex min-w-0 flex-col items-start text-left transition first:pl-0 last:pr-0 cursor-pointer ${
-                  isCompactPhone ? 'px-2.5 py-1.5' : 'px-2.5 py-1.5 md:px-5 md:py-2'
-                } ${active ? 'opacity-100' : 'hover:opacity-85'}`}
-              >
-                <div className="flex items-center gap-1.5 md:gap-2">
-                  <span className="desktop-only-view text-[10px] font-bold uppercase tracking-[0.13em] text-[#6c5b55]">
-                    {kpi.eyebrow}
-                  </span>
-                  <span className="mobile-only-view text-[9.5px] font-bold uppercase tracking-[0.1em] text-[#6c5b55]">
-                    {kpi.shortEyebrow}
-                  </span>
-                  {active && (
-                    <>
-                      <span className="desktop-only-view rounded bg-[#541625] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#fdfaf5]">
-                        Filtered
-                      </span>
-                      <span
-                        aria-label="Filtered"
-                        className="mobile-only-view h-1.5 w-1.5 rounded-full bg-[#541625]"
-                      />
-                    </>
-                  )}
-                </div>
-                <div className="mt-1 md:mt-1.5 flex items-baseline gap-2.5">
-                  <span
-                    className={`kpi-numeral font-display text-2xl sm:text-4xl font-bold leading-none tabular-nums ${kpi.numColor}`}
-                  >
-                    {kpi.count}
-                  </span>
-                  <span className="desktop-only-view text-xs font-medium text-[#5c4c47] group-hover:text-[#1c1013]">
-                    {kpi.sub}
-                  </span>
-                </div>
-              </button>
-            );
-          })}
+        <div className="rounded-2xl border border-[#e5ddd0] bg-[#fffdf9]/75 px-4 py-3 md:px-6 md:py-4 backdrop-blur-md">
+          <div className="grid grid-cols-3 keep-3-col divide-x divide-[#e5ddd0]">
+            {[
+              {
+                id: 'meetings' as const,
+                eyebrow: 'MEETINGS UPCOMING',
+                shortEyebrow: 'MEETINGS',
+                count: focusCounts.meetings,
+                sub: 'Review 60-sec Brief',
+                numColor: 'text-[#491220]',
+              },
+              {
+                id: 'debriefs' as const,
+                eyebrow: 'DEBRIEFS NEEDED',
+                shortEyebrow: 'DEBRIEFS',
+                count: focusCounts.debriefs,
+                sub: 'Voice note or photo',
+                numColor: 'text-[#1c1013]',
+              },
+              {
+                id: 'waiting' as const,
+                eyebrow: 'REPLIES / CRM WAITING',
+                shortEyebrow: 'WAITING',
+                count: focusCounts.waiting,
+                sub: 'Verify or approve sync',
+                numColor: 'text-[#8a651d]',
+              },
+            ].map((kpi) => {
+              const active = kpiFilter === kpi.id;
+              return (
+                <button
+                  key={kpi.id}
+                  type="button"
+                  onClick={() => setKpiFilter((f) => (f === kpi.id ? 'none' : kpi.id))}
+                  className={`group flex min-w-0 flex-col items-start text-left transition first:pl-0 last:pr-0 cursor-pointer ${
+                    isCompactPhone ? 'px-2.5 py-0.5' : 'px-3 py-0.5 md:px-6 md:py-0.5'
+                  } ${active ? 'opacity-100' : 'hover:opacity-85'}`}
+                >
+                  <div className="flex items-center gap-1.5 md:gap-2">
+                    <span className="desktop-only-view text-[10px] font-bold uppercase tracking-[0.13em] text-[#6c5b55]">
+                      {kpi.eyebrow}
+                    </span>
+                    <span className="mobile-only-view text-[9.5px] font-bold uppercase tracking-[0.1em] text-[#6c5b55]">
+                      {kpi.shortEyebrow}
+                    </span>
+                    {active && (
+                      <>
+                        <span className="desktop-only-view rounded bg-[#541625] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#fdfaf5]">
+                          Filtered
+                        </span>
+                        <span
+                          aria-label="Filtered"
+                          className="mobile-only-view h-1.5 w-1.5 rounded-full bg-[#541625]"
+                        />
+                      </>
+                    )}
+                  </div>
+                  <div className="mt-1 md:mt-1.5 flex items-baseline gap-2.5">
+                    <span
+                      className={`kpi-numeral font-display text-2xl sm:text-[34px] font-bold leading-none tabular-nums ${kpi.numColor}`}
+                    >
+                      {kpi.count}
+                    </span>
+                    <span className="desktop-only-view text-xs font-medium text-[#5c4c47] group-hover:text-[#1c1013]">
+                      {kpi.sub}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
 
       {/* ============================================================
-          FILTER TABS + ARCHITECTURAL ACCOUNT TABLE-CARDS
+          FILTER TABS + UNIFORM ARCHITECTURAL ACCOUNT LIST
       ============================================================ */}
-      <section className="space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <section className="space-y-3">
+        <div className="flex min-h-[40px] flex-wrap items-center justify-between gap-2">
           {/* Segmented Cream/White Filter Tabs — Single-Row Scrollable on Phone */}
           <div className="flex max-w-full items-center gap-1 overflow-x-auto no-scrollbar whitespace-nowrap rounded-xl border border-[#e3dace] bg-[#f7f3eb] p-1">
             {[
@@ -1126,7 +1149,7 @@ export function AeAccountsStep({
               },
               {
                 id: 'pending_crm' as const,
-                label: 'Pending HubSpot syncs',
+                label: 'Pending syncs',
                 shortLabel: 'Pending syncs',
                 count: focusCounts.pendingCrmAccounts,
               },
@@ -1139,8 +1162,8 @@ export function AeAccountsStep({
                   onClick={() => setActiveTab(tab.id)}
                   className={`compact-pill inline-flex shrink-0 items-center gap-1.5 rounded-lg whitespace-nowrap transition cursor-pointer ${
                     isCompactPhone
-                      ? 'px-2.5 py-1.5 text-[11px]'
-                      : 'px-2.5 py-1.5 text-[11px] sm:px-3 sm:text-xs'
+                      ? 'h-7 px-2.5 text-[11px]'
+                      : 'h-7 px-2.5 text-[11px] sm:h-8 sm:px-3 sm:text-xs'
                   } ${
                     isActive
                       ? 'bg-white font-semibold text-[#1c1013] shadow-xs'
@@ -1181,20 +1204,20 @@ export function AeAccountsStep({
 
         {/* Desktop Column Headers */}
         <div
-          className={`desktop-only-view hidden md:grid items-center gap-5 px-6 pt-3 pb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#8a7871] ${
+          className={`desktop-only-view hidden md:grid items-center px-5 pt-1.5 pb-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#8a7871] ${
             calmMode
-              ? 'md:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)_auto]'
-              : 'md:grid-cols-[minmax(0,1.45fr)_minmax(0,1.15fr)_minmax(0,0.85fr)_auto]'
+              ? 'md:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)_auto] gap-5'
+              : 'md:grid-cols-[minmax(0,1.45fr)_minmax(0,1.1fr)_minmax(0,0.85fr)_auto] gap-4'
           }`}
         >
           <div>ACCOUNT</div>
           <div>POSTURE</div>
           {!calmMode && <div>NEXT MEETING</div>}
-          <div className="text-right pr-2">{calmMode ? 'NEXT STEP' : 'BRIEF → CRM'}</div>
+          <div className="text-right pr-1">{calmMode ? 'NEXT STEP' : 'BRIEF → CRM'}</div>
         </div>
 
         {/* Account Cards */}
-        <div className={isCompactPhone ? 'space-y-2.5' : calmMode ? 'space-y-2.5 md:space-y-4' : 'space-y-2.5 md:space-y-3'}>
+        <div className={isCompactPhone ? 'space-y-2.5' : calmMode ? 'space-y-2.5 md:space-y-3' : 'space-y-2.5 md:space-y-2.5'}>
           {visibleAccounts.length === 0 ? (
             <div className="glass-card rounded-2xl p-8 text-center">
               <p className="text-sm font-semibold text-[#2d1b20]">
@@ -1288,12 +1311,18 @@ export function AeAccountsStep({
               return (
                 <div
                   key={acc.id}
-                  onClick={() => onSelectAccount?.(acc.id)}
-                  onDoubleClick={() => onOpenDeal(acc.id, progress.nextAction.stage, progress.nextAction.subTab)}
-                  className={`glass-card group cursor-pointer rounded-2xl ${
-                    isCompactPhone ? 'p-3.5' : 'p-3.5 md:p-5'
-                  } ${isParked ? 'opacity-78 hover:opacity-95' : ''} ${
-                    isSelected
+                  onClick={() => {
+                    onSelectAccount?.(acc.id);
+                    onOpenDeal(acc.id, progress.nextAction.stage, progress.nextAction.subTab);
+                  }}
+                  className={`glass-card group cursor-pointer rounded-2xl hover:border-[#541625]/35 hover:-translate-y-[1px] transition-all ${
+                    isCompactPhone ? 'p-3.5' : 'px-4 py-3.5 md:px-5 md:py-4'
+                  } ${
+                    isParked
+                      ? 'bg-[#f8f4ec]/85 border-[#e2d9cb] opacity-85 hover:opacity-100'
+                      : ''
+                  } ${
+                    !calmMode && isSelected
                       ? 'border-[#541625]/35 ring-1 ring-[#541625]/15'
                       : ''
                   }`}
@@ -1304,7 +1333,7 @@ export function AeAccountsStep({
                       {/* Column 1: ACCOUNT + Next Meeting on one calm sub-line */}
                       <div className="flex min-w-0 items-center gap-3.5">
                         <div
-                          className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl font-display text-sm font-bold tracking-tight ${
+                          className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-display text-sm font-bold tracking-tight ${
                             isParked
                               ? 'border border-[#ddd3c4] bg-[#ece6dc] text-[#6d605a]'
                               : 'bg-[#541625] text-[#fdfaf5] shadow-xs'
@@ -1313,7 +1342,7 @@ export function AeAccountsStep({
                           {initials}
                         </div>
                         <div className="min-w-0">
-                          <h3 className="font-display truncate text-[18px] font-bold leading-snug text-[#1c1013] transition-colors group-hover:text-[#541625]">
+                          <h3 className="font-display truncate text-[17px] font-bold leading-snug text-[#1c1013] transition-colors group-hover:text-[#541625]">
                             {acc.name}
                           </h3>
                           <p className="mt-0.5 truncate text-xs text-[#6c5b55]">
@@ -1337,9 +1366,9 @@ export function AeAccountsStep({
                         {hasDoNotMention && <DoNotMentionBadge />}
                       </div>
 
-                      {/* Column 3: Concise Progress + Primary Next Step CTA + Expand Chevron */}
-                      <div className="flex items-center justify-end gap-3">
-                        <span className="hidden xl:inline-block text-[11px] font-medium text-[#7c6b65] tabular-nums">
+                      {/* Column 3: Concise Progress + Primary Next Step CTA + Preview Chevron */}
+                      <div className="flex items-center justify-end gap-2.5">
+                        <span className="hidden xl:inline-block text-[11px] font-medium text-[#7c6b65] tabular-nums whitespace-nowrap">
                           {progress.confirmedLettersCount}/{progress.totalLettersCount} wheel
                           {progress.crmPendingCount > 0 ? ` · ${progress.crmPendingCount} CRM` : ''}
                         </span>
@@ -1351,20 +1380,20 @@ export function AeAccountsStep({
                             onSelectAccount?.(acc.id);
                             onOpenDeal(acc.id, progress.nextAction.stage, progress.nextAction.subTab);
                           }}
-                          className={`${ctaClass} inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-semibold cursor-pointer whitespace-nowrap`}
+                          className={`${ctaClass} inline-flex h-8 items-center gap-1.5 rounded-[10px] px-3.5 text-xs font-semibold cursor-pointer whitespace-nowrap`}
                         >
                           {progress.nextAction.label}
                           <ArrowRight className="h-3.5 w-3.5" />
                         </button>
                         <button
                           type="button"
+                          title={isExpanded ? 'Hide preview' : 'Preview account details'}
                           aria-expanded={isExpanded}
-                          aria-label={isExpanded ? 'Hide account details' : 'Show account details'}
+                          aria-label={isExpanded ? 'Hide account details' : 'Preview account details'}
                           onClick={(e) => {
                             e.stopPropagation();
                             toggleCardExpanded(acc.id);
                           }}
-                          onDoubleClick={(e) => e.stopPropagation()}
                           className={`compact-pill inline-flex h-8 w-8 items-center justify-center rounded-lg border transition cursor-pointer ${
                             isExpanded
                               ? 'border-[#541625]/30 bg-[#f8ecef] text-[#541625]'
@@ -1380,12 +1409,12 @@ export function AeAccountsStep({
                       </div>
                     </div>
                   ) : (
-                  <div className="desktop-only-view grid grid-cols-[minmax(0,1.45fr)_minmax(0,1.15fr)_minmax(0,0.85fr)_auto] items-center gap-4">
+                  <div className="desktop-only-view grid grid-cols-[minmax(0,1.45fr)_minmax(0,1.1fr)_minmax(0,0.85fr)_auto] items-center gap-4">
                     {/* Column 1: ACCOUNT (Monogram + Name + Subtitle + CTA) */}
-                    <div className="min-w-0 space-y-3">
+                    <div className="min-w-0 space-y-2.5">
                       <div className="flex items-start gap-3">
                         <div
-                          className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl font-display text-sm font-bold tracking-tight ${
+                          className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-display text-sm font-bold tracking-tight ${
                             isParked
                               ? 'border border-[#ddd3c4] bg-[#ece6dc] text-[#6d605a]'
                               : 'bg-[#541625] text-[#fdfaf5] shadow-xs'
@@ -1394,10 +1423,10 @@ export function AeAccountsStep({
                           {initials}
                         </div>
                         <div className="min-w-0">
-                          <h3 className="font-display text-[17px] font-bold leading-snug text-[#1c1013] transition-colors group-hover:text-[#541625]">
+                          <h3 className="font-display truncate text-[16.5px] font-bold leading-snug text-[#1c1013] transition-colors group-hover:text-[#541625]">
                             {acc.name}
                           </h3>
-                          <p className="mt-0.5 text-[11px] leading-snug text-[#6c5b55]">
+                          <p className="mt-0.5 truncate text-[11px] leading-snug text-[#6c5b55]">
                             {acc.hqCity}, {acc.region} · {acc.industry}
                           </p>
                         </div>
@@ -1412,7 +1441,7 @@ export function AeAccountsStep({
                             onSelectAccount?.(acc.id);
                             onOpenDeal(acc.id, progress.nextAction.stage, progress.nextAction.subTab);
                           }}
-                          className={`${ctaClass} inline-flex items-center gap-1.5 rounded-[10px] px-3.5 py-1.5 text-xs font-semibold cursor-pointer`}
+                          className={`${ctaClass} inline-flex h-8 items-center gap-1.5 rounded-[10px] px-3.5 text-xs font-semibold cursor-pointer`}
                         >
                           {progress.nextAction.label}
                           <ArrowRight className="h-3.5 w-3.5" />
@@ -1447,7 +1476,7 @@ export function AeAccountsStep({
                             {parsedMeeting.dateTimeLine}
                           </div>
                           {parsedMeeting.venueLine && (
-                            <div className="mt-0.5 text-[11px] text-[#6c5b55]">
+                            <div className="mt-0.5 truncate text-[11px] text-[#6c5b55]">
                               {parsedMeeting.venueLine}
                             </div>
                           )}
@@ -1457,12 +1486,11 @@ export function AeAccountsStep({
                       )}
                     </div>
 
-                    {/* Column 4: BRIEF -> CRM 5-Node Inline Rounded-Square Stepper + Expand Chevron */}
+                    {/* Column 4: BRIEF -> CRM 5-Node Inline Rounded-Square Stepper + Preview Chevron */}
                     <div className="flex items-center justify-end gap-2.5">
                       <div
                         className="inline-flex items-center"
                         onClick={(e) => e.stopPropagation()}
-                        onDoubleClick={(e) => e.stopPropagation()}
                         aria-label="Deal stages progress"
                       >
                         {stepperNodes.map((node, nIdx) => (
@@ -1504,13 +1532,13 @@ export function AeAccountsStep({
 
                       <button
                         type="button"
+                        title={isExpanded ? 'Hide preview' : 'Preview account details'}
                         aria-expanded={isExpanded}
-                        aria-label={isExpanded ? 'Hide account details' : 'Show account details'}
+                        aria-label={isExpanded ? 'Hide account details' : 'Preview account details'}
                         onClick={(e) => {
                           e.stopPropagation();
                           toggleCardExpanded(acc.id);
                         }}
-                        onDoubleClick={(e) => e.stopPropagation()}
                         className={`compact-pill inline-flex h-7 w-7 items-center justify-center rounded-lg border transition cursor-pointer ${
                           isExpanded
                             ? 'border-[#541625]/30 bg-[#f8ecef] text-[#541625]'
@@ -1527,17 +1555,9 @@ export function AeAccountsStep({
                   </div>
                   )}
 
-                  {/* Phone Compact Collapsible Account Card */}
-                  <div
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onSelectAccount?.(acc.id);
-                      toggleCardExpanded(acc.id);
-                    }}
-                    onDoubleClick={(e) => e.stopPropagation()}
-                    className="mobile-only-view space-y-2"
-                  >
-                    {/* Row 1: Monogram + Company Name + Location/Meeting + Expand Chevron */}
+                  {/* Phone Compact Account Card (Single-Click Opens Deal Flow; Chevron Toggles Preview) */}
+                  <div className="mobile-only-view space-y-2">
+                    {/* Row 1: Monogram + Company Name + Location/Meeting + Preview Chevron */}
                     <div className="flex items-center gap-2.5">
                       <div
                         className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] font-display text-xs font-bold tracking-tight ${
@@ -1560,13 +1580,13 @@ export function AeAccountsStep({
 
                       <button
                         type="button"
+                        title={isExpanded ? 'Hide preview' : 'Preview account details'}
                         aria-expanded={isExpanded}
-                        aria-label={isExpanded ? 'Hide account details' : 'Show account details'}
+                        aria-label={isExpanded ? 'Hide account details' : 'Preview account details'}
                         onClick={(e) => {
                           e.stopPropagation();
                           toggleCardExpanded(acc.id);
                         }}
-                        onDoubleClick={(e) => e.stopPropagation()}
                         className={`compact-pill inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition cursor-pointer ${
                           isExpanded
                             ? 'border-[#541625]/30 bg-[#f8ecef] text-[#541625]'
@@ -1619,7 +1639,6 @@ export function AeAccountsStep({
                       <div
                         className="inline-flex shrink-0 items-center"
                         onClick={(e) => e.stopPropagation()}
-                        onDoubleClick={(e) => e.stopPropagation()}
                         aria-label="Deal stages progress"
                       >
                         {stepperNodes.map((node, nIdx) => (

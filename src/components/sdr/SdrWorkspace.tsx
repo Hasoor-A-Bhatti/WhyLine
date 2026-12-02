@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
   CalendarClock,
   Check,
@@ -338,7 +339,7 @@ export function SdrWorkspace({
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2.5">
-                <span className="eyebrow-rule">SDR · Call Queue &amp; Outreach</span>
+                <span className="eyebrow-rule">SDR · Step 1 of 3 · Call Queue</span>
                 <span className="rounded-md border border-[#dfd5c6] bg-white/85 px-2.5 py-0.5 text-[11px] font-semibold text-[#5c4c47]">
                   {profile.hubspotPortalName.split('(')[0].trim()}
                 </span>
@@ -347,7 +348,7 @@ export function SdrWorkspace({
                 Today&rsquo;s Call Queue
               </h2>
               <p className="mt-1 text-xs sm:text-sm text-[#6c5b55]">
-                Ranked for today. Every reason to call cites a dated public source; frozen accounts sink automatically.
+                Click any ranked account to open its live Call Card — every reason cites a dated public source and frozen accounts sink automatically.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
@@ -362,42 +363,44 @@ export function SdrWorkspace({
             </div>
           </div>
 
-          {/* Open Architectural Hairline KPI Strip — Always single horizontal row on phone */}
-          <div className="grid grid-cols-3 keep-3-col divide-x divide-[#dfd6c7] border-y border-[#dfd6c7] py-3">
-            <div className="pr-2 sm:pr-6 min-w-0">
-              <div className="truncate text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.12em] text-[#7c6b65]">
-                Approach Now
+          {/* Framed Architectural Parchment KPI Strip — Matches Homepage */}
+          <div className="rounded-2xl border border-[#e5ddd0] bg-[#fffdf9]/75 px-4 py-3 md:px-6 md:py-4 backdrop-blur-md">
+            <div className="grid grid-cols-3 keep-3-col divide-x divide-[#e5ddd0]">
+              <div className="pr-2 sm:pr-6 min-w-0">
+                <div className="truncate text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.12em] text-[#7c6b65]">
+                  Approach Now
+                </div>
+                <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <span className="font-display kpi-numeral text-3xl sm:text-4xl font-bold leading-none text-[#1e5a3d] tabular-nums">
+                    {approachNowCount}
+                  </span>
+                  <span className="text-[10.5px] sm:text-xs text-[#6c5b55] leading-tight">Calls today</span>
+                </div>
               </div>
-              <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <span className="font-display kpi-numeral text-3xl sm:text-4xl font-bold leading-none text-[#1e5a3d] tabular-nums">
-                  {approachNowCount}
-                </span>
-                <span className="text-[10.5px] sm:text-xs text-[#6c5b55] leading-tight">Calls today</span>
+              <div className="px-2 sm:px-6 min-w-0">
+                <div className="truncate text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.12em] text-[#7c6b65]">
+                  Ranked Queue
+                </div>
+                <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <span className="font-display kpi-numeral text-3xl sm:text-4xl font-bold leading-none text-[#1c1013] tabular-nums">
+                    {sortedAccounts.length}
+                  </span>
+                  <span className="text-[10.5px] sm:text-xs text-[#6c5b55] leading-tight">Frozen at bottom</span>
+                </div>
               </div>
-            </div>
-            <div className="px-2 sm:px-6 min-w-0">
-              <div className="truncate text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.12em] text-[#7c6b65]">
-                Ranked Queue
-              </div>
-              <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <span className="font-display kpi-numeral text-3xl sm:text-4xl font-bold leading-none text-[#1c1013] tabular-nums">
-                  {sortedAccounts.length}
-                </span>
-                <span className="text-[10.5px] sm:text-xs text-[#6c5b55] leading-tight">Frozen at bottom</span>
-              </div>
-            </div>
-            <div className="pl-2 sm:pl-6 min-w-0">
-              <div className="truncate text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.12em] text-[#7c6b65]">
-                Contact Reveals ($)
-              </div>
-              <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <span className="font-display kpi-numeral text-3xl sm:text-4xl font-bold leading-none text-[#541625] tabular-nums">
-                  ${totalSpend.toFixed(2)}
-                </span>
-                <span className="inline-flex items-center gap-1 text-[10.5px] sm:text-xs text-[#6c5b55] leading-tight">
-                  <Coins className="h-3 w-3 shrink-0 text-[#8f6920]" />
-                  At cost · {profile.enrichmentProvider}
-                </span>
+              <div className="pl-2 sm:pl-6 min-w-0">
+                <div className="truncate text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.12em] text-[#7c6b65]">
+                  Contact Reveals ($)
+                </div>
+                <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <span className="font-display kpi-numeral text-3xl sm:text-4xl font-bold leading-none text-[#541625] tabular-nums">
+                    ${totalSpend.toFixed(2)}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[10.5px] sm:text-xs text-[#6c5b55] leading-tight">
+                    <Coins className="h-3 w-3 shrink-0 text-[#8f6920]" />
+                    At cost · {profile.enrichmentProvider}
+                  </span>
+                </div>
               </div>
             </div>
           </div>
@@ -422,7 +425,10 @@ export function SdrWorkspace({
               return (
                 <div
                   key={acc.id}
-                  onClick={() => onSelectAccount(acc.id)}
+                  onClick={() => {
+                    onSelectAccount(acc.id);
+                    setStep(2);
+                  }}
                   className={`glass-card rounded-2xl overflow-hidden cursor-pointer ${
                     isSelected ? 'border-[#541625]/35 ring-1 ring-[#541625]/15' : ''
                   } ${isLeave ? 'opacity-70' : ''}`}
@@ -567,7 +573,10 @@ export function SdrWorkspace({
               return (
                 <div
                   key={`mob-${acc.id}`}
-                  onClick={() => onSelectAccount(acc.id)}
+                  onClick={() => {
+                    onSelectAccount(acc.id);
+                    setStep(2);
+                  }}
                   className={`glass-card rounded-2xl overflow-hidden !p-0 cursor-pointer ${
                     isSelected ? 'border-[#541625]/40 ring-1 ring-[#541625]/15' : ''
                   } ${isLeave ? 'opacity-70' : ''}`}
@@ -683,8 +692,8 @@ export function SdrWorkspace({
               <h2 className="font-display mt-1.5 text-3xl sm:text-4xl font-bold leading-tight text-[#1c1013]">
                 {selectedAccount.name}
               </h2>
-              <p className="mt-0.5 text-xs sm:text-sm text-[#6c5b55]">
-                Everything for one executive call, readable in 30 seconds.
+              <p className="mt-1 text-xs sm:text-sm text-[#6c5b55]">
+                Run the 4-step script, reveal direct contact details if needed, then log the call outcome.
               </p>
             </div>
             <div className="mobile-only-view w-full">
@@ -826,7 +835,7 @@ export function SdrWorkspace({
               <div
                 ref={whoToCallRef}
                 id="sdr-who-to-call"
-                className={`glass-card rounded-2xl p-5 transition-all ${
+                className={`glass-card rounded-2xl p-4 sm:p-5 transition-all ${
                   highlightReveal
                     ? 'border-[#541625] ring-2 ring-[#541625]/25'
                     : ''
@@ -1096,14 +1105,14 @@ export function SdrWorkspace({
                     <div
                       className={`rounded-xl border transition-all ${
                         callStep === 1
-                          ? 'border-[#ead49e]/45 bg-[#2a0812]/65 p-3 sm:p-4 shadow-lg shadow-black/25'
-                          : 'border-white/15 bg-white/[0.05] px-3 py-2.5 sm:px-4 sm:py-3 hover:bg-white/[0.09]'
+                          ? 'border-[#ead49e]/45 bg-[#2a0812]/65 p-3.5 sm:p-4 shadow-lg shadow-black/25'
+                          : 'border-white/15 bg-white/[0.05] px-3.5 py-2.5 sm:px-4 sm:py-3 hover:bg-white/[0.09]'
                       }`}
                     >
                       <button
                         type="button"
                         onClick={() => setCallStep(1)}
-                        className="flex w-full items-center gap-2.5 text-left cursor-pointer"
+                        className="flex w-full items-center gap-3 text-left cursor-pointer"
                       >
                         <span
                           className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-xs font-bold tabular-nums ${
@@ -1126,7 +1135,7 @@ export function SdrWorkspace({
                       </button>
 
                       {callStep === 1 && (
-                        <div className="mt-2.5 space-y-2.5">
+                        <div className="mt-3 space-y-2.5 pl-0 sm:pl-9">
                           <div className="rounded-lg border border-[#ead49e]/25 bg-[#ead49e]/[0.08] px-3 py-2.5">
                             <p className="text-sm sm:text-[15px] font-medium leading-relaxed text-[#fdfaf5]">
                               &ldquo;Hi {prospectFirstName}, it&rsquo;s {repFirstName} from{' '}
@@ -1218,14 +1227,14 @@ export function SdrWorkspace({
                     <div
                       className={`rounded-xl border transition-all ${
                         callStep === 2
-                          ? 'border-[#ead49e]/45 bg-[#2a0812]/65 p-3 sm:p-4 shadow-lg shadow-black/25'
-                          : 'border-white/15 bg-white/[0.05] px-3 py-2.5 sm:px-4 sm:py-3 hover:bg-white/[0.09]'
+                          ? 'border-[#ead49e]/45 bg-[#2a0812]/65 p-3.5 sm:p-4 shadow-lg shadow-black/25'
+                          : 'border-white/15 bg-white/[0.05] px-3.5 py-2.5 sm:px-4 sm:py-3 hover:bg-white/[0.09]'
                       }`}
                     >
                       <button
                         type="button"
                         onClick={() => setCallStep(2)}
-                        className="flex w-full items-center gap-2.5 text-left cursor-pointer"
+                        className="flex w-full items-center gap-3 text-left cursor-pointer"
                       >
                         <span
                           className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-xs font-bold tabular-nums ${
@@ -1248,7 +1257,7 @@ export function SdrWorkspace({
                       </button>
 
                       {callStep === 2 && (
-                        <div className="mt-2.5 space-y-2.5">
+                        <div className="mt-3 space-y-2.5 pl-0 sm:pl-9">
                           <p className="text-sm sm:text-[15px] font-medium leading-relaxed text-[#fdfaf5]">
                             &ldquo;The reason for my call is {safeReasonText}. Peer{' '}
                             {selectedAccount.region} {selectedAccount.industry.toLowerCase()} teams
@@ -1275,14 +1284,14 @@ export function SdrWorkspace({
                     <div
                       className={`rounded-xl border transition-all ${
                         callStep === 3
-                          ? 'border-[#ead49e]/45 bg-[#2a0812]/65 p-3 sm:p-4 shadow-lg shadow-black/25'
-                          : 'border-white/15 bg-white/[0.05] px-3 py-2.5 sm:px-4 sm:py-3 hover:bg-white/[0.09]'
+                          ? 'border-[#ead49e]/45 bg-[#2a0812]/65 p-3.5 sm:p-4 shadow-lg shadow-black/25'
+                          : 'border-white/15 bg-white/[0.05] px-3.5 py-2.5 sm:px-4 sm:py-3 hover:bg-white/[0.09]'
                       }`}
                     >
                       <button
                         type="button"
                         onClick={() => setCallStep(3)}
-                        className="flex w-full items-center gap-2.5 text-left cursor-pointer"
+                        className="flex w-full items-center gap-3 text-left cursor-pointer"
                       >
                         <span
                           className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-xs font-bold tabular-nums ${
@@ -1305,7 +1314,7 @@ export function SdrWorkspace({
                       </button>
 
                       {callStep === 3 && (
-                        <div className="mt-2.5 space-y-2.5">
+                        <div className="mt-3 space-y-2.5 pl-0 sm:pl-9">
                           <p className="text-sm sm:text-[15px] font-medium leading-relaxed text-[#fdfaf5]">
                             &ldquo;{tailoredQuestion}&rdquo;
                           </p>
@@ -1328,14 +1337,14 @@ export function SdrWorkspace({
                     <div
                       className={`rounded-xl border transition-all ${
                         callStep === 4
-                          ? 'border-[#ead49e]/45 bg-[#2a0812]/65 p-3 sm:p-4 shadow-lg shadow-black/25'
-                          : 'border-white/15 bg-white/[0.05] px-3 py-2.5 sm:px-4 sm:py-3 hover:bg-white/[0.09]'
+                          ? 'border-[#ead49e]/45 bg-[#2a0812]/65 p-3.5 sm:p-4 shadow-lg shadow-black/25'
+                          : 'border-white/15 bg-white/[0.05] px-3.5 py-2.5 sm:px-4 sm:py-3 hover:bg-white/[0.09]'
                       }`}
                     >
                       <button
                         type="button"
                         onClick={() => setCallStep(4)}
-                        className="flex w-full items-center gap-2.5 text-left cursor-pointer"
+                        className="flex w-full items-center gap-3 text-left cursor-pointer"
                       >
                         <span
                           className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-xs font-bold tabular-nums ${
@@ -1356,7 +1365,7 @@ export function SdrWorkspace({
                       </button>
 
                       {callStep === 4 && (
-                        <div className="mt-2.5 space-y-2">
+                        <div className="mt-3 space-y-2 pl-0 sm:pl-9">
                           <p className="text-sm sm:text-[15px] font-medium leading-relaxed text-[#fdfaf5]">
                             &ldquo;Worth a 15-minute briefing next week to share how {proofPhrase}{' '}
                             &mdash; and see if sitting read-only alongside your current stack makes
@@ -1645,16 +1654,23 @@ export function SdrWorkspace({
          ==================================================================== */}
       {step === 3 && (
         <div className="space-y-4">
-          <div className="space-y-2.5">
+          <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <span className="eyebrow-rule">SDR · Step 3 of 3 · Call Outcome</span>
               <h2 className="font-display mt-1.5 text-3xl sm:text-4xl font-bold leading-tight text-[#1c1013]">
                 Log the Call
               </h2>
               <p className="mt-1 text-xs sm:text-sm text-[#6c5b55]">
-                Tell WhyLine what happened. It re-ranks tomorrow&rsquo;s list automatically.
+                Tap one outcome to log the HubSpot activity and re-rank tomorrow&rsquo;s queue automatically.
               </p>
             </div>
+            <button
+              type="button"
+              onClick={() => setStep(2)}
+              className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-3.5 py-2 text-xs font-semibold cursor-pointer"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" /> Back to Call Card
+            </button>
             <div className="mobile-only-view w-full">
               <div className="relative">
                 <select
@@ -1781,20 +1797,20 @@ export function SdrWorkspace({
               </div>
             )}
 
-            <div className="mt-6 flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                onClick={handleNextAccount}
-                className="btn-sage inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2.5 text-xs font-semibold cursor-pointer"
-              >
-                Next account <ArrowRight className="h-3.5 w-3.5" />
-              </button>
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-2.5 border-t border-[#e3dace] pt-4">
               <button
                 type="button"
                 onClick={() => setStep(1)}
-                className="btn-parchment rounded-[10px] px-4 py-2.5 text-xs font-semibold cursor-pointer"
+                className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-semibold cursor-pointer"
               >
-                Back to call queue
+                <ArrowLeft className="h-3.5 w-3.5" /> Back to Call Queue
+              </button>
+              <button
+                type="button"
+                onClick={handleNextAccount}
+                className="btn-sage inline-flex items-center gap-1.5 rounded-[10px] px-5 py-2.5 text-xs font-semibold cursor-pointer"
+              >
+                Next Account <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>

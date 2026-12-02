@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   Building2,
   Check,
@@ -250,7 +251,7 @@ export function SetupWizard({
       key: 'qualification_letters',
       title: 'Qualification Letters Strip',
       prop: 'whyline_qualification_letters',
-      desc: 'Writes explicit per-letter evidence statuses (never a single % score).',
+      desc: 'Writes explicit per-letter evidence statuses (never a single percentage score).',
     },
     {
       key: 'next_steps_activity',
@@ -279,13 +280,16 @@ export function SetupWizard({
 
         <div className="relative space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
+            <div className="min-w-0">
               <span className="eyebrow-rule text-[#ead49e]">
                 Workspace Setup · Step {step} of 5
               </span>
               <h1 className="font-display mt-1.5 text-2xl sm:text-3xl font-bold leading-tight text-[#fdfaf5]">
                 {profile.companyName || 'WhyLine Workspace'}
               </h1>
+              <p className="mt-1 text-xs text-[#e3d2c9]">
+                Configure your seller identity, ICP, accounts, and safe CRM rules once for the whole team.
+              </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-md border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-[#fdfaf5] backdrop-blur-md">
@@ -533,13 +537,14 @@ export function SetupWizard({
             )}
           </div>
 
-          <div className="mt-6 flex justify-end">
+          <div className="mt-6 flex items-center justify-between border-t border-[#e3dace] pt-5">
+            <span className="text-xs font-medium text-[#7c6b65]">Step 1 of 5</span>
             <button
               type="button"
               onClick={() => setStep(2)}
               className="btn-claret inline-flex items-center gap-2 rounded-[10px] px-5 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer"
             >
-              Next: Your ICP <ArrowRight className="h-4 w-4" />
+              Continue: ICP &amp; Framework <ArrowRight className="h-4 w-4" />
             </button>
           </div>
         </div>
@@ -737,16 +742,16 @@ export function SetupWizard({
             <button
               type="button"
               onClick={() => setStep(1)}
-              className="btn-parchment rounded-[10px] px-4 py-2 text-xs font-semibold cursor-pointer"
+              className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-semibold cursor-pointer"
             >
-              Back
+              <ArrowLeft className="h-3.5 w-3.5" /> Back
             </button>
             <button
               type="button"
               onClick={() => setStep(3)}
               className="btn-claret inline-flex items-center gap-2 rounded-[10px] px-5 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer"
             >
-              Next: Your accounts <ArrowRight className="h-4 w-4" />
+              Continue: Your Accounts <ArrowRight className="h-4 w-4" />
             </button>
           </div>
         </div>
@@ -1054,16 +1059,16 @@ export function SetupWizard({
               <button
                 type="button"
                 onClick={() => setStep(2)}
-                className="btn-parchment rounded-[10px] px-4 py-2 text-xs font-semibold cursor-pointer"
+                className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-semibold cursor-pointer"
               >
-                Back
+                <ArrowLeft className="h-3.5 w-3.5" /> Back
               </button>
               <button
                 type="button"
                 onClick={() => setStep(4)}
                 className="btn-claret inline-flex items-center gap-2 rounded-[10px] px-5 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer"
               >
-                Next: Back to your CRM <ArrowRight className="h-4 w-4" />
+                Continue: CRM Write-Back <ArrowRight className="h-4 w-4" />
               </button>
             </div>
           </div>
@@ -1142,16 +1147,16 @@ export function SetupWizard({
             <button
               type="button"
               onClick={() => setStep(3)}
-              className="btn-parchment rounded-[10px] px-4 py-2 text-xs font-semibold cursor-pointer"
+              className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-semibold cursor-pointer"
             >
-              Back
+              <ArrowLeft className="h-3.5 w-3.5" /> Back
             </button>
             <button
               type="button"
               onClick={() => setStep(5)}
               className="btn-claret inline-flex items-center gap-2 rounded-[10px] px-5 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer"
             >
-              Next: Ready <ArrowRight className="h-4 w-4" />
+              Continue: Ready <ArrowRight className="h-4 w-4" />
             </button>
           </div>
         </div>
@@ -1254,13 +1259,20 @@ export function SetupWizard({
             ))}
           </div>
 
-          <div className="mt-5 flex justify-start border-t border-[#e3dace] pt-4">
+          <div className="mt-6 flex items-center justify-between border-t border-[#e3dace] pt-5">
             <button
               type="button"
               onClick={() => setStep(4)}
-              className="btn-parchment rounded-[10px] px-4 py-2 text-xs font-semibold cursor-pointer"
+              className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-semibold cursor-pointer"
             >
-              Back to CRM Rules
+              <ArrowLeft className="h-3.5 w-3.5" /> Back to CRM Rules
+            </button>
+            <button
+              type="button"
+              onClick={() => onStartRole('ae')}
+              className="btn-sage inline-flex items-center gap-2 rounded-[10px] px-5 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer"
+            >
+              Launch AE Workspace <ArrowRight className="h-4 w-4" />
             </button>
           </div>
         </div>

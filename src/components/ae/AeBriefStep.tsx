@@ -341,14 +341,14 @@ export function AeBriefStep({
 
         {/* Row 1: Monogram + Identity + Light/Full Frosted Segmented Toggle */}
         <div className="relative flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-          <div className="flex min-w-0 items-start gap-3">
-            <div className="flex h-10 w-10 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/10 font-display text-base sm:text-lg font-bold tracking-wide text-[#fdfaf5] shadow-inner backdrop-blur-md">
+          <div className="flex min-w-0 items-start gap-3.5">
+            <div className="flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/10 font-display text-base sm:text-lg font-bold tracking-wide text-[#fdfaf5] shadow-inner backdrop-blur-md">
               {accountMonogram}
             </div>
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="eyebrow-rule !text-[#e8d5c8]">
-                  Stage 1 of 4 · Brief v12
+                  Stage 1 of 4 · Pre-Call Brief
                 </span>
                 <span
                   title="Behaviour 13 enforced: Briefs and Qualification records use dated public primary sources only — never outreach contacts."
@@ -357,11 +357,6 @@ export function AeBriefStep({
                   <ShieldCheck className="h-3 w-3 shrink-0 text-[#7fe0ab]" />
                   Public primary sources only
                 </span>
-                {brief.rechecked24h && (
-                  <span className="inline-flex items-center gap-1 rounded-md border border-white/20 bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-[#f3e8e0] backdrop-blur-md">
-                    <Clock className="h-3 w-3 text-[#eedba6]" /> Re-checked 24h
-                  </span>
-                )}
                 {llmLive && (
                   <span className="inline-flex items-center gap-1 rounded-md border border-[#eedba6]/35 bg-[#dec280]/20 px-2 py-0.5 text-[10px] font-semibold text-[#f7e7ba] backdrop-blur-md">
                     <Sparkles className="h-2.5 w-2.5" /> Live AI
@@ -373,7 +368,11 @@ export function AeBriefStep({
                 {account.name}
               </h2>
 
-              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              <p className="mt-1 text-xs text-[#e3d2c9]">
+                Read this 60-second card before you walk in — zero typing, dated public sources only.
+              </p>
+
+              <div className="mt-2 flex flex-wrap items-center gap-2">
                 <TimingBadge
                   verdict={account.timingVerdict}
                   leaveLabel={account.leaveUntilLabel}
@@ -385,8 +384,9 @@ export function AeBriefStep({
                     dark
                   />
                 )}
-                <span className="text-[11px] font-medium text-[#dcc8bf] break-words">
-                  {account.hqCity}, {account.region} · Read-only · {brief.sourceCount} public primary sources · Updated {brief.generatedAt}
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#dcc8bf] break-words">
+                  {brief.rechecked24h && <Clock className="h-3 w-3 shrink-0 text-[#eedba6]" />}
+                  {account.hqCity}, {account.region} · {brief.sourceCount} sources · Updated {brief.generatedAt}
                 </span>
               </div>
             </div>
@@ -667,7 +667,7 @@ export function AeBriefStep({
               type="button"
               onClick={() => setBridgeOpen((v) => !v)}
               aria-expanded={bridgeOpen}
-              className="flex w-full items-center justify-between gap-2.5 p-3.5 sm:p-5 text-left transition hover:bg-white/30 cursor-pointer"
+              className="flex w-full items-center justify-between gap-3 p-4 sm:p-5 text-left transition hover:bg-white/30 cursor-pointer"
             >
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -692,7 +692,7 @@ export function AeBriefStep({
             </button>
 
             {bridgeOpen && (
-              <div className="animate-accordion border-t border-[#bedbc9]/70 px-3.5 pb-4 pt-3 sm:px-5 sm:pb-5">
+              <div className="animate-accordion border-t border-[#bedbc9]/70 px-4 pb-4 pt-3.5 sm:px-5 sm:pb-5">
                 {/* Open with */}
                 <div className="rounded-xl border border-[#d6e6dc] bg-[#fffdf9]/90 p-3.5">
                   <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#236142]">
@@ -741,7 +741,7 @@ export function AeBriefStep({
               type="button"
               onClick={() => setPersonaOpen((v) => !v)}
               aria-expanded={personaOpen}
-              className="flex w-full items-start justify-between gap-2.5 p-3.5 sm:p-5 text-left transition hover:bg-[#faf6ef]/60 cursor-pointer"
+              className="flex w-full items-center justify-between gap-3 p-4 sm:p-5 text-left transition hover:bg-[#faf6ef]/60 cursor-pointer"
             >
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -756,14 +756,14 @@ export function AeBriefStep({
                   Do / Don&rsquo;t / Qualify With — {brief.personaDoAndDoNot.personaTitle}
                 </h3>
               </div>
-              <span className="btn-parchment compact-pill mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[#541625]">
+              <span className="btn-parchment compact-pill inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[#541625]">
                 {personaOpen ? 'Hide' : 'Open'}
                 {personaOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
               </span>
             </button>
 
             {personaOpen && (
-              <div className="animate-accordion border-t border-[#e3dace] px-3.5 pb-4 pt-3 sm:px-5 sm:pb-5">
+              <div className="animate-accordion border-t border-[#e3dace] px-4 pb-4 pt-3.5 sm:px-5 sm:pb-5">
                 <div className="grid gap-3 md:grid-cols-3">
                   {/* Column 1: DO (Botanical Forest Sage Accent) */}
                   <div className="min-w-0 rounded-xl border border-[#bedbc9] bg-[#eef6f1] p-3.5">
@@ -824,43 +824,34 @@ export function AeBriefStep({
             )}
           </div>
 
-          {/* Collapsible Qualification Framework Snapshot & Stage 2 Handoff */}
+          {/* Collapsible Qualification Framework Snapshot */}
           <div className="glass-card overflow-hidden rounded-2xl !p-0">
-            <div className="flex flex-wrap items-center justify-between gap-2.5 p-3.5 sm:p-5">
-              <button
-                type="button"
-                onClick={() => setSnapshotOpen((v) => !v)}
-                aria-expanded={snapshotOpen}
-                className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left cursor-pointer"
-              >
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-display text-base sm:text-lg font-bold text-[#1c1013]">
-                      {activeFrameworkLabel} Evidence Snapshot
-                    </h3>
-                    <span className="rounded-md border border-[#e3dace] bg-[#f7f2e9] px-2 py-0.5 text-[10px] font-bold text-[#541625] tabular-nums">
-                      {frameworkItems.filter((i) => i.status === 'Confirmed').length}/{frameworkItems.length} confirmed
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-[11px] text-[#7c6b65]">
-                    Pre-meeting letter baseline (no % score — tap to inspect letters).
-                  </p>
+            <button
+              type="button"
+              onClick={() => setSnapshotOpen((v) => !v)}
+              aria-expanded={snapshotOpen}
+              className="flex w-full items-center justify-between gap-3 p-4 sm:p-5 text-left transition hover:bg-[#faf6ef]/60 cursor-pointer"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-display text-base sm:text-lg font-bold text-[#1c1013]">
+                    {activeFrameworkLabel} Evidence Snapshot
+                  </h3>
+                  <span className="rounded-md border border-[#e3dace] bg-[#f7f2e9] px-2 py-0.5 text-[10px] font-bold text-[#541625] tabular-nums">
+                    {frameworkItems.filter((i) => i.status === 'Confirmed').length}/{frameworkItems.length} confirmed
+                  </span>
                 </div>
-                <span className="btn-parchment compact-pill inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[#541625]">
-                  {snapshotOpen ? 'Hide' : 'Letters'}
-                  {snapshotOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={onNextStep}
-                className="btn-claret inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-semibold cursor-pointer"
-              >
-                Next: After the meeting <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
+                <p className="mt-0.5 text-[11px] text-[#7c6b65]">
+                  Pre-meeting letter baseline (no percentage score — tap to inspect letters).
+                </p>
+              </div>
+              <span className="btn-parchment compact-pill inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[#541625]">
+                {snapshotOpen ? 'Hide' : 'Letters'}
+                {snapshotOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              </span>
+            </button>
             {snapshotOpen && (
-              <div className="animate-accordion flex flex-wrap gap-1.5 border-t border-[#e3dace] px-3.5 pb-4 pt-3 sm:px-5">
+              <div className="animate-accordion flex flex-wrap gap-1.5 border-t border-[#e3dace] px-4 pb-4 pt-3.5 sm:px-5 sm:pb-5">
                 {frameworkItems.map((item) => (
                   <div
                     key={item.displayCode + item.displayName}
@@ -875,6 +866,17 @@ export function AeBriefStep({
               </div>
             )}
           </div>
+
+          {/* Clean Bottom Stage Navigation Bar */}
+          <div className="no-print flex items-center justify-end border-t border-[#e3dace] pt-4">
+            <button
+              type="button"
+              onClick={onNextStep}
+              className="btn-claret inline-flex items-center gap-2 rounded-[10px] px-5 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer"
+            >
+              Next: After the Meeting <ArrowRight className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       )}
 
@@ -884,7 +886,7 @@ export function AeBriefStep({
       {viewMode === 'full' && (
         <div className="space-y-3">
           {/* Contents Strip + Expand/Collapse All Control */}
-          <div className="glass-card no-print rounded-2xl p-3.5 sm:p-4">
+          <div className="glass-card no-print rounded-2xl p-4 sm:p-5">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#7c6b65]">
                 <FileText className="h-3.5 w-3.5 text-[#541625]" />
@@ -1129,13 +1131,13 @@ export function AeBriefStep({
             </div>
           )}
 
-          <div className="flex justify-end">
+          <div className="no-print flex justify-end border-t border-[#e3dace] pt-4">
             <button
               type="button"
               onClick={onNextStep}
-              className="btn-claret inline-flex items-center gap-2 rounded-[10px] px-5 py-2.5 text-sm font-semibold cursor-pointer"
+              className="btn-claret inline-flex items-center gap-2 rounded-[10px] px-5 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer"
             >
-              Next: After the meeting <ArrowRight className="h-4 w-4" />
+              Next: After the Meeting <ArrowRight className="h-4 w-4" />
             </button>
           </div>
         </div>

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   ArrowRight,
   ChevronDown,
   ChevronRight,
@@ -237,18 +238,18 @@ export function LeaderWorkspace({
         <div className="space-y-5">
           {/* Editorial Header */}
           <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="eyebrow-rule">Sales Leader · Pipeline Evidence Review</span>
+                <span className="eyebrow-rule">Sales Leader · Step 1 of 2 · Team Performance</span>
                 <span className="rounded-md border border-[#e3dace] bg-white/85 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#6c5b55]">
-                  Sample call benchmark · Live deal evidence
+                  Live deal evidence
                 </span>
               </div>
               <h2 className="font-display mt-2 text-3xl sm:text-4xl font-bold leading-tight text-[#1c1013]">
                 Team Performance
               </h2>
               <p className="mt-1 text-xs sm:text-sm text-[#6c5b55]">
-                What the team got back this month, what it built, and which commit deals rest on buyer proof. Every figure opens its deals.
+                Click any metric or rep figure to open the deals and buyer proof behind it.
               </p>
             </div>
             <button
@@ -256,91 +257,93 @@ export function LeaderWorkspace({
               onClick={() => setStep(2)}
               className="btn-claret inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2.5 text-xs font-semibold cursor-pointer"
             >
-              Next: Deal evidence <ArrowRight className="h-3.5 w-3.5" />
+              Next: Deal Evidence <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
 
-          {/* Open Hairline-Divided Executive Metric Strip (Every metric clickable — Behaviour 9) */}
-          <div className="grid grid-cols-2 keep-2-col gap-px bg-[#dfd6c7] border-y border-[#dfd6c7] lg:grid-cols-5 lg:gap-0 lg:bg-transparent lg:divide-x lg:divide-[#dfd6c7] lg:py-2">
-            {[
-              {
-                label: 'Hours Back',
-                value: `${totalHoursBack}h`,
-                sub: `This week · team of ${reps.length}`,
-                deals: activeDeals,
-                icon: Clock,
-                accent: 'text-[#1c1013]',
-              },
-              {
-                label: 'Calls Made',
-                value: String(totalCallsMade),
-                sub: 'From ranked call list',
-                deals: activeDeals,
-                icon: Users,
-                accent: 'text-[#1c1013]',
-              },
-              {
-                label: 'Meetings Booked',
-                value: String(totalMeetingsBooked),
-                sub: 'With voice debriefs',
-                deals: activeDeals,
-                icon: Layers,
-                accent: 'text-[#1c1013]',
-              },
-              {
-                label: 'Pipeline Added',
-                value: formatCompactUsd(totalPipeline),
-                sub: `${activeDeals.length} active deals`,
-                deals: activeDeals,
-                icon: TrendingUp,
-                accent: 'text-[#1e5a3d]',
-              },
-              {
-                label: 'Commit Backed',
-                value: formatCompactUsd(commitBackedValue),
-                sub: `of ${formatCompactUsd(totalCommitValue || totalPipeline)} in commit`,
-                deals: commitBackedDeals,
-                icon: ShieldCheck,
-                accent: 'text-[#541625]',
-                focal: true,
-              },
-            ].map((tile, idx) => {
-              const Icon = tile.icon;
-              return (
-                <button
-                  key={tile.label}
-                  type="button"
-                  onClick={() =>
-                    setDrawer({
-                      title: `${tile.label}: ${tile.value}`,
-                      subtitle: tile.sub,
-                      deals: tile.deals,
-                    })
-                  }
-                  className={`group bg-[#f6f1e8] lg:bg-transparent px-3 py-2.5 text-left transition hover:bg-white/65 cursor-pointer min-w-0 ${
-                    idx === 0 ? 'lg:pl-1 lg:pr-4' : 'lg:px-4'
-                  } ${tile.focal ? 'col-span-2 lg:col-span-1 iphone-span-2' : ''}`}
-                >
-                  <div className="flex items-center justify-between gap-1.5">
-                    <span className="truncate text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.12em] text-[#7c6b65]">
-                      {tile.label}
-                    </span>
-                    <Icon className="h-3.5 w-3.5 shrink-0 text-[#9c8c84] group-hover:text-[#541625] transition-colors" />
-                  </div>
-                  <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 lg:block">
-                    <div className={`font-display kpi-numeral text-3xl sm:text-4xl font-bold leading-none tabular-nums ${tile.accent}`}>
-                      {tile.value}
+          {/* Framed Architectural Parchment KPI Strip (Every metric clickable — Behaviour 9) */}
+          <div className="rounded-2xl border border-[#e5ddd0] bg-[#fffdf9]/75 px-4 py-3 md:px-6 md:py-4 backdrop-blur-md">
+            <div className="grid grid-cols-2 keep-2-col gap-3 lg:grid-cols-5 lg:gap-0 lg:divide-x lg:divide-[#e5ddd0]">
+              {[
+                {
+                  label: 'Hours Back',
+                  value: `${totalHoursBack}h`,
+                  sub: `This week · team of ${reps.length}`,
+                  deals: activeDeals,
+                  icon: Clock,
+                  accent: 'text-[#1c1013]',
+                },
+                {
+                  label: 'Calls Made',
+                  value: String(totalCallsMade),
+                  sub: 'From ranked call list',
+                  deals: activeDeals,
+                  icon: Users,
+                  accent: 'text-[#1c1013]',
+                },
+                {
+                  label: 'Meetings Booked',
+                  value: String(totalMeetingsBooked),
+                  sub: 'With voice debriefs',
+                  deals: activeDeals,
+                  icon: Layers,
+                  accent: 'text-[#1c1013]',
+                },
+                {
+                  label: 'Pipeline Added',
+                  value: formatCompactUsd(totalPipeline),
+                  sub: `${activeDeals.length} active deals`,
+                  deals: activeDeals,
+                  icon: TrendingUp,
+                  accent: 'text-[#1e5a3d]',
+                },
+                {
+                  label: 'Commit Backed',
+                  value: formatCompactUsd(commitBackedValue),
+                  sub: `of ${formatCompactUsd(totalCommitValue || totalPipeline)} in commit`,
+                  deals: commitBackedDeals,
+                  icon: ShieldCheck,
+                  accent: 'text-[#541625]',
+                  focal: true,
+                },
+              ].map((tile, idx) => {
+                const Icon = tile.icon;
+                return (
+                  <button
+                    key={tile.label}
+                    type="button"
+                    onClick={() =>
+                      setDrawer({
+                        title: `${tile.label}: ${tile.value}`,
+                        subtitle: tile.sub,
+                        deals: tile.deals,
+                      })
+                    }
+                    className={`group rounded-xl lg:rounded-none px-2.5 py-2 lg:py-0.5 text-left transition hover:bg-[#faf6ef]/80 lg:hover:bg-transparent cursor-pointer min-w-0 ${
+                      idx === 0 ? 'lg:pl-0 lg:pr-5' : idx === 4 ? 'lg:pl-5 lg:pr-0' : 'lg:px-5'
+                    } ${tile.focal ? 'col-span-2 lg:col-span-1 iphone-span-2 border-t border-[#e5ddd0] pt-3 lg:border-t-0 lg:pt-0.5' : ''}`}
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="truncate text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.12em] text-[#7c6b65]">
+                        {tile.label}
+                      </span>
+                      <Icon className="h-3.5 w-3.5 shrink-0 text-[#9c8c84] group-hover:text-[#541625] transition-colors" />
                     </div>
-                    <div className="text-[10.5px] sm:text-[11px] text-[#6c5b55] leading-snug lg:mt-1.5">
-                      {tile.sub}
+                    <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 lg:block">
+                      <div className={`font-display kpi-numeral text-3xl sm:text-4xl font-bold leading-none tabular-nums ${tile.accent}`}>
+                        {tile.value}
+                      </div>
+                      <div className="text-[10.5px] sm:text-[11px] text-[#6c5b55] leading-snug lg:mt-1.5">
+                        {tile.sub}
+                      </div>
                     </div>
-                  </div>
-                  <div className="desktop-only-view mt-1.5 inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#541625] group-hover:translate-x-0.5 transition-transform">
-                    Inspect deals <ArrowRight className="h-3 w-3" />
-                  </div>
-                </button>
-              );
-            })}
+                    <div className="desktop-only-view mt-1.5 inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#541625] group-hover:translate-x-0.5 transition-transform">
+                      Inspect deals <ArrowRight className="h-3 w-3" />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Desktop Team Table */}
@@ -349,12 +352,12 @@ export function LeaderWorkspace({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-[#e3dace] text-[10px] font-bold uppercase tracking-[0.14em] text-[#8a7972]">
-                    <th className="py-3.5 pl-5 pr-3">Seller</th>
-                    <th className="py-3.5 px-3">Calls</th>
-                    <th className="py-3.5 px-3">Meetings</th>
-                    <th className="py-3.5 px-3">Hours back</th>
-                    <th className="py-3.5 px-3">Pipeline added</th>
-                    <th className="py-3.5 pl-3 pr-5">
+                    <th className="px-5 py-3.5">Seller</th>
+                    <th className="px-5 py-3.5 text-right">Calls</th>
+                    <th className="px-5 py-3.5 text-right">Meetings</th>
+                    <th className="px-5 py-3.5 text-right">Hours back</th>
+                    <th className="px-5 py-3.5 text-right">Pipeline added</th>
+                    <th className="px-5 py-3.5">
                       {activeFrameworkLabel} letters confirmed
                     </th>
                   </tr>
@@ -367,7 +370,7 @@ export function LeaderWorkspace({
                         : 0;
                     return (
                       <tr key={r.owner} className="hover:bg-[#faf6ef]/70 transition-colors">
-                        <td className="py-4 pl-5 pr-3">
+                        <td className="px-5 py-3.5 align-middle">
                           <button
                             type="button"
                             onClick={() =>
@@ -382,7 +385,7 @@ export function LeaderWorkspace({
                             {r.owner}
                           </button>
                         </td>
-                        <td className="py-4 px-3">
+                        <td className="px-5 py-3.5 align-middle text-right">
                           <button
                             type="button"
                             onClick={() =>
@@ -397,7 +400,7 @@ export function LeaderWorkspace({
                             {r.callsMade}
                           </button>
                         </td>
-                        <td className="py-4 px-3">
+                        <td className="px-5 py-3.5 align-middle text-right">
                           <button
                             type="button"
                             onClick={() =>
@@ -412,7 +415,7 @@ export function LeaderWorkspace({
                             {r.meetingsBooked}
                           </button>
                         </td>
-                        <td className="py-4 px-3">
+                        <td className="px-5 py-3.5 align-middle text-right">
                           <button
                             type="button"
                             onClick={() =>
@@ -427,7 +430,7 @@ export function LeaderWorkspace({
                             {r.hoursBack} h
                           </button>
                         </td>
-                        <td className="py-4 px-3">
+                        <td className="px-5 py-3.5 align-middle text-right">
                           <button
                             type="button"
                             onClick={() =>
@@ -442,7 +445,7 @@ export function LeaderWorkspace({
                             {formatCompactUsd(r.pipeline)}
                           </button>
                         </td>
-                        <td className="py-4 pl-3 pr-5 min-w-[230px]">
+                        <td className="px-5 py-3.5 align-middle min-w-[240px]">
                           <button
                             type="button"
                             onClick={() =>
@@ -627,13 +630,13 @@ export function LeaderWorkspace({
         <div className="space-y-5">
           {/* Editorial Header */}
           <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <span className="eyebrow-rule">Sales Leader · Pipeline Evidence Review</span>
+            <div className="min-w-0">
+              <span className="eyebrow-rule">Sales Leader · Step 2 of 2 · Deal Evidence</span>
               <h2 className="font-display mt-2 text-3xl sm:text-4xl font-bold leading-tight text-[#1c1013]">
                 Deal Evidence
               </h2>
               <p className="mt-1 text-xs sm:text-sm text-[#6c5b55]">
-                Every deal, letter by letter. Which rest on the buyer&rsquo;s written word, and which on a rep&rsquo;s assumption.
+                Inspect every deal letter by letter — click any square or row to open buyer evidence and coaching notes.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -643,88 +646,90 @@ export function LeaderWorkspace({
               <button
                 type="button"
                 onClick={() => setStep(1)}
-                className="btn-parchment rounded-[10px] px-3.5 py-1.5 text-xs font-semibold cursor-pointer"
+                className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-3.5 py-2 text-xs font-semibold cursor-pointer"
               >
-                Team Performance
+                <ArrowLeft className="h-3.5 w-3.5" /> Team Performance
               </button>
             </div>
           </div>
 
-          {/* Open Hairline-Divided Executive Metric Strip — Always 1 sleek horizontal row on phone */}
-          <div className="grid grid-cols-3 keep-3-col divide-x divide-[#dfd6c7] border-y border-[#dfd6c7] py-3">
-            <button
-              type="button"
-              onClick={() =>
-                setDrawer({
-                  title: `Active Deals (${activeDeals.length})`,
-                  subtitle: `${formatCompactUsd(totalPipeline)} total active pipeline under review`,
-                  deals: activeDeals,
-                })
-              }
-              className="group min-w-0 pr-2 sm:pr-6 text-left cursor-pointer"
-            >
-              <div className="truncate text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.12em] text-[#7c6b65]">
-                Active Deals
-              </div>
-              <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <span className="font-display kpi-numeral text-3xl sm:text-4xl font-bold leading-none text-[#1c1013] tabular-nums group-hover:text-[#541625] transition-colors">
-                  {activeDeals.length}
-                </span>
-                <span className="text-[10.5px] sm:text-xs text-[#6c5b55] leading-tight">
-                  {formatCompactUsd(totalPipeline)}
-                </span>
-              </div>
-            </button>
+          {/* Framed Architectural Parchment KPI Strip — Matches Homepage */}
+          <div className="rounded-2xl border border-[#e5ddd0] bg-[#fffdf9]/75 px-4 py-3 md:px-6 md:py-4 backdrop-blur-md">
+            <div className="grid grid-cols-3 keep-3-col divide-x divide-[#e5ddd0]">
+              <button
+                type="button"
+                onClick={() =>
+                  setDrawer({
+                    title: `Active Deals (${activeDeals.length})`,
+                    subtitle: `${formatCompactUsd(totalPipeline)} total active pipeline under review`,
+                    deals: activeDeals,
+                  })
+                }
+                className="group min-w-0 pr-2 sm:pr-6 text-left cursor-pointer"
+              >
+                <div className="truncate text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.12em] text-[#7c6b65]">
+                  Active Deals
+                </div>
+                <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <span className="font-display kpi-numeral text-3xl sm:text-4xl font-bold leading-none text-[#1c1013] tabular-nums group-hover:text-[#541625] transition-colors">
+                    {activeDeals.length}
+                  </span>
+                  <span className="text-[10.5px] sm:text-xs text-[#6c5b55] leading-tight">
+                    {formatCompactUsd(totalPipeline)}
+                  </span>
+                </div>
+              </button>
 
-            <button
-              type="button"
-              onClick={() =>
-                setDrawer({
-                  title: `Commit At Risk (${commitAtRiskDeals.length})`,
-                  subtitle: 'Commit deals with fewer than 6 of 8 buyer-confirmed letters.',
-                  deals: commitAtRiskDeals,
-                })
-              }
-              className="group min-w-0 px-2 sm:px-6 text-left cursor-pointer"
-            >
-              <div className="truncate text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.12em] text-[#7c6b65]">
-                Need Proof
-              </div>
-              <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <span
-                  className={`font-display kpi-numeral text-3xl sm:text-4xl font-bold leading-none tabular-nums ${
-                    commitAtRiskDeals.length > 0 ? 'text-[#8a223a]' : 'text-[#1c1013]'
-                  }`}
-                >
-                  {commitAtRiskDeals.length}
-                </span>
-                <span className="text-[10.5px] sm:text-xs text-[#6c5b55] leading-tight">&lt;6/8 letters</span>
-              </div>
-            </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setDrawer({
+                    title: `Commit At Risk (${commitAtRiskDeals.length})`,
+                    subtitle: 'Commit deals with fewer than 6 of 8 buyer-confirmed letters.',
+                    deals: commitAtRiskDeals,
+                  })
+                }
+                className="group min-w-0 px-2 sm:px-6 text-left cursor-pointer"
+              >
+                <div className="truncate text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.12em] text-[#7c6b65]">
+                  Need Proof
+                </div>
+                <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <span
+                    className={`font-display kpi-numeral text-3xl sm:text-4xl font-bold leading-none tabular-nums ${
+                      commitAtRiskDeals.length > 0 ? 'text-[#8a223a]' : 'text-[#1c1013]'
+                    }`}
+                  >
+                    {commitAtRiskDeals.length}
+                  </span>
+                  <span className="text-[10.5px] sm:text-xs text-[#6c5b55] leading-tight">&lt;6/8 letters</span>
+                </div>
+              </button>
 
-            <button
-              type="button"
-              onClick={() =>
-                setDrawer({
-                  title: `Evidence-Backed Commit (${commitBackedDeals.length})`,
-                  subtitle: `${formatCompactUsd(commitBackedValue)} backed by 6+ confirmed letters`,
-                  deals: commitBackedDeals,
-                })
-              }
-              className="group min-w-0 pl-2 sm:pl-6 text-left cursor-pointer"
-            >
-              <div className="truncate text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.12em] text-[#7c6b65]">
-                Backed Commit
-              </div>
-              <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <span className="font-display kpi-numeral text-3xl sm:text-4xl font-bold leading-none text-[#1e5a3d] tabular-nums">
-                  {commitBackedDeals.length}
-                </span>
-                <span className="text-[10.5px] sm:text-xs text-[#6c5b55] leading-tight">
-                  {formatCompactUsd(commitBackedValue)}
-                </span>
-              </div>
-            </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setDrawer({
+                    title: `Evidence-Backed Commit (${commitBackedDeals.length})`,
+                    subtitle: `${formatCompactUsd(commitBackedValue)} backed by 6+ confirmed letters`,
+                    deals: commitBackedDeals,
+                  })
+                }
+                className="group min-w-0 pl-2 sm:pl-6 text-left cursor-pointer"
+              >
+                <div className="truncate text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.12em] text-[#7c6b65]">
+                  Backed Commit
+                </div>
+                <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <span className="font-display kpi-numeral text-3xl sm:text-4xl font-bold leading-none text-[#1e5a3d] tabular-nums">
+                    {commitBackedDeals.length}
+                  </span>
+                  <span className="text-[10.5px] sm:text-xs text-[#6c5b55] leading-tight">
+                    {formatCompactUsd(commitBackedValue)}
+                  </span>
+                </div>
+              </button>
+            </div>
           </div>
 
           {/* Rose-Blush Commit Warning Banner (clickable!) */}
@@ -819,13 +824,13 @@ export function LeaderWorkspace({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-[#e3dace] text-[10px] font-bold uppercase tracking-[0.14em] text-[#8a7972]">
-                    <th className="py-3.5 pl-5 pr-3">Deal</th>
-                    <th className="py-3.5 px-3">Value</th>
-                    <th className="py-3.5 px-3">Stage</th>
-                    <th className="py-3.5 px-3">
+                    <th className="px-5 py-3.5">Deal</th>
+                    <th className="px-5 py-3.5 text-right">Value</th>
+                    <th className="px-5 py-3.5">Stage</th>
+                    <th className="px-5 py-3.5">
                       {activeFrameworkLabel}, letter by letter
                     </th>
-                    <th className="py-3.5 pl-3 pr-5">Biggest gap</th>
+                    <th className="px-5 py-3.5">Biggest gap</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#e3dace]">
@@ -861,7 +866,7 @@ export function LeaderWorkspace({
                           isLeave ? 'opacity-70' : ''
                         }`}
                       >
-                        <td className="py-4 pl-5 pr-3 align-middle min-w-[205px]">
+                        <td className="px-5 py-3.5 align-middle min-w-[210px]">
                           <div className="flex items-center gap-3">
                             <div
                               className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-display text-xs font-bold ${
@@ -882,17 +887,17 @@ export function LeaderWorkspace({
                             </div>
                           </div>
                         </td>
-                        <td className="py-4 px-3 align-middle whitespace-nowrap text-xs font-bold text-[#1c1013] tabular-nums">
+                        <td className="px-5 py-3.5 align-middle text-right whitespace-nowrap text-xs font-bold text-[#1c1013] tabular-nums">
                           {formatCompactUsd(acc.qualification.dealValueUsd)}
                         </td>
-                        <td className="py-4 px-3 align-middle whitespace-nowrap">
+                        <td className="px-5 py-3.5 align-middle whitespace-nowrap">
                           <span
                             className={`inline-flex items-center rounded-md border px-2.5 py-0.5 text-[11px] font-semibold ${stageStyle}`}
                           >
                             {stage}
                           </span>
                         </td>
-                        <td className="py-4 px-3 align-middle min-w-[285px]">
+                        <td className="px-5 py-3.5 align-middle min-w-[310px]">
                           {filteredSingle ? (
                             <div className="flex items-center gap-2.5">
                               <button
@@ -922,8 +927,8 @@ export function LeaderWorkspace({
                               </div>
                             </div>
                           ) : (
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <div className="flex items-center gap-1">
+                            <div className="flex flex-nowrap items-center gap-2">
+                              <div className="inline-flex flex-nowrap items-center gap-1">
                                 {items.map((it) => (
                                   <button
                                     key={`${it.displayCode}-${it.displayName}`}
@@ -938,20 +943,20 @@ export function LeaderWorkspace({
                                         highlightLetter: `${it.displayCode}-${it.displayName}`,
                                       });
                                     }}
-                                    className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] text-[11px] font-bold text-white shadow-xs transition hover:scale-110 cursor-pointer"
+                                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[11px] font-bold text-white shadow-xs transition hover:scale-105 cursor-pointer"
                                     style={{ backgroundColor: STATUS_META[it.status].hex }}
                                   >
                                     {it.displayCode}
                                   </button>
                                 ))}
                               </div>
-                              <span className="ml-1.5 text-xs font-bold text-[#4a3a37] whitespace-nowrap tabular-nums">
+                              <span className="ml-1 min-w-[44px] text-xs font-bold text-[#4a3a37] whitespace-nowrap tabular-nums">
                                 {confirmedCount} of {items.length}
                               </span>
                             </div>
                           )}
                         </td>
-                        <td className="py-4 pl-3 pr-5 align-middle text-xs text-[#5c4c47] min-w-[210px]">
+                        <td className="px-5 py-3.5 align-middle text-xs leading-snug text-[#5c4c47] min-w-[215px]">
                           {deriveBiggestGap(acc, framework, customCriteria)}
                         </td>
                       </tr>
@@ -976,7 +981,7 @@ export function LeaderWorkspace({
                   </span>
                 ))}
               </div>
-              <span className="text-[#8a7972]">Backed by buyer evidence — no arbitrary % deal score</span>
+              <span className="text-[#8a7972]">Backed by buyer evidence — no arbitrary percentage score</span>
             </div>
           </div>
 
@@ -1189,25 +1194,25 @@ export function LeaderWorkspace({
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
-            className="glass-dock animate-glass-in h-full w-full max-w-md overflow-y-auto p-6 text-[#1c1013]"
+            className="glass-dock animate-glass-in h-full w-full max-w-md overflow-y-auto p-6 sm:p-7 text-[#1c1013]"
           >
             <div className="flex items-start justify-between gap-3 border-b border-[#e3dace] pb-4">
-              <div>
+              <div className="min-w-0">
                 <span className="eyebrow-rule">Evidence &amp; Coaching Review</span>
-                <h3 className="font-display mt-1 text-xl font-bold text-[#1c1013]">{drawer.title}</h3>
-                <p className="mt-0.5 text-xs text-[#6c5b55]">{drawer.subtitle}</p>
+                <h3 className="font-display mt-1 text-xl font-bold leading-snug text-[#1c1013]">{drawer.title}</h3>
+                <p className="mt-1 text-xs text-[#6c5b55]">{drawer.subtitle}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setDrawer(null)}
-                className="btn-parchment compact-pill rounded-lg p-1.5 text-[#6c5b55] hover:text-[#1c1013] cursor-pointer"
+                className="btn-parchment compact-pill shrink-0 rounded-lg p-1.5 text-[#6c5b55] hover:text-[#1c1013] cursor-pointer"
                 aria-label="Close drawer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="mt-4 space-y-3.5">
+            <div className="mt-5 space-y-4">
               {drawer.deals.length === 0 ? (
                 <div className="glass-inset rounded-xl p-6 text-center text-xs text-[#6c5b55]">
                   No deals currently meet this criteria. Confirm buyer evidence in the AE
