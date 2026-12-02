@@ -1,0 +1,182 @@
+// ============================================================================
+// Vercel Serverless Catch-All Function: /api/whyline/*
+// Mirrors server/viteApiPlugin.ts so all live HubSpot, Exa+LLM, STT, Recap,
+// Reply Parser, and Behaviour-13 Outreach routes work identically on Vercel.
+// ============================================================================
+
+import {
+  handleHubspotCompanies,
+  handleHubspotSync,
+  handleHubspotTest,
+  type RouteContext,
+  type RouteResult,
+} from '../../server/routes/hubspot';
+import {
+  handleGenerateBrief,
+  handleGenerateRecap,
+  handleParseReply,
+  handleTranscribeDebrief,
+} from '../../server/routes/aiPipeline';
+import { handleOutreachReveal } from '../../server/routes/outreach';
+
+interface VercelLikeRequest {
+  url?: string;
+  method?: string;
+  headers: Record<string, string | string[] | undefined>;
+  body?: unknown;
+  query?: Record<string, string | string[] | undefined>;
+  on?: (event: string, listener: (arg?: unknown) => void) => void;
+}
+
+interface VercelLikeResponse {
+  statusCode: number;
+  setHeader: (name: string, value: string) => void;
+  end: (chunk?: string) => void;
+}
+
+function sendJson(res: VercelLikeResponse, status: number, payload: unknown): void {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(JSON.stringify(payload));
+}
+
+async function parseBody(req: VercelLikeRequest): Promise<Record<string, unknown>> {
+  if (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) {
+    return req.body as Record<string, unknown>;
+  }
+  if (typeof req.body === 'string' && req.body.trim()) {
+    const parsed = JSON.parse(req.body);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+  }
+  if (!req.on) return {};
+
+  return new Promise((resolve, reject) => {
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    const maxBytes = 15 * 1024 * 1024;
+    let aborted = false;
+
+    req.on?.('data', (chunk: unknown) => {
+      if (aborted) return;
+      const buf =
+        typeof chunk === 'string'
+          ? new TextEncoder().encode(chunk)
+          : chunk instanceof Uint8Array
+            ? chunk
+            : new Uint8Array();
+      totalBytes += buf.byteLength;
+      if (totalBytes > maxBytes) {
+        aborted = true;
+        reject(new Error('Payload exceeds 15MB limit.'));
+        return;
+      }
+      chunks.push(buf);
+    });
+
+    req.on?.('end', () => {
+      if (aborted) return;
+      if (chunks.length === 0) {
+        resolve({});
+        return;
+      }
+      try {
+        const merged = new Uint8Array(totalBytes);
+        let offset = 0;
+        for (const c of chunks) {
+          merged.set(c, offset);
+          offset += c.byteLength;
+        }
+        const text = new TextDecoder('utf-8').decode(merged).trim();
+        if (!text) {
+          resolve({});
+          return;
+        }
+        const parsed = JSON.parse(text);
+        resolve(parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {});
+      } catch (err) {
+        reject(new Error(`Invalid JSON body: ${err instanceof Error ? err.message : 'parse error'}`));
+      }
+    });
+
+    req.on?.('error', (err: unknown) => {
+      if (!aborted) reject(err instanceof Error ? err : new Error('Request stream error'));
+    });
+  });
+}
+
+function resolveSubpath(req: VercelLikeRequest): string {
+  const qPath = req.query?.path;
+  if (Array.isArray(qPath) && qPath.length > 0) {
+    return `/${qPath.join('/')}`.replace(/\/+$/, '');
+  }
+  if (typeof qPath === 'string' && qPath.trim()) {
+    return `/${qPath.replace(/^\/+|\/+$/g, '')}`;
+  }
+  const rawUrl = (req.url || '').split('?')[0];
+  const stripped = rawUrl.replace(/^\/api\/whyline/i, '').replace(/\/+$/, '');
+  return stripped || '/';
+}
+
+const ROUTES: Record<string, (ctx: RouteContext) => Promise<RouteResult>> = {
+  '/hubspot/test': handleHubspotTest,
+  '/hubspot/companies': handleHubspotCompanies,
+  '/hubspot/sync': handleHubspotSync,
+  '/brief': handleGenerateBrief,
+  '/transcribe-debrief': handleTranscribeDebrief,
+  '/recap': handleGenerateRecap,
+  '/parse-reply': handleParseReply,
+  '/outreach/reveal': handleOutreachReveal,
+};
+
+export default async function handler(
+  req: VercelLikeRequest,
+  res: VercelLikeResponse
+): Promise<void> {
+  const method = (req.method || 'GET').toUpperCase();
+  const pathname = resolveSubpath(req);
+
+  if (method === 'OPTIONS') {
+    res.statusCode = 204;
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader(
+      'Access-Control-Allow-Headers',
+      'Content-Type, x-exa-key, x-llm-provider, x-llm-key, x-stt-provider, x-stt-key, x-hubspot-token, x-enrichment-provider, x-enrichment-key'
+    );
+    res.end();
+    return;
+  }
+
+  if (method === 'GET' && pathname === '/health') {
+    sendJson(res, 200, {
+      ok: true,
+      service: 'whyline-api-vercel',
+      timestamp: new Date().toISOString(),
+    });
+    return;
+  }
+
+  if (method !== 'POST') {
+    sendJson(res, 405, { error: `Method ${method} not allowed.` });
+    return;
+  }
+
+  const routeHandler = ROUTES[pathname];
+  if (!routeHandler) {
+    sendJson(res, 404, { error: `Unknown WhyLine API endpoint: /api/whyline${pathname}` });
+    return;
+  }
+
+  try {
+    const body = await parseBody(req);
+    const result = await routeHandler({
+      headers: req.headers,
+      body,
+    });
+    sendJson(res, result.status, result.data);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Internal server error';
+    const status = msg.includes('15MB') ? 413 : msg.includes('Invalid JSON') ? 400 : 500;
+    sendJson(res, status, { error: msg });
+  }
+}

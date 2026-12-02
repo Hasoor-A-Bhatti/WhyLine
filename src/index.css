@@ -1,0 +1,670 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif;
+    --font-display: 'Playfair Display', Georgia, 'Times New Roman', serif;
+    --font-arabic: 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', sans-serif;
+    --parchment-bg: #f4efe6;
+    --parchment-card: #fffdf9;
+    --parchment-border: #e3dace;
+    --claret-950: #2b0912;
+    --claret-900: #3c0e1b;
+    --claret-800: #541625;
+    --claret-700: #6b1d30;
+    --champagne-300: #ead49e;
+    --champagne-400: #dcc07e;
+    --champagne-700: #8f6920;
+    --sage-600: #2f7b55;
+    --sage-700: #236142;
+    --ink-900: #1c1013;
+    --ink-600: #5c4c47;
+    --ink-500: #7c6b65;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    height: 100dvh;
+    font-family: var(--font-sans);
+    background-color: #f4efe6;
+    color: #1c1013;
+    overflow-x: clip;
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  button,
+  [role='button'],
+  a,
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+  }
+}
+
+/* ============================================================================
+   BESPOKE THEME: Alabaster Parchment, Claret Velvet, Champagne Gold & Forest Sage
+   Architectural editorial serif typography, refracted frosted parchment glass,
+   deep oxblood-claret velvet focal panels, antique champagne CTAs, and botanical sage.
+   ============================================================================ */
+
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.018em;
+}
+
+.pearl-canvas,
+.parchment-canvas {
+  background:
+    radial-gradient(60% 45% at 12% 96%, rgba(196, 126, 144, 0.14) 0%, transparent 65%),
+    radial-gradient(50% 45% at 88% 84%, rgba(47, 123, 85, 0.08) 0%, transparent 65%),
+    radial-gradient(75% 55% at 50% 0%, rgba(255, 252, 246, 0.95) 0%, rgba(244, 239, 230, 0.6) 60%, transparent 100%),
+    linear-gradient(165deg, #f8f4ed 0%, #f3ede3 52%, #eee6da 100%);
+}
+
+.pearl-grain {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.025'/%3E%3C/svg%3E");
+}
+
+.eyebrow-rule {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #7c6962;
+}
+
+.eyebrow-rule::before {
+  content: '';
+  display: inline-block;
+  width: 14px;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.55;
+  flex-shrink: 0;
+}
+
+@layer components {
+  /* TONE 1: Frosted Alabaster Panel (Top Command Bar & Workspace Shell) */
+  .glass-panel {
+    position: relative;
+    background: linear-gradient(
+      155deg,
+      rgba(255, 253, 249, 0.88) 0%,
+      rgba(250, 246, 239, 0.76) 55%,
+      rgba(255, 253, 249, 0.84) 100%
+    );
+    backdrop-filter: blur(36px) saturate(175%);
+    -webkit-backdrop-filter: blur(36px) saturate(175%);
+    border: 1px solid rgba(227, 218, 206, 0.9);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.96),
+      0 18px 46px -22px rgba(58, 14, 26, 0.14),
+      0 2px 8px -2px rgba(28, 16, 19, 0.04);
+  }
+
+  /* TONE 2: Elevated Frosted Ivory Rail & Modal Dock (Right Deal Flow Rail) */
+  .glass-dock,
+  .glass-surface {
+    background: linear-gradient(
+      165deg,
+      rgba(255, 254, 251, 0.94) 0%,
+      rgba(252, 249, 243, 0.84) 55%,
+      rgba(255, 253, 249, 0.90) 100%
+    );
+    backdrop-filter: blur(44px) saturate(190%);
+    -webkit-backdrop-filter: blur(44px) saturate(190%);
+    border: 1px solid rgba(235, 227, 216, 0.95);
+    box-shadow:
+      inset 0 1.5px 0 rgba(255, 255, 255, 1),
+      0 24px 56px -20px rgba(54, 13, 24, 0.18),
+      0 4px 14px -4px rgba(28, 16, 19, 0.05);
+  }
+
+  /* TONE 3: Crisp Architectural Parchment Card (Account Rows & Content Cards) */
+  .glass-card {
+    background: linear-gradient(
+      160deg,
+      rgba(255, 255, 255, 0.94) 0%,
+      rgba(254, 252, 248, 0.86) 65%,
+      rgba(252, 248, 243, 0.90) 100%
+    );
+    backdrop-filter: blur(28px) saturate(165%);
+    -webkit-backdrop-filter: blur(28px) saturate(165%);
+    border: 1px solid rgba(227, 218, 206, 0.92);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.98),
+      0 10px 28px -16px rgba(54, 13, 24, 0.11),
+      0 1px 4px rgba(28, 16, 19, 0.03);
+    transition: background 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 180ms ease,
+      transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .glass-card:hover {
+    background: linear-gradient(
+      160deg,
+      rgba(255, 255, 255, 0.99) 0%,
+      rgba(255, 253, 250, 0.95) 100%
+    );
+    border-color: rgba(84, 22, 37, 0.22);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 1),
+      0 16px 34px -16px rgba(54, 13, 24, 0.16),
+      0 2px 8px rgba(28, 16, 19, 0.04);
+  }
+
+  /* Recessed Warm Linen Well (Inner Steps, Signal Strips & Metadata Blocks) */
+  .glass-inset {
+    background: linear-gradient(
+      165deg,
+      rgba(249, 245, 238, 0.82) 0%,
+      rgba(245, 239, 230, 0.65) 100%
+    );
+    backdrop-filter: blur(20px) saturate(150%);
+    -webkit-backdrop-filter: blur(20px) saturate(150%);
+    border: 1px solid rgba(225, 216, 203, 0.88);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.88),
+      0 2px 8px -4px rgba(28, 16, 19, 0.05);
+  }
+
+  /* Segmented Tab Tray / Parchment Pill */
+  .glass-pill {
+    background: rgba(239, 233, 223, 0.86);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(223, 213, 199, 0.95);
+    box-shadow: inset 0 1px 2px rgba(54, 13, 24, 0.04);
+  }
+
+  /* Crisp Parchment Button Control */
+  .glass-control,
+  .btn-parchment {
+    background: linear-gradient(180deg, #ffffff 0%, #fcfaf6 100%);
+    color: #27161a;
+    border: 1px solid #ded5c7;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 1),
+      0 2px 6px -2px rgba(54, 13, 24, 0.07);
+    transition: background 150ms ease, border-color 150ms ease, box-shadow 150ms ease, transform 120ms ease;
+  }
+
+  .glass-control:hover,
+  .btn-parchment:hover {
+    background: #ffffff;
+    border-color: #c7b9a7;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 1),
+      0 6px 14px -6px rgba(54, 13, 24, 0.13);
+  }
+
+  /* TONE 4: Soft Claret Blush Crystal (Focal Context, Highlighted Banners) */
+  .glass-tint-indigo {
+    background: linear-gradient(
+      145deg,
+      rgba(252, 242, 244, 0.88) 0%,
+      rgba(250, 234, 238, 0.66) 52%,
+      rgba(255, 252, 248, 0.82) 100%
+    );
+    backdrop-filter: blur(28px) saturate(175%);
+    -webkit-backdrop-filter: blur(28px) saturate(175%);
+    border: 1px solid rgba(84, 22, 37, 0.14);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.92),
+      0 12px 28px -14px rgba(84, 22, 37, 0.12);
+  }
+
+  /* TONE 5: Warm Antique Champagne Crystal (Confirmation Ladder, Pending Notices) */
+  .glass-tint-violet {
+    background: linear-gradient(
+      148deg,
+      rgba(253, 248, 234, 0.90) 0%,
+      rgba(248, 236, 206, 0.64) 55%,
+      rgba(255, 253, 248, 0.84) 100%
+    );
+    backdrop-filter: blur(28px) saturate(170%);
+    -webkit-backdrop-filter: blur(28px) saturate(170%);
+    border: 1px solid rgba(154, 116, 36, 0.22);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.94),
+      0 12px 26px -14px rgba(139, 100, 26, 0.12);
+  }
+
+  /* TONE 6: Botanical Forest Sage Crystal (Latest Signal Rail Card, Verified Rules) */
+  .glass-tint-sky {
+    background: linear-gradient(
+      148deg,
+      rgba(235, 245, 239, 0.88) 0%,
+      rgba(220, 238, 228, 0.66) 55%,
+      rgba(248, 252, 249, 0.86) 100%
+    );
+    backdrop-filter: blur(28px) saturate(175%);
+    -webkit-backdrop-filter: blur(28px) saturate(175%);
+    border: 1px solid rgba(47, 123, 85, 0.18);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.94),
+      0 12px 26px -14px rgba(35, 97, 66, 0.12);
+  }
+
+  /* TONE 7: Deep Claret Velvet Hero Surface (Up Next Hero & Flagship Consoles) */
+  .glass-dark-sapphire,
+  .claret-velvet-hero {
+    background: linear-gradient(
+      138deg,
+      #3c0e1b 0%,
+      #4b1322 48%,
+      #2d0913 100%
+    );
+    border: 1px solid rgba(255, 236, 240, 0.14);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 240, 243, 0.16),
+      0 26px 54px -20px rgba(45, 9, 19, 0.48),
+      0 6px 18px -6px rgba(45, 9, 19, 0.24);
+  }
+
+  /* Refracted Multi-Color Frosted Stepper Bar inside Claret Hero */
+  .claret-refracted-bar {
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.20) 0%,
+      rgba(255, 255, 255, 0.11) 100%
+    );
+    backdrop-filter: blur(22px) saturate(170%);
+    -webkit-backdrop-filter: blur(22px) saturate(170%);
+    border: 1px solid rgba(255, 255, 255, 0.26);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.34),
+      0 12px 28px -12px rgba(20, 4, 9, 0.45);
+  }
+
+  /* Signature Primary Button: Deep Claret Velvet */
+  .btn-obsidian,
+  .btn-claret {
+    background: linear-gradient(180deg, #5e182a 0%, #491120 100%);
+    color: #fdfaf5;
+    border: 1px solid rgba(255, 236, 240, 0.14);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.18),
+      0 8px 18px -8px rgba(58, 14, 26, 0.52);
+    transition: transform 120ms ease, box-shadow 150ms ease, filter 150ms ease;
+  }
+
+  .btn-obsidian:hover,
+  .btn-claret:hover {
+    filter: brightness(1.09);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.24),
+      0 12px 24px -8px rgba(58, 14, 26, 0.58);
+  }
+
+  .btn-obsidian:active,
+  .btn-claret:active {
+    transform: scale(0.985);
+  }
+
+  /* Secondary Positive / View Deal Button: Botanical Forest Sage */
+  .btn-aegean,
+  .btn-sage {
+    background: linear-gradient(180deg, #36865e 0%, #2b6f4d 100%);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.24),
+      0 8px 18px -8px rgba(35, 97, 66, 0.45);
+    transition: transform 120ms ease, box-shadow 150ms ease, filter 150ms ease;
+  }
+
+  .btn-aegean:hover,
+  .btn-sage:hover {
+    filter: brightness(1.06);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.30),
+      0 12px 24px -8px rgba(35, 97, 66, 0.52);
+  }
+
+  .btn-aegean:active,
+  .btn-sage:active {
+    transform: scale(0.985);
+  }
+
+  /* Hero Featured CTA: Warm Antique Champagne Gold */
+  .btn-champagne {
+    background: linear-gradient(180deg, #eedba6 0%, #dec280 100%);
+    color: #2b0a13;
+    border: 1px solid rgba(255, 249, 232, 0.55);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.65),
+      0 10px 22px -8px rgba(24, 5, 10, 0.42);
+    transition: transform 120ms ease, box-shadow 150ms ease, filter 150ms ease;
+  }
+
+  .btn-champagne:hover {
+    filter: brightness(1.04);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.78),
+      0 12px 26px -8px rgba(24, 5, 10, 0.50);
+  }
+
+  .btn-champagne:active {
+    transform: scale(0.985);
+  }
+
+  .glass-elevate {
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease;
+  }
+  .glass-elevate:hover {
+    transform: translateY(-1px);
+  }
+}
+
+/* ============================================================================
+   CALM SPACE (WHITE-SPACE MODE) — Desktop Editorial Breathing Room
+   Applied site-wide when Calm Space is active (default ON) so every page
+   can be understood at a quick glance without crowding mobile 430px layouts.
+   ============================================================================ */
+@media (min-width: 768px) {
+  .calm-space:not(.iphone-preview-shell) .space-y-5 > :not([hidden]) ~ :not([hidden]),
+  .calm-space:not(.iphone-preview-shell) .space-y-6 > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 2rem;
+  }
+
+  .calm-space:not(.iphone-preview-shell) .glass-card {
+    border-color: rgba(227, 218, 206, 0.72);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.98),
+      0 8px 26px -18px rgba(54, 13, 24, 0.09),
+      0 1px 3px rgba(28, 16, 19, 0.025);
+  }
+
+  .calm-space:not(.iphone-preview-shell) .claret-velvet-hero {
+    padding: 1.75rem 2.15rem;
+  }
+}
+
+/* ============================================================================
+   iPhone 16 Pro Max (430px x 932px) Preview & Real Mobile Ergonomics
+   Ensures zero overlaps, crisp compact card heights, and minimal scrolling
+   both inside the 430px preview bezel AND on real narrow mobile screens.
+   ============================================================================ */
+.iphone-preview-shell,
+.phone-preview-shell {
+  overflow-x: clip;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Override desktop grid columns inside 430px bezel unless explicitly opted in */
+.iphone-preview-shell .grid:not(.keep-2-col):not(.keep-3-col):not(.keep-4-col):not(.keep-5-col),
+.phone-preview-shell .grid:not(.keep-2-col):not(.keep-3-col):not(.keep-4-col):not(.keep-5-col) {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+.iphone-preview-shell .grid.keep-2-col,
+.phone-preview-shell .grid.keep-2-col {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+.iphone-preview-shell .grid.keep-3-col,
+.phone-preview-shell .grid.keep-3-col {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+}
+
+.iphone-preview-shell .grid.keep-4-col,
+.phone-preview-shell .grid.keep-4-col {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+}
+
+.iphone-preview-shell .grid.keep-5-col,
+.phone-preview-shell .grid.keep-5-col {
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+}
+
+/* Override desktop sm:/md:/lg: flex-row inside 430px preview bezel so side-by-side blocks never collide */
+.iphone-preview-shell .sm\:flex-row:not(.keep-row),
+.iphone-preview-shell .md\:flex-row:not(.keep-row),
+.iphone-preview-shell .lg\:flex-row:not(.keep-row),
+.phone-preview-shell .sm\:flex-row:not(.keep-row),
+.phone-preview-shell .md\:flex-row:not(.keep-row),
+.phone-preview-shell .lg\:flex-row:not(.keep-row) {
+  flex-direction: column !important;
+  align-items: stretch !important;
+}
+
+/* Reset desktop fractional widths inside 430px preview bezel */
+.iphone-preview-shell [class*="sm:w-["]:not(.keep-width),
+.iphone-preview-shell [class*="md:w-["]:not(.keep-width),
+.iphone-preview-shell [class*="lg:w-["]:not(.keep-width) {
+  width: auto !important;
+}
+
+/* Tighten oversized desktop padding & serif headings inside 430px bezel so cards stay sleek */
+.iphone-preview-shell .claret-velvet-hero,
+.iphone-preview-shell .glass-dark-sapphire {
+  padding: 1rem !important;
+  border-radius: 18px !important;
+}
+
+.iphone-preview-shell .glass-card {
+  padding: 0.875rem !important;
+  border-radius: 16px !important;
+}
+
+.iphone-preview-shell h1.font-display {
+  font-size: 1.75rem !important;
+  line-height: 1.12 !important;
+}
+
+.iphone-preview-shell .hero-clock-time {
+  font-size: 2rem !important;
+  line-height: 1 !important;
+}
+
+.iphone-preview-shell .kpi-numeral {
+  font-size: 1.5rem !important;
+  line-height: 1 !important;
+}
+
+.iphone-preview-shell .iphone-span-2,
+.phone-preview-shell .iphone-span-2 {
+  grid-column: span 2 / span 2 !important;
+}
+
+.iphone-preview-shell .lg\:col-span-4,
+.iphone-preview-shell .lg\:col-span-5,
+.iphone-preview-shell .lg\:col-span-6,
+.iphone-preview-shell .lg\:col-span-7,
+.iphone-preview-shell .lg\:col-span-8,
+.iphone-preview-shell .md\:col-span-2,
+.phone-preview-shell .lg\:col-span-4,
+.phone-preview-shell .lg\:col-span-5,
+.phone-preview-shell .lg\:col-span-6,
+.phone-preview-shell .lg\:col-span-7,
+.phone-preview-shell .lg\:col-span-8,
+.phone-preview-shell .md\:col-span-2 {
+  grid-column: span 1 / span 1 !important;
+}
+
+.iphone-preview-shell .desktop-only-view,
+.phone-preview-shell .desktop-only-view {
+  display: none !important;
+}
+
+.iphone-preview-shell .mobile-only-view,
+.phone-preview-shell .mobile-only-view {
+  display: block !important;
+}
+
+.iphone-preview-shell .mobile-only-flex,
+.phone-preview-shell .mobile-only-flex {
+  display: flex !important;
+}
+
+.iphone-preview-shell .overflow-x-auto.lg\:flex-wrap,
+.phone-preview-shell .overflow-x-auto.lg\:flex-wrap {
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+}
+
+/* Comfortable touch height ONLY on primary action buttons, never inflating micro-pills or steppers */
+.iphone-preview-shell .btn-claret:not(.compact-pill),
+.iphone-preview-shell .btn-champagne:not(.compact-pill),
+.iphone-preview-shell .btn-sage:not(.compact-pill),
+.iphone-preview-shell .btn-parchment:not(.compact-pill) {
+  min-height: 36px;
+}
+
+@media (max-width: 767px) {
+  .desktop-only-view {
+    display: none !important;
+  }
+  .mobile-only-view {
+    display: block !important;
+  }
+  .mobile-only-flex {
+    display: flex !important;
+  }
+  .claret-velvet-hero,
+  .glass-dark-sapphire {
+    padding: 1rem;
+    border-radius: 18px;
+  }
+  .hero-clock-time {
+    font-size: 2rem;
+    line-height: 1;
+  }
+  .kpi-numeral {
+    font-size: 1.5rem;
+    line-height: 1;
+  }
+}
+
+@media (min-width: 768px) {
+  .mobile-only-view,
+  .mobile-only-flex {
+    display: none;
+  }
+}
+
+@layer utilities {
+  .pt-safe {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.font-arabic {
+  font-family: var(--font-arabic);
+  font-feature-settings: "kern" 1, "liga" 1;
+}
+
+/* Warm parchment scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(84, 22, 37, 0.16);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(84, 22, 37, 0.32);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes glass-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes accordion-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-glass-in {
+  animation: glass-fade-in 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-accordion {
+  animation: accordion-reveal 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-glass-in,
+  .animate-accordion {
+    animation: none;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  html,
+  body,
+  #root {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+  .parchment-canvas,
+  .overflow-y-auto,
+  .overflow-hidden {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  .glass-panel,
+  .glass-card,
+  .glass-dock,
+  .glass-surface,
+  .glass-inset,
+  .glass-tint-indigo,
+  .glass-tint-violet,
+  .glass-tint-sky {
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+    box-shadow: none !important;
+    border: 1px solid #e3dace !important;
+  }
+}

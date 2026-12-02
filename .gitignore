@@ -1,0 +1,14 @@
+node_modules
+dist
+.vercel
+.env
+.env.local
+.env.*.local
+.DS_Store
+tsconfig.tsbuildinfo
+
+# Client reference docs & design portfolio (kept local, excluded from deploy repo)
+WhyLine-Design-Portfolio/
+*.pdf
+whyline-project-brief.md
+17-app-concept-handoff.md
