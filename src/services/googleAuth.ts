@@ -389,6 +389,106 @@ export function waitForGoogleIdentityScript(timeoutMs = 8000): Promise<boolean> 
   });
 }
 
+const OAUTH_STATE_KEY = 'whyline_oauth_state';
+const OAUTH_NONCE_KEY = 'whyline_oauth_nonce';
+
+function generateRandomToken(byteLength = 16): string {
+  const bytes = new Uint8Array(byteLength);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < byteLength; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * Initiates standard Google OAuth 2.0 / OpenID Connect full-page redirect
+ * (`response_type=id_token`). Works reliably across iOS Safari, Safari Private Mode,
+ * in-app browsers, Chrome, and desktop without cross-origin iframes or popups.
+ */
+export function startGoogleOAuthRedirect(clientId: string): void {
+  const cleanClientId = clientId.trim();
+  if (!cleanClientId) {
+    throw new Error('Google OAuth Client ID is not configured.');
+  }
+
+  const state = generateRandomToken(16);
+  const nonce = generateRandomToken(16);
+  try {
+    sessionStorage.setItem(OAUTH_STATE_KEY, state);
+    sessionStorage.setItem(OAUTH_NONCE_KEY, nonce);
+  } catch {
+    // sessionStorage may be unavailable in restricted contexts
+  }
+
+  const redirectUri = window.location.origin;
+  const params = new URLSearchParams({
+    client_id: cleanClientId,
+    redirect_uri: redirectUri,
+    response_type: 'id_token',
+    scope: 'openid email profile',
+    nonce,
+    state,
+    prompt: 'select_account',
+  });
+
+  window.location.assign(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
+}
+
+export interface GoogleOAuthHashResult {
+  idToken?: string;
+  error?: string;
+}
+
+/**
+ * Extracts and clears `#id_token=...` or `#error=...` returned by Google's OAuth 2.0 redirect.
+ */
+export function consumeGoogleOAuthRedirectHash(): GoogleOAuthHashResult | null {
+  if (typeof window === 'undefined') return null;
+  const rawHash = window.location.hash || '';
+  if (!rawHash || rawHash.length <= 1) return null;
+
+  const params = new URLSearchParams(rawHash.slice(1));
+  const idToken = params.get('id_token')?.trim() || '';
+  const error = params.get('error')?.trim() || '';
+  const errorDesc = params.get('error_description')?.trim() || '';
+  const returnedState = params.get('state')?.trim() || '';
+
+  if (!idToken && !error) return null;
+
+  // Clean token/error out of URL immediately
+  try {
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  } catch {
+    // ignore history errors
+  }
+
+  let expectedState = '';
+  try {
+    expectedState = sessionStorage.getItem(OAUTH_STATE_KEY) || '';
+    sessionStorage.removeItem(OAUTH_STATE_KEY);
+    sessionStorage.removeItem(OAUTH_NONCE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+
+  if (error) {
+    if (error === 'access_denied') {
+      return { error: 'Google sign-in was cancelled. Please try again.' };
+    }
+    return { error: errorDesc || `Google sign-in failed (${error}).` };
+  }
+
+  if (expectedState && returnedState && expectedState !== returnedState) {
+    return { error: 'Sign-in session mismatch. Please tap Sign in with Google again.' };
+  }
+
+  return { idToken };
+}
+
 /**
  * Signs out the active user, disables GIS auto-select, and clears local session storage.
  */

@@ -7,18 +7,18 @@ import {
   Copy,
   KeyRound,
   Loader2,
-  RefreshCw,
   X,
 } from 'lucide-react';
 import {
   clearRuntimeGoogleClientId,
+  consumeGoogleOAuthRedirectHash,
   getEffectiveGoogleClientId,
   getEnvGoogleClientId,
   GoogleAuthUser,
   isLikelyGoogleClientId,
   saveRuntimeGoogleClientId,
+  startGoogleOAuthRedirect,
   verifyGoogleCredential,
-  waitForGoogleIdentityScript,
 } from '../../services/googleAuth';
 
 interface GoogleSignInPageProps {
@@ -46,14 +46,11 @@ export function GoogleSignInPage({ onAuthenticated }: GoogleSignInPageProps) {
   const [clientId, setClientId] = useState<string>(() => getEffectiveGoogleClientId());
   const [setupDrawerOpen, setSetupDrawerOpen] = useState<boolean>(false);
   const [draftClientId, setDraftClientId] = useState<string>(() => getEffectiveGoogleClientId());
-  const [gisState, setGisState] = useState<'idle' | 'loading' | 'ready' | 'unavailable'>('idle');
+  const [redirecting, setRedirecting] = useState<boolean>(false);
   const [verifying, setVerifying] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [copiedOrigin, setCopiedOrigin] = useState<boolean>(false);
-  const [renderNonce, setRenderNonce] = useState<number>(0);
 
-  const googleBtnHostRef = useRef<HTMLDivElement | null>(null);
-  const googleBtnWrapperRef = useRef<HTMLDivElement | null>(null);
   const onAuthenticatedRef = useRef(onAuthenticated);
   onAuthenticatedRef.current = onAuthenticated;
 
@@ -61,96 +58,59 @@ export function GoogleSignInPage({ onAuthenticated }: GoogleSignInPageProps) {
   const currentOrigin =
     typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173';
 
-  // Initialize Google Identity Services & render the real Google button whenever clientId is set
+  // Complete standard Google OAuth 2.0 full-page redirect when Google returns `#id_token=...`
   useEffect(() => {
-    if (!clientId) {
-      setGisState('idle');
+    const hashResult = consumeGoogleOAuthRedirectHash();
+    if (!hashResult) return;
+
+    if (hashResult.error) {
+      setErrorMessage(hashResult.error);
       return;
     }
 
+    if (!hashResult.idToken) return;
+
     let cancelled = false;
-    setGisState('loading');
+    setVerifying(true);
     setErrorMessage(null);
 
-    const mountGoogleButton = async () => {
-      const loaded = await waitForGoogleIdentityScript(8000);
-      if (cancelled) return;
-
-      const gis = window.google?.accounts?.id;
-      const host = googleBtnHostRef.current;
-      if (!loaded || !gis || !host) {
-        setGisState('unavailable');
-        return;
-      }
-
-      try {
-        gis.initialize({
-          client_id: clientId,
-          auto_select: false,
-          cancel_on_tap_outside: true,
-          context: 'signin',
-          ux_mode: 'popup',
-          itp_support: true,
-          callback: async (response) => {
-            if (cancelled) return;
-            if (!response?.credential) {
-              setErrorMessage('Google did not return an identity credential. Please try again.');
-              return;
-            }
-            setVerifying(true);
-            setErrorMessage(null);
-            try {
-              const user = await verifyGoogleCredential(response.credential, clientId);
-              if (!cancelled) {
-                onAuthenticatedRef.current(user);
-              }
-            } catch (err) {
-              if (!cancelled) {
-                setErrorMessage(
-                  err instanceof Error ? err.message : 'Unable to verify Google Sign-In.'
-                );
-              }
-            } finally {
-              if (!cancelled) {
-                setVerifying(false);
-              }
-            }
-          },
-        });
-
-        host.innerHTML = '';
-        const measuredWidth = googleBtnWrapperRef.current?.clientWidth || 340;
-        const safeWidth = Math.max(240, Math.min(360, Math.floor(measuredWidth)));
-
-        gis.renderButton(host, {
-          type: 'standard',
-          theme: 'outline',
-          size: 'large',
-          text: 'signin_with',
-          shape: 'rectangular',
-          logo_alignment: 'left',
-          width: safeWidth,
-        });
-
-        setGisState('ready');
-      } catch (err) {
+    void verifyGoogleCredential(hashResult.idToken, clientId || undefined)
+      .then((user) => {
         if (!cancelled) {
-          setGisState('unavailable');
+          onAuthenticatedRef.current(user);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
           setErrorMessage(
-            err instanceof Error
-              ? err.message
-              : 'Could not initialize Google Sign-In with this Client ID.'
+            err instanceof Error ? err.message : 'Unable to verify Google Sign-In. Please try again.'
           );
         }
-      }
-    };
-
-    void mountGoogleButton();
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setVerifying(false);
+        }
+      });
 
     return () => {
       cancelled = true;
     };
-  }, [clientId, renderNonce]);
+  }, [clientId]);
+
+  const handleGoogleSignInClick = () => {
+    if (!clientId) return;
+    setErrorMessage(null);
+    setRedirecting(true);
+    try {
+      startGoogleOAuthRedirect(clientId);
+    } catch (err) {
+      setRedirecting(false);
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Unable to start Google Sign-In. Please try again.'
+      );
+    }
+  };
 
   const handleSaveRuntimeClientId = (e: React.FormEvent) => {
     e.preventDefault();
@@ -163,7 +123,6 @@ export function GoogleSignInPage({ onAuthenticated }: GoogleSignInPageProps) {
     setClientId(saved);
     setSetupDrawerOpen(false);
     setErrorMessage(null);
-    setRenderNonce((n) => n + 1);
   };
 
   const handleClearRuntimeClientId = () => {
@@ -318,51 +277,50 @@ export function GoogleSignInPage({ onAuthenticated }: GoogleSignInPageProps) {
                   </div>
                 )}
 
-                {/* PRIMARY AREA: Real Google Identity Services Sign-In Button (when configured) */}
+                {/* PRIMARY AREA: Standard Google OAuth 2.0 Full-Page Redirect Button (100% iOS Safari & Mobile Reliable) */}
                 {clientId ? (
                   <div className="space-y-4">
-                    {/* Clean Minimal GIS Button Mount Container */}
-                    <div
-                      ref={googleBtnWrapperRef}
-                      className="relative flex min-h-[56px] w-full flex-col items-center justify-center rounded-2xl border border-[#C9A45C]/30 bg-white/95 px-4 py-3 shadow-[0_12px_32px_-16px_rgba(14,14,16,0.16)]"
+                    <button
+                      type="button"
+                      onClick={handleGoogleSignInClick}
+                      disabled={verifying || redirecting}
+                      className="group relative flex min-h-[54px] w-full items-center justify-center gap-3 rounded-2xl border border-[#D8D0C4] bg-white px-5 py-3.5 text-[14.5px] font-semibold text-[#111114] shadow-[0_12px_32px_-16px_rgba(14,14,16,0.18),inset_0_1px_0_rgba(255,255,255,1)] transition hover:border-[#C9A45C]/75 hover:bg-[#FCFBF8] hover:shadow-[0_16px_36px_-14px_rgba(14,14,16,0.22)] active:scale-[0.99] disabled:opacity-75 cursor-pointer"
                     >
-                      {verifying ? (
-                        <div className="flex items-center gap-2 py-1 text-[13px] font-semibold text-[#111114]">
-                          <Loader2 className="h-4 w-4 animate-spin text-[#9A742B]" />
-                          Verifying Google identity…
-                        </div>
+                      {verifying || redirecting ? (
+                        <>
+                          <Loader2 className="h-4.5 w-4.5 animate-spin text-[#9A742B]" />
+                          <span>
+                            {verifying ? 'Verifying Google account…' : 'Connecting to Google…'}
+                          </span>
+                        </>
                       ) : (
                         <>
-                          <div
-                            ref={googleBtnHostRef}
-                            className={`flex w-full items-center justify-center ${
-                              gisState === 'ready' ? 'opacity-100' : 'opacity-0 absolute'
-                            }`}
-                          />
-                          {gisState === 'loading' && (
-                            <div className="flex items-center gap-2 py-1 text-[12.5px] font-medium text-[#5C5750]">
-                              <Loader2 className="h-4 w-4 animate-spin text-[#C9A45C]" />
-                              Loading Google Sign-In…
-                            </div>
-                          )}
-                          {gisState === 'unavailable' && (
-                            <div className="flex flex-col items-center gap-2 py-1 text-center">
-                              <p className="text-[12px] font-medium text-[#5C5750]">
-                                Google Sign-In could not load (check network or ad blocker).
-                              </p>
-                              <button
-                                type="button"
-                                onClick={() => setRenderNonce((n) => n + 1)}
-                                className="btn-parchment compact-pill inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11.5px] font-semibold cursor-pointer"
-                              >
-                                <RefreshCw className="h-3.5 w-3.5 text-[#9A742B]" />
-                                Retry Google Sign-In
-                              </button>
-                            </div>
-                          )}
+                          <svg
+                            className="h-5 w-5 shrink-0"
+                            viewBox="0 0 24 24"
+                            aria-hidden="true"
+                          >
+                            <path
+                              fill="#4285F4"
+                              d="M23.745 12.27c0-.79-.07-1.54-.19-2.27h-11.3v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+                            />
+                            <path
+                              fill="#34A853"
+                              d="M12.255 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96h-3.98v3.09C3.515 21.3 7.565 24 12.255 24z"
+                            />
+                            <path
+                              fill="#FBBC05"
+                              d="M5.525 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62h-3.98a11.86 11.86 0 000 10.76l3.98-3.09z"
+                            />
+                            <path
+                              fill="#EA4335"
+                              d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0c-4.69 0-8.74 2.7-10.71 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+                            />
+                          </svg>
+                          <span>Sign in with Google</span>
                         </>
                       )}
-                    </div>
+                    </button>
 
                     {/* Runtime Client ID controls (only when configured via localStorage) */}
                     {isRuntimeOverride && (
