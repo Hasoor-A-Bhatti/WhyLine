@@ -19,9 +19,12 @@ import {
   MessageCircle,
   Mic,
   MicOff,
+  Pencil,
+  Plus,
   RefreshCw,
   ShieldCheck,
   Sparkles,
+  Trash2,
   Upload,
   Video,
   Volume2,
@@ -29,6 +32,7 @@ import {
 import {
   AccountRecord,
   DebriefRecord,
+  MeddpiccLetter,
   ReplyPointAssessment,
   SellerProfile,
 } from '../../types/whyline';
@@ -89,9 +93,8 @@ export function AeAfterMeetingStep({
     setSubTab(next);
     onSubTabChange?.(next);
   };
-  const [captureMode, setCaptureMode] = useState<DebriefRecord['mode']>(
-    account.debrief.mode || 'voice_note'
-  );
+  // Voice Note is always the clean default primary studio in Step 2A
+  const [captureMode, setCaptureMode] = useState<DebriefRecord['mode']>('voice_note');
   const [consentChecked, setConsentChecked] = useState(account.debrief.consentGiven);
   const [remoteTool, setRemoteTool] = useState(account.debrief.remoteTool || 'Teams');
   const [remotePaste, setRemotePaste] = useState('');
@@ -105,6 +108,8 @@ export function AeAfterMeetingStep({
   const [micMessage, setMicMessage] = useState<string | null>(null);
   const [debriefModeBadge, setDebriefModeBadge] = useState<'live' | 'fallback' | null>(null);
   const [recapLang, setRecapLang] = useState<'en' | 'ar'>('en');
+  const [isEditingRecap, setIsEditingRecap] = useState(false);
+  const [recapActioned, setRecapActioned] = useState(false);
   const [showBackTranslation, setShowBackTranslation] = useState(false);
   const [transcriptOpen, setTranscriptOpen] = useState<boolean>(
     () => (account.debrief.transcript?.length || 0) <= 220
@@ -137,6 +142,23 @@ export function AeAfterMeetingStep({
       setSubTab(initialSubTab);
     }
   }, [initialSubTab]);
+
+  useEffect(() => {
+    setCaptureMode('voice_note');
+    setConsentChecked(account.debrief.consentGiven);
+    setRemoteTool(account.debrief.remoteTool || 'Teams');
+    setPhotoName(account.debrief.photoFileName || '');
+    setReplyInput(account.recap.buyerReplyRaw || '');
+    setIsEditingRecap(false);
+    setRecapActioned(false);
+    setAppliedPointIds({});
+    setAppliedBanner(null);
+    setReplyParseNote(null);
+    setRecapStatusNote(null);
+    setMicMessage(null);
+    setSpokenConsentNoticeActive(Boolean(account.debrief.consentAudit?.spokenNoticePlayed));
+    consentAuditRef.current = account.debrief.consentAudit;
+  }, [account.id]);
 
   // Cleanup active mic tracks & recording timer on unmount
   useEffect(() => {
@@ -320,14 +342,14 @@ export function AeAfterMeetingStep({
         structuredSummary: res?.structuredSummary,
       });
       setDebriefModeBadge(res?.mode === 'live' ? 'live' : 'fallback');
-      setMicMessage(res?.note || 'Debrief extracted and queued for HubSpot Stage 1.');
+      setMicMessage(res?.note || 'Debrief extracted and queued for CRM Stage 1.');
     } catch (err) {
       commitDebriefAndSyncCrm(params.mode, params.fallbackTranscript, params.durationSec, params.extraRecord);
       setDebriefModeBadge('fallback');
       setMicMessage(
         err instanceof Error
           ? `${err.message} — saved debrief locally.`
-          : 'Debrief captured locally and synced to HubSpot Stage 1.'
+          : 'Debrief captured locally and queued for CRM Stage 1.'
       );
     } finally {
       setProcessingDebrief(false);
@@ -440,8 +462,112 @@ export function AeAfterMeetingStep({
     } catch {
       // ignore clipboard restriction
     }
+    setRecapActioned(true);
     setCopiedNotice(true);
     setTimeout(() => setCopiedNotice(false), 2000);
+  };
+
+  // E9: Inline Recap Wording Edits (English & Arabic)
+  const MEDDPICC_LETTERS: MeddpiccLetter[] = ['M', 'E', 'D1', 'D2', 'P', 'I', 'C1', 'C2'];
+
+  const handleUpdateRecapField = (
+    field: 'subjectEn' | 'subjectAr' | 'greetingEn' | 'greetingAr' | 'closingEn' | 'closingAr',
+    value: string
+  ) => {
+    setRecapActioned(true);
+    onUpdateAccount((acc) => ({
+      ...acc,
+      recap: {
+        ...acc.recap,
+        [field]: value,
+        nativeSpeakerReviewed: field.endsWith('Ar') ? false : acc.recap.nativeSpeakerReviewed,
+      },
+    }));
+  };
+
+  const handleUpdateRecapBullet = (pointId: string, lang: 'en' | 'ar', value: string) => {
+    setRecapActioned(true);
+    onUpdateAccount((acc) => ({
+      ...acc,
+      recap: {
+        ...acc.recap,
+        nativeSpeakerReviewed: lang === 'ar' ? false : acc.recap.nativeSpeakerReviewed,
+        points: acc.recap.points.map((pt) =>
+          pt.id === pointId
+            ? {
+                ...pt,
+                english: lang === 'en' ? value : pt.english,
+                arabic: lang === 'ar' ? value : pt.arabic,
+              }
+            : pt
+        ),
+      },
+    }));
+  };
+
+  const handleUpdateRecapBulletLetter = (pointId: string, letter: MeddpiccLetter) => {
+    onUpdateAccount((acc) => ({
+      ...acc,
+      recap: {
+        ...acc.recap,
+        points: acc.recap.points.map((pt) => (pt.id === pointId ? { ...pt, letter } : pt)),
+      },
+    }));
+  };
+
+  const handleAddRecapBullet = () => {
+    setRecapActioned(true);
+    const usedLetters = new Set(account.recap.points.map((p) => p.letter));
+    const nextLetter = MEDDPICC_LETTERS.find((l) => !usedLetters.has(l)) || 'M';
+    const newId = `rp-custom-${Date.now()}`;
+    onUpdateAccount((acc) => ({
+      ...acc,
+      recap: {
+        ...acc.recap,
+        nativeSpeakerReviewed: recapLang === 'ar' ? false : acc.recap.nativeSpeakerReviewed,
+        points: [
+          ...acc.recap.points,
+          {
+            id: newId,
+            letter: nextLetter,
+            english: recapLang === 'en' ? '' : 'New agreed priority or next step...',
+            arabic: recapLang === 'ar' ? '' : 'أولوية متفق عليها أو خطوة تالية...',
+            backTranslation: 'Custom point edited directly by seller.',
+            glossaryTerms: [],
+          },
+        ],
+      },
+    }));
+  };
+
+  const handleDeleteRecapBullet = (pointId: string) => {
+    setRecapActioned(true);
+    onUpdateAccount((acc) => ({
+      ...acc,
+      recap: {
+        ...acc.recap,
+        points: acc.recap.points.filter((pt) => pt.id !== pointId),
+      },
+    }));
+  };
+
+  const handleToggleEditRecap = () => {
+    if (isEditingRecap) {
+      // Trim completely blank custom bullets on exit so exports stay clean
+      onUpdateAccount((acc) => ({
+        ...acc,
+        recap: {
+          ...acc.recap,
+          points: acc.recap.points.filter(
+            (pt) => pt.english.trim().length > 0 || pt.arabic.trim().length > 0
+          ),
+        },
+      }));
+      setRecapActioned(true);
+      setIsEditingRecap(false);
+    } else {
+      setIsEditingRecap(true);
+    }
   };
 
   const recapSubject = recapLang === 'en' ? account.recap.subjectEn : account.recap.subjectAr;
@@ -669,126 +795,158 @@ export function AeAfterMeetingStep({
     }));
   };
 
-  const hasDebrief = Boolean(account.debrief.transcript);
-  const hasRecap = account.recap.points.length > 0;
-  const hasReply = account.recap.parsedPoints.length > 0;
+  const debriefDone = Boolean(account.debrief.transcript);
+  const recapReadyAndReviewed =
+    account.recap.points.length > 0 &&
+    (recapActioned || account.recap.nativeSpeakerReviewed || account.recap.parsedPoints.length > 0);
+  const replyVerified = account.recap.parsedPoints.length > 0;
 
   return (
     <div className="space-y-4">
-      {/* Crisp Parchment 3-Tab Segmented Bar — Always ONE crisp row on 430px & real mobile */}
-      <div className="glass-card flex flex-wrap items-center justify-between gap-2.5 rounded-2xl p-2.5 sm:p-3.5">
-        <div className="glass-pill grid grid-cols-3 keep-3-col w-full gap-1 rounded-xl p-1 lg:w-auto">
+      {/* Purpose-Driven 3-Step Horizontal Flow Strip (2A · 2B · 2C) */}
+      <div className="glass-card rounded-2xl p-2 sm:p-2.5">
+        <div className="grid grid-cols-3 keep-3-col gap-1.5 sm:gap-2">
           {(
             [
-              { id: 'debrief', num: 1, label: '1. Capture Debrief', short: '1. Debrief', done: hasDebrief },
-              { id: 'recap', num: 2, label: '2. Send Recap', short: '2. Recap', done: hasRecap },
-              { id: 'reply', num: 3, label: '3. Buyer Reply', short: '3. Reply', done: hasReply },
+              {
+                id: 'debrief',
+                code: '2A',
+                title: '2A · Capture Debrief',
+                shortTitle: '2A · Debrief',
+                sub: 'Record voice or add notes',
+                done: debriefDone,
+              },
+              {
+                id: 'recap',
+                code: '2B',
+                title: '2B · Edit & Send Recap',
+                shortTitle: '2B · Recap',
+                sub: 'Review EN / AR draft',
+                done: recapReadyAndReviewed,
+              },
+              {
+                id: 'reply',
+                code: '2C',
+                title: '2C · Verify Buyer Reply',
+                shortTitle: '2C · Reply',
+                sub: 'Confirm points in writing',
+                done: replyVerified,
+              },
             ] as const
-          ).map((t) => {
-            const active = subTab === t.id;
+          ).map((step) => {
+            const active = subTab === step.id;
             return (
               <button
-                key={t.id}
+                key={step.id}
                 type="button"
-                onClick={() => changeSubTab(t.id)}
-                className={`compact-pill inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[9px] px-2 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                onClick={() => changeSubTab(step.id)}
+                className={`group flex min-w-0 items-center gap-2 sm:gap-2.5 rounded-xl border px-2.5 py-2 sm:px-3.5 sm:py-2.5 text-left transition cursor-pointer ${
                   active
-                    ? 'btn-claret'
-                    : 'text-[#5c4c47] hover:text-[#1c1013]'
+                    ? 'btn-claret border-transparent'
+                    : 'border-[#DFD8CC] bg-[#FAF8F4]/80 text-[#5C5750] hover:border-[#C9A45C]/40 hover:bg-[#FAF8F4]'
                 }`}
               >
                 <span
-                  className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] text-[10px] font-bold ${
-                    active
-                      ? t.done
-                        ? 'bg-[#2f7b55] text-[#fdfaf5] ring-1 ring-[#7fe0ab]/45'
-                        : 'bg-white/20 text-[#fdfaf5]'
-                      : t.done
-                        ? 'bg-[#e7f2ec] text-[#1e5a3d] border border-[#bedbc9]'
-                        : 'bg-[#e8e0d3] text-[#6c5b55]'
+                  className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold transition ${
+                    step.done
+                      ? active
+                        ? 'bg-[#14533C] text-[#FAF8F4] ring-1 ring-[#6ED3A5]/45'
+                        : 'border border-[#14533C]/25 bg-[#EAF4EF] text-[#14533C]'
+                      : active
+                        ? 'border border-[#C9A45C]/35 bg-[#C9A45C]/20 text-[#E6CA8A]'
+                        : 'border border-[#C9A45C]/30 bg-[#FBF5E8] text-[#8A6520]'
                   }`}
                 >
-                  {t.done ? <Check className="h-2.5 w-2.5" /> : t.num}
+                  {step.done ? <Check className="h-3.5 w-3.5" /> : step.code}
                 </span>
-                <span className="mobile-only-view truncate">{t.short}</span>
-                <span className="desktop-only-view truncate">{t.label}</span>
+                <div className="min-w-0 flex-1">
+                  <div
+                    className={`truncate text-[11px] sm:text-xs font-bold leading-tight ${
+                      active ? 'text-[#FAF8F4]' : 'text-[#111114]'
+                    }`}
+                  >
+                    <span className="mobile-only-view">{step.shortTitle}</span>
+                    <span className="desktop-only-view">{step.title}</span>
+                  </div>
+                  <div
+                    className={`desktop-only-view mt-0.5 truncate text-[11px] leading-tight ${
+                      active ? 'text-[#C8C2B8]' : 'text-[#787168]'
+                    }`}
+                  >
+                    {step.sub}
+                  </div>
+                </div>
               </button>
             );
           })}
         </div>
-        <span className="desktop-only-view text-xs font-medium text-[#7c6b65]">
-          Stage 2 of 4 · Capture → Recap (EN/AR) → Verify reply
-        </span>
       </div>
 
-      {/* SECTION A: MULTI-MODE DEBRIEF */}
+      {/* SECTION 2A: CAPTURE DEBRIEF (Voice Note Default Front-and-Center — Zero Nested 4-Tab Bar!) */}
       {subTab === 'debrief' && (
       <div className="glass-card animate-glass-in rounded-2xl p-4 sm:p-6">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+        <div className="flex flex-wrap items-start justify-between gap-2.5">
           <div className="min-w-0">
             <span className="eyebrow-rule">
-              Stage 2 of 4 · After the Meeting
+              Step 2A · Capture Debrief
             </span>
-            <h2 className="font-display mt-1 text-2xl sm:text-[32px] font-bold leading-tight text-[#1c1013]">
-              Meeting Debrief
+            <h2 className="font-display mt-1 text-2xl sm:text-[30px] font-bold leading-tight text-[#111114]">
+              {captureMode === 'voice_note'
+                ? 'Voice Note Debrief'
+                : captureMode === 'consent_recording'
+                  ? 'Record Live Call (Consent)'
+                  : captureMode === 'photo_notes'
+                    ? 'Scan Handwritten Notes Photo'
+                    : 'Paste Call Transcript'}
             </h2>
-            <p className="mt-1 text-xs sm:text-sm text-[#6c5b55]">
-              Record a 60-second voice note, upload notebook photos, or paste a call transcript to structure priorities.
+            <p className="mt-1 text-xs sm:text-sm text-[#5C5750]">
+              {captureMode === 'voice_note'
+                ? 'Speak for 60 seconds after stepping out of the room — WhyLine structures buyer priorities, pains, and risks automatically.'
+                : captureMode === 'consent_recording'
+                  ? 'Explicit participant consent is required before recording — plays a spoken notice and logs timestamped audit metadata.'
+                  : captureMode === 'photo_notes'
+                    ? 'Snap or upload notebook photos from the meeting — unclear handwriting is flagged as [unclear], never guessed.'
+                    : 'Paste a transcript or summary from your call tool — WhyLine never joins live customer calls.'}
             </p>
           </div>
 
-          <div className="glass-pill flex max-w-full items-center gap-0.5 overflow-x-auto no-scrollbar whitespace-nowrap rounded-xl p-1 lg:shrink-0">
-            {(
-              [
-                ['voice_note', 'Voice note'],
-                ['consent_recording', 'Record Call (Consent)'],
-                ['photo_notes', 'Notes photo'],
-                ['remote_call', 'Remote call'],
-              ] as const
-            ).map(([m, label]) => (
-              <button
-                key={m}
-                type="button"
-                disabled={(isRecording || processingDebrief) && captureMode !== m}
-                title={isRecording ? 'Stop recording before switching capture mode' : undefined}
-                onClick={() => {
-                  if (isRecording || processingDebrief) return;
-                  setCaptureMode(m);
-                }}
-                className={`compact-pill shrink-0 whitespace-nowrap rounded-[9px] px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-                  captureMode === m ? 'btn-claret' : 'text-[#5c4c47] hover:text-[#1c1013]'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          {captureMode !== 'voice_note' && (
+            <button
+              type="button"
+              disabled={isRecording || processingDebrief}
+              onClick={() => setCaptureMode('voice_note')}
+              className="btn-parchment compact-pill inline-flex shrink-0 items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-xs font-semibold text-[#111114] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+            >
+              <ArrowLeft className="h-3.5 w-3.5 text-[#8A6520]" />
+              Back to Voice Note
+            </button>
+          )}
         </div>
 
-        {/* Voice-Note & Consent-Gated Recorder Studio Card in Deep Claret Velvet */}
+        {/* Voice-Note & Consent-Gated Recorder Studio Card in Piano-Lacquer Obsidian */}
         {(captureMode === 'voice_note' || captureMode === 'consent_recording') && (
-          <div className="claret-velvet-hero relative mt-3.5 overflow-hidden rounded-2xl p-4 sm:p-5 text-[#fdfaf5]">
+          <div className="claret-velvet-hero relative mt-3.5 overflow-hidden rounded-2xl p-4 sm:p-5 text-[#FAF8F4]">
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-[#2f7b55]/25 blur-3xl"
+              className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-[#14533C]/30 blur-3xl"
             />
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute bottom-0 left-1/4 h-24 w-44 bg-[#dec280]/15 blur-3xl"
+              className="pointer-events-none absolute bottom-0 left-1/4 h-24 w-44 bg-[#C9A45C]/18 blur-3xl"
             />
 
             <div className="relative flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                <span className="eyebrow-rule !text-[#e8d5c8]">
+                <span className="eyebrow-rule !text-[#E6CA8A]">
                   {captureMode === 'voice_note' ? 'GCC Voice-Note Studio' : 'Consent-Gated Studio'}
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-md border border-white/20 bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-[#f3e6df] backdrop-blur-md">
+                <span className="inline-flex items-center gap-1 rounded-md border border-[#C9A45C]/30 bg-[#18171B]/75 px-2 py-0.5 text-[10px] font-semibold text-[#E6CA8A] backdrop-blur-md">
                   AR / EN STT
                 </span>
               </div>
 
-              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[#6bd49c]/35 bg-[#2f7b55]/35 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#e6f7ee] backdrop-blur-md">
-                <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#7fe0ab]" />
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[#48B485]/35 bg-[#14533C]/45 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#EAF4EF] backdrop-blur-md">
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#6ED3A5]" />
                 {captureMode === 'consent_recording'
                   ? consentChecked
                     ? 'Consent verified'
@@ -797,43 +955,43 @@ export function AeAfterMeetingStep({
               </span>
             </div>
 
-            <p className="relative mt-1.5 text-xs leading-snug text-[#dfd0c8]">
+            <p className="relative mt-1.5 text-xs leading-snug text-[#C8C2B8]">
               {captureMode === 'voice_note'
-                ? 'Speak for 60s after stepping out of the room. Priorities, pains, and risks structure automatically.'
+                ? 'Speak naturally in Gulf Arabic, English, or mixed AR/EN. Priorities, pains, and risks structure automatically.'
                 : 'Requires explicit verbal or written participant consent. Plays a spoken notice & logs timestamped consent record.'}
             </p>
 
             {/* Consent Gate (Behaviour 3 + E8 Spoken Consent Notice & Audit Metadata) */}
             {captureMode === 'consent_recording' && (
               <div className="relative mt-3 space-y-2">
-                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#eedba6]/35 bg-black/25 p-3 text-xs text-[#f8efe6] backdrop-blur-md">
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#C9A45C]/35 bg-[#111114]/55 p-3 text-xs text-[#FAF8F4] backdrop-blur-md">
                   <input
                     type="checkbox"
                     checked={consentChecked}
                     onChange={(e) => setConsentChecked(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#eedba6] accent-[#dec280]"
+                    className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#C9A45C] accent-[#C9A45C]"
                   />
                   <span className="min-w-0 leading-snug">
-                    <strong className="text-[#eedba6]">Consent gate required:</strong> All participants gave explicit consent; stays in UAE private storage with zero AI training.
+                    <strong className="text-[#E6CA8A]">Consent gate required:</strong> All participants gave explicit consent; stays in UAE private storage with zero AI training.
                   </span>
                 </label>
 
                 {(spokenConsentNoticeActive || account.debrief.consentAudit) && (
                   <div className="claret-refracted-bar flex flex-wrap items-center justify-between gap-1.5 rounded-xl px-3 py-2 text-[11px]">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="inline-flex items-center gap-1 rounded-md border border-[#6bd49c]/40 bg-[#2f7b55]/45 px-2 py-0.5 text-[10px] font-bold text-[#ecfaf2]">
-                        <Volume2 className="h-3 w-3 text-[#7fe0ab]" />
+                      <span className="inline-flex items-center gap-1 rounded-md border border-[#48B485]/40 bg-[#14533C]/50 px-2 py-0.5 text-[10px] font-bold text-[#EAF4EF]">
+                        <Volume2 className="h-3 w-3 text-[#6ED3A5]" />
                         Spoken notice played
                       </span>
                       {account.debrief.consentAudit && (
-                        <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#f2e5dd]">
-                          <Clock className="h-3 w-3 text-[#eedba6]" />
+                        <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#FAF8F4]">
+                          <Clock className="h-3 w-3 text-[#E6CA8A]" />
                           {account.debrief.consentAudit.tickedAt}
                         </span>
                       )}
                     </div>
                     {account.debrief.consentAudit && (
-                      <span className="text-[10.5px] font-medium text-[#e5d5cd] truncate">
+                      <span className="text-[10.5px] font-medium text-[#C8C2B8] truncate">
                         {account.debrief.consentAudit.attendees}
                       </span>
                     )}
@@ -842,64 +1000,36 @@ export function AeAfterMeetingStep({
               </div>
             )}
 
-            {/* Studio Recording Controls — Record/Stop + Upload Notes Photo side-by-side */}
-            <div className="relative mt-3 grid grid-cols-2 keep-2-col gap-2 sm:flex sm:flex-wrap sm:items-center">
+            {/* Studio Recording Controls — Record/Stop + Upload Audio */}
+            <div className="relative mt-3.5 flex flex-wrap items-center gap-2">
               {!isRecording ? (
                 <button
                   type="button"
                   disabled={!canRecord || processingDebrief}
                   onClick={startRecording}
-                  className="btn-champagne inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[10px] px-3 sm:px-4 py-2 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                  className="btn-champagne inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
                 >
                   <Mic className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">
-                    {captureMode === 'voice_note' ? 'Record Voice' : 'Record (Consent)'}
+                  <span>
+                    {captureMode === 'voice_note' ? 'Record Voice Note' : 'Record Live Call (Consent)'}
                   </span>
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={stopRecording}
-                  className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[10px] border border-[#f0a3b5]/50 bg-[#9b1d39] px-3 sm:px-4 py-2 text-xs font-bold text-[#fdfaf5] shadow-lg hover:bg-[#b22343] cursor-pointer"
+                  className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[10px] border border-[#E88A98]/45 bg-[#8C2434] px-4 py-2 text-xs font-bold text-[#FAF8F4] shadow-lg hover:bg-[#A32B3D] cursor-pointer"
                 >
                   <MicOff className="h-3.5 w-3.5 shrink-0 animate-pulse" />
-                  <span className="truncate">Stop ({recordSeconds}s)</span>
+                  <span>Stop ({recordSeconds}s)</span>
                 </button>
               )}
 
-              <label className="inline-flex min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-white/22 bg-white/10 px-3 sm:px-3.5 py-2 text-xs font-semibold text-[#fdfaf5] backdrop-blur-md transition hover:bg-white/18">
-                <Camera className="h-3.5 w-3.5 shrink-0 text-[#eedba6]" />
-                <span className="truncate">Notes Photo</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  disabled={processingDebrief}
-                  className="hidden"
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = '';
-                    if (file) {
-                      setPhotoName(file.name);
-                      const base64 = await blobToBase64(file).catch(() => undefined);
-                      const fallback = `Extracted from handwritten notes (${file.name}): ${account.meetingPersona} confirmed priority pain; [unclear] budget line; next step send bilingual recap.`;
-                      await runLiveDebriefExtraction({
-                        mode: 'photo_notes',
-                        durationSec: 0,
-                        photoBase64: base64,
-                        photoMimeType: file.type || 'image/jpeg',
-                        extraRecord: { photoFileName: file.name },
-                        fallbackTranscript: fallback,
-                      });
-                    }
-                  }}
-                />
-              </label>
-
-              <label className="col-span-2 iphone-span-2 inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-white/16 bg-black/20 px-3 py-1.5 text-[11px] font-semibold text-[#f3e8e0] backdrop-blur-md transition hover:bg-white/15 sm:col-span-1">
+              <label className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-[#C9A45C]/30 bg-[#18171B]/75 px-3.5 py-2 text-xs font-semibold text-[#FAF8F4] backdrop-blur-md transition hover:border-[#C9A45C]/55 hover:bg-[#18171B]">
                 {processingDebrief ? (
-                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#eedba6]" />
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#E6CA8A]" />
                 ) : (
-                  <Upload className="h-3.5 w-3.5 shrink-0 text-[#eedba6]" />
+                  <Upload className="h-3.5 w-3.5 shrink-0 text-[#E6CA8A]" />
                 )}
                 <span>{processingDebrief ? 'Transcribing...' : 'Upload Audio (.m4a / .mp3)'}</span>
                 <input
@@ -927,14 +1057,14 @@ export function AeAfterMeetingStep({
             </div>
 
             {!canRecord && (
-              <p className="relative mt-2 text-[11px] font-semibold text-[#eedba6]">
+              <p className="relative mt-2 text-[11px] font-semibold text-[#E6CA8A]">
                 Tick the consent box above to unlock recording.
               </p>
             )}
             {isRecording && captureMode === 'consent_recording' && spokenConsentNoticeActive && (
               <div className="relative mt-2">
-                <span className="inline-flex items-center gap-1.5 rounded-md border border-[#6bd49c]/40 bg-[#2f7b55]/45 px-2.5 py-1 text-[11px] font-bold text-[#ecfaf2]">
-                  <Volume2 className="h-3.5 w-3.5 animate-pulse text-[#7fe0ab]" />
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-[#48B485]/40 bg-[#14533C]/50 px-2.5 py-1 text-[11px] font-bold text-[#EAF4EF]">
+                  <Volume2 className="h-3.5 w-3.5 animate-pulse text-[#6ED3A5]" />
                   Spoken consent notice played
                 </span>
               </div>
@@ -942,17 +1072,64 @@ export function AeAfterMeetingStep({
           </div>
         )}
 
+        {/* Quiet Secondary Switcher Strip — Replaces 3rd-Layer Competing Tabs */}
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-[#DFD8CC] bg-[#F5F1E9]/75 px-3 py-2 text-xs">
+          <span className="text-[11px] font-semibold text-[#787168] mr-1">
+            Or add notes another way:
+          </span>
+          {(
+            [
+              {
+                mode: 'consent_recording' as const,
+                label: 'Record Live Call (Consent)',
+                icon: ShieldCheck,
+              },
+              {
+                mode: 'photo_notes' as const,
+                label: 'Scan Notes Photo',
+                icon: Camera,
+              },
+              {
+                mode: 'remote_call' as const,
+                label: 'Paste Call Transcript',
+                icon: Video,
+              },
+            ] as const
+          ).map(({ mode, label, icon: Icon }) => {
+            const isCurrent = captureMode === mode;
+            return (
+              <button
+                key={mode}
+                type="button"
+                disabled={(isRecording || processingDebrief) && !isCurrent}
+                onClick={() => {
+                  if (isRecording || processingDebrief) return;
+                  setCaptureMode(isCurrent ? 'voice_note' : mode);
+                }}
+                className={`compact-pill inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                  isCurrent
+                    ? 'border-[#C9A45C]/50 bg-[#18171B] text-[#E6CA8A]'
+                    : 'border-[#DFD8CC] bg-[#FAF8F4] text-[#5C5750] hover:border-[#C9A45C]/45 hover:text-[#111114]'
+                }`}
+              >
+                <Icon className="h-3 w-3 shrink-0" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </div>
+
         {/* Photo of Handwritten Notes Mode */}
         {captureMode === 'photo_notes' && (
           <div className="mt-4 glass-inset rounded-2xl p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-bold text-[#1c1013]">
-                <Camera className="h-4 w-4 text-[#541625]" />
+              <div className="flex items-center gap-2 text-xs font-bold text-[#111114]">
+                <Camera className="h-4 w-4 text-[#9A742B]" />
                 Snap or Upload Handwritten Meeting Notes
               </div>
-              <span className="text-[11px] text-[#7c6b65]">Unclear words are marked [unclear] — never guessed.</span>
+              <span className="text-[11px] text-[#787168]">Unclear words are marked [unclear] — never guessed.</span>
             </div>
-            <label className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#541625]/30 bg-[#fffdf9] p-5 text-xs font-semibold text-[#541625] transition hover:bg-[#f7eef0]/60">
+            <label className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#C9A45C]/50 bg-[#FAF8F4] p-5 text-xs font-semibold text-[#8A6520] transition hover:bg-[#FBF5E8]/70">
               <ImagePlus className="h-5 w-5" />
               {photoName ? `Attached photo: ${photoName}` : 'Choose notebook photo (.jpg / .png / .heic)'}
               <input
@@ -986,8 +1163,8 @@ export function AeAfterMeetingStep({
         {captureMode === 'remote_call' && (
           <div className="mt-4 glass-inset rounded-2xl p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-bold text-[#1c1013]">
-                <Video className="h-4 w-4 text-[#541625]" />
+              <div className="flex items-center gap-2 text-xs font-bold text-[#111114]">
+                <Video className="h-4 w-4 text-[#9A742B]" />
                 Paste Transcript from Your Call Tool (WhyLine does not join calls)
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -997,7 +1174,7 @@ export function AeAfterMeetingStep({
                     type="button"
                     onClick={() => setRemoteTool(t)}
                     className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
-                      remoteTool === t ? 'btn-claret' : 'border border-[#dfd5c6] bg-[#fffdf9] text-[#5c4c47]'
+                      remoteTool === t ? 'btn-claret' : 'border border-[#DFD8CC] bg-[#FAF8F4] text-[#5C5750]'
                     }`}
                   >
                     {t}
@@ -1010,7 +1187,7 @@ export function AeAfterMeetingStep({
               value={remotePaste}
               onChange={(e) => setRemotePaste(e.target.value)}
               placeholder={`Paste ${remoteTool} transcript or summary notes here...`}
-              className="w-full rounded-xl border border-[#dfd5c6] bg-[#fffdf9] p-3 text-xs text-[#1c1013] outline-none focus:border-[#541625]/50"
+              className="w-full rounded-xl border border-[#DFD8CC] bg-[#FAF8F4] p-3 text-xs text-[#111114] outline-none focus:border-[#C9A45C]/70"
             />
             <div className="flex justify-end">
               <button
@@ -1035,8 +1212,8 @@ export function AeAfterMeetingStep({
         )}
 
         {processingDebrief && (
-          <div className="glass-tint-violet mt-3 flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-[#5c3e0d]">
-            <Loader2 className="h-4 w-4 animate-spin text-[#8f6920]" />
+          <div className="glass-tint-violet mt-3 flex items-center gap-2 rounded-xl border-[#C9A45C]/30 px-3.5 py-2.5 text-xs font-semibold text-[#8A6520]">
+            <Loader2 className="h-4 w-4 animate-spin text-[#9A742B]" />
             Running {sttLive || llmLive ? 'live STT & AI debrief extraction' : 'structured debrief extraction'}...
           </div>
         )}
@@ -1045,14 +1222,14 @@ export function AeAfterMeetingStep({
           <div
             className={`mt-3 flex flex-wrap items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
               debriefModeBadge === 'live'
-                ? 'glass-tint-sky border-[#bedbc9] text-[#1e5a3d]'
-                : 'glass-tint-violet border-[#e8d39f] text-[#5c3e0d]'
+                ? 'glass-tint-sky border-[#14533C]/25 text-[#14533C]'
+                : 'glass-tint-violet border-[#C9A45C]/35 text-[#8A6520]'
             }`}
           >
             {debriefModeBadge && (
               <span
                 className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                  debriefModeBadge === 'live' ? 'bg-[#2f7b55] text-white' : 'bg-[#541625] text-[#fdfaf5]'
+                  debriefModeBadge === 'live' ? 'bg-[#14533C] text-[#FAF8F4]' : 'bg-[#18171B] text-[#E6CA8A]'
                 }`}
               >
                 {debriefModeBadge === 'live' ? 'Live AI' : 'Smart Local'}
@@ -1066,12 +1243,12 @@ export function AeAfterMeetingStep({
         {account.debrief.transcript && (
           <div className="mt-5 grid gap-4 lg:grid-cols-2 items-start">
             {/* Compact Summary Chips & Priorities (Always right at top on mobile/iPhone) */}
-            <div className="glass-inset rounded-2xl p-4 space-y-3">
+            <div className="glass-inset rounded-2xl border-[#C9A45C]/28 p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#541625]">
+                <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#8A6520]">
                   Structured Debrief Summary (Stage 1: Rep Says)
                 </div>
-                <span className="text-[10px] font-semibold text-[#7c6b65]">
+                <span className="text-[10px] font-semibold text-[#787168]">
                   Confirmed · Rejected · Open
                 </span>
               </div>
@@ -1102,16 +1279,16 @@ export function AeAfterMeetingStep({
                     {derivedChips.map((chip, idx) => {
                       const style =
                         chip.status === 'Confirmed'
-                          ? 'border-[#bedbc9] bg-[#eaf4ee] text-[#1e5a3d]'
+                          ? 'border-[#14533C]/25 bg-[#EAF4EF] text-[#14533C]'
                           : chip.status === 'Rejected'
-                            ? 'border-[#e6c5ce] bg-[#faecef] text-[#7c2238]'
-                            : 'border-[#e8d39f] bg-[#faf2de] text-[#6d4d12]';
+                            ? 'border-[#8C2434]/22 bg-[#FAF0F1] text-[#8C2434]'
+                            : 'border-[#C9A45C]/35 bg-[#FBF5E8] text-[#8A6520]';
                       const pill =
                         chip.status === 'Confirmed'
-                          ? 'bg-[#2f7b55] text-white'
+                          ? 'bg-[#14533C] text-[#FAF8F4]'
                           : chip.status === 'Rejected'
-                            ? 'bg-[#8a223a] text-[#fdfaf5]'
-                            : 'bg-[#b38225] text-white';
+                            ? 'bg-[#8C2434] text-[#FAF8F4]'
+                            : 'bg-[#9A742B] text-[#FAF8F4]';
                       return (
                         <div
                           key={`${chip.status}-${idx}`}
@@ -1129,26 +1306,26 @@ export function AeAfterMeetingStep({
               })()}
 
               <div>
-                <div className="text-xs font-bold text-[#1c1013]">Buyer Priorities</div>
-                <ul className="mt-1 space-y-1 text-xs text-[#4b3b36]">
+                <div className="text-xs font-bold text-[#111114]">Buyer Priorities</div>
+                <ul className="mt-1 space-y-1 text-xs text-[#5C5750]">
                   {account.debrief.structuredSummary.buyerPriorities.map((p, i) => (
                     <li key={i} className="flex items-start gap-1.5">
-                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#2f7b55]" /> {p}
+                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#14533C]" /> {p}
                     </li>
                   ))}
                 </ul>
               </div>
               <div>
-                <div className="text-xs font-bold text-[#1c1013]">Commitments &amp; Open Risks</div>
-                <ul className="mt-1 space-y-1 text-xs text-[#4b3b36]">
+                <div className="text-xs font-bold text-[#111114]">Commitments &amp; Open Risks</div>
+                <ul className="mt-1 space-y-1 text-xs text-[#5C5750]">
                   {account.debrief.structuredSummary.commitments.map((c, i) => (
                     <li key={i} className="flex items-start gap-1.5">
-                      <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#541625]" /> {c}
+                      <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#9A742B]" /> {c}
                     </li>
                   ))}
                   {account.debrief.structuredSummary.openRisks.map((r, i) => (
-                    <li key={i} className="flex items-start gap-1.5 text-[#835e18]">
-                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#b38225]" /> {r}
+                    <li key={i} className="flex items-start gap-1.5 text-[#8A6520]">
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#9A742B]" /> {r}
                     </li>
                   ))}
                 </ul>
@@ -1161,46 +1338,46 @@ export function AeAfterMeetingStep({
                 type="button"
                 onClick={() => setTranscriptOpen((v) => !v)}
                 aria-expanded={transcriptOpen}
-                className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left transition hover:bg-[#fffdf9]/70 cursor-pointer"
+                className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left transition hover:bg-[#FAF8F4]/70 cursor-pointer"
               >
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#7c6b65]">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#787168]">
                     <span>Raw Transcript</span>
-                    <span className="rounded-md border border-[#e4cfd4] bg-[#f7eef0] px-2 py-0.5 text-[10px] font-semibold normal-case tracking-normal text-[#541625]">
+                    <span className="rounded-md border border-[#C9A45C]/30 bg-[#FBF5E8] px-2 py-0.5 text-[10px] font-semibold normal-case tracking-normal text-[#8A6520]">
                       {account.debrief.languageDetected}
                     </span>
                   </div>
-                  <div className="mt-0.5 text-[11px] text-[#8c7b74] tabular-nums">
+                  <div className="mt-0.5 text-[11px] text-[#787168] tabular-nums">
                     {account.debrief.durationSec}s · {account.debrief.recordedAt}
                   </div>
                 </div>
-                <span className="btn-parchment inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[#541625]">
+                <span className="btn-parchment inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[#111114]">
                   {transcriptOpen ? 'Hide' : 'Read'}
-                  {transcriptOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                  {transcriptOpen ? <ChevronUp className="h-3.5 w-3.5 text-[#8A6520]" /> : <ChevronDown className="h-3.5 w-3.5 text-[#8A6520]" />}
                 </span>
               </button>
 
               {account.debrief.consentAudit && (
-                <div className="mx-4 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-[#bedbc9] bg-[#eaf4ee] px-3 py-1.5 text-[11px] text-[#1e5a3d]">
-                  <Volume2 className="h-3.5 w-3.5 shrink-0 text-[#2f7b55]" />
+                <div className="mx-4 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-[#14533C]/25 bg-[#EAF4EF] px-3 py-1.5 text-[11px] text-[#14533C]">
+                  <Volume2 className="h-3.5 w-3.5 shrink-0 text-[#19674B]" />
                   <span className="font-semibold">Consent audit:</span>
                   <span>{account.debrief.consentAudit.tickedAt}</span>
-                  <span className="text-[#236142]">· {account.debrief.consentAudit.attendees}</span>
+                  <span className="text-[#19674B]">· {account.debrief.consentAudit.attendees}</span>
                 </div>
               )}
 
               {transcriptOpen ? (
-                <div className="animate-accordion border-t border-[#e3dace] px-4 pb-4 pt-3">
+                <div className="animate-accordion border-t border-[#DFD8CC] px-4 pb-4 pt-3">
                   <p
                     dir="auto"
-                    className="font-arabic text-sm leading-relaxed text-[#1c1013]"
+                    className="font-arabic text-sm leading-relaxed text-[#111114]"
                   >
                     {account.debrief.transcript}
                   </p>
                 </div>
               ) : (
-                <div className="border-t border-[#e3dace] px-4 py-2.5">
-                  <p dir="auto" className="font-arabic line-clamp-2 text-xs text-[#6c5b55]">
+                <div className="border-t border-[#DFD8CC] px-4 py-2.5">
+                  <p dir="auto" className="font-arabic line-clamp-2 text-xs text-[#5C5750]">
                     {account.debrief.transcript}
                   </p>
                 </div>
@@ -1218,47 +1395,47 @@ export function AeAfterMeetingStep({
                 type="button"
                 onClick={() => setAuditPointsOpen((v) => !v)}
                 aria-expanded={auditPointsOpen}
-                className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-left transition hover:bg-[#fffdf9]/70 cursor-pointer"
+                className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-left transition hover:bg-[#FAF8F4]/70 cursor-pointer"
               >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#5c4c47]">
+                  <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#5C5750]">
                     Audit Extracted Points ({account.debrief.tookItems.length})
                   </span>
-                  <span className="rounded-md border border-[#e4cfd4] bg-[#f7eef0] px-2 py-0.5 text-[10px] font-bold text-[#541625] tabular-nums">
+                  <span className="rounded-md border border-[#C9A45C]/35 bg-[#FBF5E8] px-2 py-0.5 text-[10px] font-bold text-[#8A6520] tabular-nums">
                     {buyerSaidCount} Buyer said
                   </span>
-                  <span className="rounded-md border border-[#e8d39f] bg-[#faf2de] px-2 py-0.5 text-[10px] font-bold text-[#835e18] tabular-nums">
+                  <span className="rounded-md border border-[#DFD8CC] bg-[#F5F1E9] px-2 py-0.5 text-[10px] font-bold text-[#5C5750] tabular-nums">
                     {guessCount} Still a guess
                   </span>
                 </div>
-                <span className="btn-parchment inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[#541625]">
+                <span className="btn-parchment inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[#111114]">
                   {auditPointsOpen ? 'Collapse' : 'Audit points'}
-                  {auditPointsOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                  {auditPointsOpen ? <ChevronUp className="h-3.5 w-3.5 text-[#8A6520]" /> : <ChevronDown className="h-3.5 w-3.5 text-[#8A6520]" />}
                 </span>
               </button>
 
               {auditPointsOpen && (
-                <div className="animate-accordion border-t border-[#e3dace] p-3.5 space-y-2">
-                  <div className="text-[11px] text-[#7c6b65]">
-                    Tap any pill to toggle between <strong className="text-[#1c1013]">Buyer said</strong> and <strong className="text-[#1c1013]">Still a guess</strong>.
+                <div className="animate-accordion border-t border-[#DFD8CC] p-3.5 space-y-2">
+                  <div className="text-[11px] text-[#787168]">
+                    Tap any pill to toggle between <strong className="text-[#111114]">Buyer said</strong> and <strong className="text-[#111114]">Still a guess</strong>.
                   </div>
                   <div className="grid gap-2 md:grid-cols-2">
                     {account.debrief.tookItems.map((item) => (
-                      <div key={item.id} className="rounded-xl border border-[#e3dace] bg-[#fffdf9] flex items-start gap-2.5 p-3 text-xs">
+                      <div key={item.id} className="rounded-xl border border-[#DFD8CC] bg-[#FAF8F4] flex items-start gap-2.5 p-3 text-xs">
                         <button
                           type="button"
                           onClick={() => handleToggleTookTag(item.id)}
                           className={`compact-pill shrink-0 rounded-md border px-2.5 py-0.5 text-[10px] font-bold transition cursor-pointer ${
                             item.tag === 'Buyer said'
-                              ? 'border-[#e4cfd4] bg-[#f7eef0] text-[#541625]'
-                              : 'border-[#e8d39f] bg-[#faf2de] text-[#835e18]'
+                              ? 'border-[#C9A45C]/40 bg-[#FBF5E8] text-[#8A6520]'
+                              : 'border-[#DFD8CC] bg-[#F5F1E9] text-[#5C5750]'
                           }`}
                           title="Click to toggle Buyer said / Still a guess"
                         >
                           {item.tag}
                         </button>
-                        <div className="text-[#4b3b36] leading-snug">
-                          <strong className="text-[#1c1013]">{item.field}:</strong> {item.text}
+                        <div className="text-[#5C5750] leading-snug">
+                          <strong className="text-[#111114]">{item.field}:</strong> {item.text}
                         </div>
                       </div>
                     ))}
@@ -1268,50 +1445,68 @@ export function AeAfterMeetingStep({
             </div>
           );
         })()}
-        <div className="mt-5 flex items-center justify-end border-t border-[#e3dace] pt-4">
+        <div className="mt-5 flex items-center justify-end border-t border-[#DFD8CC] pt-4">
           <button
             type="button"
             onClick={() => changeSubTab('recap')}
             className="btn-sage inline-flex items-center gap-2 rounded-[10px] px-5 py-2.5 text-xs font-semibold cursor-pointer"
           >
-            Continue to Send Recap <ArrowRight className="h-3.5 w-3.5" />
+            Continue to Edit &amp; Send Recap <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
       )}
 
-      {/* SECTION B: BILINGUAL RECAP (EN / AR RTL + BACK-TRANSLATION + SIDE-BY-SIDE CONFIRMATION LADDER) */}
+      {/* SECTION 2B: EDIT & SEND RECAP (EN / AR RTL + INLINE EDITING E9 + BACK-TRANSLATION + SIDE-BY-SIDE CONFIRMATION LADDER) */}
       {subTab === 'recap' && (
       <div className="animate-glass-in grid items-start gap-4 lg:grid-cols-12">
         <div className="glass-card rounded-2xl p-4 sm:p-6 lg:col-span-8">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <span className="eyebrow-rule">Step 2 of 3 · Bilingual Follow-Up Draft</span>
+            <span className="eyebrow-rule">Step 2B · Edit &amp; Send Recap</span>
             <div className="mt-1 flex flex-wrap items-center gap-2">
-              <h2 className="font-display text-2xl sm:text-[28px] font-bold leading-tight text-[#1c1013]">Bilingual Follow-Up Recap</h2>
+              <h2 className="font-display text-2xl sm:text-[28px] font-bold leading-tight text-[#111114]">Bilingual Follow-Up Recap</h2>
               <span
                 title="Behaviour 4: WhyLine prepares the draft; you review and send from your own Gmail, Outlook, or WhatsApp."
-                className="inline-flex items-center gap-1 rounded-md border border-[#bedbc9] bg-[#eaf4ee] px-2 py-0.5 text-[10.5px] font-semibold text-[#1e5a3d]"
+                className="inline-flex items-center gap-1 rounded-md border border-[#14533C]/25 bg-[#EAF4EF] px-2 py-0.5 text-[10.5px] font-semibold text-[#14533C]"
               >
-                <ShieldCheck className="h-3 w-3 shrink-0 text-[#2f7b55]" /> Never sent automatically
+                <ShieldCheck className="h-3 w-3 shrink-0 text-[#19674B]" /> Never sent automatically
               </span>
             </div>
-            <p className="mt-1 text-xs sm:text-sm text-[#6c5b55]">
-              Review the English and RTL Arabic draft, then open it in Gmail, Outlook, or WhatsApp to send yourself.
+            <p className="mt-1 text-xs sm:text-sm text-[#5C5750]">
+              Review or fine-tune the English and RTL Arabic draft, then open it in Gmail, Outlook, or WhatsApp to send yourself.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={handleToggleEditRecap}
+              className={`compact-pill inline-flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[11px] sm:text-xs font-semibold transition cursor-pointer ${
+                isEditingRecap ? 'btn-sage' : 'btn-parchment text-[#111114]'
+              }`}
+            >
+              {isEditingRecap ? (
+                <>
+                  <Check className="h-3.5 w-3.5" /> Done Editing
+                </>
+              ) : (
+                <>
+                  <Pencil className="h-3.5 w-3.5 text-[#8A6520]" /> Edit Wording
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
               disabled={regeneratingRecap}
               onClick={handleRegenerateRecap}
-              className="btn-parchment compact-pill inline-flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-[#541625] cursor-pointer disabled:opacity-50"
+              className="btn-parchment compact-pill inline-flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-[#111114] cursor-pointer disabled:opacity-50"
             >
               {regeneratingRecap ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#8A6520]" />
               ) : (
-                <RefreshCw className="h-3.5 w-3.5" />
+                <RefreshCw className="h-3.5 w-3.5 text-[#8A6520]" />
               )}
               {regeneratingRecap ? 'Regenerating...' : 'Regenerate EN/AR'}
             </button>
@@ -1321,7 +1516,7 @@ export function AeAfterMeetingStep({
                 type="button"
                 onClick={() => setRecapLang('en')}
                 className={`compact-pill rounded-[9px] px-3 sm:px-4 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                  recapLang === 'en' ? 'btn-claret' : 'text-[#5c4c47] hover:text-[#1c1013]'
+                  recapLang === 'en' ? 'btn-claret' : 'text-[#5C5750] hover:text-[#111114]'
                 }`}
               >
                 English
@@ -1330,7 +1525,7 @@ export function AeAfterMeetingStep({
                 type="button"
                 onClick={() => setRecapLang('ar')}
                 className={`compact-pill inline-flex items-center gap-1 rounded-[9px] px-3 sm:px-4 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                  recapLang === 'ar' ? 'btn-claret' : 'text-[#5c4c47] hover:text-[#1c1013]'
+                  recapLang === 'ar' ? 'btn-claret' : 'text-[#5C5750] hover:text-[#111114]'
                 }`}
               >
                 <Languages className="h-3.5 w-3.5" /> العربية (RTL)
@@ -1343,14 +1538,14 @@ export function AeAfterMeetingStep({
           <div
             className={`mt-3 flex flex-wrap items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-medium ${
               recapModeBadge === 'live'
-                ? 'glass-tint-sky border-[#bedbc9] text-[#1e5a3d]'
-                : 'glass-tint-violet border-[#e8d39f] text-[#5c3e0d]'
+                ? 'glass-tint-sky border-[#14533C]/25 text-[#14533C]'
+                : 'glass-tint-violet border-[#C9A45C]/35 text-[#8A6520]'
             }`}
           >
             {recapModeBadge && (
               <span
                 className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                  recapModeBadge === 'live' ? 'bg-[#2f7b55] text-white' : 'bg-[#541625] text-[#fdfaf5]'
+                  recapModeBadge === 'live' ? 'bg-[#14533C] text-[#FAF8F4]' : 'bg-[#18171B] text-[#E6CA8A]'
                 }`}
               >
                 {recapModeBadge === 'live' ? 'Live AI' : 'Smart Local'}
@@ -1360,48 +1555,187 @@ export function AeAfterMeetingStep({
           </div>
         )}
 
-        {/* Recap Preview Card */}
+        {isEditingRecap && (
+          <div className="glass-tint-sky mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#14533C]/25 px-3.5 py-2 text-xs text-[#14533C]">
+            <span>
+              <strong>Inline edit active ({recapLang === 'en' ? 'English' : 'العربية'}):</strong>{' '}
+              Every edit saves directly into your draft and exports immediately to Copy, Gmail, Outlook, and WhatsApp.
+            </span>
+          </div>
+        )}
+
+        {/* Recap Preview / Inline-Editable Card (Roadmap E9) */}
         <div
           dir={recapLang === 'ar' ? 'rtl' : 'ltr'}
-          className={`glass-inset mt-3.5 rounded-2xl p-3.5 sm:p-5 ${recapLang === 'ar' ? 'font-arabic text-right' : ''}`}
+          className={`glass-inset mt-3.5 rounded-2xl border-[#C9A45C]/28 p-3.5 sm:p-5 ${recapLang === 'ar' ? 'font-arabic text-right' : ''}`}
         >
-          <div className="border-b border-[#e3dace] pb-2 text-xs font-bold text-[#6c5b55] break-words">
-            {recapLang === 'en' ? 'Subject: ' : 'الموضوع: '}
-            <span className="text-[#1c1013]">{recapSubject}</span>
+          {/* Subject */}
+          <div className="border-b border-[#DFD8CC] pb-2.5 text-xs font-bold text-[#5C5750] break-words">
+            {isEditingRecap ? (
+              <label className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+                <span className="shrink-0">{recapLang === 'en' ? 'Subject:' : 'الموضوع:'}</span>
+                <input
+                  type="text"
+                  value={recapLang === 'en' ? account.recap.subjectEn : account.recap.subjectAr}
+                  onChange={(e) =>
+                    handleUpdateRecapField(
+                      recapLang === 'en' ? 'subjectEn' : 'subjectAr',
+                      e.target.value
+                    )
+                  }
+                  className="w-full rounded-lg border border-[#DFD8CC] bg-[#FAF8F4] px-2.5 py-1.5 text-xs font-semibold text-[#111114] outline-none focus:border-[#C9A45C]/70 focus:ring-2 focus:ring-[#C9A45C]/15"
+                />
+              </label>
+            ) : (
+              <>
+                {recapLang === 'en' ? 'Subject: ' : 'الموضوع: '}
+                <span className="text-[#111114]">{recapSubject}</span>
+              </>
+            )}
           </div>
-          <p className="mt-2.5 text-xs sm:text-sm leading-relaxed text-[#4b3b36] break-words">
-            {recapLang === 'en' ? account.recap.greetingEn : account.recap.greetingAr}
-          </p>
-          <ol className="mt-2.5 space-y-2 text-xs sm:text-sm leading-relaxed text-[#1c1013]">
+
+          {/* Greeting */}
+          {isEditingRecap ? (
+            <textarea
+              rows={2}
+              value={recapLang === 'en' ? account.recap.greetingEn : account.recap.greetingAr}
+              onChange={(e) =>
+                handleUpdateRecapField(
+                  recapLang === 'en' ? 'greetingEn' : 'greetingAr',
+                  e.target.value
+                )
+              }
+              aria-label={recapLang === 'en' ? 'English greeting' : 'Arabic greeting'}
+              className="mt-2.5 w-full rounded-xl border border-[#DFD8CC] bg-[#FAF8F4] p-2.5 text-xs sm:text-sm leading-relaxed text-[#5C5750] outline-none focus:border-[#C9A45C]/70 focus:ring-2 focus:ring-[#C9A45C]/15"
+            />
+          ) : (
+            <p className="mt-2.5 text-xs sm:text-sm leading-relaxed text-[#5C5750] break-words">
+              {recapLang === 'en' ? account.recap.greetingEn : account.recap.greetingAr}
+            </p>
+          )}
+
+          {/* Bullets (Inline-Editable for both EN and AR) */}
+          <ol className="mt-2.5 space-y-2 text-xs sm:text-sm leading-relaxed text-[#111114]">
             {account.recap.points.map((pt, idx) => (
-              <li key={pt.id} className="rounded-xl bg-[#fffdf9] p-2.5 sm:p-3 border border-[#e3dace]">
+              <li
+                key={pt.id}
+                onClick={!isEditingRecap ? () => setIsEditingRecap(true) : undefined}
+                title={!isEditingRecap ? 'Click to edit wording inline' : undefined}
+                className={`rounded-xl bg-[#FAF8F4] p-2.5 sm:p-3 border transition ${
+                  isEditingRecap
+                    ? 'border-[#C9A45C]/50 ring-1 ring-[#C9A45C]/18'
+                    : 'border-[#DFD8CC] hover:border-[#C9A45C]/45 cursor-pointer group'
+                }`}
+              >
                 <div className="flex items-start gap-2">
-                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#f5e7eb] text-[11px] font-bold text-[#541625]">
+                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-[#C9A45C]/35 bg-[#18171B] text-[11px] font-bold text-[#E6CA8A] mt-0.5">
                     {idx + 1}
                   </span>
-                  <span className="min-w-0 flex-1 break-words">{recapLang === 'en' ? pt.english : pt.arabic}</span>
-                  <span className="shrink-0 rounded-md border border-[#dfd5c6] bg-[#f4efe6] px-1.5 py-0.5 text-[10px] font-bold text-[#5c4c47]">
-                    {pt.letter}
-                  </span>
+
+                  {isEditingRecap ? (
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <textarea
+                        rows={2}
+                        dir={recapLang === 'ar' ? 'rtl' : 'ltr'}
+                        value={recapLang === 'en' ? pt.english : pt.arabic}
+                        onChange={(e) => handleUpdateRecapBullet(pt.id, recapLang, e.target.value)}
+                        placeholder={
+                          recapLang === 'en'
+                            ? 'Write recap priority or commitment...'
+                            : 'اكتب الأولوية أو الخطوة المتفق عليها...'
+                        }
+                        className="w-full rounded-lg border border-[#DFD8CC] bg-[#F5F1E9] px-2.5 py-1.5 text-xs sm:text-sm leading-relaxed text-[#111114] outline-none focus:border-[#C9A45C]/70 focus:bg-[#FAF8F4]"
+                      />
+                    </div>
+                  ) : (
+                    <span className="min-w-0 flex-1 break-words">
+                      {recapLang === 'en' ? pt.english : pt.arabic}
+                    </span>
+                  )}
+
+                  {isEditingRecap ? (
+                    <div className="flex shrink-0 items-center gap-1">
+                      <select
+                        aria-label={`Qualification letter for bullet ${idx + 1}`}
+                        value={pt.letter}
+                        onChange={(e) =>
+                          handleUpdateRecapBulletLetter(pt.id, e.target.value as MeddpiccLetter)
+                        }
+                        className="rounded-md border border-[#DFD8CC] bg-[#F5F1E9] px-1.5 py-1 text-[10.5px] font-bold text-[#111114] outline-none focus:border-[#C9A45C]/70 cursor-pointer"
+                      >
+                        {MEDDPICC_LETTERS.map((l) => (
+                          <option key={l} value={l}>
+                            {l}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteRecapBullet(pt.id)}
+                        aria-label={`Delete bullet ${idx + 1}`}
+                        title="Remove bullet"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#8C2434]/22 bg-[#FAF0F1] text-[#8C2434] transition hover:bg-[#F5E0E3] cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span className="rounded-md border border-[#DFD8CC] bg-[#F5F1E9] px-1.5 py-0.5 text-[10px] font-bold text-[#5C5750]">
+                        {pt.letter}
+                      </span>
+                      <Pencil className="h-3 w-3 text-[#787168] opacity-0 transition group-hover:opacity-100" />
+                    </div>
+                  )}
                 </div>
               </li>
             ))}
           </ol>
-          <p className="mt-2.5 text-xs sm:text-sm text-[#4b3b36] break-words">
-            {recapLang === 'en' ? account.recap.closingEn : account.recap.closingAr}
-          </p>
+
+          {isEditingRecap && (
+            <div className="mt-2.5 flex justify-start">
+              <button
+                type="button"
+                onClick={handleAddRecapBullet}
+                className="btn-parchment compact-pill inline-flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-xs font-semibold text-[#111114] cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5 text-[#8A6520]" />
+                {recapLang === 'en' ? 'Add Bullet' : 'إضافة نقطة'}
+              </button>
+            </div>
+          )}
+
+          {/* Closing */}
+          {isEditingRecap ? (
+            <textarea
+              rows={2}
+              value={recapLang === 'en' ? account.recap.closingEn : account.recap.closingAr}
+              onChange={(e) =>
+                handleUpdateRecapField(
+                  recapLang === 'en' ? 'closingEn' : 'closingAr',
+                  e.target.value
+                )
+              }
+              aria-label={recapLang === 'en' ? 'English closing' : 'Arabic closing'}
+              className="mt-2.5 w-full rounded-xl border border-[#DFD8CC] bg-[#FAF8F4] p-2.5 text-xs sm:text-sm leading-relaxed text-[#5C5750] outline-none focus:border-[#C9A45C]/70 focus:ring-2 focus:ring-[#C9A45C]/15"
+            />
+          ) : (
+            <p className="mt-2.5 text-xs sm:text-sm text-[#5C5750] break-words">
+              {recapLang === 'en' ? account.recap.closingEn : account.recap.closingAr}
+            </p>
+          )}
         </div>
 
         {/* Arabic Standard Spec 09 Back-Translation Verification (Collapsed by default) */}
         {recapLang === 'ar' && (
-          <div className="glass-tint-violet mt-4 rounded-2xl p-3.5 sm:p-4">
+          <div className="glass-tint-violet mt-4 rounded-2xl border-[#C9A45C]/30 p-3.5 sm:p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-bold text-[#5c3e0d]">
-                <Languages className="h-4 w-4 shrink-0 text-[#8f6920]" />
+              <div className="flex items-center gap-2 text-xs font-bold text-[#8A6520]">
+                <Languages className="h-4 w-4 shrink-0 text-[#9A742B]" />
                 Arabic Accuracy Check (Glossary &amp; Back-Translation)
               </div>
               <div className="flex flex-wrap items-center gap-2.5">
-                <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-[#5c3e0d]">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-[#8A6520]">
                   <input
                     type="checkbox"
                     checked={account.recap.nativeSpeakerReviewed}
@@ -1411,7 +1745,7 @@ export function AeAfterMeetingStep({
                         recap: { ...acc.recap, nativeSpeakerReviewed: e.target.checked },
                       }))
                     }
-                    className="h-3.5 w-3.5 rounded accent-[#541625]"
+                    className="h-3.5 w-3.5 rounded accent-[#18171B]"
                   />
                   Native speaker reviewed
                 </label>
@@ -1419,15 +1753,15 @@ export function AeAfterMeetingStep({
                   type="button"
                   onClick={() => setShowBackTranslation((v) => !v)}
                   aria-expanded={showBackTranslation}
-                  className="btn-parchment compact-pill inline-flex items-center gap-1 rounded-lg px-3 py-1 text-xs font-semibold text-[#541625] cursor-pointer"
+                  className="btn-parchment compact-pill inline-flex items-center gap-1 rounded-lg px-3 py-1 text-xs font-semibold text-[#111114] cursor-pointer"
                 >
                   {showBackTranslation
                     ? 'Hide back-translation parity check'
                     : 'View back-translation parity check'}
                   {showBackTranslation ? (
-                    <ChevronUp className="h-3.5 w-3.5" />
+                    <ChevronUp className="h-3.5 w-3.5 text-[#8A6520]" />
                   ) : (
-                    <ChevronDown className="h-3.5 w-3.5" />
+                    <ChevronDown className="h-3.5 w-3.5 text-[#8A6520]" />
                   )}
                 </button>
               </div>
@@ -1436,21 +1770,21 @@ export function AeAfterMeetingStep({
             {showBackTranslation && (
               <div className="animate-accordion mt-3 space-y-2">
                 {account.recap.points.map((pt, idx) => (
-                  <div key={pt.id} className="rounded-xl border border-[#e8d8b5] bg-[#fffdf9] p-3 text-xs">
+                  <div key={pt.id} className="rounded-xl border border-[#C9A45C]/28 bg-[#FAF8F4] p-3 text-xs">
                     <div className="grid gap-2 md:grid-cols-2">
                       <div>
-                        <span className="font-bold text-[#7c6b65]">Original EN #{idx + 1}:</span>
-                        <p className="mt-0.5 text-[#4b3b36]">{pt.english}</p>
+                        <span className="font-bold text-[#787168]">Original EN #{idx + 1}:</span>
+                        <p className="mt-0.5 text-[#5C5750]">{pt.english}</p>
                       </div>
                       <div>
-                        <span className="font-bold text-[#541625]">Back-translated from AR:</span>
-                        <p className="mt-0.5 text-[#1c1013]">{pt.backTranslation}</p>
+                        <span className="font-bold text-[#8A6520]">Back-translated from AR:</span>
+                        <p className="mt-0.5 text-[#111114]">{pt.backTranslation}</p>
                       </div>
                     </div>
                     {pt.glossaryTerms.length > 0 && (
-                      <div className="mt-2 flex flex-wrap gap-1.5 border-t border-[#e3dace] pt-2">
+                      <div className="mt-2 flex flex-wrap gap-1.5 border-t border-[#DFD8CC] pt-2">
                         {pt.glossaryTerms.map((g, gi) => (
-                          <span key={gi} className="rounded-md border border-[#e4cfd4] bg-[#f7eef0] px-2.5 py-0.5 text-[11px] font-medium text-[#541625]">
+                          <span key={gi} className="rounded-md border border-[#C9A45C]/30 bg-[#FBF5E8] px-2.5 py-0.5 text-[11px] font-medium text-[#8A6520]">
                             {g.en} → <span className="font-arabic font-semibold">{g.ar}</span>
                           </span>
                         ))}
@@ -1464,7 +1798,7 @@ export function AeAfterMeetingStep({
         )}
 
         {/* Handoff Buttons (WhyLine NEVER sends — opens seller's own apps; crisp 2-col on mobile/iPhone 430px) */}
-        <p className="mt-4 text-[11px] font-medium text-[#6c5b55]">
+        <p className="mt-4 text-[11px] font-medium text-[#5C5750]">
           Opens a pre-filled draft in your app — WhyLine never sends automatically.
         </p>
         <div className="mt-2 grid grid-cols-2 keep-2-col gap-2 sm:grid-cols-4">
@@ -1480,25 +1814,28 @@ export function AeAfterMeetingStep({
             href={gmailHref}
             target="_blank"
             rel="noreferrer"
+            onClick={() => setRecapActioned(true)}
             title="Open Draft in Gmail (You Send)"
-            className="btn-parchment touch-cta inline-flex items-center justify-center gap-1.5 rounded-[10px] px-3 py-2 text-xs font-semibold text-[#27161a] transition"
+            className="btn-parchment touch-cta inline-flex items-center justify-center gap-1.5 rounded-[10px] px-3 py-2 text-xs font-semibold text-[#111114] transition"
           >
-            <Mail className="h-3.5 w-3.5 shrink-0 text-[#8a223a]" />
+            <Mail className="h-3.5 w-3.5 shrink-0 text-[#9A742B]" />
             <span className="truncate">Gmail</span>
-            <ExternalLink className="h-3 w-3 shrink-0 text-[#8c7b74]" />
+            <ExternalLink className="h-3 w-3 shrink-0 text-[#787168]" />
           </a>
           <a
             href={outlookHref}
+            onClick={() => setRecapActioned(true)}
             title="Open Draft in Outlook (You Send)"
-            className="btn-parchment touch-cta inline-flex items-center justify-center gap-1.5 rounded-[10px] px-3 py-2 text-xs font-semibold text-[#27161a] transition"
+            className="btn-parchment touch-cta inline-flex items-center justify-center gap-1.5 rounded-[10px] px-3 py-2 text-xs font-semibold text-[#111114] transition"
           >
-            <Mail className="h-3.5 w-3.5 shrink-0 text-[#541625]" />
+            <Mail className="h-3.5 w-3.5 shrink-0 text-[#18171B]" />
             <span className="truncate">Outlook</span>
           </a>
           <a
             href={whatsappHref}
             target="_blank"
             rel="noreferrer"
+            onClick={() => setRecapActioned(true)}
             title="Open Draft in WhatsApp (You Send)"
             className="btn-sage touch-cta inline-flex items-center justify-center gap-1.5 rounded-[10px] px-3 py-2 text-xs font-semibold transition"
           >
@@ -1507,11 +1844,11 @@ export function AeAfterMeetingStep({
             <ExternalLink className="h-3 w-3 shrink-0 opacity-80" />
           </a>
         </div>
-        <div className="mt-5 flex items-center justify-between gap-2 border-t border-[#e3dace] pt-4">
+        <div className="mt-5 flex items-center justify-between gap-2 border-t border-[#DFD8CC] pt-4">
           <button
             type="button"
             onClick={() => changeSubTab('debrief')}
-            className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-semibold text-[#5c4c47] cursor-pointer"
+            className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-semibold text-[#5C5750] cursor-pointer"
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Back to Debrief
           </button>
@@ -1526,19 +1863,19 @@ export function AeAfterMeetingStep({
         </div>
 
         {/* Prototype p. 6 Side-by-Side E9 Confirmation per Priority Live Ladder (Collapsible on Mobile/iPhone) */}
-        <aside className="glass-tint-violet rounded-2xl p-4 sm:p-5 lg:col-span-4 space-y-3">
+        <aside className="glass-tint-violet rounded-2xl border-[#C9A45C]/30 p-4 sm:p-5 lg:col-span-4 space-y-3">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#835e18]">
-                  <ListChecks className="h-3.5 w-3.5 shrink-0 text-[#8f6920]" />
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#8A6520]">
+                  <ListChecks className="h-3.5 w-3.5 shrink-0 text-[#9A742B]" />
                   Confirmation per Priority
                 </span>
-                <span className="rounded-md border border-[#e8d39f] bg-[#fffdf9] px-2 py-0.5 text-[10px] font-bold text-[#835e18]">
+                <span className="rounded-md border border-[#C9A45C]/35 bg-[#FAF8F4] px-2 py-0.5 text-[10px] font-bold text-[#8A6520]">
                   {account.recap.points.length} rungs
                 </span>
               </div>
-              <p className="mt-1 text-xs text-[#5c4c47]">
+              <p className="mt-1 text-xs text-[#5C5750]">
                 Only written buyer replies move priorities up the ladder.
               </p>
             </div>
@@ -1546,7 +1883,7 @@ export function AeAfterMeetingStep({
               type="button"
               onClick={() => setLadderOpen((v) => !v)}
               aria-expanded={ladderOpen}
-              className="mobile-only-flex btn-parchment compact-pill shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[#835e18] cursor-pointer"
+              className="mobile-only-flex btn-parchment compact-pill shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[#8A6520] cursor-pointer"
             >
               {ladderOpen ? 'Hide' : 'View'}
               {ladderOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
@@ -1561,27 +1898,27 @@ export function AeAfterMeetingStep({
               const letterStatus = account.qualification.letters[pt.letter]?.status;
 
               let rungLabel: 'Confirmed' | 'Corrected' | 'Rep says' | 'Not a priority' = 'Rep says';
-              let rungStyle = 'border-[#dbb8c2] bg-[#f5e7eb] text-[#541625]';
-              let rungDot = 'bg-[#541625]';
+              let rungStyle = 'border-[#C9A45C]/35 bg-[#FBF5E8] text-[#8A6520]';
+              let rungDot = 'bg-[#18171B]';
               let rungLevel = 2;
               let rungHint = 'In recap — waiting for written buyer reply.';
 
               if (parsed?.verdict === 'Correction') {
                 rungLabel = 'Corrected';
-                rungStyle = 'border-[#e8d39f] bg-[#faf2de] text-[#835e18]';
-                rungDot = 'bg-[#c3912e]';
+                rungStyle = 'border-[#C9A45C]/45 bg-[#FBF5E8] text-[#8A6520]';
+                rungDot = 'bg-[#C49A45]';
                 rungLevel = 3;
                 rungHint = 'Buyer adjusted scope or figure — dropped to Buyer stated.';
               } else if (parsed?.verdict === 'Not a priority') {
                 rungLabel = 'Not a priority';
-                rungStyle = 'border-[#e6c5ce] bg-[#f9ecef] text-[#7c2238]';
-                rungDot = 'bg-[#942b44]';
+                rungStyle = 'border-[#8C2434]/22 bg-[#FAF0F1] text-[#8C2434]';
+                rungDot = 'bg-[#8C2434]';
                 rungLevel = 1;
                 rungHint = 'Buyer flagged as out of scope.';
               } else if (parsed?.verdict === 'Confirmed' || letterStatus === 'Confirmed') {
                 rungLabel = 'Confirmed';
-                rungStyle = 'border-[#bedbc9] bg-[#e7f2ec] text-[#1e5a3d]';
-                rungDot = 'bg-[#2f7b55]';
+                rungStyle = 'border-[#14533C]/25 bg-[#EAF4EF] text-[#14533C]';
+                rungDot = 'bg-[#14533C]';
                 rungLevel = 4;
                 rungHint = 'Confirmed in writing by the buyer.';
               }
@@ -1589,14 +1926,14 @@ export function AeAfterMeetingStep({
               return (
                 <div
                   key={pt.id}
-                  className="rounded-xl border border-[#e8d8b5] bg-[#fffdf9]/90 p-3.5 shadow-2xs"
+                  className="rounded-xl border border-[#C9A45C]/28 bg-[#FAF8F4]/92 p-3.5 shadow-2xs"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
-                      <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-[#faf2de] border border-[#e8d39f] text-[10px] font-bold text-[#835e18]">
+                      <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-[#FBF5E8] border border-[#C9A45C]/35 text-[10px] font-bold text-[#8A6520]">
                         {idx + 1}
                       </span>
-                      <span className="rounded-md border border-[#dfd5c6] bg-[#f4efe6] px-1.5 py-0.5 text-[10px] font-bold text-[#5c4c47]">
+                      <span className="rounded-md border border-[#DFD8CC] bg-[#F5F1E9] px-1.5 py-0.5 text-[10px] font-bold text-[#5C5750]">
                         {pt.letter}
                       </span>
                     </div>
@@ -1607,7 +1944,7 @@ export function AeAfterMeetingStep({
                       {rungLabel}
                     </span>
                   </div>
-                  <p className="mt-2 line-clamp-2 text-xs font-medium leading-snug text-[#1c1013]">
+                  <p className="mt-2 line-clamp-2 text-xs font-medium leading-snug text-[#111114]">
                     {pt.english}
                   </p>
                   <div className="mt-2.5 flex items-center gap-1">
@@ -1615,12 +1952,12 @@ export function AeAfterMeetingStep({
                       <span
                         key={stepNum}
                         className={`h-1.5 flex-1 rounded-sm ${
-                          stepNum <= rungLevel ? rungDot : 'bg-[#e7dfd4]'
+                          stepNum <= rungLevel ? rungDot : 'bg-[#E5DFD3]'
                         }`}
                       />
                     ))}
                   </div>
-                  <p className="mt-1.5 text-[11px] text-[#7c6b65]">{rungHint}</p>
+                  <p className="mt-1.5 text-[11px] text-[#787168]">{rungHint}</p>
                 </div>
               );
             })}
@@ -1629,19 +1966,19 @@ export function AeAfterMeetingStep({
             {account.debrief.structuredSummary.openRisks.slice(0, 2).map((risk, rIdx) => (
               <div
                 key={`risk-rung-${rIdx}`}
-                className="rounded-xl border border-dashed border-[#c9a966] bg-[#fffdf9]/65 p-3.5"
+                className="rounded-xl border border-dashed border-[#C9A45C]/45 bg-[#FAF8F4]/70 p-3.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#7c6b65]">
+                  <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#787168]">
                     Open risk
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-md border border-[#ddd3c4] bg-[#f2ede4] px-2 py-0.5 text-[10px] font-bold text-[#6c5e58]">
-                    <span className="h-1.5 w-1.5 rounded-[2px] bg-[#a99c8e]" />
+                  <span className="inline-flex items-center gap-1 rounded-md border border-[#DFD8CC] bg-[#F5F1E9] px-2 py-0.5 text-[10px] font-bold text-[#5C5750]">
+                    <span className="h-1.5 w-1.5 rounded-[2px] bg-[#C7BFA9]" />
                     Guessed
                   </span>
                 </div>
-                <p className="mt-1.5 text-xs leading-snug text-[#4b3b36]">{risk}</p>
-                <p className="mt-1.5 text-[11px] font-medium text-[#835e18]">
+                <p className="mt-1.5 text-xs leading-snug text-[#5C5750]">{risk}</p>
+                <p className="mt-1.5 text-[11px] font-medium text-[#8A6520]">
                   Not in the recap. Test at the session.
                 </p>
               </div>
@@ -1651,23 +1988,23 @@ export function AeAfterMeetingStep({
           <button
             type="button"
             onClick={() => changeSubTab('reply')}
-            className="btn-parchment flex w-full items-center justify-center gap-1.5 rounded-[10px] py-2.5 text-xs font-bold text-[#541625] cursor-pointer"
+            className="btn-parchment flex w-full items-center justify-center gap-1.5 rounded-[10px] py-2.5 text-xs font-bold text-[#111114] cursor-pointer"
           >
-            Paste Buyer Reply to Update Ladder <ArrowRight className="h-3.5 w-3.5" />
+            Paste Buyer Reply to Update Ladder <ArrowRight className="h-3.5 w-3.5 text-[#8A6520]" />
           </button>
         </aside>
       </div>
       )}
 
-      {/* SECTION C: BUYER REPLY POINT-BY-POINT PARSER */}
+      {/* SECTION 2C: VERIFY BUYER REPLY (POINT-BY-POINT PARSER) */}
       {subTab === 'reply' && (
       <div className="glass-card animate-glass-in rounded-2xl p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <span className="eyebrow-rule">Step 3 of 3 · Buyer Written Verification</span>
-            <h2 className="font-display mt-1 text-2xl sm:text-[28px] font-bold leading-tight text-[#1c1013]">Buyer&rsquo;s Reply — Point by Point</h2>
-            <p className="mt-1 text-xs sm:text-sm text-[#6c5b55]">
-              Paste the buyer&rsquo;s email or WhatsApp reply to verify each point — corrections drop letters back to <strong className="text-[#1c1013]">Buyer stated</strong>.
+            <span className="eyebrow-rule">Step 2C · Verify Buyer Reply</span>
+            <h2 className="font-display mt-1 text-2xl sm:text-[28px] font-bold leading-tight text-[#111114]">Buyer&rsquo;s Reply — Point by Point</h2>
+            <p className="mt-1 text-xs sm:text-sm text-[#5C5750]">
+              Paste the buyer&rsquo;s email or WhatsApp reply below — or upload a phone screenshot — to verify each priority point by point.
             </p>
           </div>
           <button
@@ -1678,9 +2015,9 @@ export function AeAfterMeetingStep({
               setReplyInput(sample);
               handleParseBuyerReply(sample);
             }}
-            className="btn-parchment compact-pill inline-flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-xs font-semibold text-[#541625] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+            className="btn-parchment compact-pill inline-flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-xs font-semibold text-[#111114] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
           >
-            <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#8f6920]" /> Insert Sample Buyer Reply
+            <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#9A742B]" /> Insert Sample Buyer Reply
           </button>
         </div>
 
@@ -1690,12 +2027,12 @@ export function AeAfterMeetingStep({
             value={replyInput}
             onChange={(e) => setReplyInput(e.target.value)}
             placeholder="Paste the buyer's email or WhatsApp reply here to verify each recap point..."
-            className="w-full rounded-xl border border-[#dfd5c6] bg-[#fffdf9] p-3.5 text-xs sm:text-sm text-[#1c1013] placeholder:text-[#9c8c84] outline-none focus:border-[#541625]/50 focus:ring-4 focus:ring-[#541625]/10"
+            className="w-full rounded-xl border border-[#DFD8CC] bg-[#FAF8F4] p-3.5 text-xs sm:text-sm text-[#111114] placeholder:text-[#787168] outline-none focus:border-[#C9A45C]/70 focus:ring-4 focus:ring-[#C9A45C]/15"
           />
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <label className="btn-parchment inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[11px] font-semibold text-[#3a282d]">
-                <ImagePlus className="h-3.5 w-3.5 text-[#541625]" />
+              <label className="btn-parchment inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[11px] font-semibold text-[#111114]">
+                <ImagePlus className="h-3.5 w-3.5 text-[#9A742B]" />
                 {replyShotName ? `Screenshot: ${replyShotName}` : 'Add WhatsApp / Email Screenshot'}
                 <input
                   type="file"
@@ -1713,7 +2050,7 @@ export function AeAfterMeetingStep({
                   }}
                 />
               </label>
-              <span className="text-[11px] text-[#7c6b65]">
+              <span className="text-[11px] text-[#787168]">
                 Tone and silence never advance qualification.
               </span>
             </div>
@@ -1737,14 +2074,14 @@ export function AeAfterMeetingStep({
           <div
             className={`mt-3 flex flex-wrap items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-medium ${
               replyModeBadge === 'live'
-                ? 'glass-tint-sky border-[#bedbc9] text-[#1e5a3d]'
-                : 'glass-tint-violet border-[#e8d39f] text-[#5c3e0d]'
+                ? 'glass-tint-sky border-[#14533C]/25 text-[#14533C]'
+                : 'glass-tint-violet border-[#C9A45C]/35 text-[#8A6520]'
             }`}
           >
             {replyModeBadge && (
               <span
                 className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                  replyModeBadge === 'live' ? 'bg-[#2f7b55] text-white' : 'bg-[#541625] text-[#fdfaf5]'
+                  replyModeBadge === 'live' ? 'bg-[#14533C] text-[#FAF8F4]' : 'bg-[#18171B] text-[#E6CA8A]'
                 }`}
               >
                 {replyModeBadge === 'live' ? 'Live AI' : 'Smart Local'}
@@ -1755,39 +2092,45 @@ export function AeAfterMeetingStep({
         )}
 
         {appliedBanner && (
-          <div className="glass-tint-sky mt-3 flex items-center gap-2 rounded-xl border border-[#bedbc9] px-4 py-2.5 text-xs font-semibold text-[#1e5a3d]">
-            <CheckCircle2 className="h-4 w-4 text-[#2f7b55]" />
+          <div className="glass-tint-sky mt-3 flex items-center gap-2 rounded-xl border border-[#14533C]/25 px-4 py-2.5 text-xs font-semibold text-[#14533C]">
+            <CheckCircle2 className="h-4 w-4 text-[#19674B]" />
             {appliedBanner}
           </div>
         )}
 
         {account.recap.parsedPoints.length > 0 && (
           <div className="mt-4 space-y-2.5">
-            {account.recap.parsedPoints.map((pt, idx) => (
+            {account.recap.parsedPoints.map((pt, idx) => {
+              const letterRecord = account.qualification.letters[pt.letter];
+              const isAlreadyApplied =
+                Boolean(appliedPointIds[pt.recapPointId]) ||
+                (letterRecord?.lastUpdatedBy === 'Seller click' &&
+                  letterRecord?.evidence === pt.buyerQuote);
+              return (
               <div key={pt.recapPointId} className="glass-inset min-w-0 rounded-2xl p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                     <span
                       className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border text-[11px] font-bold ${
                         pt.verdict === 'Confirmed'
-                          ? 'border-[#2f7b55] bg-[#2f7b55] text-white'
+                          ? 'border-[#14533C] bg-[#14533C] text-[#FAF8F4]'
                           : pt.verdict === 'Correction'
-                            ? 'border-[#c3912e] bg-[#faf2de] text-[#835e18]'
-                            : 'border-[#c9beb0] bg-[#f2ede4] text-[#6c5e58]'
+                            ? 'border-[#C49A45] bg-[#FBF5E8] text-[#8A6520]'
+                            : 'border-[#DFD8CC] bg-[#F5F1E9] text-[#5C5750]'
                       }`}
                     >
                       {pt.verdict === 'Confirmed' ? <Check className="h-3.5 w-3.5" /> : idx + 1}
                     </span>
-                    <span className="rounded-md border border-[#e4cfd4] bg-[#f7eef0] px-2 py-0.5 text-[11px] font-bold text-[#541625]">
+                    <span className="rounded-md border border-[#C9A45C]/35 bg-[#18171B] px-2 py-0.5 text-[11px] font-bold text-[#E6CA8A]">
                       Letter {pt.letter}
                     </span>
                     <span
                       className={`rounded-md border px-2 py-0.5 text-[11px] font-bold ${
                         pt.verdict === 'Confirmed'
-                          ? 'border-[#bedbc9] bg-[#e7f2ec] text-[#1e5a3d]'
+                          ? 'border-[#14533C]/25 bg-[#EAF4EF] text-[#14533C]'
                           : pt.verdict === 'Correction'
-                            ? 'border-[#e8d39f] bg-[#faf2de] text-[#835e18]'
-                            : 'border-[#ddd3c4] bg-[#f2ede4] text-[#6c5e58]'
+                            ? 'border-[#C9A45C]/35 bg-[#FBF5E8] text-[#8A6520]'
+                            : 'border-[#DFD8CC] bg-[#F5F1E9] text-[#5C5750]'
                       }`}
                     >
                       {pt.verdict === 'Correction' ? 'Correction (→ Buyer stated)' : pt.verdict}
@@ -1795,19 +2138,19 @@ export function AeAfterMeetingStep({
                   </div>
 
                   {pt.verdict === 'Not mentioned' ? (
-                    <span className="inline-flex items-center gap-1 rounded-md border border-[#ddd3c4] bg-[#f2ede4] px-2.5 py-1 text-[11px] font-semibold text-[#6c5e58]">
+                    <span className="inline-flex items-center gap-1 rounded-md border border-[#DFD8CC] bg-[#F5F1E9] px-2.5 py-1 text-[11px] font-semibold text-[#5C5750]">
                       No change ({pt.recommendedStatus})
                     </span>
-                  ) : appliedPointIds[pt.recapPointId] ? (
-                    <span className="inline-flex items-center gap-1 rounded-lg border border-[#bedbc9] bg-[#e7f2ec] px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-[#1e5a3d]">
-                      <CheckCircle2 className="h-3.5 w-3.5 text-[#2f7b55]" />
+                  ) : isAlreadyApplied ? (
+                    <span className="inline-flex items-center gap-1 rounded-lg border border-[#14533C]/25 bg-[#EAF4EF] px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-[#14533C]">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[#19674B]" />
                       Applied to Wheel ✓
                     </span>
                   ) : (
                     <button
                       type="button"
                       onClick={() => handleApplyParsedPoint(pt)}
-                      className="btn-parchment compact-pill inline-flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-[#541625] cursor-pointer"
+                      className="btn-parchment compact-pill inline-flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-[#111114] cursor-pointer"
                     >
                       <span>Approve &amp; Update Wheel →</span>
                       <StatusPill
@@ -1823,26 +2166,27 @@ export function AeAfterMeetingStep({
                 </div>
 
                 <div className="mt-2.5 grid gap-2.5 md:grid-cols-2 text-xs">
-                  <div className="min-w-0 rounded-xl border border-[#e3dace] bg-[#fffdf9] p-3">
-                    <div className="font-bold text-[#7c6b65] uppercase tracking-[0.12em] text-[10px]">Recap Point</div>
-                    <p className="mt-1 text-[#4b3b36] break-words">{pt.recapSummary}</p>
+                  <div className="min-w-0 rounded-xl border border-[#DFD8CC] bg-[#FAF8F4] p-3">
+                    <div className="font-bold text-[#787168] uppercase tracking-[0.12em] text-[10px]">Recap Point</div>
+                    <p className="mt-1 text-[#5C5750] break-words">{pt.recapSummary}</p>
                   </div>
-                  <div className="min-w-0 rounded-xl border border-[#e3dace] bg-[#fffdf9] p-3">
-                    <div className="font-bold text-[#541625] uppercase tracking-[0.12em] text-[10px]">Buyer&rsquo;s Exact Quote</div>
-                    <p className="mt-1 font-medium text-[#1c1013] break-words">&ldquo;{pt.buyerQuote}&rdquo;</p>
-                    <p className="mt-1 text-[11px] text-[#7c6b65] break-words">{pt.rationale}</p>
+                  <div className="min-w-0 rounded-xl border border-[#C9A45C]/28 bg-[#FAF8F4] p-3">
+                    <div className="font-bold text-[#8A6520] uppercase tracking-[0.12em] text-[10px]">Buyer&rsquo;s Exact Quote</div>
+                    <p className="mt-1 font-medium text-[#111114] break-words">&ldquo;{pt.buyerQuote}&rdquo;</p>
+                    <p className="mt-1 text-[11px] text-[#787168] break-words">{pt.rationale}</p>
                   </div>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
 
-        <div className="mt-6 flex items-center justify-between gap-2 border-t border-[#e3dace] pt-4">
+        <div className="mt-6 flex items-center justify-between gap-2 border-t border-[#DFD8CC] pt-4">
           <button
             type="button"
             onClick={() => changeSubTab('recap')}
-            className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-semibold text-[#5c4c47] cursor-pointer"
+            className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-semibold text-[#5C5750] cursor-pointer"
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Back to Recap
           </button>
@@ -1851,7 +2195,7 @@ export function AeAfterMeetingStep({
             onClick={onNextStep}
             className="btn-sage inline-flex items-center gap-2 rounded-[10px] px-5 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer"
           >
-            Continue to Qualification Wheel <ArrowRight className="h-4 w-4" />
+            Next: Qualify Deal <ArrowRight className="h-4 w-4" />
           </button>
         </div>
       </div>

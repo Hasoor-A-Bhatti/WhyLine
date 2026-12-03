@@ -13,9 +13,11 @@ import {
   type RouteResult,
 } from './routes/hubspot';
 import {
+  handleDiscoverAccounts,
   handleGenerateBrief,
   handleGenerateRecap,
   handleParseReply,
+  handleResearchAccount,
   handleTranscribeDebrief,
 } from './routes/aiPipeline';
 import { handleOutreachReveal } from './routes/outreach';
@@ -130,6 +132,8 @@ function createWhylineMiddleware(): Connect.NextHandleFunction {
       '/hubspot/test': handleHubspotTest,
       '/hubspot/companies': handleHubspotCompanies,
       '/hubspot/sync': handleHubspotSync,
+      '/discover-accounts': handleDiscoverAccounts,
+      '/research': handleResearchAccount,
       '/brief': handleGenerateBrief,
       '/transcribe-debrief': handleTranscribeDebrief,
       '/recap': handleGenerateRecap,

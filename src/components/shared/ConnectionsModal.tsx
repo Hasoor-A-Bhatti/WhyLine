@@ -1,27 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import {
-  CheckCircle2,
-  Database,
   Eye,
   EyeOff,
-  Loader2,
   Mic,
-  ShieldCheck,
   Sparkles,
   UserCheck,
-  XCircle,
 } from 'lucide-react';
 import {
   ApiConnectionsConfig,
   countConnectedServices,
-  hasLiveHubspot,
   hasLiveLlm,
   hasLiveStt,
-  testHubspotConnection,
 } from '../../services/liveApiClient';
 import { Behaviour13Badge, GlassModal } from './UiPrimitives';
 
-type ConnectionsTab = 'search_ai' | 'voice_stt' | 'hubspot' | 'enrichment';
+type ConnectionsTab = 'search_ai' | 'voice' | 'enrichment';
 
 interface ConnectionsModalProps {
   open: boolean;
@@ -48,14 +41,14 @@ function SecretInput({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <label className="text-xs font-semibold text-[#2d1b20]">{label}</label>
+        <label className="text-xs font-semibold text-[#18171B]">{label}</label>
         {value.trim() ? (
-          <span className="inline-flex items-center gap-1 rounded-md border border-[#bedbc9] bg-[#e7f2ec] px-2 py-0.5 text-[10px] font-semibold text-[#1f593c]">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#2f7b55]" />
+          <span className="inline-flex items-center gap-1 rounded-md border border-[#14533C]/25 bg-[#EAF4EF] px-2 py-0.5 text-[10px] font-semibold text-[#14533C]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#19674B]" />
             Key set
           </span>
         ) : (
-          <span className="text-[10px] font-medium text-[#8a7972]">Preview fallback</span>
+          <span className="text-[10px] font-medium text-[#787168]">Preview fallback</span>
         )}
       </div>
       <div className="relative">
@@ -66,18 +59,18 @@ function SecretInput({
           placeholder={placeholder}
           autoComplete="off"
           spellCheck={false}
-          className="w-full rounded-xl border border-[#ded5c7] bg-[#fffdf9] py-2.5 pl-3.5 pr-10 text-xs font-medium text-[#1c1013] placeholder:text-[#a69890] focus:border-[#541625]/50 focus:outline-none focus:ring-2 focus:ring-[#541625]/15"
+          className="w-full rounded-xl border border-[#D9CEBC] bg-white/92 py-2.5 pl-3.5 pr-10 text-xs font-medium text-[#111114] placeholder:text-[#948C82] shadow-xs backdrop-blur-md transition focus:border-[#C9A45C] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#C9A45C]/18"
         />
         <button
           type="button"
           onClick={() => setVisible((v) => !v)}
-          className="compact-pill absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[#8a7972] hover:text-[#1c1013] cursor-pointer"
+          className="compact-pill absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[#787168] hover:text-[#111114] cursor-pointer"
           aria-label={visible ? 'Hide key' : 'Show key'}
         >
           {visible ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
         </button>
       </div>
-      {hint && <p className="text-[11px] leading-relaxed text-[#6c5b55]">{hint}</p>}
+      {hint && <p className="text-[11px] leading-relaxed text-[#5C5750]">{hint}</p>}
     </div>
   );
 }
@@ -85,13 +78,10 @@ function SecretInput({
 export function ConnectionsModal({ open, onClose, config, onSaveConfig }: ConnectionsModalProps) {
   const [tab, setTab] = useState<ConnectionsTab>('search_ai');
   const [draft, setDraft] = useState<ApiConnectionsConfig>(config);
-  const [testingHs, setTestingHs] = useState(false);
-  const [hsResult, setHsResult] = useState<{ ok: boolean; msg: string } | null>(null);
 
   useEffect(() => {
     if (open) {
       setDraft(config);
-      setHsResult(null);
     }
   }, [open, config]);
 
@@ -100,45 +90,34 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
   const tabs: Array<{
     id: ConnectionsTab;
     label: string;
+    unlocks: string;
     icon: React.ReactNode;
     active: boolean;
   }> = [
     {
       id: 'search_ai',
       label: 'Search & AI',
+      unlocks: 'Unlocks live public signal discovery (Exa) and AI Brief/Recap synthesis.',
       icon: <Sparkles className="h-3.5 w-3.5" />,
       active: Boolean(draft.exaApiKey.trim()) || hasLiveLlm(draft),
     },
     {
-      id: 'voice_stt',
+      id: 'voice',
       label: 'Voice STT',
+      unlocks: 'Unlocks live Gulf Arabic & English voice-note transcription.',
       icon: <Mic className="h-3.5 w-3.5" />,
       active: hasLiveStt(draft),
     },
     {
-      id: 'hubspot',
-      label: 'HubSpot CRM',
-      icon: <Database className="h-3.5 w-3.5" />,
-      active: hasLiveHubspot(draft),
-    },
-    {
       id: 'enrichment',
       label: 'Enrichment',
+      unlocks: 'Unlocks SDR contact reveal via Lusha or Apollo (strictly isolated from briefs).',
       icon: <UserCheck className="h-3.5 w-3.5" />,
       active: Boolean(draft.enrichmentApiKey.trim()),
     },
   ];
 
-  const handleTestHubspot = async () => {
-    setTestingHs(true);
-    setHsResult(null);
-    try {
-      const res = await testHubspotConnection(draft);
-      setHsResult(res);
-    } finally {
-      setTestingHs(false);
-    }
-  };
+  const activeTabMeta = tabs.find((item) => item.id === tab) || tabs[0];
 
   const handleSave = () => {
     onSaveConfig(draft);
@@ -149,12 +128,12 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
     <GlassModal
       open={open}
       onClose={onClose}
-      title="Live Deal Connections"
-      subtitle={`Keys stay in your browser (localStorage) and proxy safely via local WhyLine API · ${connectedCount}/5 live`}
+      title="Live API Connections"
+      subtitle={`Keys stay privately in your browser and connect through your local WhyLine API · ${connectedCount}/4 live`}
     >
       <div className="space-y-4">
-        {/* Segmented Parchment Tab Bar */}
-        <div className="glass-pill grid grid-cols-2 gap-1 rounded-xl p-1 sm:grid-cols-4">
+        {/* Segmented Liquid Glass Tab Bar */}
+        <div className="glass-pill grid grid-cols-3 keep-3-col gap-1 rounded-xl p-1">
           {tabs.map((item) => {
             const isSelected = tab === item.id;
             return (
@@ -165,7 +144,7 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
                 className={`compact-pill flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] font-semibold transition cursor-pointer ${
                   isSelected
                     ? 'btn-claret'
-                    : 'text-[#6c5b55] hover:bg-white/70 hover:text-[#1c1013]'
+                    : 'text-[#5C5750] hover:bg-white/75 hover:text-[#111114]'
                 }`}
               >
                 {item.icon}
@@ -174,16 +153,24 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
                   className={`h-1.5 w-1.5 shrink-0 rounded-full ${
                     item.active
                       ? isSelected
-                        ? 'bg-[#6bd49c]'
-                        : 'bg-[#2f7b55]'
+                        ? 'bg-[#6ED4A6]'
+                        : 'bg-[#19674B]'
                       : isSelected
                         ? 'bg-white/35'
-                        : 'bg-[#c9beb0]'
+                        : 'bg-[#C9C0B4]'
                   }`}
                 />
               </button>
             );
           })}
+        </div>
+
+        {/* 1-Line "What this unlocks" Note for the Active Tab */}
+        <div className="glass-tint-violet flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-xs text-[#5C4415]">
+          <span className="shrink-0 rounded-md border border-[#C9A45C]/40 bg-white/85 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.1em] text-[#8A6520]">
+            What this unlocks
+          </span>
+          <span className="font-medium leading-snug text-[#463413]">{activeTabMeta.unlocks}</span>
         </div>
 
         {/* Tab Body */}
@@ -192,8 +179,8 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
             <div className="space-y-4">
               <div className="glass-inset rounded-2xl p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-[#1c1013]">Exa.ai Public Signals</span>
-                  <span className="rounded-md border border-[#bedbc9] bg-[#e7f2ec] px-2 py-0.5 text-[10px] font-semibold text-[#1f593c]">
+                  <span className="text-xs font-bold text-[#111114]">Exa.ai Public Signals</span>
+                  <span className="rounded-md border border-[#14533C]/25 bg-[#EAF4EF] px-2 py-0.5 text-[10px] font-semibold text-[#14533C]">
                     Public sources only
                   </span>
                 </div>
@@ -202,14 +189,14 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
                   value={draft.exaApiKey}
                   onChange={(val) => setDraft((d) => ({ ...d, exaApiKey: val }))}
                   placeholder="exa_..."
-                  hint="Fetches dated public primary sources for Brief v12 (automatically excludes LinkedIn, Lusha, Apollo & ZoomInfo)."
+                  hint="Fetches dated public primary sources for Account Briefs (automatically excludes LinkedIn, Lusha, Apollo & ZoomInfo)."
                 />
               </div>
 
               <div className="glass-inset rounded-2xl p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-[#1c1013]">LLM Intelligence Engine</span>
-                  <span className="text-[10px] font-medium text-[#6c5b55]">Briefs · Recaps · Reply Parsing · OCR</span>
+                  <span className="text-xs font-bold text-[#111114]">LLM Intelligence Engine</span>
+                  <span className="text-[10px] font-medium text-[#5C5750]">Briefs · Recaps · Reply Parsing · OCR</span>
                 </div>
 
                 <div className="grid grid-cols-3 gap-1.5">
@@ -228,12 +215,12 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
                         onClick={() => setDraft((d) => ({ ...d, llmProvider: opt.id }))}
                         className={`rounded-xl border px-2.5 py-2 text-left transition cursor-pointer ${
                           selected
-                            ? 'border-[#541625]/35 bg-[#f8ecef] text-[#491120] ring-1 ring-[#541625]/15'
-                            : 'border-[#e3dace] bg-white/75 text-[#4a3b36] hover:bg-white'
+                            ? 'border-[#C9A45C]/55 bg-[#FBF5E8] text-[#111114] ring-1 ring-[#C9A45C]/25'
+                            : 'border-[#DFD8CC] bg-white/75 text-[#5C5750] hover:border-[#C9A45C]/40 hover:bg-white'
                         }`}
                       >
                         <div className="text-xs font-bold">{opt.label}</div>
-                        <div className="text-[10px] text-[#6c5b55]">{opt.sub}</div>
+                        <div className="text-[10px] text-[#787168]">{opt.sub}</div>
                       </button>
                     );
                   })}
@@ -256,17 +243,17 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
                         ? 'sk-...'
                         : 'AIza...'
                   }
-                  hint="Powers live Brief v12 synthesis, handwritten note OCR, bilingual EN/AR recaps + Spec 09 back-translation, and WhatsApp/email reply verification."
+                  hint="Powers live Account Brief synthesis, handwritten note reading, bilingual EN/AR recaps with quality checks, and buyer reply verification."
                 />
               </div>
             </div>
           )}
 
-          {tab === 'voice_stt' && (
+          {tab === 'voice' && (
             <div className="glass-inset rounded-2xl p-4 space-y-3.5">
               <div>
-                <div className="text-xs font-bold text-[#1c1013]">Gulf Arabic + Mixed AR/EN Speech-to-Text</div>
-                <p className="mt-0.5 text-[11px] text-[#6c5b55]">
+                <div className="text-xs font-bold text-[#111114]">Gulf Arabic + Mixed AR/EN Speech-to-Text</div>
+                <p className="mt-0.5 text-[11px] text-[#5C5750]">
                   Used when recording post-meeting voice debriefs directly in the browser.
                 </p>
               </div>
@@ -287,12 +274,12 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
                       onClick={() => setDraft((d) => ({ ...d, sttProvider: opt.id }))}
                       className={`rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
                         selected
-                          ? 'border-[#541625]/35 bg-[#f8ecef] text-[#491120] ring-1 ring-[#541625]/15'
-                          : 'border-[#e3dace] bg-white/75 text-[#4a3b36] hover:bg-white'
+                          ? 'border-[#C9A45C]/55 bg-[#FBF5E8] text-[#111114] ring-1 ring-[#C9A45C]/25'
+                          : 'border-[#DFD8CC] bg-white/75 text-[#5C5750] hover:border-[#C9A45C]/40 hover:bg-white'
                       }`}
                     >
                       <div className="text-xs font-bold">{opt.label}</div>
-                      <div className="text-[10px] text-[#6c5b55]">{opt.sub}</div>
+                      <div className="text-[10px] text-[#787168]">{opt.sub}</div>
                     </button>
                   );
                 })}
@@ -325,75 +312,16 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
             </div>
           )}
 
-          {tab === 'hubspot' && (
-            <div className="glass-inset rounded-2xl p-4 space-y-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#1c1013]">HubSpot CRM Private App</span>
-                <span className="inline-flex items-center gap-1 rounded-md border border-[#e6d19a] bg-[#faf2de] px-2.5 py-0.5 text-[10px] font-semibold text-[#835e18]">
-                  Free Developer Portal works
-                </span>
-              </div>
-
-              <SecretInput
-                label="HubSpot Private App Access Token"
-                value={draft.hubspotToken}
-                onChange={(val) => {
-                  setDraft((d) => ({ ...d, hubspotToken: val }));
-                  setHsResult(null);
-                }}
-                placeholder="pat-na1-... or pat-eu1-..."
-                hint="Required scopes: crm.objects.companies.read/write, crm.schemas.companies.write, crm.objects.deals.write, crm.objects.notes.write."
-              />
-
-              <div className="flex flex-wrap items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={handleTestHubspot}
-                  disabled={testingHs || !draft.hubspotToken.trim()}
-                  className="btn-sage inline-flex items-center gap-1.5 rounded-[10px] px-3.5 py-2 text-xs font-semibold disabled:opacity-50 cursor-pointer"
-                >
-                  {testingHs ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Database className="h-3.5 w-3.5" />
-                  )}
-                  Test HubSpot
-                </button>
-                <span className="inline-flex items-center gap-1 text-[11px] text-[#6c5b55]">
-                  <ShieldCheck className="h-3.5 w-3.5 text-[#2f7b55]" />
-                  Safe write-back: writes ONLY <code className="font-mono text-[10px] text-[#1c1013]">whyline_*</code> fields &amp; notes
-                </span>
-              </div>
-
-              {hsResult && (
-                <div
-                  className={`flex items-start gap-2 rounded-xl border p-3 text-xs ${
-                    hsResult.ok
-                      ? 'border-[#bedbc9] bg-[#e7f2ec] text-[#1f593c]'
-                      : 'border-[#e8c3cc] bg-[#faecef] text-[#8a223a]'
-                  }`}
-                >
-                  {hsResult.ok ? (
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#2f7b55]" />
-                  ) : (
-                    <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#8a223a]" />
-                  )}
-                  <span className="leading-relaxed">{hsResult.msg}</span>
-                </div>
-              )}
-            </div>
-          )}
-
           {tab === 'enrichment' && (
             <div className="glass-inset rounded-2xl p-4 space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#1c1013]">Contact Enrichment (Outreach Only)</span>
+                <span className="text-xs font-bold text-[#111114]">Contact Enrichment (Outreach Only)</span>
                 <Behaviour13Badge context="outreach" />
               </div>
 
-              <div className="glass-tint-indigo rounded-xl p-3 text-[11px] leading-relaxed text-[#491120]">
-                <strong>Privacy Firewall:</strong> Contact details revealed via Lusha or Apollo are strictly
-                isolated to the SDR Outreach drawer and <strong>never</strong> flow into Brief v12 or MEDDPICC
+              <div className="glass-tint-indigo rounded-xl p-3 text-[11px] leading-relaxed text-[#5C4415]">
+                <strong className="text-[#111114]">Outreach contacts only:</strong> Contact details revealed via Lusha or Apollo stay
+                strictly inside the SDR Outreach drawer and are <strong className="text-[#111114]">never</strong> added to Account Briefs or
                 qualification evidence.
               </div>
 
@@ -412,12 +340,12 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
                       onClick={() => setDraft((d) => ({ ...d, enrichmentProvider: opt.id }))}
                       className={`rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
                         selected
-                          ? 'border-[#541625]/35 bg-[#f8ecef] text-[#491120] ring-1 ring-[#541625]/15'
-                          : 'border-[#e3dace] bg-white/75 text-[#4a3b36] hover:bg-white'
+                          ? 'border-[#C9A45C]/55 bg-[#FBF5E8] text-[#111114] ring-1 ring-[#C9A45C]/25'
+                          : 'border-[#DFD8CC] bg-white/75 text-[#5C5750] hover:border-[#C9A45C]/40 hover:bg-white'
                       }`}
                     >
                       <div className="text-xs font-bold">{opt.label}</div>
-                      <div className="text-[10px] text-[#6c5b55]">{opt.sub}</div>
+                      <div className="text-[10px] text-[#787168]">{opt.sub}</div>
                     </button>
                   );
                 })}
@@ -435,15 +363,15 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
         </div>
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-between gap-3 border-t border-[#e3dace] pt-3.5">
-          <p className="text-[11px] text-[#6c5b55]">
+        <div className="flex items-center justify-between gap-3 border-t border-[#DFD8CC] pt-3.5">
+          <p className="text-[11px] text-[#5C5750]">
             Unconfigured services fall back cleanly to preview mode.
           </p>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="btn-parchment rounded-[10px] px-3.5 py-2 text-xs font-semibold text-[#4a3b36] hover:text-[#1c1013] cursor-pointer"
+              className="btn-parchment rounded-[10px] px-3.5 py-2 text-xs font-semibold text-[#5C5750] hover:text-[#111114] cursor-pointer"
             >
               Cancel
             </button>

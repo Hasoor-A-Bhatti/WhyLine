@@ -26,9 +26,12 @@ import {
   FRAMEWORK_LABELS,
   FrameworkViewItem,
   mapQualificationToFramework,
-  STATUS_META,
 } from '../../services/frameworkMapper';
-import { QualificationWheel } from './QualificationWheel';
+import {
+  EDITORIAL_WHEEL_COLORS,
+  QualificationWheel,
+  STATUS_PLAIN_ENGLISH,
+} from './QualificationWheel';
 import { GlassModal, StatusPill } from '../shared/UiPrimitives';
 import { formatQualificationStrip, upsertCrmField } from '../../utils/crmFields';
 
@@ -119,8 +122,28 @@ const PROOF_STEP_INDEX: Record<QualificationStatus, number> = {
   Confirmed: 4,
 };
 
+const SURFACE_EMERALD =
+  'border border-[#14533C]/25 bg-gradient-to-br from-[#EAF4EF]/92 via-[#E2F0E8]/74 to-[#FAF8F4]/92 shadow-[inset_0_1px_0_rgba(255,255,255,0.94),0_10px_24px_-14px_rgba(20,83,60,0.12)] backdrop-blur-xl';
+
+const SURFACE_CHAMPAGNE =
+  'border border-[#C9A45C]/35 bg-gradient-to-br from-[#FBF5E8]/94 via-[#F5EBD4]/74 to-[#FAF8F4]/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.94),0_10px_24px_-14px_rgba(154,116,43,0.12)] backdrop-blur-xl';
+
+const SURFACE_GOLD_SILK =
+  'border border-[#C9A45C]/32 bg-gradient-to-br from-[#FBF5E8]/92 via-[#F7EEDB]/72 to-[#FAF8F4]/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_10px_24px_-14px_rgba(154,116,43,0.10)] backdrop-blur-xl';
+
+const SURFACE_VENETIAN_RISK =
+  'border border-[#8C2434]/22 bg-gradient-to-br from-[#FAF0F1]/94 via-[#F6E6E8]/78 to-[#FAF8F4]/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_10px_24px_-14px_rgba(140,36,52,0.10)] backdrop-blur-xl';
+
+const LUXURY_STATUS_ACTIVE_STYLES: Record<QualificationStatus, string> = {
+  Confirmed: 'bg-[#EAF4EF] text-[#14533C] border-[#14533C]/35',
+  'Confirmed verbal': 'bg-[#18171B] text-[#E6CA8A] border-[#C9A45C]/50',
+  'Buyer stated': 'bg-[#FBF5E8] text-[#8A6520] border-[#C9A45C]/45',
+  Hypothesis: 'bg-[#F6EFE9] text-[#7A4B2B] border-[#8A5634]/35',
+  Unknown: 'bg-[#F3EFE6] text-[#5C5750] border-[#C7BFA9]',
+};
+
 /**
- * AE / BD Step 4: Qualification Wheel & Evidence Rows
+ * AE / BD Stage 3: Qualify Deal (Qualification Wheel & Evidence Rows)
  * ------------------------------------------------------------------
  * Behaviour 6: Exact 5 statuses; ONLY a seller click moves a status; Tone & silence never count.
  * Behaviour 7: Framework is a setting, not a rebuild (MEDDPICC stored underneath).
@@ -171,6 +194,7 @@ export function AeQualificationStep({
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [expandAll, setExpandAll] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [mobileLegendOpen, setMobileLegendOpen] = useState(false);
   const [pocOpen, setPocOpen] = useState(false);
   const [pocTab, setPocTab] = useState<'plan' | 'bg'>('plan');
   const [pocCopied, setPocCopied] = useState(false);
@@ -241,7 +265,7 @@ export function AeQualificationStep({
   const commitVerdict =
     missingForCommit.length === 0
       ? 'Evidence-backed for Commit'
-      : `Not ready for Commit — missing verified ${missingForCommit.map((k) => COMMIT_LETTER_LABELS[k]).join(', ')}`;
+      : `Not ready for Commit — missing confirmed ${missingForCommit.map((k) => COMMIT_LETTER_LABELS[k]).join(', ')}`;
 
   const handleSelectWheel = (item: FrameworkViewItem) => {
     const key = `${item.displayCode}-${item.displayName}`;
@@ -256,18 +280,16 @@ export function AeQualificationStep({
 
   return (
     <div className="space-y-4">
-      {/* Header & Framework Switcher (Behaviour 7 + E21 Five Framework Options) */}
+      {/* Header & Single-Row Framework Switcher (Behaviour 7) */}
       <div className="glass-card rounded-2xl p-4 sm:p-6">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0">
-            <span className="eyebrow-rule">
-              Stage 3 of 4 · Qualification Evidence
-            </span>
-            <h2 className="font-display mt-1 text-2xl sm:text-[32px] font-bold leading-tight text-[#1c1013] break-words">
+            <span className="eyebrow-rule">STAGE 3 · QUALIFY DEAL</span>
+            <h2 className="font-display mt-1 text-2xl sm:text-[32px] font-bold leading-tight text-[#111114] break-words">
               {account.qualification.dealName}
             </h2>
-            <p className="mt-1 text-xs sm:text-sm text-[#6c5b55]">
-              Switch framework views anytime over the same MEDDPICC record — click any letter to update status by seller click.
+            <p className="mt-1 text-xs sm:text-sm text-[#5C5750]">
+              Click any wedge or row to review buyer evidence and update status.
             </p>
           </div>
 
@@ -286,7 +308,7 @@ export function AeQualificationStep({
                   className={`compact-pill shrink-0 whitespace-nowrap rounded-[9px] px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold transition cursor-pointer ${
                     framework === fw
                       ? 'btn-claret'
-                      : 'text-[#5c4c47] hover:text-[#1c1013]'
+                      : 'text-[#5C5750] hover:text-[#111114]'
                   }`}
                 >
                   {FRAMEWORK_LABELS[fw]}
@@ -298,7 +320,7 @@ export function AeQualificationStep({
               <button
                 type="button"
                 onClick={openCustomFrameworkModal}
-                className="btn-parchment compact-pill inline-flex self-start lg:self-end items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-xs font-semibold text-[#541625] cursor-pointer"
+                className="btn-parchment compact-pill inline-flex self-start lg:self-end items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-xs font-semibold text-[#8A6520] cursor-pointer"
               >
                 <Pencil className="h-3 w-3" />
                 Customize / Upload Framework
@@ -307,9 +329,9 @@ export function AeQualificationStep({
           </div>
         </div>
 
-        {/* Wheel + Commit Verdict + No Happy Ears */}
-        <div className="mt-4 grid items-stretch gap-4 border-t border-[#e3dace] pt-4 lg:grid-cols-12">
-          <div className="glass-inset flex items-center justify-center overflow-hidden rounded-2xl p-4 sm:p-5 lg:col-span-5">
+        {/* Wheel + Commit Verdict + Quick Actions */}
+        <div className="mt-4 grid items-stretch gap-4 border-t border-[#DFD8CC] pt-4 lg:grid-cols-12">
+          <div className="glass-inset flex items-center justify-center overflow-hidden rounded-2xl border-[#C9A45C]/28 p-4 sm:p-5 lg:col-span-5">
             <QualificationWheel items={items} activeCode={activeKey} onSelect={handleSelectWheel} />
           </div>
 
@@ -319,47 +341,49 @@ export function AeQualificationStep({
               <div
                 className={`rounded-2xl p-4 sm:p-5 ${
                   missingForCommit.length === 0
-                    ? 'glass-tint-sky text-[#1e5a3d]'
-                    : 'glass-tint-violet text-[#5c3e0d]'
+                    ? `${SURFACE_EMERALD} text-[#14533C]`
+                    : `${SURFACE_CHAMPAGNE} text-[#8A6520]`
                 }`}
               >
                 <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em]">
                   {missingForCommit.length === 0 ? (
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[#2f7b55]" />
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[#19674B]" />
                   ) : (
-                    <AlertCircle className="h-4 w-4 shrink-0 text-[#8f6920]" />
+                    <AlertCircle className="h-4 w-4 shrink-0 text-[#9A742B]" />
                   )}
                   Commit Verdict
                 </div>
-                <p className="font-display mt-1.5 text-base sm:text-lg font-bold text-[#1c1013] break-words">{commitVerdict}</p>
-                <p className="mt-1.5 text-xs text-[#5c4c47]">
-                  Deal envelope: <strong className="text-[#1c1013]">${account.qualification.dealValueUsd.toLocaleString()}</strong> · Target{' '}
-                  <strong className="text-[#1c1013]">{account.qualification.targetCloseQuarter}</strong> · Owner: {account.qualification.ownerName}
+                <p className="font-display mt-1.5 text-base sm:text-lg font-bold text-[#111114] break-words">
+                  {commitVerdict}
+                </p>
+                <p className="mt-1.5 text-xs text-[#5C5750]">
+                  Deal value: <strong className="text-[#111114]">${account.qualification.dealValueUsd.toLocaleString()}</strong> · Target{' '}
+                  <strong className="text-[#111114]">{account.qualification.targetCloseQuarter}</strong> · Owner: {account.qualification.ownerName}
                 </p>
               </div>
 
               {/* Collapsible "No Happy Ears" Rules */}
-              <div className="glass-inset overflow-hidden rounded-2xl">
+              <div className="glass-inset overflow-hidden rounded-2xl border-[#C9A45C]/28">
                 <button
                   type="button"
                   onClick={() => setRulesOpen((v) => !v)}
                   aria-expanded={rulesOpen}
                   className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left transition hover:bg-white/40 cursor-pointer"
                 >
-                  <div className="flex min-w-0 items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#541625]">
-                    <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-[#541625]" />
+                  <div className="flex min-w-0 items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#18171B]">
+                    <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-[#9A742B]" />
                     <span className="truncate">&ldquo;No Happy Ears&rdquo; Evidence Rules</span>
                   </div>
-                  <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-[#541625]">
+                  <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-[#8A6520]">
                     {rulesOpen ? 'Hide' : '3 rules'}
                     {rulesOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                   </span>
                 </button>
                 {rulesOpen && (
-                  <ul className="animate-accordion space-y-1.5 border-t border-[#e3dace] px-4 pb-3.5 pt-2.5 text-xs text-[#5c4c47]">
-                    <li>• Only an explicit click by the seller changes a letter&rsquo;s status.</li>
-                    <li>• Buyer tone, enthusiasm, and unanswered recap points (silence) NEVER count as confirmation.</li>
-                    <li>• A buyer correction on any number or scope automatically drops that letter back to <strong className="text-[#1c1013]">Buyer stated</strong>.</li>
+                  <ul className="animate-accordion space-y-1.5 border-t border-[#DFD8CC] px-4 pb-3.5 pt-2.5 text-xs text-[#5C5750]">
+                    <li>• Only an explicit click by the seller changes a status — never auto-promoted.</li>
+                    <li>• Buyer tone, enthusiasm, and unanswered recap points never count as confirmation.</li>
+                    <li>• Any buyer correction on numbers or scope drops that criterion back to <strong className="text-[#111114]">Buyer stated</strong>.</li>
                   </ul>
                 )}
               </div>
@@ -369,17 +393,98 @@ export function AeQualificationStep({
               <button
                 type="button"
                 onClick={() => setPocOpen(true)}
-                className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-3.5 py-2 text-xs font-semibold text-[#27161a] cursor-pointer"
+                className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-3.5 py-2 text-xs font-semibold text-[#111114] cursor-pointer"
               >
-                <FileCheck2 className="h-3.5 w-3.5 shrink-0 text-[#541625]" /> Presales Handover Pack
+                <FileCheck2 className="h-3.5 w-3.5 shrink-0 text-[#9A742B]" /> Presales Handover Pack
               </button>
               <button
                 type="button"
                 onClick={onNextStep}
                 className="btn-claret inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-semibold cursor-pointer"
               >
-                Continue to HubSpot Update <ArrowRight className="h-3.5 w-3.5" />
+                Next: Sync CRM <ArrowRight className="h-3.5 w-3.5" />
               </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Plain-English Status Key — 1-Row Glossy Bar on Desktop, Collapsible on Mobile */}
+        <div className="mt-4 border-t border-[#DFD8CC] pt-3.5">
+          {/* Desktop: Always visible 1-row glossy status key */}
+          <div className="desktop-only-view">
+            <div className="glass-inset grid grid-cols-5 gap-2 rounded-xl px-3 py-2.5">
+              {ALL_STATUSES.map((st, idx) => (
+                <div
+                  key={st}
+                  className={`flex min-w-0 items-center gap-2 ${
+                    idx > 0 ? 'border-l border-[#DFD8CC]/90 pl-2.5' : ''
+                  }`}
+                >
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-[3px] ring-1 ring-black/10"
+                    style={{ backgroundColor: EDITORIAL_WHEEL_COLORS[st] }}
+                  />
+                  <div className="min-w-0 leading-tight">
+                    <div className="truncate text-[11px] font-bold text-[#111114]">{st}</div>
+                    <div className="truncate text-[10.5px] font-medium text-[#5C5750]">
+                      {STATUS_PLAIN_ENGLISH[st]}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Mobile: Collapsible status key */}
+          <div className="mobile-only-view">
+            <div className="glass-inset overflow-hidden rounded-xl">
+              <button
+                type="button"
+                onClick={() => setMobileLegendOpen((v) => !v)}
+                aria-expanded={mobileLegendOpen}
+                className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left cursor-pointer"
+              >
+                <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1">
+                    {ALL_STATUSES.map((st) => (
+                      <span
+                        key={st}
+                        className="h-2 w-2 rounded-[2px]"
+                        style={{ backgroundColor: EDITORIAL_WHEEL_COLORS[st] }}
+                      />
+                    ))}
+                  </div>
+                  <span className="text-[11px] font-bold text-[#111114]">
+                    Status Key · Plain English
+                  </span>
+                </div>
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#8A6520]">
+                  {mobileLegendOpen ? 'Hide' : '5 levels'}
+                  {mobileLegendOpen ? (
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  )}
+                </span>
+              </button>
+              {mobileLegendOpen && (
+                <div className="animate-accordion space-y-1.5 border-t border-[#DFD8CC] px-3.5 py-2.5">
+                  {ALL_STATUSES.map((st) => (
+                    <div key={st} className="flex items-center justify-between gap-2 text-xs">
+                      <span className="inline-flex items-center gap-2 font-bold text-[#111114]">
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-[3px] ring-1 ring-black/10"
+                          style={{ backgroundColor: EDITORIAL_WHEEL_COLORS[st] }}
+                        />
+                        {st}
+                      </span>
+                      <span className="text-[11px] font-medium text-[#5C5750]">
+                        {STATUS_PLAIN_ENGLISH[st]}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -388,30 +493,32 @@ export function AeQualificationStep({
       {/* Evidence Rows Section Header + Expand All Toggle */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <div>
-          <h3 className="font-display text-lg font-bold text-[#1c1013]">
-            {activeFrameworkLabel} Letter Evidence ({items.length} criteria)
+          <h3 className="font-display text-lg font-bold text-[#111114]">
+            {activeFrameworkLabel} Criteria ({items.length})
           </h3>
-          <p className="text-[11px] text-[#7c6b65]">
-            Click any wheel wedge or row below to inspect evidence, missing proof, and update status by seller click.
+          <p className="text-[11px] text-[#787168]">
+            Click any dot for a 1-click status update, or open a row to review buyer evidence and closing questions.
           </p>
         </div>
         <button
           type="button"
           onClick={() => setExpandAll((prev) => !prev)}
-          className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[11px] font-semibold text-[#541625] cursor-pointer"
+          className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[11px] font-semibold text-[#111114] cursor-pointer"
         >
-          <ChevronsUpDown className="h-3.5 w-3.5" />
+          <ChevronsUpDown className="h-3.5 w-3.5 text-[#8A6520]" />
           {expandAll ? 'Collapse to active' : 'Expand all'}
         </button>
       </div>
 
-      {/* Collapsible Per-Letter Evidence Accordions */}
+      {/* Collapsible Per-Letter Evidence Accordions with 1-Click Quick Status Control */}
       <div className="space-y-2.5">
         {items.map((item) => {
           const rowKey = `${item.displayCode}-${item.displayName}`;
           const isSelected = activeKey === rowKey;
           const isExpanded = expandAll || isSelected;
           const proofStep = PROOF_STEP_INDEX[item.status];
+          const nextStatus = proofStep < ALL_STATUSES.length - 1 ? ALL_STATUSES[proofStep + 1] : null;
+          const badgeTextClass = item.status === 'Unknown' ? 'text-[#18171B]' : 'text-[#FAF8F4]';
 
           if (!isExpanded) {
             return (
@@ -428,35 +535,100 @@ export function AeQualificationStep({
                     setActiveKey(rowKey);
                   }
                 }}
-                className="glass-card scroll-mt-24 flex items-center justify-between gap-3 rounded-2xl px-4 py-3 transition hover:border-[#541625]/30 cursor-pointer"
+                className="glass-card scroll-mt-24 flex items-center justify-between gap-3 rounded-2xl px-4 py-3 transition hover:border-[#C9A45C]/45 cursor-pointer"
               >
                 <div className="flex min-w-0 flex-1 items-center gap-3">
                   <span
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-[#fdfaf5] shadow-xs"
-                    style={{ backgroundColor: STATUS_META[item.status].hex }}
+                    className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold shadow-xs ${badgeTextClass}`}
+                    style={{ backgroundColor: EDITORIAL_WHEEL_COLORS[item.status] }}
                   >
                     {item.displayCode}
                   </span>
-                  <span className="min-w-0 shrink-0 text-xs sm:text-sm font-bold text-[#1c1013]">{item.displayName}</span>
-                  <span className="desktop-only-view min-w-0 flex-1 truncate text-xs text-[#7c6b65]">
-                    {item.evidence}
-                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="shrink-0 text-xs sm:text-sm font-bold text-[#111114]">
+                        {item.displayName}
+                      </span>
+                      <span className="desktop-only-view min-w-0 flex-1 truncate text-xs text-[#787168]">
+                        {item.evidence}
+                      </span>
+                    </div>
+                  </div>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-2.5">
-                  <StatusPill status={item.status} compact />
-                  <div className="desktop-only-view items-center gap-1 md:flex" title={`Proof progression: ${item.status}`}>
-                    {ALL_STATUSES.map((st, idx) => (
-                      <span
-                        key={st}
-                        className="h-1.5 w-4 rounded-sm transition"
-                        style={{
-                          backgroundColor: idx <= proofStep ? STATUS_META[item.status].hex : '#e7dfd4',
+                <div className="flex shrink-0 items-center gap-2">
+                  <span title={`${item.status} — ${STATUS_PLAIN_ENGLISH[item.status]}`}>
+                    <StatusPill status={item.status} compact />
+                  </span>
+
+                  {/* Desktop 1-Click Interactive 5-Dot Status Progression + Quick Advance */}
+                  <div
+                    className="desktop-only-view items-center gap-1.5 md:flex"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div
+                      className="flex items-center gap-0.5 rounded-full border border-[#DFD8CC] bg-[#F5F1E9]/90 px-1.5 py-1 shadow-[inset_0_1px_1px_rgba(255,255,255,0.85)]"
+                      role="group"
+                      aria-label={`Quick status for ${item.displayName}`}
+                    >
+                      {ALL_STATUSES.map((st, idx) => {
+                        const isCurrent = item.status === st;
+                        const isFilled = idx <= proofStep;
+                        return (
+                          <button
+                            key={st}
+                            type="button"
+                            title={`Set to ${st} (${STATUS_PLAIN_ENGLISH[st]})`}
+                            aria-label={`Set ${item.displayName} to ${st} — ${STATUS_PLAIN_ENGLISH[st]}`}
+                            aria-pressed={isCurrent}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleSellerStatusClick(item.mappedLetters, st);
+                            }}
+                            className="group relative flex h-5 w-5 items-center justify-center rounded-full transition hover:bg-white/80 cursor-pointer"
+                          >
+                            <span
+                              className={`block rounded-full transition-transform group-hover:scale-125 ${
+                                isCurrent
+                                  ? 'h-3 w-3 ring-2 ring-offset-1 ring-[#111114]/35'
+                                  : isFilled
+                                    ? 'h-2.5 w-2.5'
+                                    : 'h-2 w-2'
+                              }`}
+                              style={{
+                                backgroundColor: isFilled
+                                  ? EDITORIAL_WHEEL_COLORS[item.status]
+                                  : '#DDD5C7',
+                              }}
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {nextStatus ? (
+                      <button
+                        type="button"
+                        title={`Advance to ${nextStatus} (${STATUS_PLAIN_ENGLISH[nextStatus]})`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleSellerStatusClick(item.mappedLetters, nextStatus);
                         }}
-                      />
-                    ))}
+                        className="btn-parchment compact-pill inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-semibold text-[#8A6520] hover:border-[#C9A45C]/50 cursor-pointer whitespace-nowrap"
+                      >
+                        Next <ArrowRight className="h-3 w-3" />
+                      </button>
+                    ) : (
+                      <span
+                        title="Confirmed — Verified in writing"
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-[#14533C]/25 bg-[#EAF4EF] text-[#14533C]"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                      </span>
+                    )}
                   </div>
-                  <ChevronDown className="h-4 w-4 text-[#8c7b74]" />
+
+                  <ChevronDown className="h-4 w-4 text-[#787168]" />
                 </div>
               </div>
             );
@@ -467,7 +639,7 @@ export function AeQualificationStep({
               key={rowKey}
               id={`qual-row-${rowKey}`}
               className={`glass-card animate-glass-in scroll-mt-24 rounded-2xl p-3.5 sm:p-5 transition ${
-                isSelected ? 'ring-1 ring-[#541625]/30 border-[#541625]/25' : ''
+                isSelected ? 'ring-1 ring-[#C9A45C]/45 border-[#C9A45C]/40' : ''
               }`}
             >
               <div
@@ -495,47 +667,60 @@ export function AeQualificationStep({
               >
                 <div className="flex items-start gap-3">
                   <span
-                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-[#fdfaf5] shadow-sm"
-                    style={{ backgroundColor: STATUS_META[item.status].hex }}
+                    className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold shadow-sm ${badgeTextClass}`}
+                    style={{ backgroundColor: EDITORIAL_WHEEL_COLORS[item.status] }}
                   >
                     {item.displayCode}
                   </span>
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-display text-lg font-bold text-[#1c1013]">{item.displayName}</h3>
+                      <h3 className="font-display text-lg font-bold text-[#111114]">{item.displayName}</h3>
                       <span
                         title={item.definition}
-                        className="inline-flex cursor-help items-center gap-1 rounded-md border border-[#dfd5c6] bg-[#f4efe6] px-2 py-0.5 text-[11px] font-medium text-[#5c4c47]"
+                        className="inline-flex cursor-help items-center gap-1 rounded-md border border-[#DFD8CC] bg-[#F5F1E9] px-2 py-0.5 text-[11px] font-medium text-[#5C5750]"
                       >
                         <Info className="h-3 w-3" /> Definition
                       </span>
                       <StatusPill status={item.status} compact />
+                      <span className="text-[11px] font-medium text-[#787168]">
+                        ({STATUS_PLAIN_ENGLISH[item.status]})
+                      </span>
                     </div>
-                    <p className="mt-1 text-xs text-[#6c5b55]">{item.definition}</p>
+                    <p className="mt-1 text-xs text-[#5C5750]">{item.definition}</p>
                   </div>
                 </div>
 
-                {/* 5-segment Proof Bar + Collapse Chevron */}
+                {/* Interactive 5-segment Proof Bar + Collapse Chevron */}
                 <div className="flex items-center gap-3">
-                  <div className="flex flex-col items-end gap-1">
-                    <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#7c6b65]">
-                      Proof Progression
+                  <div
+                    className="flex flex-col items-end gap-1"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#787168]">
+                      Proof Level
                     </span>
                     <div className="flex items-center gap-1">
                       {ALL_STATUSES.map((st, idx) => (
-                        <span
+                        <button
                           key={st}
-                          title={st}
-                          className="h-2 w-6 rounded-sm transition"
+                          type="button"
+                          title={`Set to ${st} (${STATUS_PLAIN_ENGLISH[st]})`}
+                          aria-label={`Set ${item.displayName} to ${st}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleSellerStatusClick(item.mappedLetters, st);
+                          }}
+                          className="h-2.5 w-6 rounded-sm transition hover:opacity-85 cursor-pointer"
                           style={{
-                            backgroundColor: idx <= proofStep ? STATUS_META[item.status].hex : '#e7dfd4',
+                            backgroundColor:
+                              idx <= proofStep ? EDITORIAL_WHEEL_COLORS[item.status] : '#E5DFD3',
                           }}
                         />
                       ))}
                     </div>
                   </div>
                   {!expandAll && (
-                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#e4cfd4] bg-[#f7eef0] text-[#541625]">
+                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#C9A45C]/30 bg-[#FBF5E8] text-[#8A6520]">
                       <ChevronUp className="h-4 w-4" />
                     </span>
                   )}
@@ -544,50 +729,77 @@ export function AeQualificationStep({
 
               <div className="mt-4 grid gap-3 md:grid-cols-3">
                 <div className="glass-inset rounded-xl p-3.5">
-                  <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#6c5b55]">
-                    Evidence ({item.evidenceSource})
+                  <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#5C5750]">
+                    Buyer Evidence ({item.evidenceSource})
                   </div>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#1c1013]">{item.evidence}</p>
+                  <p className="mt-1.5 text-xs leading-relaxed text-[#111114]">{item.evidence}</p>
                 </div>
                 <div className="glass-inset rounded-xl p-3.5">
-                  <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#8f6920]">
+                  <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#8A6520]">
                     What is Missing
                   </div>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#4b3b36]">{item.whatIsMissing}</p>
+                  <p className="mt-1.5 text-xs leading-relaxed text-[#5C5750]">{item.whatIsMissing}</p>
                 </div>
-                <div className="glass-tint-indigo rounded-xl p-3.5">
-                  <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[#541625]">
-                    <HelpCircle className="h-3 w-3" /> Closing Question
+                <div className={`rounded-xl p-3.5 ${SURFACE_GOLD_SILK}`}>
+                  <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[#8A6520]">
+                    <HelpCircle className="h-3 w-3 text-[#9A742B]" /> Closing Question
                   </div>
-                  <p className="mt-1.5 text-xs font-medium leading-relaxed text-[#1c1013]">
+                  <p className="mt-1.5 text-xs font-medium leading-relaxed text-[#111114]">
                     &ldquo;{item.closingQuestion}&rdquo;
                   </p>
                 </div>
               </div>
 
-              {/* Explicit Seller-Click Status Controls (Behaviour 6) */}
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#e3dace] pt-3">
-                <span className="text-[11px] text-[#7c6b65]">
-                  Set status by seller click ({item.lastUpdatedBy} · {item.lastUpdatedAt}):
-                </span>
-                <div className="flex flex-wrap gap-1.5">
+              {/* Explicit Seller-Click Status Controls with Plain-English Sub-Hints (Behaviour 6) */}
+              <div className="mt-4 space-y-2 border-t border-[#DFD8CC] pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-[#5C5750]">
+                    Update status (seller click only):
+                  </span>
+                  <span className="text-[10.5px] text-[#787168]">
+                    Last updated by {item.lastUpdatedBy} · {item.lastUpdatedAt}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
                   {ALL_STATUSES.map((st) => {
                     const active = item.status === st;
                     return (
                       <button
                         key={st}
                         type="button"
+                        title={`${st} — ${STATUS_PLAIN_ENGLISH[st]}`}
                         onClick={(e) => {
                           e.stopPropagation();
                           handleSellerStatusClick(item.mappedLetters, st);
                         }}
-                        className={`rounded-lg border px-3 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                        className={`flex flex-col items-start rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
                           active
-                            ? `${STATUS_META[st].bg} ${STATUS_META[st].text} ${STATUS_META[st].border} ring-1 ring-inset ring-current`
-                            : 'border-[#dfd5c6] bg-[#fffdf9] text-[#5c4c47] hover:border-[#541625]/30 hover:text-[#1c1013]'
+                            ? `${LUXURY_STATUS_ACTIVE_STYLES[st]} ring-1 ring-inset ring-current/35 shadow-xs`
+                            : 'border-[#DFD8CC] bg-[#FAF8F4] text-[#5C5750] hover:border-[#C9A45C]/45 hover:bg-white'
                         }`}
                       >
-                        {st}
+                        <span className="flex w-full items-center justify-between gap-1 text-[11px] font-bold leading-tight">
+                          <span className="inline-flex items-center gap-1.5 truncate">
+                            <span
+                              className="h-2 w-2 shrink-0 rounded-[2px] ring-1 ring-black/10"
+                              style={{
+                                backgroundColor:
+                                  active && st === 'Confirmed verbal'
+                                    ? '#E6CA8A'
+                                    : EDITORIAL_WHEEL_COLORS[st],
+                              }}
+                            />
+                            <span className="truncate">{st}</span>
+                          </span>
+                          {active && <Check className="h-3 w-3 shrink-0" />}
+                        </span>
+                        <span
+                          className={`mt-0.5 pl-3.5 text-[10px] font-medium leading-tight ${
+                            active ? 'opacity-90' : 'text-[#787168]'
+                          }`}
+                        >
+                          {STATUS_PLAIN_ENGLISH[st]}
+                        </span>
                       </button>
                     );
                   })}
@@ -599,47 +811,47 @@ export function AeQualificationStep({
       </div>
 
       {/* Bottom Stage Navigation Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[#e3dace] pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[#DFD8CC] pt-4">
         <button
           type="button"
           onClick={() => setPocOpen(true)}
-          className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-semibold text-[#27161a] cursor-pointer"
+          className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-semibold text-[#111114] cursor-pointer"
         >
-          <FileCheck2 className="h-3.5 w-3.5 shrink-0 text-[#541625]" /> Presales Handover Pack
+          <FileCheck2 className="h-3.5 w-3.5 shrink-0 text-[#9A742B]" /> Presales Handover Pack
         </button>
         <button
           type="button"
           onClick={onNextStep}
           className="btn-claret inline-flex items-center gap-1.5 rounded-[10px] px-5 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer"
         >
-          Continue to HubSpot Update <ArrowRight className="h-4 w-4" />
+          Next: Sync CRM <ArrowRight className="h-4 w-4" />
         </button>
       </div>
 
-      {/* Edit / Upload Custom Framework Modal (E21) */}
+      {/* Edit / Upload Custom Framework Modal (Behaviour 7) */}
       <GlassModal
         open={customModalOpen}
         onClose={() => setCustomModalOpen(false)}
-        title="Edit / Upload Custom Framework"
-        subtitle="Paste your own qualification criteria or upload a .txt / .csv file. WhyLine maps each row cleanly over the same underlying MEDDPICC evidence record."
+        title="Customize / Upload Qualification Framework"
+        subtitle="Paste your team’s criteria or upload a .txt / .csv file. WhyLine maps each row cleanly over the same underlying MEDDPICC evidence record."
       >
         <div className="space-y-4 text-xs">
           <div>
-            <label className="mb-1 block font-bold text-[#3a282d]">Framework Name</label>
+            <label className="mb-1 block font-bold text-[#18171B]">Framework Name</label>
             <input
               value={customNameInput}
               onChange={(e) => setCustomNameInput(e.target.value)}
               placeholder="e.g. GCC Enterprise Pilot Gate"
-              className="w-full rounded-xl border border-[#dfd5c6] bg-[#fffdf9] px-3.5 py-2 text-xs text-[#1c1013] outline-none focus:border-[#541625]/50"
+              className="w-full rounded-xl border border-[#DFD8CC] bg-[#FAF8F4] px-3.5 py-2 text-xs text-[#111114] outline-none focus:border-[#C9A45C]/70"
             />
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="font-bold text-[#3a282d]">
-              Criteria Lines (one per line: <code className="rounded bg-[#f4efe6] px-1.5 py-0.5 font-mono text-[11px] text-[#541625]">CODE: Name - Definition</code>)
+            <label className="font-bold text-[#18171B]">
+              Criteria Lines (one per line: <code className="rounded bg-[#F5F1E9] px-1.5 py-0.5 font-mono text-[11px] text-[#8A6520]">CODE: Name - Definition</code>)
             </label>
-            <label className="btn-parchment inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] px-3 py-1 text-[11px] font-semibold text-[#541625]">
-              <Upload className="h-3.5 w-3.5" />
+            <label className="btn-parchment inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] px-3 py-1 text-[11px] font-semibold text-[#111114]">
+              <Upload className="h-3.5 w-3.5 text-[#9A742B]" />
               {uploadedFileName ? `Loaded: ${uploadedFileName}` : 'Upload .txt / .csv'}
               <input
                 type="file"
@@ -668,27 +880,27 @@ export function AeQualificationStep({
             value={customTextInput}
             onChange={(e) => setCustomTextInput(e.target.value)}
             placeholder={`P1: Executive Priority - Board mandate confirmed in writing\nR1: Residency & InfoSec - In-country hosting and InfoSec approval\nB1: Pilot Budget - Approved 90-day pilot envelope\nT1: Go-Live Window - Target production date agreed`}
-            className="w-full rounded-xl border border-[#dfd5c6] bg-[#fffdf9] p-3.5 font-mono text-xs leading-relaxed text-[#1c1013] outline-none focus:border-[#541625]/50 focus:ring-4 focus:ring-[#541625]/10"
+            className="w-full rounded-xl border border-[#DFD8CC] bg-[#FAF8F4] p-3.5 font-mono text-xs leading-relaxed text-[#111114] outline-none focus:border-[#C9A45C]/70 focus:ring-4 focus:ring-[#C9A45C]/15"
           />
 
-          <div className="glass-inset rounded-xl p-3.5 space-y-2">
+          <div className="glass-inset rounded-xl border-[#C9A45C]/28 p-3.5 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#541625]">
+              <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#8A6520]">
                 Live MEDDPICC Mapping Preview ({parsedCustomPreview.length} criteria)
               </span>
-              <span className="text-[11px] text-[#7c6b65]">Zero evidence lost when switching</span>
+              <span className="text-[11px] text-[#787168]">Zero evidence lost when switching</span>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {parsedCustomPreview.map((c, idx) => (
                 <span
                   key={`${c.code}-${idx}`}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#e3dace] bg-[#fffdf9] px-2.5 py-1 text-[11px] font-semibold text-[#3a282d]"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#DFD8CC] bg-[#FAF8F4] px-2.5 py-1 text-[11px] font-semibold text-[#18171B]"
                 >
-                  <span className="rounded bg-[#541625] px-1.5 py-0.5 text-[10px] font-bold text-[#fdfaf5]">
+                  <span className="rounded bg-[#18171B] px-1.5 py-0.5 text-[10px] font-bold text-[#E6CA8A]">
                     {c.code}
                   </span>
                   <span>{c.name}</span>
-                  <span className="text-[10px] font-bold text-[#8f6920]">
+                  <span className="text-[10px] font-bold text-[#9A742B]">
                     → {MEDDPICC_MAP_ORDER[idx % MEDDPICC_MAP_ORDER.length]}
                   </span>
                 </span>
@@ -700,7 +912,7 @@ export function AeQualificationStep({
             <button
               type="button"
               onClick={() => setCustomModalOpen(false)}
-              className="btn-parchment rounded-[10px] px-4 py-2 text-xs font-semibold text-[#5c4c47] cursor-pointer"
+              className="btn-parchment rounded-[10px] px-4 py-2 text-xs font-semibold text-[#5C5750] cursor-pointer"
             >
               Cancel
             </button>
@@ -722,7 +934,7 @@ export function AeQualificationStep({
         open={pocOpen}
         onClose={() => setPocOpen(false)}
         title={`Presales Handover Pack — ${account.name}`}
-        subtitle="Built strictly on buyer-verified evidence. Four readiness checks are computed in code."
+        subtitle="Built strictly from buyer-verified evidence. Four technical readiness checks are tracked below."
       >
         {(() => {
           const letters = account.qualification.letters;
@@ -744,15 +956,15 @@ export function AeQualificationStep({
                       key={c.label}
                       className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-semibold ${
                         c.ok
-                          ? 'border-[#bedbc9] bg-[#e7f2ec] text-[#1e5a3d]'
-                          : 'border-[#e8d39f] bg-[#faf2de] text-[#835e18]'
+                          ? 'border-[#14533C]/25 bg-[#EAF4EF] text-[#14533C]'
+                          : 'border-[#C9A45C]/35 bg-[#FBF5E8] text-[#8A6520]'
                       }`}
                     >
                       {c.ok ? <Check className="h-3 w-3" /> : '!'} {c.label}
                     </span>
                   ))}
                 </div>
-                <span className="font-display text-sm font-bold text-[#541625] tabular-nums">{met} of 4 met</span>
+                <span className="font-display text-sm font-bold text-[#111114] tabular-nums">{met} of 4 met</span>
               </div>
 
               <div className="glass-pill inline-flex rounded-xl p-1">
@@ -760,7 +972,7 @@ export function AeQualificationStep({
                   type="button"
                   onClick={() => setPocTab('plan')}
                   className={`rounded-[9px] px-3.5 py-1.5 text-xs font-semibold cursor-pointer ${
-                    pocTab === 'plan' ? 'btn-claret' : 'text-[#5c4c47]'
+                    pocTab === 'plan' ? 'btn-claret' : 'text-[#5C5750]'
                   }`}
                 >
                   Session plan
@@ -769,7 +981,7 @@ export function AeQualificationStep({
                   type="button"
                   onClick={() => setPocTab('bg')}
                   className={`rounded-[9px] px-3.5 py-1.5 text-xs font-semibold cursor-pointer ${
-                    pocTab === 'bg' ? 'btn-claret' : 'text-[#5c4c47]'
+                    pocTab === 'bg' ? 'btn-claret' : 'text-[#5C5750]'
                   }`}
                 >
                   Account background
@@ -778,20 +990,20 @@ export function AeQualificationStep({
 
               {pocTab === 'plan' ? (
                 <div className="space-y-2.5">
-                  <div className="glass-tint-sky rounded-xl p-3.5">
-                    <div className="font-bold text-[#1e5a3d]">What the Buyer Stated / Confirmed</div>
-                    <p className="mt-1 text-[#1c1013]">{letters.I.evidence}</p>
-                    <p className="mt-1 text-[#1c1013]">{letters.M.evidence}</p>
+                  <div className={`rounded-xl p-3.5 ${SURFACE_EMERALD}`}>
+                    <div className="font-bold text-[#14533C]">What the Buyer Stated / Confirmed</div>
+                    <p className="mt-1 text-[#111114]">{letters.I.evidence}</p>
+                    <p className="mt-1 text-[#111114]">{letters.M.evidence}</p>
                   </div>
                   <div className="glass-inset rounded-xl p-3.5">
-                    <div className="font-bold text-[#1c1013]">Your Job in the Technical Session</div>
-                    <p className="mt-1 text-[#4b3b36]">
+                    <div className="font-bold text-[#111114]">Your Job in the Technical Session</div>
+                    <p className="mt-1 text-[#5C5750]">
                       Validate {letters.D1.evidence} without re-running first-meeting discovery.
                     </p>
                   </div>
-                  <div className="glass-tint-indigo rounded-xl p-3.5">
-                    <div className="font-bold text-[#8a223a]">Avoid &amp; Open Gaps</div>
-                    <p className="mt-1 text-[#541625]">
+                  <div className={`rounded-xl p-3.5 ${SURFACE_VENETIAN_RISK}`}>
+                    <div className="font-bold text-[#8C2434]">Avoid &amp; Open Gaps</div>
+                    <p className="mt-1 text-[#5C1A25]">
                       Economic Buyer: <strong>{letters.E.status}</strong> · Paper Process: <strong>{letters.P.status}</strong>. Do not reference any flagged sensitive signals (Do Not Mention).
                     </p>
                   </div>
@@ -799,19 +1011,19 @@ export function AeQualificationStep({
               ) : (
                 <div className="space-y-2.5">
                   <div className="glass-inset rounded-xl p-3.5">
-                    <div className="font-bold text-[#1c1013]">Installed Base &amp; Residency</div>
-                    <p className="mt-1 text-[#4b3b36]">
+                    <div className="font-bold text-[#111114]">Installed Base &amp; Residency</div>
+                    <p className="mt-1 text-[#5C5750]">
                       {account.installedBase.join(' · ')} — {account.hqCity}, {account.region}.
                     </p>
                   </div>
                   <div className="glass-inset rounded-xl p-3.5">
-                    <div className="font-bold text-[#1c1013]">Why Now Context</div>
-                    <p className="mt-1 text-[#4b3b36]">{account.brief.sixtySecondCard.whyNow}</p>
+                    <div className="font-bold text-[#111114]">Why Now Context</div>
+                    <p className="mt-1 text-[#5C5750]">{account.brief.sixtySecondCard.whyNow}</p>
                   </div>
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#e3dace] pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DFD8CC] pt-3">
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -820,9 +1032,9 @@ export function AeQualificationStep({
                       setPocCopied(true);
                       setTimeout(() => setPocCopied(false), 1800);
                     }}
-                    className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-3.5 py-2 text-xs font-semibold text-[#27161a] cursor-pointer"
+                    className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-3.5 py-2 text-xs font-semibold text-[#111114] cursor-pointer"
                   >
-                    {pocCopied ? <Check className="h-3.5 w-3.5 text-[#2f7b55]" /> : <Copy className="h-3.5 w-3.5" />}
+                    {pocCopied ? <Check className="h-3.5 w-3.5 text-[#14533C]" /> : <Copy className="h-3.5 w-3.5" />}
                     {pocCopied ? 'Copied' : 'Copy text'}
                   </button>
                   <a

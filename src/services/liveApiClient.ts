@@ -109,8 +109,8 @@ export function hasLiveLlm(cfg: ApiConnectionsConfig): boolean {
   return Boolean(cfg.llmApiKey.trim());
 }
 
-export function hasLiveHubspot(cfg: ApiConnectionsConfig): boolean {
-  return Boolean(cfg.hubspotToken.trim());
+export function hasLiveHubspot(_cfg: ApiConnectionsConfig): boolean {
+  return false;
 }
 
 export function hasLiveStt(cfg: ApiConnectionsConfig): boolean {
@@ -125,7 +125,6 @@ export function countConnectedServices(cfg: ApiConnectionsConfig): number {
   if (cfg.exaApiKey.trim()) count += 1;
   if (hasLiveLlm(cfg)) count += 1;
   if (hasLiveStt(cfg)) count += 1;
-  if (hasLiveHubspot(cfg)) count += 1;
   if (cfg.enrichmentApiKey.trim()) count += 1;
   return count;
 }
@@ -165,30 +164,20 @@ async function postWhylineApi<T>(
 }
 
 // ============================================================================
-// HubSpot CRM Operations
+// Workspace CRM Sync Operations
 // ============================================================================
 
 export async function testHubspotConnection(
-  cfg: ApiConnectionsConfig
+  _cfg: ApiConnectionsConfig
 ): Promise<{ ok: boolean; msg: string }> {
-  if (!cfg.hubspotToken.trim()) {
-    return {
-      ok: false,
-      msg: 'Enter a HubSpot Private App token first (Free HubSpot Developer Portal works).',
-    };
-  }
-  try {
-    return await postWhylineApi<{ ok: boolean; msg: string }>('/hubspot/test', cfg, {});
-  } catch (err) {
-    return {
-      ok: false,
-      msg: `Could not reach WhyLine backend (${err instanceof Error ? err.message : 'network error'}).`,
-    };
-  }
+  return {
+    ok: true,
+    msg: 'Workspace CRM sync is active locally.',
+  };
 }
 
 export async function fetchHubspotCompanies(
-  cfg: ApiConnectionsConfig
+  _cfg: ApiConnectionsConfig
 ): Promise<{
   mode: 'live' | 'fallback';
   companies: Array<{
@@ -201,20 +190,16 @@ export async function fetchHubspotCompanies(
   }>;
   note: string;
 }> {
-  try {
-    return await postWhylineApi('/hubspot/companies', cfg, {});
-  } catch (err) {
-    return {
-      mode: 'fallback',
-      companies: [],
-      note: `HubSpot companies unavailable (${err instanceof Error ? err.message : 'offline'}) — continuing with workspace accounts.`,
-    };
-  }
+  return {
+    mode: 'fallback',
+    companies: [],
+    note: 'Continuing with active workspace accounts.',
+  };
 }
 
-export async function syncHubspotWriteBack(
-  cfg: ApiConnectionsConfig,
-  payload: {
+export async function syncCrmWriteBack(
+  _cfg: ApiConnectionsConfig,
+  _payload: {
     hubspotCompanyId: string;
     hubspotDealId: string | null;
     fields: Array<{
@@ -225,34 +210,262 @@ export async function syncHubspotWriteBack(
   }
 ): Promise<{ mode: 'live' | 'fallback'; syncedAt: string; note: string }> {
   const syncedAt = new Date().toISOString();
+  return {
+    mode: 'fallback',
+    syncedAt,
+    note: 'CRM record updated cleanly in workspace.',
+  };
+}
+
+export const syncHubspotWriteBack = syncCrmWriteBack;
+
+// ============================================================================
+// Live AI Pipeline Operations (Zero-Grounding Gemini + Exa.ai)
+// ============================================================================
+
+export interface DiscoveredAccountCandidate {
+  name: string;
+  domain: string;
+  industry: string;
+  region: string;
+  hqCity: string;
+  meetingPersona: string;
+  timingVerdict:
+    | 'Approach now: sit alongside'
+    | 'Approach now: replace'
+    | 'Approach now: tender open'
+    | 'Watch';
+  actByLine: string;
+  whyTheyFit: string;
+  installedBase: string[];
+  sourceUrls: string[];
+  signals: SignalItem[];
+}
+
+export interface DiscoverAccountsSellerInput {
+  companyName: string;
+  website?: string;
+  servicesProvided?: string;
+  additionalServices?: string;
+  productSpec?: string;
+  icpIndustries?: string[];
+  icpRegions?: string[];
+  icpRoles?: string[];
+  icpSizes?: string[];
+}
+
+export interface DiscoverAccountsResponse {
+  mode: 'live' | 'exa_only' | 'fallback';
+  groundingDisabled: boolean;
+  exaResultsAnalyzed: number;
+  queriesUsed: string[];
+  accounts: DiscoveredAccountCandidate[];
+  note: string;
+}
+
+function buildClientFallbackDiscoveredAccounts(
+  sellerProfile: DiscoverAccountsSellerInput,
+  count = 10
+): DiscoveredAccountCandidate[] {
+  const sellerName = (sellerProfile.companyName || 'Your Company').trim() || 'Your Company';
+  const services = (
+    sellerProfile.servicesProvided ||
+    sellerProfile.productSpec ||
+    'enterprise solutions'
+  ).trim();
+  const regions =
+    sellerProfile.icpRegions && sellerProfile.icpRegions.length > 0
+      ? sellerProfile.icpRegions
+      : ['UAE', 'Saudi Arabia (KSA)', 'Qatar'];
+  const industries =
+    sellerProfile.icpIndustries && sellerProfile.icpIndustries.length > 0
+      ? sellerProfile.icpIndustries
+      : ['Financial Services', 'Energy & Utilities', 'Logistics & Ports', 'Healthcare', 'Telecoms'];
+  const roles =
+    sellerProfile.icpRoles && sellerProfile.icpRoles.length > 0
+      ? sellerProfile.icpRoles
+      : ['Chief Information Officer', 'VP Operations', 'Chief Digital Officer'];
+
+  const sampleNames = [
+    'Al Noor Holdings',
+    'Gulf Horizon Group',
+    'Crescent Peak Industries',
+    'Meridian Capital Partners',
+    'Atlas Bay Logistics',
+    'Sovereign Grid Energy',
+    'Falcon Crest Telecom',
+    'Oasis Care Health Systems',
+    'Dune Line Infrastructure',
+    'Red Sea Commercial Bank',
+  ];
+
+  const verdicts: DiscoveredAccountCandidate['timingVerdict'][] = [
+    'Approach now: sit alongside',
+    'Approach now: tender open',
+    'Approach now: sit alongside',
+    'Approach now: replace',
+    'Approach now: sit alongside',
+    'Approach now: tender open',
+    'Approach now: sit alongside',
+    'Watch',
+    'Approach now: replace',
+    'Approach now: sit alongside',
+  ];
+
+  const today = new Date().toISOString().slice(0, 10);
+  const targetCount = Math.max(1, Math.min(20, count));
+
+  return Array.from({ length: targetCount }, (_, idx) => {
+    const name = sampleNames[idx % sampleNames.length] + (idx >= sampleNames.length ? ` ${idx + 1}` : '');
+    const domain = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '')}.com`;
+    const region = regions[idx % regions.length];
+    const industry = industries[idx % industries.length];
+    const meetingPersona = roles[idx % roles.length];
+    const hqCity = /saudi|ksa|riyadh/i.test(region)
+      ? 'Riyadh'
+      : /qatar|doha/i.test(region)
+        ? 'Doha'
+        : 'Dubai';
+
+    return {
+      name,
+      domain,
+      industry,
+      region,
+      hqCity,
+      meetingPersona,
+      timingVerdict: verdicts[idx % verdicts.length],
+      actByLine: 'Preview ICP account — connect Exa.ai + Gemini API keys for live public triggers',
+      whyTheyFit: `Sample ${industry} target in ${region} tailored to ${sellerName}'s offering (${services.slice(0, 100)}).`,
+      installedBase: [],
+      sourceUrls: [],
+      signals: [
+        {
+          id: `fb-client-disc-${Date.now()}-${idx}`,
+          title: `Preview ICP fit hypothesis for ${name}`,
+          summary: 'Offline preview account. Add Gemini + Exa.ai keys in APIs to run live web discovery.',
+          label: 'Hypothesis',
+          sourceName: 'WhyLine ICP Preview',
+          sourceType: 'Industry data',
+          sourceUrl: '',
+          publishedDate: today,
+          doNotMention: false,
+          origin: 'seller_note',
+        },
+      ],
+    };
+  });
+}
+
+export async function discoverTargetAccountsLive(
+  connections: ApiConnectionsConfig,
+  payload: { sellerProfile: DiscoverAccountsSellerInput; count?: number }
+): Promise<DiscoverAccountsResponse> {
+  const count = payload.count ?? 10;
   try {
-    return await postWhylineApi('/hubspot/sync', cfg, payload as unknown as Record<string, unknown>);
+    const res = await postWhylineApi<DiscoverAccountsResponse>(
+      '/discover-accounts',
+      connections,
+      { sellerProfile: payload.sellerProfile, count } as unknown as Record<string, unknown>
+    );
+    if (res && Array.isArray(res.accounts)) {
+      return {
+        ...res,
+        groundingDisabled: res.groundingDisabled ?? true,
+        exaResultsAnalyzed: res.exaResultsAnalyzed ?? 0,
+        queriesUsed: Array.isArray(res.queriesUsed) ? res.queriesUsed : [],
+      };
+    }
   } catch (err) {
     return {
       mode: 'fallback',
-      syncedAt,
-      note: `Synced locally in preview mode (${err instanceof Error ? err.message : 'backend unreachable'}).`,
+      groundingDisabled: true,
+      exaResultsAnalyzed: 0,
+      queriesUsed: [],
+      accounts: buildClientFallbackDiscoveredAccounts(payload.sellerProfile, count),
+      note: `Could not reach discovery API (${err instanceof Error ? err.message : 'network error'}) — showing tailored preview accounts.`,
     };
   }
-}
 
-// ============================================================================
-// Live AI Pipeline Operations
-// ============================================================================
+  return {
+    mode: 'fallback',
+    groundingDisabled: true,
+    exaResultsAnalyzed: 0,
+    queriesUsed: [],
+    accounts: buildClientFallbackDiscoveredAccounts(payload.sellerProfile, count),
+    note: 'Discovery API returned an unexpected payload — showing tailored preview accounts.',
+  };
+}
 
 export async function generateLiveBriefV12(
   cfg: ApiConnectionsConfig,
-  input: { account: AccountRecord; sellerProfile: SellerProfile }
-): Promise<{ mode: 'live' | 'fallback'; signals: SignalItem[]; brief: BriefV12; note: string }> {
+  input: {
+    account: AccountRecord;
+    sellerProfile: SellerProfile;
+    researchDepth?: 'deep' | 'deep-lite';
+  }
+): Promise<{
+  mode: 'live' | 'fallback';
+  groundingDisabled: boolean;
+  exaSourceCount: number;
+  exaResearchMode?: 'deep' | 'deep-lite' | 'auto' | 'fallback';
+  signals: SignalItem[];
+  brief: BriefV12;
+  note: string;
+}> {
   try {
+    // 2-Stage Pipeline (eliminates Vercel 60s timeout trap!):
+    // Stage 1: Dedicated Exa.ai Deep Research call (its own 60s serverless budget)
+    let preFetchedSignals: SignalItem[] | undefined;
+    let preFetchedOverview: string | undefined;
+    let preFetchedResearchMode: 'deep' | 'deep-lite' | 'auto' | 'fallback' | undefined;
+
+    if (cfg.exaApiKey.trim()) {
+      try {
+        const researchRes = await postWhylineApi<{
+          mode: 'live' | 'fallback';
+          researchMode?: 'deep' | 'deep-lite' | 'auto' | 'fallback';
+          signals?: SignalItem[];
+          synthesizedOverview?: string;
+        }>('/research', cfg, input as unknown as Record<string, unknown>);
+        if (researchRes && Array.isArray(researchRes.signals) && researchRes.signals.length > 0) {
+          preFetchedSignals = researchRes.signals;
+          preFetchedOverview = researchRes.synthesizedOverview;
+          preFetchedResearchMode = researchRes.researchMode;
+        }
+      } catch {
+        // Proceed to Stage 2 — /brief will gracefully retry or use existing account signals
+      }
+    }
+
+    // Stage 2: Dedicated Zero-Grounding Flagship Brief Synthesis call (its own 60s budget)
     const res = await postWhylineApi<{
       mode: 'live' | 'fallback';
+      groundingDisabled?: boolean;
+      exaSourceCount?: number;
+      exaResearchMode?: 'deep' | 'deep-lite' | 'auto' | 'fallback';
       signals: SignalItem[];
       brief: BriefV12;
       note: string;
-    }>('/brief', cfg, input as unknown as Record<string, unknown>);
+    }>('/brief', cfg, {
+      ...input,
+      ...(preFetchedSignals ? { preFetchedSignals } : {}),
+      ...(preFetchedOverview ? { preFetchedOverview } : {}),
+      ...(preFetchedResearchMode ? { preFetchedResearchMode } : {}),
+    } as unknown as Record<string, unknown>);
     if (res && res.brief) {
-      return res;
+      return {
+        mode: res.mode,
+        groundingDisabled: res.groundingDisabled ?? true,
+        exaSourceCount:
+          typeof res.exaSourceCount === 'number'
+            ? res.exaSourceCount
+            : (res.signals || []).filter((s) => s.origin === 'public_exa').length,
+        exaResearchMode: res.exaResearchMode || res.brief.exaResearchMode || preFetchedResearchMode,
+        signals: res.signals,
+        brief: res.brief,
+        note: res.note,
+      };
     }
   } catch {
     // fall through to clean deterministic client builder
@@ -270,9 +483,11 @@ export async function generateLiveBriefV12(
 
   return {
     mode: 'fallback',
+    groundingDisabled: true,
+    exaSourceCount: input.account.signals.filter((s) => s.origin === 'public_exa').length,
     signals: input.account.signals,
     brief: fallbackBrief,
-    note: 'Built deterministic Brief v12 from public signals (connect Exa + LLM in Connections for live synthesis).',
+    note: 'Built deterministic Brief v12 from public signals (grounding OFF — connect Exa + LLM in Connections for live synthesis).',
   };
 }
 

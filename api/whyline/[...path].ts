@@ -12,9 +12,11 @@ import {
   type RouteResult,
 } from '../../server/routes/hubspot';
 import {
+  handleDiscoverAccounts,
   handleGenerateBrief,
   handleGenerateRecap,
   handleParseReply,
+  handleResearchAccount,
   handleTranscribeDebrief,
 } from '../../server/routes/aiPipeline';
 import { handleOutreachReveal } from '../../server/routes/outreach';
@@ -122,6 +124,8 @@ const ROUTES: Record<string, (ctx: RouteContext) => Promise<RouteResult>> = {
   '/hubspot/test': handleHubspotTest,
   '/hubspot/companies': handleHubspotCompanies,
   '/hubspot/sync': handleHubspotSync,
+  '/discover-accounts': handleDiscoverAccounts,
+  '/research': handleResearchAccount,
   '/brief': handleGenerateBrief,
   '/transcribe-debrief': handleTranscribeDebrief,
   '/recap': handleGenerateRecap,

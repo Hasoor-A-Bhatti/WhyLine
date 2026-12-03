@@ -78,7 +78,9 @@ export interface MappingRow {
   companyGoal: string;
   goalLabel: ClaimLabel;
   personaPriority: string;
+  personaPriorityLabel?: ClaimLabel;
   likelyProblem: string;
+  likelyProblemLabel?: ClaimLabel;
   whereYouFit: string;
   questionToTest: string;
 }
@@ -112,9 +114,81 @@ export interface BriefSection {
   moreDetail?: string;
 }
 
+export interface BriefObjection {
+  objection: string;
+  response: string;
+  label: ClaimLabel;
+  sourceName?: string;
+  sourceUrl?: string;
+}
+
+export interface BriefStakeholderRow {
+  name: string;
+  title: string;
+  /** Optional status subtitle matching PDF col 1 (e.g. "In the meeting", "Executive Committee · joined May 2024", "Name to confirm") */
+  statusNote?: string;
+  roleInDecision: string;
+  label: ClaimLabel;
+  sourceName?: string;
+  sourceUrl?: string;
+}
+
+export interface BriefCareerMilestone {
+  period: string;
+  detail: string;
+  label?: ClaimLabel;
+  sourceName?: string;
+  sourceUrl?: string;
+}
+
+export interface BriefTimelineItem {
+  date: string;
+  event: string;
+  label: ClaimLabel;
+  isMajor?: boolean;
+  sourceName?: string;
+  sourceType?: SourceType;
+  sourceUrl?: string;
+}
+
+export interface BriefTechTile {
+  category: string;
+  detail: string;
+  label: ClaimLabel;
+  sourceName?: string;
+  sourceUrl?: string;
+}
+
+export interface BriefFiveAnswer {
+  question: string;
+  answer: string;
+  implication?: string;
+  implicationLabel?: ClaimLabel;
+  label: ClaimLabel;
+  sourceName?: string;
+  sourceUrl?: string;
+}
+
+export interface BriefMeetingBlock {
+  window: string;
+  phase: string;
+  goal: string;
+  guidance: string;
+}
+
+export interface BriefSourceItem {
+  number: number;
+  title: string;
+  sourceName: string;
+  sourceType: SourceType;
+  publishedDate: string;
+  url: string;
+}
+
 /**
  * Brief v12 Record — PUBLIC PRIMARY SOURCES ONLY.
  * Behaviour 13: Never references OutreachProspect or ContactEnrichment types.
+ * Tailored after WhyLine's real executive pre-call brief (60-sec card + 5-6 page Extended Brief).
  */
 export interface BriefV12 {
   accountId: string;
@@ -122,13 +196,14 @@ export interface BriefV12 {
   rechecked24h?: boolean;
   sourceCount: number;
   liveExaEnriched: boolean;
-  /** Entity disambiguation — prevents confusing GCC holding group subsidiaries */
+  exaResearchMode?: 'deep' | 'deep-lite' | 'auto' | 'fallback';
+  /** Entity disambiguation — prevents confusing holding group subsidiaries */
   companyCheck?: {
     matchedEntity: string;
     parentGroup?: string;
     excludedNamesakes?: string[];
   };
-  /** 3-row Strategy-to-Question Mapping ("How the mapping works") */
+  /** 3-row Strategy-to-Question Mapping ("From the CEO's goals to your questions") */
   mappingRows?: MappingRow[];
   /** What they could choose instead */
   alternatives?: AlternativeOption[];
@@ -137,25 +212,39 @@ export interface BriefV12 {
   /** E6: Highlighted insight that beats a one-prompt AI brief */
   factYouCouldNotHaveKnown?: {
     text: string;
+    label?: ClaimLabel;
     sourceName: string;
     sourceType: SourceType;
     sourceUrl?: string;
+    sourceNums?: number[];
   };
   /** E6: Clear exit goal for the meeting */
   youLeaveWith?: string;
-  /** E20: Meeting Bridge — Open with -> 3 questions in order -> Close */
+  /** Real-brief transparency disclaimer (e.g. Built from public sources on DATE; Account has not reviewed) */
+  disclaimerNote?: string;
+  /** E20: Meeting Bridge — Open with -> ordered questions -> Close */
   meetingBridge?: {
     openWith: string;
+    openWithLabel?: ClaimLabel;
     questions: string[];
+    questionLabels?: ClaimLabel[];
     closeWith: string;
   };
   /** E2: Skipped intake questions flagged transparently as gaps */
   intakeGaps?: string[];
-  /** Light view (60-second card) */
+  /** Light view (The Brief in 60 Seconds — 4 executive quadrants + golden rule) */
   sixtySecondCard: {
+    who?: string;
+    whoLabel?: ClaimLabel;
+    yourView?: string;
+    askThem?: string;
+    leaveWith?: string;
+    goldenRule?: string;
+    dealTypeSummary?: string;
     whyNow: string;
     whyNowLabel: ClaimLabel;
     whyNowSource: string;
+    whyNowSourceUrl?: string;
     stakeholderFocus: string;
     commercialAngle: string;
     timingActBy: string;
@@ -171,8 +260,92 @@ export interface BriefV12 {
     personaTitle: string;
     dos: string[];
     doNots: string[];
+    beforeYouGoInVerify?: string[];
+    doNotRaise?: string[];
   };
-  /** Full view: 10 v12 sections */
+  /** Real WhyLine Flagship Brief Structured Modules (powers the ~5-6 page Extended Brief) */
+  meetingObjectives?: Array<{
+    title: string;
+    detail: string;
+    label?: ClaimLabel;
+    jumpTarget?: string;
+    jumpLabel?: string;
+  }>;
+  meetingPlan?: {
+    shortCallRule: string;
+    blocks: BriefMeetingBlock[];
+  };
+  rapportHooks?: Array<{
+    text: string;
+    label: ClaimLabel;
+    sourceName?: string;
+    sourceUrl?: string;
+  }>;
+  proofPoint?: {
+    template: string;
+    publicExample?: string;
+    permissionNote: string;
+    label: ClaimLabel;
+    sourceUrl?: string;
+  };
+  objections?: BriefObjection[];
+  personProfile?: {
+    /** Named individual in the meeting (e.g. "Phil Scully" or "Tariq Al-Mazrouei") */
+    name?: string;
+    /** Role / office / location line under the name */
+    roleSubtitle?: string;
+    summary: string;
+    titleDiscrepancyNote?: string;
+    /** Callout heading above tenureWarning (e.g. "NOT NEW IN ROLE" or "AUTHORITY & TENURE") */
+    tenureHeading?: string;
+    tenureWarning?: string;
+    trackRecord?: string;
+    publicVoice?: string;
+    /** Structured dated career timeline matching PDF "Where they have come from" */
+    careerTimeline?: BriefCareerMilestone[];
+    careerHighlights: string[];
+    inTheirOwnWords?: string;
+    inTheirOwnWordsSource?: string;
+    inTheirOwnWordsCoaching?: string;
+    traits: Array<{ title: string; detail: string }>;
+  };
+  yearTimelineHygieneCheck?: string;
+  yearTimeline?: BriefTimelineItem[];
+  fiveAnswers?: BriefFiveAnswer[];
+  techEstate?: {
+    tiles: BriefTechTile[];
+    /** Optional consolidation / clear-out balancing note above "What it means for you" */
+    clearOutNote?: string;
+    whatItMeansForYou: string;
+  };
+  pointOfView?: {
+    whatTheyWant: string;
+    whatNumbersAllow: string;
+    whereYouFit: string;
+    thesis: string;
+    testQuestion: string;
+    fallbackPivot?: string;
+    mappingCue?: string;
+  };
+  decisionMakers?: BriefStakeholderRow[];
+  whoElseToReach?: Array<{
+    role: string;
+    reason: string;
+    label: ClaimLabel;
+    sourceUrl?: string;
+  }>;
+  whoElseToReachReferralAsk?: string;
+  postMeetingCheck?: {
+    painPrompt: string;
+    budgetPrompt: string;
+    timingPrompt: string;
+    timingLabel?: ClaimLabel;
+    pursueCriteria: string;
+    nurtureCriteria: string;
+    dropCriteria: string;
+  };
+  sourcesDirectory?: BriefSourceItem[];
+  /** Full view: categorized, dated, source-linked sections */
   sections: BriefSection[];
 }
 
@@ -369,9 +542,18 @@ export interface SellerWin {
   permission: 'Public' | 'Named in meeting' | 'Anonymised';
 }
 
+export interface UploadedAccountItem {
+  name: string;
+  domain: string;
+  industry?: string;
+  region?: string;
+}
+
 export interface SellerProfile {
   companyName: string;
   website: string;
+  servicesProvided: string;
+  additionalServices: string;
   productSpec: string;
   competitors: string[];
   whyCustomersPickUs: string[];
@@ -389,6 +571,8 @@ export interface SellerProfile {
     'new_business' | 'add_on' | 'renewal',
     { stages: string; exitCriteria: string; approver: string }
   >;
+  skipAccountListForAiDiscovery?: boolean;
+  uploadedAccountList?: UploadedAccountItem[];
   hubspotConnected: boolean;
   hubspotPortalName: string;
   peopleFinderEnabled: boolean;

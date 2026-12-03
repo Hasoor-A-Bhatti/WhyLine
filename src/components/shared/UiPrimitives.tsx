@@ -2,36 +2,39 @@ import React, { useEffect } from 'react';
 import { AlertTriangle, Info, ShieldCheck, X } from 'lucide-react';
 import { ClaimLabel, QualificationStatus, SourceType, TimingVerdict } from '../../types/whyline';
 import { CLAIM_LABEL_STYLES, STATUS_META } from '../../services/frameworkMapper';
-import { getCatalogueItem, SIGNAL_GROUPS } from '../../data/signalCatalogue';
+import { getCatalogueItem, SignalGroupId } from '../../data/signalCatalogue';
+
+const GLASS_BADGE_BASE =
+  'backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_1px_3px_rgba(14,14,16,0.06)]';
 
 const CLAIM_GLASS_STYLES: Record<ClaimLabel, string> = {
-  Known: 'border-[#bedbc9] bg-[#e7f2ec] text-[#1e5a3d]',
-  Assumed: 'border-[#e8d39f] bg-[#faf2de] text-[#835e18]',
-  Hypothesis: 'border-[#e6c5ce] bg-[#f9ecef] text-[#7c2238]',
-  Gap: 'border-[#e7bec7] bg-[#fbecef] text-[#8e2138]',
-  Unknown: 'border-[#ddd3c4] bg-[#f2ede4] text-[#6c5e58]',
-  'Seller says': 'border-[#dbb8c2] bg-[#f5e7eb] text-[#541625]',
+  Known: 'border-[#14533C]/28 bg-[#EAF4EF]/88 text-[#114431]',
+  Assumed: 'border-[#C9A45C]/45 bg-[#FBF4E4]/90 text-[#785718]',
+  Hypothesis: 'border-[#B6825C]/38 bg-[#F7EFE9]/88 text-[#6B4024]',
+  Gap: 'border-[#B87A4B]/42 bg-[#F5ECE4]/90 text-[#7A4420]',
+  Unknown: 'border-[#D8D0C4] bg-[#F2EFE9]/88 text-[#665F56]',
+  'Seller says': 'border-[#18171B]/25 bg-[#EFEDE9]/90 text-[#141316]',
 };
 
 export function ClaimBadge({ label }: { label: ClaimLabel }) {
   const pillStyle = CLAIM_GLASS_STYLES[label] || CLAIM_LABEL_STYLES[label];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold tracking-tight ${pillStyle}`}
+      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold tracking-tight ${GLASS_BADGE_BASE} ${pillStyle}`}
     >
       <span
         className={`h-1.5 w-1.5 rounded-full ${
           label === 'Known'
-            ? 'bg-[#2f7b55]'
+            ? 'bg-[#14533C]'
             : label === 'Assumed'
-              ? 'bg-[#b38225]'
+              ? 'bg-[#B88F3D]'
               : label === 'Hypothesis'
-                ? 'bg-[#942b44]'
+                ? 'bg-[#8A5634]'
                 : label === 'Gap'
-                  ? 'bg-[#a61c39]'
+                  ? 'bg-[#9A5B2C]'
                   : label === 'Seller says'
-                    ? 'bg-[#541625]'
-                    : 'bg-[#a99c8e]'
+                    ? 'bg-[#18171B]'
+                    : 'bg-[#A69E92]'
         }`}
       />
       {label}
@@ -39,15 +42,41 @@ export function ClaimBadge({ label }: { label: ClaimLabel }) {
   );
 }
 
+const CATALOGUE_HUMAN_GROUP: Record<SignalGroupId, string> = {
+  people: 'Leadership',
+  money: 'Financial',
+  strategy: 'Strategy',
+  tenders: 'Tender',
+  rules: 'Regulatory',
+  tech: 'Technology',
+  seller: 'Field Note',
+};
+
+const CATALOGUE_GLASS_STYLES: Record<SignalGroupId, string> = {
+  people: 'border-[#18171B]/22 bg-[#EFEDE9]/88 text-[#141316]',
+  money: 'border-[#C9A45C]/45 bg-[#FBF4E4]/90 text-[#785718]',
+  strategy: 'border-[#14533C]/28 bg-[#EAF4EF]/88 text-[#114431]',
+  tenders: 'border-[#D8D0C4] bg-[#F2EFE9]/88 text-[#4A4640]',
+  rules: 'border-[#B6825C]/38 bg-[#F7EFE9]/88 text-[#6B4024]',
+  tech: 'border-[#14533C]/22 bg-[#EDF5F1]/88 text-[#14533C]',
+  seller: 'border-[#C9A45C]/38 bg-[#F3F0EA]/90 text-[#141316]',
+};
+
 export function CatalogueBadge({ catalogueId }: { catalogueId?: string }) {
   if (!catalogueId) return null;
   const item = getCatalogueItem(catalogueId);
-  const groupStyle = item ? SIGNAL_GROUPS[item.group].chipClass : 'bg-[#f2ede4] text-[#6c5e58] border-[#ddd3c4]';
-  const label = item ? `${SIGNAL_GROUPS[item.group].short} · ${catalogueId}` : catalogueId;
+  const groupStyle = item
+    ? CATALOGUE_GLASS_STYLES[item.group]
+    : 'border-[#D8D0C4] bg-[#F2EFE9]/88 text-[#665F56]';
+  const label = item
+    ? item.id === 'P3' || item.id === 'X3' || item.id === 'X4'
+      ? 'Hiring'
+      : CATALOGUE_HUMAN_GROUP[item.group]
+    : 'Signal';
   return (
     <span
       title={item ? `${item.id} · ${item.name} (Weight ${item.weight}/40)` : catalogueId}
-      className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-bold tracking-wide ${groupStyle}`}
+      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-semibold tracking-tight ${GLASS_BADGE_BASE} ${groupStyle}`}
     >
       {label}
     </span>
@@ -58,7 +87,7 @@ export function StatusPill({ status, compact = false }: { status: QualificationS
   const meta = STATUS_META[status];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-md border font-semibold ${meta.bg} ${meta.text} ${meta.border} ${
+      className={`inline-flex items-center gap-1.5 rounded-md border font-semibold ${GLASS_BADGE_BASE} ${meta.bg} ${meta.text} ${meta.border} ${
         compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'
       }`}
     >
@@ -69,17 +98,17 @@ export function StatusPill({ status, compact = false }: { status: QualificationS
 }
 
 const TIMING_VERDICT_STYLES: Record<TimingVerdict, string> = {
-  'Approach now: sit alongside': 'border-[#c4dece] bg-[#eaf4ee] text-[#1f593c]',
-  'Approach now: replace': 'border-[#e4cfd4] bg-[#f7eef0] text-[#5d1a2b]',
-  'Approach now: tender open': 'border-[#e7d4b3] bg-[#f8efe3] text-[#7c3c1e]',
-  Watch: 'border-[#dfd5c6] bg-[#f3eee5] text-[#5e514b]',
-  'Leave until': 'border-[#dfd6c9] bg-[#f1ece4] text-[#6d605a]',
+  'Approach now: sit alongside': 'border-[#14533C]/28 bg-[#EAF4EF]/88 text-[#114431]',
+  'Approach now: replace': 'border-[#18171B]/25 bg-[#EFEDE9]/90 text-[#141316]',
+  'Approach now: tender open': 'border-[#C9A45C]/45 bg-[#FBF4E4]/90 text-[#785718]',
+  Watch: 'border-[#C9A45C]/30 bg-[#F5F2EB]/88 text-[#4A4640]',
+  'Leave until': 'border-[#D8D0C4] bg-[#F2EFE9]/88 text-[#665F56]',
 };
 
 const LEGACY_TIMING_STYLES: Record<string, string> = {
-  'Act now': 'border-[#e4cfd4] bg-[#f7eef0] text-[#5d1a2b]',
-  'Build case': 'border-[#c4dece] bg-[#eaf4ee] text-[#1f593c]',
-  Monitor: 'border-[#dfd5c6] bg-[#f3eee5] text-[#5e514b]',
+  'Act now': 'border-[#18171B]/25 bg-[#EFEDE9]/90 text-[#141316]',
+  'Build case': 'border-[#14533C]/28 bg-[#EAF4EF]/88 text-[#114431]',
+  Monitor: 'border-[#C9A45C]/30 bg-[#F5F2EB]/88 text-[#4A4640]',
 };
 
 export function TimingBadge({
@@ -98,27 +127,29 @@ export function TimingBadge({
   dark?: boolean;
 }) {
   const style = dark
-    ? 'border-white/20 bg-white/10 text-[#fdfaf5] backdrop-blur-md'
-    : TIMING_VERDICT_STYLES[verdict as TimingVerdict] ||
-      LEGACY_TIMING_STYLES[verdict] ||
-      'border-[#dfd6c9] bg-[#f1ece4] text-[#6d605a]';
+    ? 'border-[#DEC07C]/34 bg-white/[0.08] text-[#FAF8F4] backdrop-blur-md shadow-[inset_0_1px_0_rgba(246,234,202,0.28),0_4px_12px_-4px_rgba(7,7,9,0.48)]'
+    : `${GLASS_BADGE_BASE} ${
+        TIMING_VERDICT_STYLES[verdict as TimingVerdict] ||
+        LEGACY_TIMING_STYLES[verdict] ||
+        'border-[#D8D0C4] bg-[#F2EFE9]/88 text-[#665F56]'
+      }`;
 
   const displayLabel = verdict === 'Leave until' && leaveLabel ? leaveLabel : verdict;
   const showSourceCue = Boolean(onClick) || Boolean(hasSource);
   const dotColor =
     verdict === 'Approach now: sit alongside'
       ? dark
-        ? 'bg-[#6bd49c]'
-        : 'bg-[#2f7b55]'
+        ? 'bg-[#5EC496]'
+        : 'bg-[#14533C]'
       : verdict === 'Approach now: replace' || verdict === 'Act now'
         ? dark
-          ? 'bg-[#f0b4c0]'
-          : 'bg-[#6e1f33]'
+          ? 'bg-[#F0DDB0]'
+          : 'bg-[#18171B]'
         : verdict === 'Approach now: tender open'
           ? dark
-            ? 'bg-[#ebd49c]'
-            : 'bg-[#943d24]'
-          : 'bg-[#9c8f83]';
+            ? 'bg-[#C9A45C]'
+            : 'bg-[#B88F3D]'
+          : 'bg-[#A69E92]';
 
   const baseClass = `inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-[11px] font-semibold transition ${style}`;
 
@@ -148,18 +179,19 @@ export function TimingBadge({
 }
 
 const SOURCE_TYPE_STYLES: Record<SourceType, string> = {
-  'Official / Registry': 'border-[#c4dece] bg-[#eaf4ee] text-[#1f593c]',
-  'Company release': 'border-[#e4cfd4] bg-[#f7eef0] text-[#5d1a2b]',
-  'Major news': 'border-[#dfd5c6] bg-[#f4efe6] text-[#4b3d38]',
-  'Job advert': 'border-[#dfd6c9] bg-[#f1ece4] text-[#6d605a]',
-  'Industry data': 'border-[#d6e0d8] bg-[#eff4f0] text-[#2c5740]',
-  'Blog / Opinion': 'border-[#e8d39f] bg-[#faf2de] text-[#835e18]',
-  'Rep context': 'border-[#dbb8c2] bg-[#f5e7eb] text-[#541625]',
+  'Official / Registry': 'border-[#14533C]/28 bg-[#EAF4EF]/88 text-[#114431]',
+  'Company release': 'border-[#18171B]/22 bg-[#EFEDE9]/88 text-[#141316]',
+  'Major news': 'border-[#C9A45C]/34 bg-[#FBF7EE]/88 text-[#4A4640]',
+  'Job advert': 'border-[#D8D0C4] bg-[#F2EFE9]/88 text-[#665F56]',
+  'Industry data': 'border-[#14533C]/22 bg-[#EDF5F1]/88 text-[#14533C]',
+  'Blog / Opinion': 'border-[#B6825C]/38 bg-[#F7EFE9]/88 text-[#6B4024]',
+  'Rep context': 'border-[#C9A45C]/40 bg-[#F3F0EA]/90 text-[#141316]',
 };
 
 export function SourceTypeBadge({ sourceType }: { sourceType?: SourceType }) {
   if (!sourceType) return null;
-  const style = SOURCE_TYPE_STYLES[sourceType] || 'border-[#dfd6c9] bg-[#f4efe6] text-[#5c4c47]';
+  const style =
+    SOURCE_TYPE_STYLES[sourceType] || 'border-[#D8D0C4] bg-[#F2EFE9]/88 text-[#4A4640]';
   return (
     <span
       title={
@@ -169,7 +201,7 @@ export function SourceTypeBadge({ sourceType }: { sourceType?: SourceType }) {
             ? 'Direct rep context — overrides conflicting web findings'
             : `Source type: ${sourceType}`
       }
-      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-semibold tracking-tight ${style}`}
+      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-semibold tracking-tight ${GLASS_BADGE_BASE} ${style}`}
     >
       {sourceType}
     </span>
@@ -184,10 +216,10 @@ export function Behaviour13Badge({ context }: { context: 'brief' | 'outreach' })
           ? 'Behaviour 13 enforced: Briefs and Qualification records use dated public primary sources only — never outreach contacts.'
           : 'Behaviour 13 enforced: People Finder & Enrichment data stays isolated for outreach only and never enters Brief evidence.'
       }
-      className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-semibold ${
+      className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-semibold ${GLASS_BADGE_BASE} ${
         context === 'brief'
-          ? 'border-[#c4dece] bg-[#eaf4ee] text-[#1f593c]'
-          : 'border-[#e4cfd4] bg-[#f7eef0] text-[#5d1a2b]'
+          ? 'border-[#14533C]/28 bg-[#EAF4EF]/88 text-[#114431]'
+          : 'border-[#C9A45C]/40 bg-[#F3F0EA]/90 text-[#141316]'
       }`}
     >
       <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
@@ -202,8 +234,8 @@ export function DoNotMentionBadge({ reason, dark = false }: { reason?: string; d
       title={reason || 'Sensitive signal excluded from openers and outreach'}
       className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-0.5 text-[11px] font-semibold ${
         dark
-          ? 'border-[#e8a3b3]/35 bg-[#7a1e34]/45 text-[#fbe8ec] backdrop-blur-md'
-          : 'border-[#e9c5ce] bg-[#faecef] text-[#8a223a]'
+          ? 'border-[#C9A45C]/45 bg-[#1C1915]/85 text-[#F0DDB0] backdrop-blur-md shadow-[inset_0_1px_0_rgba(240,221,176,0.24),0_4px_12px_-4px_rgba(7,7,9,0.52)]'
+          : `${GLASS_BADGE_BASE} border-[#B87A4B]/42 bg-[#F5ECE4]/90 text-[#7A4420]`
       }`}
     >
       <AlertTriangle className="h-3 w-3 shrink-0" />
@@ -238,25 +270,25 @@ export function GlassModal({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#230910]/40 p-2.5 sm:p-4 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0E0E10]/50 p-2.5 sm:p-4 backdrop-blur-md"
     >
       <div
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        className="glass-dock animate-glass-in relative flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl p-4 sm:p-6 text-[#1c1013]"
+        className="glass-dock animate-glass-in relative flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl p-4 sm:p-6 text-[#141316]"
       >
-        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[#e3dace] pb-3.5">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[#C9A45C]/28 pb-3.5">
           <div className="min-w-0">
-            <h3 className="font-display text-xl sm:text-2xl font-bold leading-tight tracking-tight text-[#1c1013]">
+            <h3 className="font-display text-xl sm:text-2xl font-medium leading-tight tracking-tight text-[#141316]">
               {title}
             </h3>
-            {subtitle && <p className="mt-1 text-xs text-[#6c5b55]">{subtitle}</p>}
+            {subtitle && <p className="mt-1 text-xs text-[#736C63]">{subtitle}</p>}
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="glass-control compact-pill shrink-0 rounded-lg p-1.5 text-[#6c5b55] hover:text-[#1c1013] cursor-pointer"
+            className="glass-control compact-pill shrink-0 rounded-lg p-1.5 text-[#736C63] hover:text-[#141316] cursor-pointer"
             aria-label="Close modal"
           >
             <X className="h-4 w-4" />

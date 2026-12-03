@@ -3,6 +3,10 @@ import { AccountRecord, CreditLedgerEntry, OutreachProspect, SellerProfile } fro
 export const initialSellerProfile: SellerProfile = {
   companyName: 'AegisCloud MEIA',
   website: 'https://aegiscloud.ae',
+  servicesProvided:
+    'Sovereign cloud security posture management (CSPM), continuous CBUAE/NCA ECC-2/SAMA compliance automation, and 48-hour read-only UAE/KSA cloud risk assessments.',
+  additionalServices:
+    'Automated ServiceNow GRC evidence pipelines, InfoSec residency readiness packs, executive risk committee dashboards, and regulated AI workload security reviews.',
   productSpec:
     'Sovereign cloud security posture & continuous compliance automation hosted in UAE (me-central-1) and KSA, cutting NCA/CBUAE audit prep by 75%.',
   competitors: ['Wiz', 'Palo Alto Prisma Cloud', 'In-house manual SIEM scripts'],
@@ -62,8 +66,10 @@ export const initialSellerProfile: SellerProfile = {
       approver: 'Procurement + CISO',
     },
   },
+  skipAccountListForAiDiscovery: false,
+  uploadedAccountList: [],
   hubspotConnected: true,
-  hubspotPortalName: 'WhyLine GCC Dev Portal (HubSpot Free Dev)',
+  hubspotPortalName: 'WhyLine GCC Workspace',
   peopleFinderEnabled: true,
   contactEnrichmentEnabled: true,
   enrichmentProvider: 'Lusha',
@@ -163,39 +169,523 @@ export const initialAccounts: AccountRecord[] = [
       accountId: 'acc-almizan',
       generatedAt: '2026-12-01',
       rechecked24h: true,
-      sourceCount: 7,
+      sourceCount: 8,
       liveExaEnriched: false,
+      disclaimerNote:
+        'Built from public sources on 01 Dec 2026. The meeting date, place, and length are confirmed as Today 14:30 GST in ADGM. Al Mizan Financial Group has not reviewed this brief.',
       companyCheck: {
-        matchedEntity: 'Al Mizan Financial Group PJSC (ADGM / Abu Dhabi)',
+        matchedEntity: 'Al Mizan Financial Group PJSC (ADGM / Abu Dhabi, listed ADX: MIZAN)',
         parentGroup: 'Al Mizan Holding',
         excludedNamesakes: ['Al Mizan General Trading LLC (Dubai)', 'Mizan Real Estate Brokers'],
       },
+      factYouCouldNotHaveKnown: {
+        text: 'Since September, Cloud Risk & GRC reporting shifted under the ==Group CISO== while pilot POs above ==AED 500k== require direct Group CFO co-sign — disclosed in the Q3 investor call Q&A, not the press release. [3]',
+        label: 'Known',
+        sourceName: 'Q3 Investor Briefing Transcript',
+        sourceType: 'Company release',
+        sourceUrl: 'https://almizanbank.ae/ir',
+      },
+      youLeaveWith:
+        'Agreement to a ==20-minute UAE residency review== with InfoSec and an introduction to ==Reem Al-Dhaheri (Group CFO)==. At minimum: confirm whether manual CBUAE drift evidence really consumes 5 weeks per quarter and who leads the ADGM wealth cloud programme.',
+      sixtySecondCard: {
+        who: '==Tariq Al-Mazrouei==, Group CISO at Al Mizan Financial Group in Abu Dhabi. Over 18 years in GCC banking security; former Head of Cyber Risk at First Gulf Retail Bank. [4] [5]\n\nHis stated aim at Al Mizan: deliver =="resilience by design across sovereign cloud"== without slowing digital wealth releases. [1]',
+        whoLabel: 'Known',
+        dealTypeSummary: 'New business · sit alongside ServiceNow GRC & CrowdStrike',
+        yourView:
+          '==Automate drift evidence before Q1 audit locks.== Al Mizan is moving ==42 regulated wealth workloads== across Azure UAE North and AWS UAE right as CBUAE mandates continuous configuration drift proof. [1] [2]\n\nManual screenshot assembly into ServiceNow GRC will break at 42 workloads unless automated before ==15 Jan 2027==.',
+        askThem:
+          '"When internal audit asks for continuous CBUAE drift evidence across Azure UAE and AWS UAE today, how many weeks of engineering time is still spent stitching screenshots into ServiceNow GRC?"',
+        leaveWith:
+          'A booked ==20-minute UAE residency review== with InfoSec next week, plus a warm introduction to Group CFO ==Reem Al-Dhaheri== for the 90-day pilot business case.',
+        goldenRule:
+          'Never pitch AegisCloud as a replacement for ==ServiceNow GRC== or ==CrowdStrike==. Position it as the ==48-hour UAE-hosted evidence engine== that feeds ServiceNow automatically and returns 5 weeks/quarter to his team.',
+        whyNow: '42 regulated digital wealth workloads migrating to multi-cloud UAE regions ahead of the CBUAE continuous-audit window. [1] [2]',
+        whyNowLabel: 'Known',
+        whyNowSource: 'ADGM Press Release (12 Nov 2026) & CBUAE Circular',
+        whyNowSourceUrl: 'https://www.adgm.com',
+        stakeholderFocus: 'Group CISO wants audit-ready evidence without slowing digital banking releases or sending telemetry outside UAE.',
+        commercialAngle: 'Lead with a 90-day scoped Founding Pilot on the ADGM wealth cluster, mapping directly to CBUAE control families.',
+        timingActBy: 'Act before 18 Dec — before Q1 audit steering freeze',
+      },
+      meetingObjectives: [
+        {
+          title: 'Build rapport and trust',
+          detail: 'Show you did your homework on ==Tariq Al-Mazrouei== and Al Mizan’s ADGM wealth rollout. Ask about his audit priorities before mentioning AegisCloud, and listen more than you talk. [1] [5]',
+          label: 'Seller says',
+          jumpTarget: 'brief-m2',
+          jumpLabel: 'Who he is →',
+        },
+        {
+          title: 'Bring a sharp point of view',
+          detail: 'Put it to him as a view to correct: ==42 dual-cloud workloads== cannot pass CBUAE continuous drift checks on manual ServiceNow GRC screenshots without stalling Q2 launches. [1] [2]',
+          label: 'Hypothesis',
+          jumpTarget: 'brief-m5',
+          jumpLabel: 'How we got there →',
+        },
+        {
+          title: 'Show you have done it before',
+          detail: 'Share one 60-second peer story (==Emirates Horizon Bank== — cut CBUAE prep from ==6 weeks to 4 days== across 140 cloud accounts). Earn the InfoSec & CFO next step.',
+          label: 'Seller says',
+          jumpTarget: 'brief-m1-proof',
+          jumpLabel: 'Your proof point →',
+        },
+      ],
+      meetingPlan: {
+        shortCallRule: 'A rough plan for 45 minutes. Let Tariq talk most. If he gives you 20 minutes, keep the opener, questions 1 & 2, and the close.',
+        blocks: [
+          {
+            window: '0–5 min',
+            phase: 'Rapport',
+            goal: 'He relaxes and sees you did real homework.',
+            guidance: 'Thank him for hosting in ADGM. Use ==one rapport hook== (his GISEC sovereign-cloud panel works best) and state in one line why you asked for the meeting: "You are scaling 42 wealth workloads across two UAE clouds ahead of CBUAE’s continuous-audit window. I wanted to hear how you are approaching it before I say anything about us."',
+          },
+          {
+            window: '5–20 min',
+            phase: 'His Priorities',
+            goal: 'He talks, you listen and write down exact words.',
+            guidance: 'Ask the opener, then questions 1 and 2. Listen for ==a number== (weeks spent per audit, workloads live), ==a name== (wealth programme lead, InfoSec chair, CFO contact), and ==a pain== (manual screenshots, residency gates, hiring backlog). Do not pitch AegisCloud yet.',
+          },
+          {
+            window: '20–30 min',
+            phase: 'Point of View & Proof',
+            goal: 'Offer a view he can correct, then show peer proof.',
+            guidance: 'Link back to his words: "You mentioned [his words]. Our view is that continuous CBUAE drift evidence across Azure UAE and AWS only scales when fed automatically into ServiceNow GRC." If he nods, tell the ==60-second Emirates Horizon Bank story==.',
+          },
+          {
+            window: '30–40 min',
+            phase: 'Questions & Objections',
+            goal: 'Answer crisply, then hand the floor back.',
+            guidance: 'Invite pushback: "What would you challenge in that?" Use the sourced counters below on ==ServiceNow GRC==, ==Prisma Cloud==, and ==UAE residency==. Promise any deep technical answers in writing within 24 hours.',
+          },
+          {
+            window: '40–45 min',
+            phase: 'Close',
+            goal: 'Leave with a dated next step agreed out loud.',
+            guidance: 'Summarise what you heard in 3 points in his exact words. Offer the ==UAE Residency Pack== first, then book the ==20-minute InfoSec check== and confirm how he wants to brief CFO Reem Al-Dhaheri.',
+          },
+        ],
+      },
+      rapportHooks: [
+        {
+          text: 'At ==GISEC Global Dubai (Apr 2026)==, he argued that UAE banks need =="continuous compliance without slowing product squads"==. Ask how well that balance is holding up during the ADGM rollout. [5]',
+          label: 'Known',
+          sourceName: 'GISEC Global Speaker Directory',
+          sourceUrl: 'https://gisec.ae/speakers',
+        },
+        {
+          text: 'He led ==cloud risk governance== during the ADGM digital wealth platform expansion announced in November. Ask what surprised his team most about running Azure UAE North and AWS me-central-1 side by side. [1]',
+          label: 'Known',
+          sourceName: 'ADGM Press Release',
+          sourceUrl: 'https://www.adgm.com',
+        },
+        {
+          text: 'Before Al Mizan, he built ==cyber resilience reporting== for a major UAE retail bank. Ask what carried over into wealth & corporate banking and what did not. [4]',
+          label: 'Assumed',
+          sourceName: 'Annual Governance Report',
+          sourceUrl: 'https://almizanbank.ae',
+        },
+      ],
+      meetingBridge: {
+        openWith:
+          'You announced 42 ADGM digital wealth workloads moving across Azure UAE North and AWS UAE right as CBUAE tightens continuous drift evidence [1] [2]. I wanted to hear how your team is handling that across both clouds before I say anything about us.',
+        openWithLabel: 'Known',
+        questions: [
+          'When internal audit asks for continuous CBUAE drift evidence across Azure UAE North and AWS me-central-1 today, how many weeks of engineering time does that consume? [1] [2]',
+          'Your careers portal shows two new Cloud Risk Engineer hires focused on ServiceNow GRC automation [6]. What is the hardest manual bottleneck you want those hires to eliminate first?',
+          'Is ==100% in-country UAE hosting== with contractual zero external AI training a hard InfoSec committee gate before connecting read-only cloud APIs? [2]',
+          'How does the Board Risk Committee track cloud posture across both the legacy retail Prisma footprint and the new ADGM wealth estate? [4]',
+          'If a scoped ==90-day pilot== on one non-production wealth cluster cut audit prep from weeks to under 5 days, who besides you — such as Group CFO Reem Al-Dhaheri — needs to co-sign? [3]',
+        ],
+        questionLabels: ['Known', 'Known', 'Known', 'Assumed', 'Hypothesis'],
+        closeWith:
+          '"Can I send you our two-page UAE Residency & CBUAE Mapping Pack tomorrow? If it clears your initial sniff test, could we put 20 minutes on the calendar with your InfoSec lead next week?"',
+      },
+      proofPoint: {
+        template:
+          '==Emirates Horizon Bank== was scaling ==140 AWS and Azure accounts== under CBUAE oversight and burning ==6 weeks per audit cycle== on manual screenshots. With AegisCloud deployed read-only in UAE (me-central-1) in 48 hours, they fed continuous evidence straight into ServiceNow GRC and cut audit prep to ==4 days==.',
+        publicExample:
+          'GulfPay Digital (Public permission) passed PCI-DSS and UAE PDPL cloud readiness ==5 weeks ahead of launch== using AegisCloud’s UAE-resident compliance automation. [8]',
+        permissionNote:
+          'Emirates Horizon Bank is cleared as "Named in meeting" (do not publish externally). GulfPay Digital is cleared for public citation. Use customer names strictly within Win Library permissions.',
+        label: 'Known',
+        sourceUrl: 'https://aegiscloud.ae/customers/gulfpay',
+      },
+      objections: [
+        {
+          objection: '"We already run ServiceNow GRC and CrowdStrike."',
+          response: 'Good — ==do not replace either==. Job adverts show your team is hiring to automate evidence into ServiceNow GRC [6]. AegisCloud sits read-only underneath and populates ServiceNow automatically across Azure UAE and AWS.',
+          label: 'Known',
+          sourceName: 'Al Mizan Careers Portal',
+          sourceUrl: 'https://almizanbank.ae/careers',
+        },
+        {
+          objection: '"Palo Alto Prisma Cloud is already approved in our retail division."',
+          response: 'Do not argue against Prisma. Ask whether Prisma ships ==native CBUAE continuous-audit control packs== and deploys ==100% inside UAE me-central-1== without six months of SI customisation. [2]',
+          label: 'Assumed',
+        },
+        {
+          objection: '"InfoSec will block any SaaS tool that touches cloud telemetry."',
+          response: 'Agree — that is why global SaaS stalls here. AegisCloud runs ==100% inside AWS me-central-1 / Azure UAE North== with read-only IAM and contractual zero external AI training. Offer the residency architecture pack upfront.',
+          label: 'Known',
+          sourceName: 'Central Bank UAE Circular',
+          sourceUrl: 'https://www.centralbank.ae',
+        },
+        {
+          objection: '"Our Group CFO is watching new IT opex closely."',
+          response: 'Do not lead with multi-year licence pricing. Anchor on ==recovering 5 weeks/quarter of scarce cloud-risk engineering hours== inside a scoped 90-day pilot under the Q3-disclosed AED 500k CFO threshold [3].',
+          label: 'Known',
+          sourceName: 'Q3 Investor Briefing Transcript',
+          sourceUrl: 'https://almizanbank.ae/ir',
+        },
+        {
+          objection: '"Come back after our Q1 audit steering committee."',
+          response: '==Q1 audit scope locks on 15 January.== Waiting means burning another full quarter on manual screenshots. Ask for one 48-hour read-only sandbox test on a single non-production wealth cluster before 18 December.',
+          label: 'Hypothesis',
+        },
+      ],
+      personProfile: {
+        name: 'Tariq Al-Mazrouei',
+        roleSubtitle: 'Group Chief Information Security Officer (CISO), Al Mizan Financial Group · Abu Dhabi, UAE',
+        summary:
+          'Over ==18 years in GCC banking cybersecurity== and operational resilience. [4] [5]\n\nLeads Group Cybersecurity, Cloud Risk, and CBUAE Compliance across Al Mizan’s ADGM wealth and corporate banking divisions.',
+        titleDiscrepancyNote:
+          'Listed as "Group CISO" in the ADGM release and "SVP Cyber & Cloud Risk" in the 2025 Governance Report. Confirm whether Cloud Risk & GRC now sits permanently under his title. [1] [4]',
+        tenureHeading: 'NOT NEW IN ROLE',
+        tenureWarning:
+          'Tariq has been at Al Mizan for ==over four years== and took on Cloud Risk & GRC reporting in September 2026 [3]. He knows the estate, the board, and CBUAE examiners.\n\nHe can champion and scope a pilot, but ==POs above AED 500k require Group CFO Reem Al-Dhaheri’s co-sign== [3]. Never go over his head to the CFO or CIO.',
+        trackRecord:
+          'Steered Al Mizan’s ==ISO 27001 recertification==, multi-cloud security blueprint for Azure UAE North & AWS me-central-1, and zero-finding CBUAE 2025 inspection. [4] [7]',
+        publicVoice:
+          'Active on the UAE security leadership circuit: ==GISEC Global Dubai 2026== speaker panel on sovereign cloud governance and ADGM FinTech Risk Roundtable participant. [5] [1]',
+        careerTimeline: [
+          {
+            period: 'EARLIER CAREER',
+            detail: 'Security architecture and risk governance roles across UAE commercial banking and payment rails. Exact dates not public.',
+            label: 'Assumed',
+          },
+          {
+            period: 'ABOUT 5 YEARS',
+            detail: 'Head of Cyber Risk & Assurance at a Tier-1 UAE retail bank; built automated regulatory reporting workflows. [5]',
+            label: 'Known',
+            sourceName: 'GISEC Global Speaker Directory',
+            sourceUrl: 'https://gisec.ae/speakers',
+          },
+          {
+            period: '2022',
+            detail: 'Joined ==Al Mizan Financial Group== in Abu Dhabi to lead enterprise cybersecurity and CBUAE resilience. [4]',
+            label: 'Known',
+            sourceName: 'Annual Governance Report',
+            sourceUrl: 'https://almizanbank.ae',
+          },
+          {
+            period: 'SEP 2026',
+            detail: 'Expanded remit: ==Cloud Risk & ServiceNow GRC reporting== consolidated under his Group CISO office. [3]',
+            label: 'Known',
+            sourceName: 'Q3 Investor Briefing Transcript',
+            sourceUrl: 'https://almizanbank.ae/ir',
+          },
+          {
+            period: 'NOV 2026',
+            detail: 'Named executive sponsor for =="resilience by design across sovereign cloud"== on the 42-workload ADGM digital wealth expansion. [1]',
+            label: 'Known',
+            sourceName: 'ADGM Press Release',
+            sourceUrl: 'https://www.adgm.com',
+          },
+        ],
+        careerHighlights: [
+          'EARLIER CAREER — Security architecture and risk governance across UAE commercial banking. Exact dates not public.',
+          'ABOUT 5 YEARS — Head of Cyber Risk & Assurance at a Tier-1 UAE retail bank; built regulatory reporting workflows. [5]',
+          '2022 — Joined ==Al Mizan Financial Group== in Abu Dhabi to lead enterprise cybersecurity and CBUAE resilience. [4]',
+          'SEP 2026 — Expanded remit: ==Cloud Risk & ServiceNow GRC reporting== consolidated under his office. [3]',
+          'NOV 2026 — Named sponsor for =="resilience by design across sovereign cloud"== on the 42-workload ADGM rollout. [1]',
+        ],
+        inTheirOwnWords:
+          'We want resilience by design across sovereign cloud — continuous compliance without slowing product squads down. [1] [5]',
+        inTheirOwnWordsSource: 'ADGM Press Release (Nov 2026) & GISEC Panel (Apr 2026)',
+        inTheirOwnWordsCoaching:
+          'Speak to him in his exact terms: ==in-country residency, continuous evidence, zero squad friction==. Offer to run a 48-hour read-only check with his team rather than presenting slides.',
+        traits: [
+          { title: 'Sovereignty first', detail: 'Zero tolerance for telemetry leaving UAE borders or training external AI models.' },
+          { title: 'Regulator fluent', detail: 'Reads every capability through CBUAE and ADGM examiner lenses, never generic SOC2.' },
+          { title: 'Anti-bloat buyer', detail: 'Already owns ServiceNow GRC and CrowdStrike. Will reject tools that add manual alert noise.' },
+          { title: 'Delivery pragmatic', detail: 'Protects product release velocity; wants read-only deployment in days, not 6-month SI projects.' },
+          { title: 'Board accountable', detail: 'Reports directly into the Board Risk Committee and needs clean, executive-ready proof.' },
+          { title: 'Peer networked', detail: 'Speaks at GISEC and ADGM roundtables. Your credibility with UAE banking peers travels fast.' },
+        ],
+      },
+      yearTimelineHygieneCheck:
+        'One sensitive signal detected in public sources (September third-party vendor portal latency report) — logged strictly under Do Not Raise and excluded from all openers per Behaviour 12.',
+      yearTimeline: [
+        {
+          date: '18 Nov 2026',
+          event: 'Opened ==2 Senior Cloud Risk Engineer roles== in Abu Dhabi specifically naming ServiceNow GRC automated evidence pipelines. [6]',
+          label: 'Known',
+          isMajor: true,
+          sourceName: 'Al Mizan Careers Portal',
+          sourceType: 'Job advert',
+          sourceUrl: 'https://almizanbank.ae/careers',
+        },
+        {
+          date: '12 Nov 2026',
+          event: 'Announced ==42 regulated ADGM digital wealth workloads== migrating across Azure UAE North and AWS me-central-1 by Q2 2027. [1]',
+          label: 'Known',
+          isMajor: true,
+          sourceName: 'ADGM Press Release',
+          sourceType: 'Company release',
+          sourceUrl: 'https://www.adgm.com',
+        },
+        {
+          date: '28 Oct 2026',
+          event: 'CBUAE issued updated ==cloud outsourcing & continuous configuration drift evidence== circular for UAE licensed banks. [2]',
+          label: 'Known',
+          isMajor: true,
+          sourceName: 'Central Bank UAE Circular',
+          sourceType: 'Official / Registry',
+          sourceUrl: 'https://www.centralbank.ae',
+        },
+        {
+          date: '15 Oct 2026',
+          event: 'Q3 investor briefing confirmed ==FY27 IT risk budget up 14% YoY== and Cloud Risk & GRC reporting consolidated under Group CISO. [3]',
+          label: 'Known',
+          isMajor: false,
+          sourceName: 'Q3 Investor Briefing Transcript',
+          sourceType: 'Company release',
+          sourceUrl: 'https://almizanbank.ae/ir',
+        },
+        {
+          date: '04 Sep 2026',
+          event: 'Engineering blog detailed dual-cloud production architecture on ==Azure UAE North and AWS me-central-1== with CrowdStrike Falcon. [7]',
+          label: 'Known',
+          isMajor: false,
+          sourceName: 'Al Mizan Engineering Blog',
+          sourceType: 'Company release',
+          sourceUrl: 'https://almizanbank.ae/engineering',
+        },
+        {
+          date: '30 Aug 2026',
+          event: 'Annual Governance Report elevated ==continuous cloud compliance== into a top-3 Board Risk Committee H1 KPI. [4]',
+          label: 'Known',
+          isMajor: false,
+          sourceName: 'Annual Governance Report',
+          sourceType: 'Company release',
+          sourceUrl: 'https://almizanbank.ae',
+        },
+      ],
+      fiveAnswers: [
+        {
+          question: '1. How does it make money?',
+          answer: 'Al Mizan is an Abu Dhabi-headquartered banking group spanning ==corporate banking, retail, and ADGM digital wealth management==. [1] [4]\n\nDigital wealth is its fastest-growing fee-income engine, driving the 42-workload multi-cloud expansion in ADGM. [1]',
+          label: 'Known',
+          sourceName: 'ADGM Press Release',
+          sourceUrl: 'https://www.adgm.com',
+        },
+        {
+          question: '2. How healthy is it?',
+          answer: 'Strong and investing selectively. Q3 investor disclosures show ==FY27 IT risk & resilience budget up 14% YoY== to support regulated cloud growth. [3]',
+          implication: 'Budget is available for regulatory resilience — but CFO scrutiny requires clear engineering-hour payback rather than open-ended platform spend.',
+          implicationLabel: 'Assumed',
+          label: 'Known',
+          sourceName: 'Q3 Investor Briefing Transcript',
+          sourceUrl: 'https://almizanbank.ae/ir',
+        },
+        {
+          question: '3. What do the leaders want?',
+          answer: 'CEO ==Hamdan Al-Suwaidi== is pushing rapid ADGM wealth growth while keeping cost-to-income tight. [3] [4]\n\nGroup CFO ==Reem Al-Dhaheri== enforces capital discipline: any pilot PO above ==AED 500k== requires direct CFO sign-off. [3]',
+          label: 'Known',
+          sourceName: 'Q3 Investor Briefing Transcript',
+          sourceUrl: 'https://almizanbank.ae/ir',
+        },
+        {
+          question: '4. What outside pressure applies?',
+          answer: '==CBUAE’s October 2026 circular== mandates continuous configuration drift proof for Tier-1 customer platforms — replacing annual point-in-time screenshots. [2]\n\nStrict ==UAE sovereign residency== and zero external AI training are non-negotiable regulatory expectations.',
+          label: 'Known',
+          sourceName: 'Central Bank UAE Circular',
+          sourceUrl: 'https://www.centralbank.ae',
+        },
+        {
+          question: '5. Who owns the problem?',
+          answer: '==Tariq Al-Mazrouei (Group CISO)== owns Cloud Risk and GRC reporting as of September 2026 [3]. ==Group CFO Reem Al-Dhaheri== co-signs above AED 500k. Who runs day-to-day ADGM wealth cloud engineering is not public.',
+          implication: 'Keep Tariq as your internal sponsor and ask him to introduce the InfoSec chair and CFO.',
+          implicationLabel: 'Hypothesis',
+          label: 'Known',
+          sourceName: 'Q3 Investor Briefing Transcript',
+          sourceUrl: 'https://almizanbank.ae/ir',
+        },
+      ],
+      techEstate: {
+        tiles: [
+          {
+            category: 'CLOUD INFRASTRUCTURE',
+            detail: 'Production dual-cloud UAE footprint on ==Azure UAE North== and ==AWS me-central-1== for 42 regulated ADGM wealth workloads. [1] [7]',
+            label: 'Known',
+            sourceName: 'ADGM Press Release',
+            sourceUrl: 'https://www.adgm.com',
+          },
+          {
+            category: 'GRC & AUDIT WORKFLOW',
+            detail: '==ServiceNow GRC== is the system of record for compliance workflows; hiring 2 Cloud Risk Engineers to automate evidence feeds. [6]',
+            label: 'Known',
+            sourceName: 'Al Mizan Careers Portal',
+            sourceUrl: 'https://almizanbank.ae/careers',
+          },
+          {
+            category: 'ENDPOINT & RUNTIME',
+            detail: '==CrowdStrike Falcon== deployed for endpoint detection and runtime telemetry across core banking workloads. [7]',
+            label: 'Known',
+            sourceName: 'Al Mizan Engineering Blog',
+            sourceUrl: 'https://almizanbank.ae/engineering',
+          },
+          {
+            category: 'LEGACY POSTURE (RETAIL)',
+            detail: '==Palo Alto Prisma Cloud== present in the legacy retail division; lacks out-of-the-box CBUAE mapping for ADGM wealth. [4]',
+            label: 'Assumed',
+            sourceName: 'Annual Governance Report',
+            sourceUrl: 'https://almizanbank.ae',
+          },
+          {
+            category: 'REGULATORY MANDATES',
+            detail: 'Bound by ==CBUAE Cloud Outsourcing Circular==, ADGM FSRA rules, and UAE PDPL strict in-country data residency. [2]',
+            label: 'Known',
+            sourceName: 'Central Bank UAE Circular',
+            sourceUrl: 'https://www.centralbank.ae',
+          },
+          {
+            category: 'AI & DATA GOVERNANCE',
+            detail: 'Strict InfoSec prohibition on routing security telemetry or banking logs to external multi-tenant AI models. [2] [4]',
+            label: 'Assumed',
+          },
+        ],
+        clearOutNote:
+          'Al Mizan is hiring to automate its existing ServiceNow GRC workflow — not to rip it out. Every new vendor must prove it reduces manual workload inside existing tools. [6]',
+        whatItMeansForYou:
+          'Position ==AegisCloud== as the ==UAE-resident compliance automation layer== that sits cleanly underneath ServiceNow GRC and alongside CrowdStrike — turning 5 weeks of manual screenshots into automated CBUAE evidence in 48 hours.',
+      },
+      pointOfView: {
+        whatTheyWant:
+          'Launch ==42 regulated ADGM wealth workloads== across Azure UAE North and AWS UAE on time while passing ==CBUAE continuous drift audits== with zero findings. [1] [2]',
+        whatNumbersAllow:
+          'FY27 IT risk spend is ==up 14% YoY==, but CFO co-sign triggers above ==AED 500k== [3]. A scoped ==90-day pilot== that recovers scarce engineering hours clears fastest.',
+        whereYouFit:
+          'AegisCloud deploys ==read-only inside AWS me-central-1 / Azure UAE North in 48 hours==, ships pre-mapped CBUAE controls, and pipes continuous drift evidence straight into ServiceNow GRC with zero external AI training. [8]',
+        thesis:
+          'Manual screenshot collection into ServiceNow GRC breaks once ==42 multi-cloud wealth workloads== go live under CBUAE’s continuous drift directive. [1] [2]\n\nAutomating one wealth cluster inside a ==48-hour UAE-resident sandbox== before the ==15 January== audit freeze protects Q2 product launches without adding SI headcount.',
+        testQuestion:
+          '"When audit asks for continuous CBUAE drift evidence across Azure UAE and AWS today, how many weeks of engineering time is still stitched together manually into ServiceNow GRC?"',
+        fallbackPivot:
+          'If he says ServiceNow GRC automation is already solved, pivot to ==strict UAE residency & AI governance== across his dual-cloud estate and ask what InfoSec gate slows new wealth releases most.',
+        mappingCue: 'Bring row 1 to the meeting. Keep rows 2 and 3 in reserve for when he opens the door.',
+      },
       mappingRows: [
         {
-          companyGoal: 'Scale 42 regulated ADGM digital wealth workloads across dual UAE clouds by Q2',
+          companyGoal: 'Scale ==42 regulated ADGM digital wealth workloads== across dual UAE clouds by Q2 [1]',
           goalLabel: 'Known',
-          personaPriority: 'Ship cloud releases on schedule without failing CBUAE continuous drift audits',
-          likelyProblem: 'Cloud risk team burns ~5 weeks/quarter stitching screenshots manually into ServiceNow GRC',
+          personaPriority: 'Ship cloud releases on schedule without failing CBUAE continuous drift audits [2]',
+          personaPriorityLabel: 'Known',
+          likelyProblem: 'Cloud risk team burns ~5 weeks/quarter stitching screenshots manually into ServiceNow GRC [6]',
+          likelyProblemLabel: 'Hypothesis',
           whereYouFit: 'Read-only UAE-hosted compliance automation with native CBUAE control mapping in 48 hours',
           questionToTest: 'When audit asks for continuous drift evidence across Azure UAE and AWS, how much is still manual?',
         },
         {
-          companyGoal: 'Maintain strict UAE sovereign data residency & zero telemetry egress under CBUAE circular',
+          companyGoal: 'Maintain strict ==UAE sovereign data residency== & zero telemetry egress under CBUAE circular [2]',
           goalLabel: 'Known',
-          personaPriority: 'Clear InfoSec & Board Risk Committee gates quickly for any new security platform',
+          personaPriority: 'Clear InfoSec & Board Risk Committee gates quickly for any new security platform [4]',
+          personaPriorityLabel: 'Known',
           likelyProblem: 'Global SaaS CSPM suites route telemetry through EU/US control planes or train shared AI models',
+          likelyProblemLabel: 'Assumed',
           whereYouFit: '100% AWS me-central-1 / Azure UAE North deployment with contractual zero-AI-training guarantee',
           questionToTest: 'Is strict in-country residency a hard InfoSec gate before connecting read-only cloud APIs?',
         },
         {
-          companyGoal: 'Hold FY27 IT risk opex growth while expanding multi-cloud governance coverage',
-          goalLabel: 'Assumed',
-          personaPriority: 'Justify any new spend to the Group CFO with concrete engineering hours recovered',
+          companyGoal: 'Hold FY27 IT risk opex discipline while expanding multi-cloud governance coverage [3]',
+          goalLabel: 'Known',
+          personaPriority: 'Justify any new spend to Group CFO Reem Al-Dhaheri with concrete engineering hours recovered [3]',
+          personaPriorityLabel: 'Assumed',
           likelyProblem: 'Multi-year enterprise security suites require 6–9 months of SI spend before showing audit ROI',
+          likelyProblemLabel: 'Assumed',
           whereYouFit: 'Scoped 90-day Founding Pilot on one ADGM wealth cluster proving audit prep <5 days',
           questionToTest: 'If a 90-day pilot cuts audit prep from weeks to days, what ROI proof does the CFO need?',
         },
       ],
+      decisionMakers: [
+        {
+          name: 'Tariq Al-Mazrouei',
+          title: 'Group Chief Information Security Officer (CISO) · In the meeting',
+          statusNote: 'In the meeting',
+          roleInDecision: 'Senior champion and technical sponsor. Owns Cloud Risk & GRC reporting since Sep 2026; scopes pilots but needs CFO co-sign above AED 500k. [1] [3]',
+          label: 'Known',
+          sourceName: 'ADGM Press Release',
+          sourceUrl: 'https://www.adgm.com',
+        },
+        {
+          name: 'Reem Al-Dhaheri',
+          title: 'Group Chief Financial Officer (CFO) · Executive Committee',
+          statusNote: 'Executive Committee',
+          roleInDecision: 'Economic Buyer. Co-signs technology pilot POs above AED 500k and demands clear engineering-hour or audit-cost ROI. [3]',
+          label: 'Known',
+          sourceName: 'Q3 Investor Briefing Transcript',
+          sourceUrl: 'https://almizanbank.ae/ir',
+        },
+        {
+          name: 'Dr. Majid Al-Ketbi',
+          title: 'Group Chief Information Officer (CIO) · Executive Committee',
+          statusNote: 'Executive Committee',
+          roleInDecision: 'Owns the 42-workload multi-cloud ADGM digital wealth platform and protects engineering sprint velocity. [1] [7]',
+          label: 'Known',
+          sourceName: 'ADGM Press Release',
+          sourceUrl: 'https://www.adgm.com',
+        },
+        {
+          name: 'Hamdan Al-Suwaidi',
+          title: 'Group Chief Executive Officer · Since 2022',
+          statusNote: 'Since 2022',
+          roleInDecision: 'Sets the ADGM wealth growth and cost-to-income mandate. Unlikely to join, but every business case is measured against his targets. [4]',
+          label: 'Known',
+          sourceName: 'Annual Governance Report',
+          sourceUrl: 'https://almizanbank.ae',
+        },
+        {
+          name: 'Head of Cloud Risk & ServiceNow GRC',
+          title: 'Office of the CISO · Name to confirm',
+          statusNote: 'Name to confirm',
+          roleInDecision: 'Day-to-day owner of CBUAE evidence collection and the two open Cloud Risk Engineer hires. Key technical evaluator. [6]',
+          label: 'Hypothesis',
+          sourceName: 'Al Mizan Careers Portal',
+          sourceUrl: 'https://almizanbank.ae/careers',
+        },
+        {
+          name: 'Chair, InfoSec Architecture Committee',
+          title: 'Security Governance · Name to confirm',
+          statusNote: 'Name to confirm',
+          roleInDecision: 'Enforces UAE sovereign residency and zero-egress approval gate before any read-only cloud API connection. [2]',
+          label: 'Assumed',
+        },
+      ],
+      whoElseToReach: [
+        {
+          role: 'Chair, InfoSec Architecture Committee',
+          reason: 'Clears the UAE residency & zero-egress gate first so commercial momentum never stalls in security review. [2]',
+          label: 'Assumed',
+        },
+        {
+          role: 'Reem Al-Dhaheri, Group CFO',
+          reason: 'Ask Tariq what single ROI number Reem needs on page 1, and earn a warm 20-minute introduction once technical fit is verified. [3]',
+          label: 'Known',
+          sourceUrl: 'https://almizanbank.ae/ir',
+        },
+        {
+          role: 'Head of Cloud Risk & ServiceNow GRC',
+          reason: 'Runs the daily CBUAE evidence workload — a 45-minute technical session proves native ServiceNow GRC export. [6]',
+          label: 'Hypothesis',
+        },
+        {
+          role: 'Dr. Majid Al-Ketbi, Group CIO',
+          reason: 'Ensure the ADGM wealth cloud squads see AegisCloud as accelerating releases rather than adding another security gate. [1]',
+          label: 'Assumed',
+        },
+      ],
+      whoElseToReachReferralAsk:
+        '"Who chairs the InfoSec residency review for the ADGM wealth cluster, and if our pack checks out, would you introduce us to Reem before the January audit freeze?"',
       alternatives: [
         {
           name: 'Palo Alto Prisma Cloud (incumbent in retail)',
@@ -214,36 +704,31 @@ export const initialAccounts: AccountRecord[] = [
           label: 'Hypothesis',
         },
       ],
-      searchedNotFound: [
-        'Exact InfoSec vendor onboarding SLA & short-form pilot PO threshold (not disclosed publicly)',
-        'Whether Wiz or CrowdStrike CSPM has been formally invited to bid on the ADGM wealth cluster',
+      postMeetingCheck: {
+        painPrompt: 'What worried ==Tariq== most in his own words? Confirm the exact number of weeks spent per quarter on manual CBUAE evidence and how many of the 42 workloads are live.',
+        budgetPrompt: 'Confirm whether a ==90-day pilot under AED 500k== clears under CISO authority or still requires Group CFO Reem Al-Dhaheri’s direct sign-off. [3]',
+        timingPrompt: 'CBUAE H1 resilience audit steering locks ==15 January 2027==. Miss the December InfoSec slot and the pilot slips to Q2. [2]',
+        timingLabel: 'Known',
+        pursueCriteria: 'Manual audit pain quantified, InfoSec UAE residency review booked next week, and clear path to CFO co-sign.',
+        nurtureCriteria: 'Real pain confirmed, but InfoSec or CFO bandwidth slips past January — send the UAE residency pack and lock a Q1 follow-up.',
+        dropCriteria: 'ServiceNow GRC evidence is already fully automated across both UAE clouds and no other compliance gap surfaces.',
+      },
+      sourcesDirectory: [
+        { number: 1, title: 'Al Mizan expands ADGM digital wealth platform to multi-cloud UAE footprint', sourceName: 'ADGM Press Release', sourceType: 'Company release', publishedDate: '2026-11-12', url: 'https://www.adgm.com' },
+        { number: 2, title: 'CBUAE updated cloud outsourcing & continuous audit evidence directive', sourceName: 'Central Bank UAE Circular', sourceType: 'Official / Registry', publishedDate: '2026-10-28', url: 'https://www.centralbank.ae' },
+        { number: 3, title: 'Al Mizan Financial Group Q3 2026 Investor Briefing Transcript', sourceName: 'Al Mizan IR', sourceType: 'Company release', publishedDate: '2026-10-15', url: 'https://almizanbank.ae/ir' },
+        { number: 4, title: 'Al Mizan Financial Group Annual Governance & Risk Report 2026', sourceName: 'Al Mizan Corporate', sourceType: 'Company release', publishedDate: '2026-08-30', url: 'https://almizanbank.ae' },
+        { number: 5, title: 'GISEC Global Dubai 2026 Speaker Bio: Tariq Al-Mazrouei', sourceName: 'GISEC Global', sourceType: 'Major news', publishedDate: '2026-04-22', url: 'https://gisec.ae/speakers' },
+        { number: 6, title: 'Job Advert: Senior Cloud Risk Engineer (ServiceNow GRC Automation)', sourceName: 'Al Mizan Careers Portal', sourceType: 'Job advert', publishedDate: '2026-11-18', url: 'https://almizanbank.ae/careers' },
+        { number: 7, title: 'Engineering Blog: Dual-Cloud UAE Resilience on Azure UAE North & AWS me-central-1', sourceName: 'Al Mizan Engineering', sourceType: 'Company release', publishedDate: '2026-09-04', url: 'https://almizanbank.ae/engineering' },
+        { number: 8, title: 'GulfPay Digital achieves UAE PDPL & PCI-DSS readiness 5 weeks ahead of launch', sourceName: 'AegisCloud Customer Story', sourceType: 'Company release', publishedDate: '2026-09-10', url: 'https://aegiscloud.ae/customers/gulfpay' },
       ],
-      factYouCouldNotHaveKnown: {
-        text: 'Since September, Cloud Risk & GRC reporting shifted under the Group CISO while pilot POs above AED 500k require direct Group CFO co-sign — disclosed in the Q3 investor call Q&A, not the press release.',
-        sourceName: 'Q3 Investor Briefing Transcript',
-        sourceType: 'Company release',
-        sourceUrl: 'https://almizanbank.ae/ir',
-      },
-      youLeaveWith:
-        'A confirmed date with InfoSec for the UAE residency check and an introduction to the Group CFO. Minimum: confirmation of whether manual audit prep really costs 5 weeks/quarter.',
-      meetingBridge: {
-        openWith:
-          'You announced 42 ADGM digital wealth workloads moving across Azure UAE and AWS UAE ahead of the CBUAE continuous-audit window. Peer UAE banks tell us the real bottleneck is stitching drift evidence manually into ServiceNow GRC.',
-        questions: [
-          'When internal audit asks for continuous drift evidence across both UAE clouds today, how many weeks of engineering time does that consume?',
-          'Is 100% in-country UAE deployment with zero external AI training a hard InfoSec gate before connecting read-only APIs?',
-          'If a 90-day pilot on one wealth cluster cuts audit prep from weeks to under 5 days, who besides you needs to co-sign the business case?',
-        ],
-        closeWith: 'Book the 20-minute InfoSec residency review & CFO alignment date before leaving the room.',
-      },
-      sixtySecondCard: {
-        whyNow: '42 regulated digital wealth workloads migrating to multi-cloud UAE regions ahead of the CBUAE continuous-audit window.',
-        whyNowLabel: 'Known',
-        whyNowSource: 'ADGM Press Release (12 Nov 2026) & CBUAE Circular',
-        stakeholderFocus: 'Group CISO wants audit-ready evidence without slowing digital banking releases or sending telemetry outside UAE.',
-        commercialAngle: 'Lead with a 90-day scoped Founding Pilot on the ADGM wealth cluster, mapping directly to CBUAE control families.',
-        timingActBy: 'Act before 18 Dec — before Q1 audit steering freeze',
-      },
+      searchedNotFound: [
+        'Exact InfoSec vendor onboarding SLA & short-form pilot PO lead time (not disclosed publicly).',
+        'Name of the Head of Cloud Risk & ServiceNow GRC and the Chair of the InfoSec Architecture Committee.',
+        'Whether Wiz or CrowdStrike CSPM has been formally invited to bid on the ADGM wealth cluster.',
+        'Exact renewal date for Al Mizan’s legacy retail Palo Alto Prisma Cloud enterprise agreement.',
+      ],
       sayThisThenAskThis: [
         {
           id: 'am-st-1',
@@ -265,16 +750,29 @@ export const initialAccounts: AccountRecord[] = [
         },
       ],
       personaDoAndDoNot: {
-        personaTitle: 'Group CISO & Head of Cloud Risk (GCC Banking)',
+        personaTitle: 'Tariq Al-Mazrouei · Group CISO (GCC Banking)',
         dos: [
-          'Lead with UAE-only data residency (AWS me-central-1 / Azure UAE North) and zero AI model training guarantees.',
-          'Quantify engineering and audit-prep hours returned to the team before showing any architecture slides.',
-          'Invite the CISO to challenge your Hypothesis items—it builds peer-level advisor trust immediately.',
+          'Lead with ==UAE-only data residency== (AWS me-central-1 / Azure UAE North) and zero AI model training guarantees.',
+          'Quantify ==engineering and audit-prep hours returned== to the team before showing any architecture slides.',
+          'Position cleanly underneath ==ServiceNow GRC== and alongside CrowdStrike — never pitch rip-and-replace.',
+          'Invite Tariq to challenge your Hypothesis items — it builds peer-level advisor trust immediately.',
         ],
         doNots: [
           'NEVER mention the September third-party portal latency incident (Behaviour 12 guardrail active).',
-          'Do not pitch generic US/EU SOC2 templates—anchor strictly in CBUAE & ADGM compliance controls.',
+          'Do not pitch generic US/EU SOC2 templates — anchor strictly in CBUAE & ADGM compliance controls.',
+          'Do not go over Tariq’s head directly to Group CFO Reem Al-Dhaheri without his agreement.',
           'Never reference LinkedIn/enrichment contact notes as research evidence (Behaviour 13 firewall).',
+        ],
+        beforeYouGoInVerify: [
+          'Confirm Tariq’s current title and whether Cloud Risk & ServiceNow GRC reports directly into him post-September. [3]',
+          'Confirm how many of the 42 ADGM wealth workloads are already live versus scheduled for Q1/Q2 2027. [1]',
+          'Verify whether a short-form 90-day pilot PO under AED 500k avoids a full procurement RFP cycle.',
+          'Check whether AWS UAE co-sell funding applies to Al Mizan’s me-central-1 workload migration.',
+        ],
+        doNotRaise: [
+          'The September third-party vendor portal latency report (Behaviour 12 flagged sensitive signal — NEVER use as a hook).',
+          'Multi-year enterprise pricing before scope, workload count, and audit-hour savings are confirmed.',
+          'Replacing ServiceNow GRC or CrowdStrike Falcon (both are active strategic standards).',
         ],
       },
       sections: [
@@ -803,16 +1301,538 @@ export const initialAccounts: AccountRecord[] = [
     brief: {
       accountId: 'acc-gulfgrid',
       generatedAt: '2026-12-01',
-      sourceCount: 5,
+      rechecked24h: true,
+      sourceCount: 7,
       liveExaEnriched: false,
+      disclaimerNote:
+        'Built from public sources on 01 Dec 2026. Meeting confirmed for Thu 4 Dec 10:00 AST at Riyadh HQ. GulfGrid Energy has not reviewed this brief.',
+      companyCheck: {
+        matchedEntity: 'GulfGrid Energy Company CJSC (Riyadh, Saudi Arabia)',
+        parentGroup: 'Saudi Energy Infrastructure Holdings',
+        excludedNamesakes: ['GulfGrid Contracting LLC (Dammam)', 'Gulf Grid Solar Trading (Dubai)'],
+      },
+      factYouCouldNotHaveKnown: {
+        text: 'GulfGrid’s Riyadh careers portal opened ==3 NCA Compliance Automation Specialist roles== in November explicitly citing the shift away from ==external Big-4 manual attestation scripts== ahead of Q1 2027. [4]',
+        label: 'Known',
+        sourceName: 'GulfGrid Careers Portal',
+        sourceType: 'Job advert',
+        sourceUrl: 'https://gulfgrid.sa/careers',
+      },
+      youLeaveWith:
+        'Signed ==standard NDA== with Legal and a confirmed ==Riyadh hosting certification walkthrough== with OT Architecture. At minimum: lock the named Legal counsel and target PO date ahead of ==12 Dec==.',
       sixtySecondCard: {
-        whyNow: '$420M smart-grid modernization increases NCA ECC-2 & OTCC-1 compliance reporting scope ahead of annual attestation.',
+        who: '==Faisal Al-Otaibi==, VP Cybersecurity & OT Governance at GulfGrid Energy in Riyadh. Over 16 years in KSA critical-infrastructure security; former OT Security Director in Eastern Province utilities. [5]\n\nHis mandate: automate ==NCA ECC-2 and OTCC-1 attestation== across 14 modernised substations without touching live SCADA controllers. [1] [2]',
+        whoLabel: 'Known',
+        dealTypeSummary: 'Replace manual Big-4 scripts ($310k/yr) · KSA sovereign hosting',
+        yourView:
+          '==Replace $310k/yr manual consulting before Q1 attestation locks.== GulfGrid’s ==$420M smart-grid programme== pushes telemetry from 14 substations into Oracle Cloud Riyadh right as NCA enforces continuous OTCC-1 & ECC-2 evidence. [1] [2]\n\nIn-Kingdom read-only automation eliminates ==8 weeks/year of external audit consulting== without placing active agents on OT gear.',
+        askThem:
+          '"As OT telemetry from the 14 Eastern Province substations lands in Oracle Cloud Riyadh, how are you keeping NCA ECC-2 and OTCC-1 evidence current without pulling engineers off deployment?"',
+        leaveWith:
+          'Named ==Legal counsel for MSA redlines==, confirmation of the ==4-week vendor registration SLA==, and a confirmed CFO countersignature date for the ==$260k Vision 2030 resilience budget==.',
+        goldenRule:
+          'Never propose SaaS hosted outside ==Saudi Arabia== or active agents on ==OT SCADA controllers==. Anchor every claim on ==in-Kingdom Riyadh hosting== and replacing ==$310k/yr in manual Big-4 scripts==.',
+        whyNow: '$420M smart-grid modernization increases NCA ECC-2 & OTCC-1 compliance reporting scope ahead of annual attestation. [1] [2]',
         whyNowLabel: 'Known',
         whyNowSource: 'Saudi Press Agency (20 Nov 2026)',
+        whyNowSourceUrl: 'https://www.spa.gov.sa',
         stakeholderFocus: 'VP Cybersecurity needs automated KSA-hosted NCA evidence without touching live OT SCADA controllers.',
         commercialAngle: 'Read-only KSA-hosted compliance automation pilot scoped to the Eastern Province telemetry cloud.',
         timingActBy: 'Act before 12 Dec — NCA attestation window',
       },
+      meetingObjectives: [
+        {
+          title: 'Build rapport and trust',
+          detail: 'Acknowledge ==Faisal Al-Otaibi==’s leadership on Vision 2030 smart-grid security and his Black Hat MEA panel on OT/IT boundaries. Keep the first 10 minutes focused on his Q1 NCA attestation pressure. [1] [5]',
+          label: 'Seller says',
+          jumpTarget: 'brief-m2',
+          jumpLabel: 'Who he is →',
+        },
+        {
+          title: 'Validate the zero-agent replacement view',
+          detail: 'Confirm that moving ==cloud-side telemetry evidence== to read-only Riyadh automation retires ==$310k/yr of Big-4 manual scripts== while keeping SCADA controllers completely untouched. [2] [4]',
+          label: 'Hypothesis',
+          jumpTarget: 'brief-m5',
+          jumpLabel: 'How we got there →',
+        },
+        {
+          title: 'Lock paper process and peer proof',
+          detail: 'Share the ==Tier-1 KSA Energy Operator== anonymised proof point (38 sovereign workloads automated under NCA ECC-2), then agree Legal MSA and procurement PO milestones. [7]',
+          label: 'Seller says',
+          jumpTarget: 'brief-m1-proof',
+          jumpLabel: 'Your proof point →',
+        },
+      ],
+      meetingPlan: {
+        shortCallRule: 'A rough plan for 45 minutes in Riyadh. If Faisal gives you 20 minutes, keep the opener, questions 1 & 2, and the Legal/Procurement close.',
+        blocks: [
+          {
+            window: '0–5 min',
+            phase: 'Rapport',
+            goal: 'Respect Riyadh executive etiquette and confirm homework.',
+            guidance: 'Open with warm appreciation for hosting in Riyadh. Use ==one rapport hook== (the Ministry of Energy $420M smart-grid release) and offer an Arabic executive summary for committee sharing.',
+          },
+          {
+            window: '5–20 min',
+            phase: 'His Priorities',
+            goal: 'Capture exact Q1 NCA attestation pain and procurement gates.',
+            guidance: 'Ask the opener and questions 1–2. Listen for ==a number== (substations live, consulting hours), ==a name== (Legal counsel, OT Architecture lead), and ==a risk== (Aramco-aligned security questionnaire).',
+          },
+          {
+            window: '20–30 min',
+            phase: 'Point of View & Proof',
+            goal: 'Validate read-only Riyadh architecture and KSA peer outcome.',
+            guidance: 'Confirm zero OT agents and ==100% Riyadh region hosting==. Share the ==Tier-1 KSA Energy Operator== 60-second story (38 sovereign workloads on NCA ECC-2).',
+          },
+          {
+            window: '30–40 min',
+            phase: 'Questions & Objections',
+            goal: 'Address OT safety, Palo Alto overlap, and procurement SLA.',
+            guidance: 'Use the sourced counters below on ==SCADA safety==, ==Palo Alto Cortex==, and ==4-week vendor registration==. Offer immediate completion of the Aramco-aligned security questionnaire.',
+          },
+          {
+            window: '40–45 min',
+            phase: 'Close',
+            goal: 'Lock Legal NDA, MSA counsel, and CFO PO date.',
+            guidance: 'Confirm the ==$260k Vision 2030 resilience budget== timeline with CFO Khalid Al-Harbi and get the named Legal counsel assigned to the MSA.',
+          },
+        ],
+      },
+      rapportHooks: [
+        {
+          text: 'The ==Saudi Press Agency (20 Nov 2026)== highlighted GulfGrid’s ==$420M Eastern Province smart-grid modernisation== across 14 substations. Ask which phase has created the heaviest NCA documentation load. [1]',
+          label: 'Known',
+          sourceName: 'Saudi Press Agency',
+          sourceUrl: 'https://www.spa.gov.sa',
+        },
+        {
+          text: 'At ==Black Hat MEA Riyadh (2025)==, Faisal spoke on =="keeping SCADA air-gapped while giving regulators cloud-speed proof"==. Ask how Oracle Cloud Riyadh has shifted that boundary. [5]',
+          label: 'Known',
+          sourceName: 'Black Hat MEA Speaker Archive',
+          sourceUrl: 'https://blackhatmea.com/speakers',
+        },
+      ],
+      meetingBridge: {
+        openWith:
+          'Congratulations on the $420M Eastern Province smart-grid modernisation announced with the Ministry of Energy [1]. As telemetry from 14 substations lands in Oracle Cloud Riyadh, I wanted to hear how you are handling NCA ECC-2 and OTCC-1 attestation before I say anything about us.',
+        openWithLabel: 'Known',
+        questions: [
+          'As OT telemetry moves into cloud analytics, how are you keeping ==NCA ECC-2 and OTCC-1== evidence current without pulling engineers off substation deployment? [1] [2]',
+          'Your team relies on ==8 weeks/year of external consulting== to assemble manual attestation scripts [4]. Which control families consume the biggest share of that effort?',
+          'To clear your ==OT Architecture board==, is read-only cloud-side ingestion inside Riyadh — with zero agents on SCADA controllers — sufficient proof of OT isolation? [5]',
+          'Has your ==Palo Alto Cortex== account team proposed any KSA-hosted NCA compliance module, or do they focus strictly on SOC detection?',
+          'With CFO ==Khalid Al-Harbi== pre-approving the Vision 2030 resilience budget, who is the named Legal counsel and procurement owner who will run our 4-week vendor registration? [3]',
+        ],
+        questionLabels: ['Known', 'Known', 'Known', 'Assumed', 'Known'],
+        closeWith:
+          '"Can we share our Riyadh Residency & Zero-OT-Agent Architecture pack in both English and Arabic today, and lock the Legal counsel intro before Thursday ends?"',
+      },
+      proofPoint: {
+        template:
+          'A ==Tier-1 KSA Energy Operator== was modernising ==38 sovereign cloud workloads== under NCA ECC-2 and spending over two months per year on external audit prep. With AegisCloud deployed read-only inside Riyadh, they automated continuous NCA evidence collection with ==zero agents on OT infrastructure==.',
+        publicExample:
+          'Tier-1 KSA Energy Operator (Anonymised permission in Win Library): automated NCA ECC-2 continuous evidence collection across 38 sovereign workloads in-Kingdom. [7]',
+        permissionNote:
+          'Tier-1 KSA Energy Operator is cleared as "Anonymised" only — never disclose the customer name in writing or verbally.',
+        label: 'Seller says',
+      },
+      objections: [
+        {
+          objection: '"Nothing can install agents on our live OT SCADA controllers."',
+          response: 'Agreed — ==zero agents touch OT controllers==. AegisCloud connects strictly ==read-only to Oracle Cloud Riyadh and Azure telemetry APIs== after data crosses your unidirectional gateway. [1] [5]',
+          label: 'Known',
+          sourceName: 'Black Hat MEA Speaker Archive',
+          sourceUrl: 'https://blackhatmea.com/speakers',
+        },
+        {
+          objection: '"Data cannot leave the Kingdom of Saudi Arabia under any circumstance."',
+          response: 'Every log, evidence pack, and dashboard stays ==100% hosted inside Riyadh== with zero cross-border telemetry egress and contractual zero external AI training. [2]',
+          label: 'Known',
+          sourceName: 'NCA ECC-2 & OTCC-1 Framework',
+          sourceUrl: 'https://nca.gov.sa',
+        },
+        {
+          objection: '"We already run Palo Alto Cortex and SAP S/4HANA."',
+          response: 'Keep both. Palo Alto Cortex handles SOC detection; AegisCloud replaces the ==$310k/yr manual Big-4 NCA attestation scripts== with continuous, regulator-ready Arabic/English evidence packs. [4]',
+          label: 'Assumed',
+        },
+        {
+          objection: '"Procurement requires the full Aramco-aligned security questionnaire and 4-week registration."',
+          response: 'Start both in parallel this week. Send us the questionnaire today so ==vendor registration runs alongside Legal NDA/MSA review== instead of sequentially after Q1.',
+          label: 'Known',
+        },
+        {
+          objection: '"Can we wait until after this year’s NCA attestation finishes?"',
+          response: 'Waiting locks in another ==$310k/yr manual consulting renewal==. Starting read-only in Riyadh before ==12 December== automates evidence collection for the Q1 attestation window itself. [2]',
+          label: 'Hypothesis',
+        },
+      ],
+      personProfile: {
+        name: 'Faisal Al-Otaibi',
+        roleSubtitle: 'VP Cybersecurity & OT Governance, GulfGrid Energy · Riyadh, Saudi Arabia',
+        summary:
+          'Over ==16 years securing KSA energy and critical national infrastructure==. [5]\n\nLeads NCA ECC-2, OTCC-1, and cloud security governance across GulfGrid’s Riyadh headquarters and Eastern Province grid operations. [1] [2]',
+        titleDiscrepancyNote:
+          'Listed as "VP Cybersecurity & OT Governance" internally and "Head of OT Security" on a 2025 Black Hat MEA panel. Current VP title confirmed. [5]',
+        tenureHeading: 'NOT NEW IN ROLE',
+        tenureWarning:
+          'Faisal has led cybersecurity at GulfGrid for ==over three years== and carries direct trust with CFO Khalid Al-Harbi.\n\nHe actively champions the deal and brought the CFO to the table — ==protect his internal credibility== by delivering clean Arabic/English committee packs and zero OT disruption.',
+        trackRecord:
+          'Delivered ==NCA OTCC-1 readiness== across legacy substations and architected GulfGrid’s Oracle Cloud Riyadh security landing zone. [1] [6]',
+        publicVoice:
+          'Spoke at ==Black Hat MEA Riyadh (2025)== on OT/IT boundary governance and contributes to KSA Energy Sector Cyber Working Groups. [5]',
+        careerTimeline: [
+          {
+            period: 'EARLIER CAREER',
+            detail: 'Industrial control systems (ICS/SCADA) security engineering in Saudi Arabia’s Eastern Province energy sector. Exact dates not public.',
+            label: 'Assumed',
+          },
+          {
+            period: 'ABOUT 5 YEARS',
+            detail: 'Director of OT Security Operations at a regional KSA utility; led early NCA ECC-1 compliance audits. [5]',
+            label: 'Known',
+            sourceName: 'Black Hat MEA Speaker Archive',
+            sourceUrl: 'https://blackhatmea.com/speakers',
+          },
+          {
+            period: '2023',
+            detail: 'Joined ==GulfGrid Energy== in Riyadh as VP Cybersecurity & OT Governance under Vision 2030 grid modernisation. [3]',
+            label: 'Known',
+            sourceName: 'GulfGrid Annual Resilience Report',
+            sourceUrl: 'https://gulfgrid.sa/reports',
+          },
+          {
+            period: 'NOV 2026',
+            detail: 'Named cybersecurity governance lead for the ==$420M Eastern Province smart-grid telemetry modernisation== across 14 substations. [1]',
+            label: 'Known',
+            sourceName: 'Saudi Press Agency',
+            sourceUrl: 'https://www.spa.gov.sa',
+          },
+        ],
+        careerHighlights: [
+          'EARLIER CAREER — ICS/SCADA security engineering in Saudi Arabia’s Eastern Province energy sector. Dates not public.',
+          'ABOUT 5 YEARS — Director of OT Security Operations at a regional KSA utility; led NCA ECC-1 audits. [5]',
+          '2023 — Joined ==GulfGrid Energy== in Riyadh as VP Cybersecurity & OT Governance. [3]',
+          'NOV 2026 — Named security governance lead for the ==$420M Eastern Province smart-grid programme==. [1]',
+        ],
+        inTheirOwnWords:
+          'You cannot bolt IT agents onto a substation controller — our job is keeping SCADA air-gapped while giving regulators cloud-speed proof. [5]',
+        inTheirOwnWordsSource: 'Black Hat MEA Riyadh Panel (2025)',
+        inTheirOwnWordsCoaching:
+          'Anchor every conversation on ==zero OT touch, 100% Riyadh residency, and board-ready Arabic/English NCA reports==.',
+        traits: [
+          { title: 'OT safety purist', detail: 'Will immediately disqualify any vendor that proposes touching live SCADA controllers.' },
+          { title: 'Sovereignty strict', detail: 'In-Kingdom Riyadh hosting is an absolute threshold, not a nice-to-have feature.' },
+          { title: 'Cost pragmatic', detail: 'Wants to stop paying $310k/yr in recurring Big-4 manual attestation scripts.' },
+          { title: 'Committee fluent', detail: 'Needs concise bilingual summaries ready for senior Vision 2030 steering reviews.' },
+          { title: 'Champion minded', detail: 'Willing to bring CFO and Legal into the room once technical proof is rock-solid.' },
+          { title: 'Process disciplined', detail: 'Follows Aramco-aligned vendor onboarding and legal redline checklists strictly.' },
+        ],
+      },
+      yearTimelineHygieneCheck:
+        'No public cyber incident, NCA regulatory sanction, or sudden technology leadership exit was found in the last 12 months.',
+      yearTimeline: [
+        {
+          date: '20 Nov 2026',
+          event: 'Ministry of Energy & GulfGrid announced ==$420M smart-grid telemetry modernisation== spanning 14 Eastern Province substations. [1]',
+          label: 'Known',
+          isMajor: true,
+          sourceName: 'Saudi Press Agency',
+          sourceType: 'Official / Registry',
+          sourceUrl: 'https://www.spa.gov.sa',
+        },
+        {
+          date: '14 Nov 2026',
+          event: 'Opened ==3 NCA Compliance Automation Specialist roles== in Riyadh signalling transition away from manual external audit scripts. [4]',
+          label: 'Known',
+          isMajor: true,
+          sourceName: 'GulfGrid Careers Portal',
+          sourceType: 'Job advert',
+          sourceUrl: 'https://gulfgrid.sa/careers',
+        },
+        {
+          date: '01 Oct 2026',
+          event: 'NCA reaffirmed ==ECC-2 & OTCC-1 continuous evidence trails== ahead of Q1 2027 annual critical-infrastructure attestation. [2]',
+          label: 'Known',
+          isMajor: true,
+          sourceName: 'NCA Framework',
+          sourceType: 'Official / Registry',
+          sourceUrl: 'https://nca.gov.sa',
+        },
+        {
+          date: '12 Aug 2026',
+          event: 'Expanded ==Oracle Cloud Riyadh== sovereign landing zone for grid analytics and SAP S/4HANA integration. [6]',
+          label: 'Known',
+          isMajor: false,
+          sourceName: 'Oracle KSA Partner Brief',
+          sourceType: 'Company release',
+          sourceUrl: 'https://oracle.com/sa',
+        },
+        {
+          date: '15 May 2026',
+          event: 'Published ==2026 Resilience & Vision 2030 Report== earmarking dedicated capital for in-Kingdom cyber governance automation. [3]',
+          label: 'Known',
+          isMajor: false,
+          sourceName: 'GulfGrid Annual Resilience Report',
+          sourceType: 'Company release',
+          sourceUrl: 'https://gulfgrid.sa/reports',
+        },
+      ],
+      fiveAnswers: [
+        {
+          question: '1. How does it make money?',
+          answer: 'GulfGrid operates regulated ==electricity transmission and smart-grid infrastructure== across Saudi Arabia, anchored by Vision 2030 grid modernisation contracts. [1] [3]',
+          label: 'Known',
+          sourceName: 'Saudi Press Agency',
+          sourceUrl: 'https://www.spa.gov.sa',
+        },
+        {
+          question: '2. How healthy is it?',
+          answer: 'Well-capitalised with a ==$420M Ministry-backed smart-grid investment== active across 14 Eastern Province substations. [1]',
+          implication: 'Resilience funding is pre-allocated ($260k Vision 2030 resilience budget), making replacing $310k/yr manual Big-4 spend immediately ROI-positive.',
+          implicationLabel: 'Known',
+          label: 'Known',
+          sourceName: 'Saudi Press Agency',
+          sourceUrl: 'https://www.spa.gov.sa',
+        },
+        {
+          question: '3. What do the leaders want?',
+          answer: 'CEO ==Abdullah Al-Dosari== and CFO ==Khalid Al-Harbi== want Vision 2030 grid milestones delivered on schedule while replacing recurring external consulting opex with automated in-Kingdom tooling. [3] [4]',
+          label: 'Known',
+          sourceName: 'GulfGrid Annual Resilience Report',
+          sourceUrl: 'https://gulfgrid.sa/reports',
+        },
+        {
+          question: '4. What outside pressure applies?',
+          answer: '==NCA ECC-2 and OTCC-1== mandate continuous, auditable compliance trails for cloud-connected energy analytics ahead of the Q1 annual attestation deadline. [2]',
+          label: 'Known',
+          sourceName: 'NCA Framework',
+          sourceUrl: 'https://nca.gov.sa',
+        },
+        {
+          question: '5. Who owns the problem?',
+          answer: '==Faisal Al-Otaibi (VP Cybersecurity & OT Governance)== owns NCA attestation delivery; ==CFO Khalid Al-Harbi== holds final budget countersignature on the $260k resilience line. [3]',
+          label: 'Known',
+          sourceName: 'GulfGrid Annual Resilience Report',
+          sourceUrl: 'https://gulfgrid.sa/reports',
+        },
+      ],
+      techEstate: {
+        tiles: [
+          {
+            category: 'SOVEREIGN CLOUD (KSA)',
+            detail: '==Oracle Cloud Riyadh== hosts smart-grid analytics workloads; secondary workloads on Azure KSA/Qatar. [6]',
+            label: 'Known',
+            sourceName: 'Oracle KSA Partner Brief',
+            sourceUrl: 'https://oracle.com/sa',
+          },
+          {
+            category: 'MANUAL AUDIT SCRIPTS',
+            detail: 'Legacy ==Big-4 external consulting scripts ($310k/yr)== taking 8 weeks/year — targeted for replacement before Q1. [4]',
+            label: 'Known',
+            sourceName: 'GulfGrid Careers Portal',
+            sourceUrl: 'https://gulfgrid.sa/careers',
+          },
+          {
+            category: 'SOC & DETECTION',
+            detail: '==Palo Alto Cortex== deployed for IT/OT security monitoring and incident response. [3]',
+            label: 'Known',
+            sourceName: 'GulfGrid Annual Resilience Report',
+            sourceUrl: 'https://gulfgrid.sa/reports',
+          },
+          {
+            category: 'CORE ERP',
+            detail: '==SAP S/4HANA== runs enterprise asset management and procurement across grid operations. [6]',
+            label: 'Known',
+            sourceName: 'Oracle KSA Partner Brief',
+            sourceUrl: 'https://oracle.com/sa',
+          },
+          {
+            category: 'OT / SCADA BOUNDARY',
+            detail: '==14 Eastern Province substations== streaming unidirectional telemetry into cloud analytics; zero active agents allowed on SCADA. [1] [5]',
+            label: 'Known',
+            sourceName: 'Saudi Press Agency',
+            sourceUrl: 'https://www.spa.gov.sa',
+          },
+          {
+            category: 'REGULATORY FRAMEWORK',
+            detail: 'Strict adherence to ==NCA ECC-2==, ==NCA OTCC-1==, and KSA in-Kingdom data residency law. [2]',
+            label: 'Known',
+            sourceName: 'NCA Framework',
+            sourceUrl: 'https://nca.gov.sa',
+          },
+        ],
+        clearOutNote:
+          'GulfGrid is actively retiring $310k/yr in manual external consulting scripts — positioning AegisCloud as a direct cost-saving replacement rather than net-new spend. [4]',
+        whatItMeansForYou:
+          'Lead with ==Oracle Cloud Riyadh co-sell alignment== and ==zero-agent read-only compliance automation== that replaces manual Big-4 scripts at lower annual cost.',
+      },
+      pointOfView: {
+        whatTheyWant:
+          'Pass ==Q1 NCA ECC-2 & OTCC-1 attestation== across 14 modernised substations without delaying Vision 2030 rollouts or touching SCADA controllers. [1] [2]',
+        whatNumbersAllow:
+          '==$260k Vision 2030 resilience budget== is pre-approved to replace ==$310k/yr in manual Big-4 consulting== — delivering net annual savings in year one. [3]',
+        whereYouFit:
+          'AegisCloud runs ==100% inside Riyadh== with pre-built NCA ECC-2 & OTCC-1 control packs, read-only cloud API ingestion, and bilingual executive attestation reports. [7]',
+        thesis:
+          'Manual Big-4 scripts cannot keep pace once ==14 Eastern Province substations== stream continuous telemetry into Oracle Cloud Riyadh. [1] [2]\n\nDeploying read-only Riyadh automation before ==12 December== cuts annual attestation from ==8 weeks to days== and pays for itself by retiring $310k/yr in consulting spend.',
+        testQuestion:
+          '"As OT telemetry moves into Oracle Cloud Riyadh, how are you keeping NCA ECC-2 evidence current without pulling engineers off deployment?"',
+        fallbackPivot:
+          'If Faisal confirms technical fit is already settled, pivot straight to ==accelerating the 4-week vendor registration and Legal MSA redline SLA== so PO clears before Q1.',
+        mappingCue: 'Bring row 1 and procurement timeline to Riyadh. Keep rows 2 and 3 ready for the CFO and Legal review.',
+      },
+      mappingRows: [
+        {
+          companyGoal: 'Deliver ==$420M Eastern Province smart-grid telemetry== across 14 substations on schedule [1]',
+          goalLabel: 'Known',
+          personaPriority: 'Pass NCA ECC-2 & OTCC-1 attestation without slowing OT deployment [2]',
+          personaPriorityLabel: 'Known',
+          likelyProblem: 'Manual Big-4 attestation takes 8 weeks/yr ($310k/yr) and breaks at 14-substation scale [4]',
+          likelyProblemLabel: 'Known',
+          whereYouFit: 'Automated Riyadh-hosted NCA ECC-2 evidence with zero active agents on OT gear',
+          questionToTest: 'Which NCA ECC-2 control families consume the biggest share of your 8-week attestation cycle?',
+        },
+        {
+          companyGoal: 'Enforce ==100% KSA in-Kingdom sovereignty== and zero OT risk [2]',
+          goalLabel: 'Known',
+          personaPriority: 'Clear OT Architecture and Aramco-aligned security questionnaire cleanly [5]',
+          personaPriorityLabel: 'Known',
+          likelyProblem: 'Global CSPM suites host control planes outside Saudi Arabia or demand invasive agents',
+          likelyProblemLabel: 'Assumed',
+          whereYouFit: '100% Riyadh sovereign deployment connecting strictly read-only to cloud telemetry APIs',
+          questionToTest: 'Is read-only cloud-side ingestion in Riyadh sufficient proof of OT isolation for your board?',
+        },
+        {
+          companyGoal: 'Convert recurring external consulting opex into scalable Vision 2030 capability [3]',
+          goalLabel: 'Known',
+          personaPriority: 'Demonstrate immediate net savings to CFO Khalid Al-Harbi on the $260k budget [3]',
+          personaPriorityLabel: 'Known',
+          likelyProblem: 'Legal MSA redlines and 4-week vendor registration could push PO past Q1 window',
+          likelyProblemLabel: 'Assumed',
+          whereYouFit: 'Parallel-track Aramco-aligned questionnaire + standard NDA/MSA this week',
+          questionToTest: 'Who is the named Legal counsel who can review our MSA in parallel with vendor registration?',
+        },
+      ],
+      decisionMakers: [
+        {
+          name: 'Faisal Al-Otaibi',
+          title: 'VP Cybersecurity & OT Governance · In the meeting',
+          statusNote: 'In the meeting',
+          roleInDecision: 'Confirmed Champion. Owns NCA ECC-2 & OTCC-1 governance, brought CFO to call, and initiated Legal NDA. [1] [5]',
+          label: 'Known',
+          sourceName: 'Black Hat MEA Speaker Archive',
+          sourceUrl: 'https://blackhatmea.com/speakers',
+        },
+        {
+          name: 'Khalid Al-Harbi',
+          title: 'Chief Financial Officer · Executive Committee',
+          statusNote: 'Executive Committee',
+          roleInDecision: 'Economic Buyer. Pre-approved $260k allocation under Vision 2030 resilience budget; holds final PO countersignature. [3]',
+          label: 'Known',
+          sourceName: 'GulfGrid Annual Resilience Report',
+          sourceUrl: 'https://gulfgrid.sa/reports',
+        },
+        {
+          name: 'Eng. Nasser Al-Ghamdi',
+          title: 'Chief Information & Digital Officer · Executive Committee',
+          statusNote: 'Executive Committee',
+          roleInDecision: 'Sponsors Oracle Cloud Riyadh and SAP S/4HANA integration for the $420M smart-grid programme. [1] [6]',
+          label: 'Known',
+          sourceName: 'Oracle KSA Partner Brief',
+          sourceUrl: 'https://oracle.com/sa',
+        },
+        {
+          name: 'Abdullah Al-Dosari',
+          title: 'Chief Executive Officer · Since 2021',
+          statusNote: 'Since 2021',
+          roleInDecision: 'Owns Vision 2030 grid modernisation mandate with the Ministry of Energy. Every resilience investment aligns to his scorecard. [1]',
+          label: 'Known',
+          sourceName: 'Saudi Press Agency',
+          sourceUrl: 'https://www.spa.gov.sa',
+        },
+        {
+          name: 'Lead Legal Counsel (Commercial & IT)',
+          title: 'General Counsel Office · Name to confirm',
+          statusNote: 'Name to confirm',
+          roleInDecision: 'Controls NDA and MSA redline turnaround — currently the biggest schedule risk to Q1 close.',
+          label: 'Gap',
+        },
+        {
+          name: 'Head of OT/SCADA Engineering',
+          title: 'Eastern Province Operations · Name to confirm',
+          statusNote: 'Name to confirm',
+          roleInDecision: 'Validates zero-agent unidirectional boundary so cloud compliance never impacts live substations. [5]',
+          label: 'Assumed',
+        },
+      ],
+      whoElseToReach: [
+        {
+          role: 'Lead Legal Counsel (Commercial & IT)',
+          reason: 'Assigning a named counsel immediately turns the 4-week MSA bottleneck into a predictable December close.',
+          label: 'Hypothesis',
+        },
+        {
+          role: 'Vendor Registration & Procurement Lead',
+          reason: 'Kick off the Aramco-aligned security questionnaire in parallel with Legal so PO issuance is not delayed.',
+          label: 'Known',
+        },
+        {
+          role: 'Eng. Nasser Al-Ghamdi, CIDO',
+          reason: 'Keep Oracle Cloud Riyadh co-sell alignment warm for Phase 2 expansion beyond the Eastern Province.',
+          label: 'Assumed',
+          sourceUrl: 'https://oracle.com/sa',
+        },
+        {
+          role: 'Head of OT/SCADA Engineering',
+          reason: 'Confirm zero-agent architecture once to remove any late technical veto before go-live.',
+          label: 'Assumed',
+        },
+      ],
+      whoElseToReachReferralAsk:
+        '"Who is the named Legal counsel assigned to our MSA, and can we copy them alongside Procurement today so vendor registration runs in parallel?"',
+      alternatives: [
+        {
+          name: 'External Big-4 manual NCA audit scripts',
+          type: 'Status quo ($310k/yr)',
+          whyThem: 'Familiar annual audit routine with incumbent advisory firm.',
+          whereYouWin: 'Saves $50k+/yr net while cutting 8 weeks of manual prep to continuous Riyadh automation.',
+          whereAtRisk: 'If Legal/Procurement delays push decision past the Q1 attestation deadline.',
+          label: 'Known',
+        },
+        {
+          name: 'Palo Alto Cortex bundled compliance add-on',
+          type: 'Incumbent vendor',
+          whyThem: 'Already installed for SOC detection across IT/OT.',
+          whereYouWin: '100% Riyadh sovereign hosting and native NCA ECC-2 & OTCC-1 Arabic/English reporting.',
+          whereAtRisk: 'Aggressive end-of-year ELA bundling if Palo Alto account team intervenes.',
+          label: 'Assumed',
+        },
+      ],
+      postMeetingCheck: {
+        painPrompt: 'Confirm zero remaining technical gaps on the ==8-week / $310k/yr NCA ECC-2 pain== across the 14 Eastern Province substations.',
+        budgetPrompt: 'Confirm CFO ==Khalid Al-Harbi’s== exact PO countersignature date for the pre-approved ==$260k Vision 2030 budget==. [3]',
+        timingPrompt: 'NCA annual attestation cycle closes in ==Q1 2027==; vendor registration takes 4 weeks, so Legal NDA/MSA must start before ==12 Dec==. [2]',
+        timingLabel: 'Known',
+        pursueCriteria: 'Named Legal counsel confirmed, security questionnaire submitted, and CFO PO week of 15 Dec locked.',
+        nurtureCriteria: 'Legal/Procurement pushes into January — maintain weekly checkpoint with Faisal and pre-stage Riyadh sandbox.',
+        dropCriteria: 'Incumbent Palo Alto bundle meets full Riyadh residency & NCA OTCC-1 criteria at lower cost.',
+      },
+      sourcesDirectory: [
+        { number: 1, title: 'GulfGrid launches $420M smart-grid telemetry modernization across KSA Eastern Province', sourceName: 'Saudi Press Agency', sourceType: 'Official / Registry', publishedDate: '2026-11-20', url: 'https://www.spa.gov.sa' },
+        { number: 2, title: 'NCA Essential Cybersecurity Controls (ECC-2) & OT Cybersecurity Controls (OTCC-1)', sourceName: 'NCA Saudi Arabia', sourceType: 'Official / Registry', publishedDate: '2026-10-01', url: 'https://nca.gov.sa' },
+        { number: 3, title: 'GulfGrid Energy 2026 Annual Resilience & Vision 2030 Report', sourceName: 'GulfGrid Corporate', sourceType: 'Company release', publishedDate: '2026-05-15', url: 'https://gulfgrid.sa/reports' },
+        { number: 4, title: 'Job Advert: NCA Compliance Automation Specialist (Riyadh)', sourceName: 'GulfGrid Careers Portal', sourceType: 'Job advert', publishedDate: '2026-11-14', url: 'https://gulfgrid.sa/careers' },
+        { number: 5, title: 'Black Hat MEA Riyadh Speaker Archive: Faisal Al-Otaibi on OT/IT Boundaries', sourceName: 'Black Hat MEA', sourceType: 'Major news', publishedDate: '2025-11-26', url: 'https://blackhatmea.com/speakers' },
+        { number: 6, title: 'Oracle Cloud Riyadh Sovereign Partner Brief: Energy Grid Modernisation', sourceName: 'Oracle KSA', sourceType: 'Company release', publishedDate: '2026-08-12', url: 'https://oracle.com/sa' },
+        { number: 7, title: 'AegisCloud Win Library: Tier-1 KSA Energy Operator (Anonymised NCA ECC-2 Case)', sourceName: 'Seller Win Library', sourceType: 'Rep context', publishedDate: '2026-11-01', url: 'https://aegiscloud.ae' },
+      ],
+      searchedNotFound: [
+        'Name of GulfGrid’s assigned commercial Legal counsel for IT/SaaS MSA redlines.',
+        'Name of the Head of OT/SCADA Engineering in the Eastern Province.',
+        'Exact Palo Alto Cortex enterprise licence agreement renewal date.',
+        'Publicly named KSA energy customer reference cleared for external publication (anonymised win only).',
+      ],
       sayThisThenAskThis: [
         {
           id: 'gg-st-1',
@@ -822,22 +1842,33 @@ export const initialAccounts: AccountRecord[] = [
         },
       ],
       personaDoAndDoNot: {
-        personaTitle: 'VP Cybersecurity & OT Governance (KSA Energy)',
+        personaTitle: 'Faisal Al-Otaibi · VP Cybersecurity & OT Governance (KSA Energy)',
         dos: [
-          'Emphasize in-Kingdom Riyadh hosting and zero active agents on OT infrastructure.',
-          'Provide Arabic executive summary option for committee circulation.',
+          'Emphasize ==in-Kingdom Riyadh hosting== and ==zero active agents on OT infrastructure==.',
+          'Provide an ==Arabic executive summary== option for Vision 2030 committee circulation.',
+          'Parallel-track Legal MSA and vendor registration immediately so Q1 attestation is protected.',
         ],
         doNots: [
           'Do not propose SaaS hosted outside Saudi Arabia.',
+          'Never propose installing active agents on live SCADA or substation controllers.',
           'Never mix Outreach contact notes into technical evidence (Behaviour 13).',
+        ],
+        beforeYouGoInVerify: [
+          'Confirm named Legal counsel and exact turnaround SLA on the standard NDA/MSA.',
+          'Verify whether the Aramco-aligned security questionnaire can be submitted this week.',
+          'Confirm CFO Khalid Al-Harbi’s availability during the week of 15 December for PO sign-off.',
+        ],
+        doNotRaise: [
+          'Cloud control planes hosted in EU or US regions.',
+          'Unsolicited rip-and-replace of Palo Alto Cortex or SAP S/4HANA.',
         ],
       },
       sections: [
         {
           id: 'gg-s1',
           number: 1,
-          title: 'Executive Snapshot & Strategic Mandate',
-          summary: 'Vision 2030 grid digitization under NCA critical-infrastructure rules.',
+          title: '01 Your objective for this meeting',
+          summary: 'Lock Legal MSA counsel, vendor registration timeline, and CFO PO date ahead of 12 Dec.',
           claims: [
             {
               id: 'gg-c1',
@@ -852,7 +1883,7 @@ export const initialAccounts: AccountRecord[] = [
         {
           id: 'gg-s2',
           number: 2,
-          title: 'Why Now Triggers (Public Sources)',
+          title: '04 What happened this year',
           summary: 'NCA annual attestation cycle closes in Q1.',
           claims: [
             {
@@ -860,6 +1891,7 @@ export const initialAccounts: AccountRecord[] = [
               text: 'NCA ECC-2 & OTCC-1 require continuous evidence trails for cloud-connected energy analytics.',
               label: 'Known',
               sourceName: 'NCA Framework',
+              sourceUrl: 'https://nca.gov.sa',
               sourceDate: '2026-10-01',
             },
           ],
@@ -1110,16 +2142,532 @@ export const initialAccounts: AccountRecord[] = [
     brief: {
       accountId: 'acc-crescent',
       generatedAt: '2026-11-30',
-      sourceCount: 4,
+      rechecked24h: true,
+      sourceCount: 6,
       liveExaEnriched: false,
+      disclaimerNote:
+        'Built from public sources on 30 Nov 2026. First executive meeting scheduled for Next Tue 11:30 AST in Doha. Crescent Sovereign Cloud has not reviewed this brief.',
+      companyCheck: {
+        matchedEntity: 'Crescent Sovereign Cloud Q.P.S.C. (Doha, Qatar)',
+        parentGroup: 'Crescent Digital Infrastructure Group',
+        excludedNamesakes: ['Crescent Telecom Trading (Manama)', 'Crescent Cloud Services UK Ltd'],
+      },
+      factYouCouldNotHaveKnown: {
+        text: 'Crescent’s open RFI for ==tenant-level sovereign AI governance packs== stems directly from Qatari ministries demanding bespoke ==6-week security questionnaires== before moving live Arabic data onto the Doha LLM zone. [1] [2]',
+        label: 'Known',
+        sourceName: 'Qatar Tech Tribune',
+        sourceType: 'Major news',
+        sourceUrl: 'https://example.qa/crescent-ai',
+      },
+      youLeaveWith:
+        'Confirmed ==ARR value of cutting ministry onboarding from 6 weeks to 5 days==, alignment with ==Dr. Khalid Al-Thani== on Q1 vs Q2 budget ownership, and a working session with the ==CISO & Doha Platform Lead==.',
       sixtySecondCard: {
-        whyNow: 'New Doha Arabic LLM hosting zone requires tenant-level compliance proof for ministry buyers.',
+        who: '==Dr. Khalid Al-Thani==, Chief AI & Data Officer at Crescent Sovereign Cloud in Doha. PhD in Distributed Systems; former AI Strategy Advisor to Qatar public-sector digital programmes. [4]\n\nHis mandate: turn the new ==Doha Arabic LLM hosting zone== into the default sovereign AI platform for Qatari ministries. [1]',
+        whoLabel: 'Known',
+        dealTypeSummary: 'Open RFI · revenue-acceleration compliance pack (no incumbent)',
+        yourView:
+          '==Compliance speed is your revenue bottleneck, not an IT cost.== Every ministry buyer demands a bespoke ==6-week security attestation== before migrating live data onto Crescent’s Doha Arabic LLM zone. [1] [2]\n\nEmbedding ==automated tenant-level Doha compliance packs== cuts ministry sign-off from 6 weeks to ==5 days== and unlocks Q1 ARR before the board offsite.',
+        askThem:
+          '"When a Qatari ministry’s security team evaluates moving live Arabic data onto the Doha LLM zone today, how many weeks of custom questionnaire work sit between verbal yes and revenue go-live?"',
+        leaveWith:
+          'Quantified ==monthly ARR delayed per ministry==, confirmation of whether ==Dr. Khalid or CFO Maryam Al-Kuwari== holds Q1–Q2 enablement budget, and a technical working session with CISO ==Eng. Jassim Al-Malki==.',
+        goldenRule:
+          'Never pitch AegisCloud as a ==defensive IT cost centre==. Frame every capability as a ==revenue-acceleration engine== that lets Crescent onboard Qatari ministries ==8x faster== ahead of its Q1 board strategy offsite.',
+        whyNow: 'New Doha Arabic LLM hosting zone requires tenant-level compliance proof for ministry buyers. [1]',
         whyNowLabel: 'Known',
         whyNowSource: 'Qatar Tech Tribune (5 Nov 2026)',
+        whyNowSourceUrl: 'https://example.qa/crescent-ai',
         stakeholderFocus: 'Chief AI Officer wants faster ministry onboarding without bespoke compliance audits per agency.',
         commercialAngle: 'Accelerate public-sector deal closure by embedding automated sovereign compliance attestations.',
         timingActBy: 'Build case ahead of Q1 board offsite',
       },
+      meetingObjectives: [
+        {
+          title: 'Build rapport and executive credibility',
+          detail: 'Reference ==Dr. Khalid Al-Thani==’s Web Summit Qatar keynote on sovereign Arabic AI and ask what is slowing ministry production launches most. [1] [4]',
+          label: 'Seller says',
+          jumpTarget: 'brief-m2',
+          jumpLabel: 'Who he is →',
+        },
+        {
+          title: 'Reframe compliance as ARR acceleration',
+          detail: 'Test the view that ==6-week bespoke ministry questionnaires== delay recurring revenue — and standardised ==Doha tenant compliance packs== turn onboarding into a 5-day sales asset. [1] [2]',
+          label: 'Hypothesis',
+          jumpTarget: 'brief-m5',
+          jumpLabel: 'How we got there →',
+        },
+        {
+          title: 'Qualify real budget timing (Q1 vs Q2)',
+          detail: 'Confirm whether Q1 board offsite unlocks early enablement budget or if this belongs in Q2 Pipeline — and earn an intro to ==CFO Maryam Al-Kuwari== and CISO ==Eng. Jassim Al-Malki==. [3]',
+          label: 'Seller says',
+          jumpTarget: 'brief-m6',
+          jumpLabel: 'Who decides →',
+        },
+      ],
+      meetingPlan: {
+        shortCallRule: 'A rough plan for 45 minutes in Doha. If Dr. Khalid gives you 20 minutes, keep the opener, questions 1 & 2 (ARR impact + budget timing), and the close.',
+        blocks: [
+          {
+            window: '0–5 min',
+            phase: 'Rapport',
+            goal: 'Position as a revenue-minded AI governance peer, not a security vendor.',
+            guidance: 'Congratulate him on the ==Doha Arabic LLM hosting zone== launch [1]. Use ==one rapport hook== from his Web Summit Qatar talk [4] and ask how ministry onboarding is progressing.',
+          },
+          {
+            window: '5–20 min',
+            phase: 'His Priorities',
+            goal: 'Quantify the commercial cost of 6-week ministry questionnaires.',
+            guidance: 'Ask the opener and questions 1–2. Listen for ==a number== (ministries in queue, ARR per delayed month), ==a name== (CISO, CFO, Qatar portal owner), and ==a date== (Q1 board offsite vs Q2 budget open).',
+          },
+          {
+            window: '20–30 min',
+            phase: 'Point of View & Proof',
+            goal: 'Show how embedded tenant compliance packs shorten enterprise sales cycles.',
+            guidance: 'Share the ==GulfPay Digital== 60-second story (cleared sovereign compliance ==5 weeks ahead of launch==) [6] and map it to Crescent’s Google Cloud Doha + Snowflake AI zone.',
+          },
+          {
+            window: '30–40 min',
+            phase: 'Questions & Objections',
+            goal: 'Handle in-house build temptation and Q2 budget objection crisply.',
+            guidance: 'Address ==building in-house== (diverts scarce AI engineers from LLM products) and ==Q2 budget== (run a lightweight 48-hour tenant proof now so Q1 board approves Q2 rollout).',
+          },
+          {
+            window: '40–45 min',
+            phase: 'Close',
+            goal: 'Earn CISO technical session and CFO budget clarity.',
+            guidance: 'Offer a sample ==Qatar NCSA Tenant Attestation Pack== tailored to one ministry and book a joint technical check with CISO ==Eng. Jassim Al-Malki==.',
+          },
+        ],
+      },
+      rapportHooks: [
+        {
+          text: 'At ==Web Summit Qatar (Feb 2026)==, Dr. Khalid noted that =="sovereign Arabic AI wins only when ministries trust the guardrails on day one"==. Ask how ministry security teams are reacting to the Doha zone. [4]',
+          label: 'Known',
+          sourceName: 'Web Summit Qatar Speaker Archive',
+          sourceUrl: 'https://qatar.websummit.com/speakers',
+        },
+        {
+          text: '==Qatar Tech Tribune (5 Nov 2026)== covered Crescent’s Arabic LLM hosting zone launch on ==Google Cloud Doha & Snowflake==. Ask how many public-sector agencies are currently in onboarding. [1]',
+          label: 'Known',
+          sourceName: 'Qatar Tech Tribune',
+          sourceUrl: 'https://example.qa/crescent-ai',
+        },
+      ],
+      meetingBridge: {
+        openWith:
+          'Your Doha Arabic LLM hosting zone solves a huge sovereignty gap for Qatari ministries [1]. Before I say anything about AegisCloud, I wanted to hear how long it currently takes a ministry’s security team to sign off before moving live data onto the zone.',
+        openWithLabel: 'Known',
+        questions: [
+          'Your platform team mentioned ==6-week custom compliance questionnaires== per ministry [2]. What is one month of delayed ministry onboarding worth in deferred ARR?',
+          'As you scale on ==Google Cloud Doha and Snowflake==, what Qatar NCSA and sovereign AI evidence do ministries ask for repeatedly? [1] [5]',
+          'Have your AI engineers considered building tenant compliance packs in-house, or would you rather keep them focused on Arabic LLM features?',
+          'With the ==Q1 board strategy offsite== coming up, who besides you — such as CFO Maryam Al-Kuwari or CISO Jassim Al-Malki — owns the enablement budget and RFI criteria? [3]',
+          'If we built a live ==Doha tenant attestation pack== for one pilot ministry in two weeks, what local Qatar procurement or registration steps would follow?',
+        ],
+        questionLabels: ['Known', 'Known', 'Hypothesis', 'Assumed', 'Hypothesis'],
+        closeWith:
+          '"Can I send you a sample Qatar NCSA Tenant Compliance Pack tomorrow? If it matches what ministries ask for, could we bring CISO Jassim Al-Malki into a 30-minute architecture session next week?"',
+      },
+      proofPoint: {
+        template:
+          '==GulfPay Digital== was launching a regulated GCC platform where every partner bank demanded bespoke security questionnaires. With AegisCloud’s automated in-region compliance packs, they cut readiness sign-off by ==5 weeks== and accelerated commercial go-live.',
+        publicExample:
+          'GulfPay Digital (Public permission): passed PCI-DSS and regional sovereign privacy readiness 5 weeks ahead of launch using AegisCloud. [6]',
+        permissionNote:
+          'GulfPay Digital is cleared as "Public" in the Seller Win Library. No public Qatar ministry AI cloud case study exists yet — do not invent one.',
+        label: 'Known',
+        sourceUrl: 'https://aegiscloud.ae/customers/gulfpay',
+      },
+      objections: [
+        {
+          objection: '"Our new platform enablement budget does not open until Q2."',
+          response: 'Respect the Q2 budget cycle — ==do not force a Q1 PO==. Use December/January for a scoped read-only proof so ==Dr. Khalid brings a proven 5-day onboarding metric== to the Q1 board offsite to lock Q2 funding.',
+          label: 'Assumed',
+        },
+        {
+          objection: '"Our AI platform engineers can build compliance scripts in-house."',
+          response: 'Ask ==what Arabic LLM roadmap features slip== if scarce AI engineers spend two quarters maintaining Qatar NCSA and Snowflake attestation scripts for every new ministry.',
+          label: 'Hypothesis',
+        },
+        {
+          objection: '"We already use Datadog and Google Cloud Doha security tools."',
+          response: 'Datadog monitors uptime and logs; it does not produce ==ministry-ready Qatar NCSA tenant compliance packets== that agencies can sign off in 5 days. Sit cleanly alongside both. [1] [5]',
+          label: 'Assumed',
+        },
+        {
+          objection: '"Our CISO owns security tooling — talk to him first."',
+          response: 'Agree and invite ==Eng. Jassim Al-Malki== into meeting two. Frame AegisCloud jointly: ==faster ARR onboarding for Dr. Khalid, continuous Qatar NCSA audit proof for Jassim==.',
+          label: 'Assumed',
+        },
+        {
+          objection: '"Are you registered on Qatar’s local procurement portal?"',
+          response: 'Be transparent on local vendor onboarding status and ask for the ==exact portal & legal checklist== today so registration never delays Q2 contract signature.',
+          label: 'Gap',
+        },
+      ],
+      personProfile: {
+        name: 'Dr. Khalid Al-Thani',
+        roleSubtitle: 'Chief AI & Data Officer, Crescent Sovereign Cloud · Doha, Qatar',
+        summary:
+          'PhD in Distributed Systems and former ==Qatar public-sector AI strategy advisor==. [4]\n\nLeads Crescent Sovereign Cloud’s flagship ==Doha Arabic LLM hosting zone==, commercialising sovereign AI infrastructure for ministries and regulated Qatari enterprises. [1]',
+        titleDiscrepancyNote:
+          'Listed as "Chief AI & Data Officer" in press releases and "VP Sovereign AI" in an early 2025 panel. Confirm whether commercial P&L for the Doha AI zone sits fully under his office. [1] [4]',
+        tenureHeading: 'EXECUTIVE BUILDER · COMMERCIAL MANDATE',
+        tenureWarning:
+          'Dr. Khalid is a ==commercial growth leader, not a traditional defensive CISO==. He has not yet been met directly — your AI platform lead is the initial bridge.\n\nKeep the platform lead engaged as a co-sponsor while verifying ==whether Dr. Khalid or CFO Maryam Al-Kuwari controls Q1–Q2 enablement budget==.',
+        trackRecord:
+          'Architected and launched Crescent’s ==Doha Arabic LLM hosting zone== on Google Cloud Doha and Snowflake within 11 months. [1] [5]',
+        publicVoice:
+          'Featured speaker at ==Web Summit Qatar 2026== on Arabic sovereign AI governance and quoted in ==Qatar Tech Tribune==. [1] [4]',
+        careerTimeline: [
+          {
+            period: 'EARLIER CAREER',
+            detail: 'Academic and applied AI architecture research in distributed systems and Arabic NLP. Exact dates not public.',
+            label: 'Assumed',
+          },
+          {
+            period: 'ABOUT 4 YEARS',
+            detail: 'Senior AI Strategy Advisor supporting Qatar public-sector cloud and data governance initiatives. [4]',
+            label: 'Known',
+            sourceName: 'Web Summit Qatar Speaker Archive',
+            sourceUrl: 'https://qatar.websummit.com/speakers',
+          },
+          {
+            period: '2024',
+            detail: 'Joined ==Crescent Sovereign Cloud== in Doha to build sovereign enterprise AI offerings. [3]',
+            label: 'Known',
+            sourceName: 'Crescent Leadership Release',
+            sourceUrl: 'https://crescentcloud.qa/about',
+          },
+          {
+            period: 'NOV 2026',
+            detail: 'Launched ==Doha Arabic LLM hosting zone== targeting Qatari ministries and regulated agencies. [1]',
+            label: 'Known',
+            sourceName: 'Qatar Tech Tribune',
+            sourceUrl: 'https://example.qa/crescent-ai',
+          },
+        ],
+        careerHighlights: [
+          'EARLIER CAREER — Applied AI architecture in distributed systems and Arabic NLP. Dates not public.',
+          'ABOUT 4 YEARS — AI Strategy Advisor for Qatar public-sector digital programmes. [4]',
+          '2024 — Joined ==Crescent Sovereign Cloud== in Doha to build sovereign enterprise AI. [3]',
+          'NOV 2026 — Launched ==Doha Arabic LLM hosting zone== for Qatari ministries. [1]',
+        ],
+        inTheirOwnWords:
+          'Sovereign Arabic AI wins only when ministries trust the guardrails on day one — nobody wants a six-week audit before a pilot even starts. [4]',
+        inTheirOwnWordsSource: 'Web Summit Qatar Keynote (Feb 2026)',
+        inTheirOwnWordsCoaching:
+          'Speak strictly in ==time-to-revenue, ministry trust, and automated tenant proof== — never in fear-based cyber jargon.',
+        traits: [
+          { title: 'Revenue minded', detail: 'Judges tooling by how fast it converts ministry pipeline into live Doha ARR.' },
+          { title: 'Technically sharp', detail: 'Holds a PhD in distributed systems; will spot hand-wavy AI claims in seconds.' },
+          { title: 'Ecosystem savvy', detail: 'Partners closely with Google Cloud Doha and Snowflake for sovereign co-sell.' },
+          { title: 'Speed obsessed', detail: 'Frustrated by 6-week bespoke questionnaires stalling every government deal.' },
+          { title: 'Board visible', detail: 'Preparing sovereign AI growth metrics for Crescent’s Q1 board strategy offsite.' },
+          { title: 'Partner selective', detail: 'Prefers lightweight modular accelerators over heavy enterprise security suites.' },
+        ],
+      },
+      yearTimelineHygieneCheck:
+        'No public cyber incident, regulator action, or leadership turnover was found in the last 12 months.',
+      yearTimeline: [
+        {
+          date: '18 Nov 2026',
+          event: 'Issued ==open RFI for tenant-level sovereign AI governance and attestation packs== to cut 6-week ministry reviews. [2]',
+          label: 'Known',
+          isMajor: true,
+          sourceName: 'Qatar Cloud Procurement Bulletin',
+          sourceType: 'Official / Registry',
+          sourceUrl: 'https://example.qa/crescent-rfi',
+        },
+        {
+          date: '05 Nov 2026',
+          event: 'Launched ==Doha Arabic LLM hosting zone== on Google Cloud Doha targeting Qatari ministries and regulated entities. [1]',
+          label: 'Known',
+          isMajor: true,
+          sourceName: 'Qatar Tech Tribune',
+          sourceType: 'Major news',
+          sourceUrl: 'https://example.qa/crescent-ai',
+        },
+        {
+          date: '14 Sep 2026',
+          event: 'Signed ==Snowflake sovereign data governance co-sell partnership== for Doha enterprise tenants. [5]',
+          label: 'Known',
+          isMajor: true,
+          sourceName: 'Snowflake MENA Newsroom',
+          sourceType: 'Company release',
+          sourceUrl: 'https://snowflake.com/news',
+        },
+        {
+          date: '26 Feb 2026',
+          event: 'Dr. Khalid Al-Thani delivered ==Web Summit Qatar keynote== highlighting day-one ministry compliance guardrails. [4]',
+          label: 'Known',
+          isMajor: false,
+          sourceName: 'Web Summit Qatar Speaker Archive',
+          sourceUrl: 'https://qatar.websummit.com/speakers',
+          sourceType: 'Major news',
+        },
+        {
+          date: '10 Jan 2026',
+          event: 'Crescent leadership set ==Q1 2027 board strategy offsite== milestone to review public-sector AI ARR ramp. [3]',
+          label: 'Assumed',
+          isMajor: false,
+          sourceName: 'Crescent Leadership Release',
+          sourceType: 'Company release',
+          sourceUrl: 'https://crescentcloud.qa/about',
+        },
+      ],
+      fiveAnswers: [
+        {
+          question: '1. How does it make money?',
+          answer: 'Crescent sells ==sovereign cloud hosting, telecom enterprise services, and managed Arabic LLM compute== to Qatari ministries and regulated companies. [1] [3]',
+          label: 'Known',
+          sourceName: 'Qatar Tech Tribune',
+          sourceUrl: 'https://example.qa/crescent-ai',
+        },
+        {
+          question: '2. How healthy is it?',
+          answer: 'Growing rapidly in sovereign AI infrastructure, with ==new Doha LLM zone capex already deployed== and revenue ramp gated by ministry onboarding speed. [1]',
+          implication: 'Forecast note: current deal stage is marked Commit without confirmed E, M, or P — qualify Q1 vs Q2 budget honestly in Tuesday’s meeting.',
+          implicationLabel: 'Hypothesis',
+          label: 'Assumed',
+          sourceName: 'Qatar Tech Tribune',
+          sourceUrl: 'https://example.qa/crescent-ai',
+        },
+        {
+          question: '3. What do the leaders want?',
+          answer: 'CEO ==Rashid Al-Nuaimi== and Chief AI Officer ==Dr. Khalid Al-Thani== want rapid public-sector adoption of the Doha Arabic LLM zone ahead of the Q1 board offsite. [1] [3]',
+          label: 'Known',
+          sourceName: 'Crescent Leadership Release',
+          sourceUrl: 'https://crescentcloud.qa/about',
+        },
+        {
+          question: '4. What outside pressure applies?',
+          answer: 'Every Qatari ministry enforces ==Qatar NCSA sovereign compliance reviews==, creating bespoke 6-week questionnaires before live data moves onto any multi-tenant AI platform. [2]',
+          label: 'Known',
+          sourceName: 'Qatar Cloud Procurement Bulletin',
+          sourceUrl: 'https://example.qa/crescent-rfi',
+        },
+        {
+          question: '5. Who owns the problem?',
+          answer: '==Dr. Khalid Al-Thani== owns AI zone commercialisation, ==Eng. Jassim Al-Malki (CISO)== owns NCSA technical assurance, and ==CFO Maryam Al-Kuwari== governs Q1–Q2 budget release. [3]',
+          label: 'Assumed',
+          sourceName: 'Crescent Leadership Release',
+          sourceUrl: 'https://crescentcloud.qa/about',
+        },
+      ],
+      techEstate: {
+        tiles: [
+          {
+            category: 'SOVEREIGN CLOUD',
+            detail: '==Google Cloud Doha== region underpins the Arabic LLM hosting zone with strict Qatar residency. [1]',
+            label: 'Known',
+            sourceName: 'Qatar Tech Tribune',
+            sourceUrl: 'https://example.qa/crescent-ai',
+          },
+          {
+            category: 'DATA & AI GOVERNANCE',
+            detail: '==Snowflake== deployed for regulated enterprise data sharing; active co-sell motion open. [5]',
+            label: 'Known',
+            sourceName: 'Snowflake MENA Newsroom',
+            sourceUrl: 'https://snowflake.com/news',
+          },
+          {
+            category: 'OBSERVABILITY',
+            detail: '==Datadog== handles infrastructure monitoring and uptime telemetry — no ministry attestation layer. [2]',
+            label: 'Known',
+            sourceName: 'Qatar Cloud Procurement Bulletin',
+            sourceUrl: 'https://example.qa/crescent-rfi',
+          },
+          {
+            category: 'MINISTRY ATTESTATION',
+            detail: 'Currently ==manual 6-week questionnaires== per agency — active RFI open to automate tenant packs. [2]',
+            label: 'Known',
+            sourceName: 'Qatar Cloud Procurement Bulletin',
+            sourceUrl: 'https://example.qa/crescent-rfi',
+          },
+          {
+            category: 'AI MODELS',
+            detail: 'Multi-tenant ==Arabic enterprise LLM hosting zone== requiring strict per-tenant isolation proof. [1]',
+            label: 'Known',
+            sourceName: 'Qatar Tech Tribune',
+            sourceUrl: 'https://example.qa/crescent-ai',
+          },
+          {
+            category: 'COMPLIANCE STANDARD',
+            detail: 'Bound by ==Qatar NCSA Cloud Security Framework== and agency-level data classification rules. [2]',
+            label: 'Assumed',
+          },
+        ],
+        clearOutNote:
+          'No incumbent ministry attestation tool exists today — your primary competitor is Crescent’s own AI engineering team attempting to script it manually.',
+        whatItMeansForYou:
+          'Position ==AegisCloud + Snowflake co-sell== as the turnkey ==Doha tenant compliance layer== that turns 6-week ministry questionnaires into a 5-day revenue accelerator.',
+      },
+      pointOfView: {
+        whatTheyWant:
+          'Convert Qatari ministry pipeline onto the ==Doha Arabic LLM zone== fast enough to hit ambitious ==Q1 board strategy offsite== targets. [1] [3]',
+        whatNumbersAllow:
+          'Q2 enablement budget is cleaner than Q1 — ==tie the commercial case to unlocked ministry ARR== so CFO Maryam Al-Kuwari sees rapid payback.',
+        whereYouFit:
+          'AegisCloud automates ==tenant-level Qatar NCSA & Snowflake compliance packets== inside Doha so agencies sign off in ==5 days instead of 6 weeks==.',
+        thesis:
+          'Crescent’s Doha Arabic LLM zone will not hit its Q1–Q2 ARR targets if every ministry requires a bespoke ==6-week manual compliance questionnaire==. [1] [2]\n\nEmbedding ==standardised, automated Doha tenant attestation packs== turns security review from a sales blocker into Crescent’s sharpest competitive moat.',
+        testQuestion:
+          '"How long does it currently take a government agency’s security team to sign off before moving live data onto the Doha LLM zone, and what is that delay costing in ARR?"',
+        fallbackPivot:
+          'If Dr. Khalid says ministry sign-off is mostly a CISO gate, ask to co-host a ==30-minute technical proof with CISO Eng. Jassim Al-Malki== on one Snowflake/GCP Doha tenant.',
+        mappingCue: 'Bring row 1 (ARR acceleration) to Dr. Khalid. Save row 2 for the CISO and row 3 for the CFO.',
+      },
+      mappingRows: [
+        {
+          companyGoal: 'Ramp public-sector ARR on the new ==Doha Arabic LLM hosting zone== [1]',
+          goalLabel: 'Known',
+          personaPriority: 'Eliminate 6-week bespoke ministry security onboarding friction [2]',
+          personaPriorityLabel: 'Known',
+          likelyProblem: 'Manual questionnaires stall deals between verbal win and live ministry workload revenue',
+          likelyProblemLabel: 'Known',
+          whereYouFit: 'Automated Doha tenant compliance packs cutting ministry sign-off from 6 weeks to 5 days',
+          questionToTest: 'What is one month of delayed ministry onboarding worth in deferred ARR?',
+        },
+        {
+          companyGoal: 'Prove strict ==Qatar NCSA multi-tenant AI isolation== across Google Cloud Doha & Snowflake [5]',
+          goalLabel: 'Assumed',
+          personaPriority: 'Give CISO & ministry examiners repeatable continuous evidence without manual scripts',
+          personaPriorityLabel: 'Assumed',
+          likelyProblem: 'In-house scripting diverts scarce AI platform engineers from core LLM roadmap',
+          likelyProblemLabel: 'Hypothesis',
+          whereYouFit: 'Turnkey GCP Doha + Snowflake continuous compliance automation co-sell',
+          questionToTest: 'Are you considering building tenant compliance automation in-house or partnering?',
+        },
+        {
+          companyGoal: 'Align enablement spend cleanly with ==Q1 board offsite & Q2 budget cycle== [3]',
+          goalLabel: 'Assumed',
+          personaPriority: 'Lock CFO approval with quantified ARR acceleration before Q2 PO',
+          personaPriorityLabel: 'Hypothesis',
+          likelyProblem: 'Economic Buyer & Qatar procurement paper process are not yet mapped',
+          likelyProblemLabel: 'Known',
+          whereYouFit: 'Scoped 2-week Doha proof pack ready ahead of Q1 board review',
+          questionToTest: 'Who controls Q1–Q2 enablement budget and what local procurement registration is required?',
+        },
+      ],
+      decisionMakers: [
+        {
+          name: 'Dr. Khalid Al-Thani',
+          title: 'Chief AI & Data Officer · In the meeting',
+          statusNote: 'In the meeting',
+          roleInDecision: 'Primary executive sponsor for the Doha Arabic LLM zone. Confirm whether he holds direct enablement budget or shares sign-off with CFO. [1] [4]',
+          label: 'Known',
+          sourceName: 'Qatar Tech Tribune',
+          sourceUrl: 'https://example.qa/crescent-ai',
+        },
+        {
+          name: 'Maryam Al-Kuwari',
+          title: 'Chief Financial Officer · Executive Committee',
+          statusNote: 'Executive Committee',
+          roleInDecision: 'Likely Economic Buyer for Q1–Q2 platform enablement budget ($210k scope). Requires ARR acceleration business case. [3]',
+          label: 'Assumed',
+          sourceName: 'Crescent Leadership Release',
+          sourceUrl: 'https://crescentcloud.qa/about',
+        },
+        {
+          name: 'Eng. Jassim Al-Malki',
+          title: 'Chief Information Security Officer · Technical Gate',
+          statusNote: 'Technical Gate',
+          roleInDecision: 'Signs off on Qatar NCSA control accuracy and multi-tenant isolation evidence before ministries see it. [3]',
+          label: 'Assumed',
+          sourceName: 'Crescent Leadership Release',
+          sourceUrl: 'https://crescentcloud.qa/about',
+        },
+        {
+          name: 'Rashid Al-Nuaimi',
+          title: 'Chief Executive Officer · Since 2023',
+          statusNote: 'Since 2023',
+          roleInDecision: 'Chairs the Q1 board strategy offsite and tracks public-sector sovereign AI ARR growth. [3]',
+          label: 'Known',
+          sourceName: 'Crescent Leadership Release',
+          sourceUrl: 'https://crescentcloud.qa/about',
+        },
+        {
+          name: 'AI Platform Lead (Initial Contact)',
+          title: 'Doha LLM Zone Engineering · Name to confirm',
+          statusNote: 'Name to confirm',
+          roleInDecision: 'Enthusiastic early champion who surfaced the 6-week ministry onboarding pain; influence on budget still untested.',
+          label: 'Known',
+        },
+        {
+          name: 'Head of Public-Sector Onboarding',
+          title: 'Commercial Delivery · Name to confirm',
+          statusNote: 'Name to confirm',
+          roleInDecision: 'Owns the ministry security questionnaires today and feels the 6-week deal delay directly. [2]',
+          label: 'Hypothesis',
+        },
+      ],
+      whoElseToReach: [
+        {
+          role: 'Eng. Jassim Al-Malki, CISO',
+          reason: 'Essential technical co-signer — validate Qatar NCSA control mappings together immediately after Tuesday’s session.',
+          label: 'Assumed',
+        },
+        {
+          role: 'Maryam Al-Kuwari, CFO',
+          reason: 'Confirm Q1 vs Q2 budget reality honestly so deal forecast moves from guesswork to verified commit.',
+          label: 'Assumed',
+        },
+        {
+          role: 'Head of Public-Sector Onboarding',
+          reason: 'Quantify exact hours and ministry deals stalled in 6-week questionnaires to build the CFO ARR case.',
+          label: 'Hypothesis',
+        },
+        {
+          role: 'Snowflake Doha Account Team',
+          reason: 'Leverage active Snowflake sovereign data co-sell motion to reinforce executive credibility.',
+          label: 'Known',
+          sourceUrl: 'https://snowflake.com/news',
+        },
+      ],
+      whoElseToReachReferralAsk:
+        '"If our sample Qatar NCSA tenant pack hits the mark, would you bring CISO Jassim Al-Malki into a 30-minute working session and tell us what CFO Maryam Al-Kuwari needs before Q2?"',
+      alternatives: [
+        {
+          name: 'In-house AI platform compliance scripting',
+          type: 'Internal build',
+          whyThem: 'Engineering team already builds on Google Cloud Doha and Snowflake.',
+          whereYouWin: 'Ships in weeks instead of pulling scarce AI engineers off Arabic LLM product delivery.',
+          whereAtRisk: 'If Q2 budget is tight and leadership prefers internal effort over $210k software spend.',
+          label: 'Hypothesis',
+        },
+        {
+          name: 'Manual per-ministry security questionnaires',
+          type: 'Status quo',
+          whyThem: 'Zero upfront procurement friction.',
+          whereYouWin: 'Recovers 5+ weeks per ministry deal — directly accelerating Doha zone ARR.',
+          whereAtRisk: 'If ministry pipeline is slower than publicly projected.',
+          label: 'Assumed',
+        },
+      ],
+      postMeetingCheck: {
+        painPrompt: 'Did ==Dr. Khalid== confirm the ==6-week ministry onboarding lag== and attach a real monthly ARR figure to each delayed agency?',
+        budgetPrompt: 'Confirm whether ==Dr. Khalid or CFO Maryam Al-Kuwari== signs $210k — and honestly downgrade forecast from Commit if budget is Q2.',
+        timingPrompt: 'Q1 board strategy offsite shapes Q2 spend; verify ==Qatar local procurement portal registration== lead time immediately. [3]',
+        timingLabel: 'Assumed',
+        pursueCriteria: 'ARR value quantified, CISO session booked, and clear path to Q1/Q2 budget sign-off.',
+        nurtureCriteria: 'Strong pain but hard Q2 budget freeze — run lightweight proof ahead of Q1 board offsite and adjust forecast stage.',
+        dropCriteria: 'Engineering commits to building compliance packs in-house and ministry onboarding is not an executive bottleneck.',
+      },
+      sourcesDirectory: [
+        { number: 1, title: 'Crescent launches Arabic enterprise LLM hosting zone in Doha', sourceName: 'Qatar Tech Tribune', sourceType: 'Major news', publishedDate: '2026-11-05', url: 'https://example.qa/crescent-ai' },
+        { number: 2, title: 'Crescent Sovereign Cloud Open RFI: Tenant-Level AI Governance Packs', sourceName: 'Qatar Cloud Procurement Bulletin', sourceType: 'Official / Registry', publishedDate: '2026-11-18', url: 'https://example.qa/crescent-rfi' },
+        { number: 3, title: 'Crescent Sovereign Cloud Executive Leadership & Q1 Strategy Overview', sourceName: 'Crescent Corporate', sourceType: 'Company release', publishedDate: '2026-01-10', url: 'https://crescentcloud.qa/about' },
+        { number: 4, title: 'Web Summit Qatar 2026 Speaker Bio: Dr. Khalid Al-Thani', sourceName: 'Web Summit Qatar', sourceType: 'Major news', publishedDate: '2026-02-26', url: 'https://qatar.websummit.com/speakers' },
+        { number: 5, title: 'Snowflake & Crescent Sovereign Cloud expand Doha data governance partnership', sourceName: 'Snowflake MENA Newsroom', sourceType: 'Company release', publishedDate: '2026-09-14', url: 'https://snowflake.com/news' },
+        { number: 6, title: 'GulfPay Digital clears sovereign readiness 5 weeks ahead of launch', sourceName: 'AegisCloud Customer Story', sourceType: 'Company release', publishedDate: '2026-09-10', url: 'https://aegiscloud.ae/customers/gulfpay' },
+      ],
+      searchedNotFound: [
+        'Exact Q1 vs Q2 budget envelope controlled directly by Dr. Khalid Al-Thani.',
+        'Name of the Head of Public-Sector Onboarding managing ministry questionnaires.',
+        'Qatar local procurement portal registration timeline and mandatory local sponsor rules.',
+        'Number of Qatari ministries currently queued in the Doha Arabic LLM onboarding pipeline.',
+      ],
       sayThisThenAskThis: [
         {
           id: 'cr-st-1',
@@ -1129,22 +2677,40 @@ export const initialAccounts: AccountRecord[] = [
         },
       ],
       personaDoAndDoNot: {
-        personaTitle: 'Chief AI & Data Officer (Qatar)',
-        dos: ['Frame compliance as a revenue-acceleration enabler for onboarding ministry clients faster.'],
-        doNots: ['Do not position strictly as an IT defense cost center.'],
+        personaTitle: 'Dr. Khalid Al-Thani · Chief AI & Data Officer (Qatar)',
+        dos: [
+          'Frame compliance strictly as a ==revenue-acceleration enabler== for onboarding ministry clients faster.',
+          'Quantify ==deferred ARR per delayed ministry== rather than leading with technical security alerts.',
+          'Highlight ==Google Cloud Doha + Snowflake== native alignment.',
+        ],
+        doNots: [
+          'Do not position AegisCloud strictly as an IT defence cost centre.',
+          'Do not ignore the Q2 budget reality or push prematurely for a Q1 PO without CFO alignment.',
+          'Never cite enrichment databases as public research evidence (Behaviour 13).',
+        ],
+        beforeYouGoInVerify: [
+          'Confirm Dr. Khalid’s direct budget authority versus CFO Maryam Al-Kuwari.',
+          'Confirm exact number of ministries currently stalled in 6-week security questionnaires.',
+          'Check Qatar local procurement portal registration requirements.',
+        ],
+        doNotRaise: [
+          'Unsolicited criticism of Datadog or Google Cloud Doha native controls.',
+          'Multi-year enterprise pricing before ARR impact and Q1/Q2 budget timing are verified.',
+        ],
       },
       sections: [
         {
           id: 'cr-s1',
           number: 1,
-          title: 'Executive Snapshot',
-          summary: 'Sovereign AI platform scaling across Qatar public-sector ministries.',
+          title: '01 Your objective for this meeting',
+          summary: 'Reframe compliance as ARR acceleration and verify real Q1 vs Q2 budget ownership.',
           claims: [
             {
               id: 'cr-c1',
               text: 'Arabic LLM hosting zone launched in Doha targeting regulated agencies.',
               label: 'Known',
               sourceName: 'Qatar Tech Tribune',
+              sourceUrl: 'https://example.qa/crescent-ai',
               sourceDate: '2026-11-05',
             },
           ],
@@ -1276,16 +2842,398 @@ export const initialAccounts: AccountRecord[] = [
     brief: {
       accountId: 'acc-dunes',
       generatedAt: '2026-11-20',
-      sourceCount: 2,
+      rechecked24h: true,
+      sourceCount: 5,
       liveExaEnriched: false,
+      disclaimerNote:
+        'Built from public sources on 20 Nov 2026. No active meeting booked — Behaviour 11 Timing Verdict is LEAVE UNTIL Q4 2027 due to SAP S/4HANA cutover freeze. Dunes Global Logistics has not reviewed this brief.',
+      companyCheck: {
+        matchedEntity: 'Dunes Global Logistics PJSC (Jebel Ali / Dubai, UAE)',
+        parentGroup: 'Dunes Maritime & Port Holdings',
+        excludedNamesakes: ['Dunes Express Freight LLC (Sharjah)', 'Dunes Desert Tourism Dubai'],
+      },
+      factYouCouldNotHaveKnown: {
+        text: 'Dunes’ CIO explicitly declared a ==9-month IT change freeze== across all non-ERP security and governance evaluations until the ==SAP S/4HANA port cutover== completes in Q3/Q4 2027. [1]',
+        label: 'Known',
+        sourceName: 'ME Supply Chain Weekly',
+        sourceType: 'Major news',
+        sourceUrl: 'https://example.ae/dunes-erp',
+      },
+      youLeaveWith:
+        '==Do NOT book a Q1 sales pitch.== Set an automated signal watch for SAP S/4HANA go-live completion and re-enter ==60 days post-cutover (Q4 2027)== via Microsoft Azure UAE co-sell.',
       sixtySecondCard: {
-        whyNow: 'Active 9-month ERP change freeze — park outreach until Q4 2027 post-cutover window.',
+        who: '==Saeed Al-Falasi==, Chief Information Officer at Dunes Global Logistics in Dubai. Over 20 years in GCC maritime and port technology; leading the flagship ==SAP S/4HANA port cutover==. [1] [3]\n\n100% of his executive bandwidth is locked on zero-downtime port ERP go-live through Q3 2027. [1]',
+        whoLabel: 'Known',
+        dealTypeSummary: 'Watchlist · Leave until Q4 2027 (active SAP change freeze)',
+        yourView:
+          '==Do not burn executive capital during an ERP freeze.== Dunes publicly halted all new security and governance tooling evaluations for ==9 months== to protect its SAP S/4HANA port cutover. [1]\n\nCold outreach today gets ignored or blacklisted — earn trust by waiting until ==Q4 2027== when Azure UAE post-cutover security refresh opens. [2]',
+        askThem:
+          '"(Hold until Q4 2027) Congratulations on completing the SAP S/4HANA port cutover — now that the freeze has lifted, where are the biggest Azure UAE & UAE PDPL compliance gaps across the new estate?"',
+        leaveWith:
+          '==Zero cold pitch today.== Track SAP S/4HANA go-live news and prepare a Q4 2027 warm entry through ==Microsoft Azure UAE==.',
+        goldenRule:
+          '==Respect the change freeze completely.== Selling into a publicly announced 9-month ERP blackout destroys credibility; WhyLine automatically sinks Leave-until accounts so reps focus on live deals today.',
+        whyNow: 'Active 9-month ERP change freeze — park outreach until Q4 2027 post-cutover window. [1]',
         whyNowLabel: 'Known',
         whyNowSource: 'ME Supply Chain Weekly (2 Nov 2026)',
+        whyNowSourceUrl: 'https://example.ae/dunes-erp',
         stakeholderFocus: 'CIO focused 100% on port SAP cutover.',
         commercialAngle: 'Do not burn executive capital now; set automated signal watch for SAP go-live completion.',
         timingActBy: 'Leave until Q4 2027',
       },
+      meetingObjectives: [
+        {
+          title: 'Protect executive capital today',
+          detail: 'Hold all cold outreach while the ==9-month SAP S/4HANA change freeze== is active — never pitch a Q1 pilot into a locked IT estate. [1]',
+          label: 'Known',
+          jumpTarget: 'brief-m3',
+          jumpLabel: 'See freeze timeline →',
+        },
+        {
+          title: 'Monitor SAP cutover completion signals',
+          detail: 'Track public ==ME Supply Chain Weekly== and Azure UAE partner releases for port go-live milestones ahead of ==Q4 2027==. [1] [2]',
+          label: 'Seller says',
+          jumpTarget: 'brief-m4',
+          jumpLabel: 'Observed tech estate →',
+        },
+        {
+          title: 'Pre-stage Q4 2027 Microsoft Azure UAE co-sell',
+          detail: 'Align with the ==Microsoft Azure UAE== partner team 60 days before freeze lift to enter warm on post-SAP cloud compliance. [2]',
+          label: 'Hypothesis',
+          jumpTarget: 'brief-m6',
+          jumpLabel: 'Who decides →',
+        },
+      ],
+      meetingPlan: {
+        shortCallRule: 'Hold outreach until Q4 2027. Use this 45-minute plan ONLY after SAP S/4HANA port cutover completes and the freeze lifts.',
+        blocks: [
+          { window: '0–5 min', phase: 'Rapport (Q4 2027)', goal: 'Acknowledge disciplined respect for their ERP freeze.', guidance: 'Congratulate ==Saeed Al-Falasi== on completing the SAP S/4HANA port cutover without disrupting Jebel Ali cargo flow. [1]' },
+          { window: '5–20 min', phase: 'Post-Cutover Priorities', goal: 'Uncover Azure UAE & Sentinel compliance debt deferred during the freeze.', guidance: 'Ask which cloud security and ==UAE PDPL== audit items were parked during the 9-month blackout and now top Q4 priorities.' },
+          { window: '20–30 min', phase: 'Point of View & Proof', goal: 'Show 48-hour read-only Azure UAE compliance automation.', guidance: 'Position AegisCloud cleanly alongside ==Microsoft Sentinel and SAP S/4HANA== without touching live ERP workflows.' },
+          { window: '30–40 min', phase: 'Questions & Objections', goal: 'Address post-ERP change fatigue.', guidance: 'Emphasise ==zero engineering lift (48-hour read-only deployment)== so exhausted ERP teams are not burdened.' },
+          { window: '40–45 min', phase: 'Close (Q4 2027)', goal: 'Book scoped Azure UAE compliance assessment.', guidance: 'Offer a complimentary 48-hour read-only UAE compliance snapshot on one non-production port cloud subscription.' },
+        ],
+      },
+      rapportHooks: [
+        {
+          text: '(For Q4 2027 re-entry) Reference ==ME Supply Chain Weekly’s coverage of the SAP S/4HANA port cutover== [1] and note explicitly that you waited until go-live finished before reaching out.',
+          label: 'Known',
+          sourceName: 'ME Supply Chain Weekly',
+          sourceUrl: 'https://example.ae/dunes-erp',
+        },
+      ],
+      meetingBridge: {
+        openWith:
+          '(Hold until Q4 2027) We saw your November 2026 announcement pausing new evaluations during the SAP S/4HANA port cutover [1], so we deliberately waited until go-live finished. Now that the freeze has lifted, how are you tackling cloud compliance items that were parked over the last nine months?',
+        openWithLabel: 'Known',
+        questions: [
+          'Which ==Azure UAE and UAE PDPL== security or audit items were deferred during the 9-month SAP change freeze? [1] [4]',
+          'How well does ==Microsoft Sentinel== cover continuous configuration drift reporting across your new port cloud workloads? [2]',
+          'After an intense ERP cutover, how important is ==48-hour read-only deployment== with minimal lift on your internal IT team?',
+          'Who leads day-to-day cloud security and compliance reporting under your CIO office post-cutover? [3]',
+          'When does FY28 technology security budgeting lock with Finance?',
+        ],
+        questionLabels: ['Known', 'Assumed', 'Hypothesis', 'Gap', 'Assumed'],
+        closeWith:
+          '"(Q4 2027) Can we run a read-only 48-hour Azure UAE compliance baseline on one non-production subscription so your team sees immediate gaps without another heavy IT project?"',
+      },
+      proofPoint: {
+        template:
+          '==GulfPay Digital== cleared regional UAE PDPL compliance ==5 weeks ahead of schedule== using AegisCloud’s read-only 48-hour deployment — ideal for teams coming off a heavy ERP cutover with zero bandwidth for long SI projects.',
+        publicExample:
+          'GulfPay Digital (Public permission): achieved UAE PDPL readiness 5 weeks ahead of launch with minimal internal engineering effort. [5]',
+        permissionNote: 'No public UAE logistics/ports AegisCloud case study exists yet — use GulfPay Digital strictly as a UAE PDPL speed reference.',
+        label: 'Known',
+        sourceUrl: 'https://aegiscloud.ae/customers/gulfpay',
+      },
+      objections: [
+        {
+          objection: '"Our team is burned out from the SAP S/4HANA cutover."',
+          response: 'That is why we waited until Q4 and why AegisCloud deploys ==read-only in 48 hours== with zero agents and zero ERP code changes.',
+          label: 'Assumed',
+        },
+        {
+          objection: '"We already use Microsoft Sentinel on Azure UAE."',
+          response: 'Keep Sentinel for SIEM alerting. AegisCloud adds ==automated UAE PDPL & continuous cloud posture evidence== that Sentinel alone does not package for board auditors. [2]',
+          label: 'Assumed',
+        },
+        {
+          objection: '"Post-ERP budget is frozen until FY28."',
+          response: 'Run a lightweight read-only baseline in Q4 so ==CIO Saeed Al-Falasi== has concrete compliance gap numbers ready to secure FY28 budget.',
+          label: 'Hypothesis',
+        },
+      ],
+      personProfile: {
+        name: 'Saeed Al-Falasi',
+        roleSubtitle: 'Chief Information Officer (CIO), Dunes Global Logistics · Dubai, UAE',
+        summary:
+          'Over ==20 years leading enterprise ERP and port automation technology== in the UAE. [3]\n\nPersonally accountable to the Board for zero-disruption delivery of Dunes’ ==SAP S/4HANA port cutover== through Q3 2027. [1]',
+        titleDiscrepancyNote: 'Title consistently listed as Chief Information Officer (CIO) across public trade interviews and corporate disclosures. [1] [3]',
+        tenureHeading: 'NOT NEW IN ROLE · IN CHANGE FREEZE',
+        tenureWarning:
+          'Saeed has held the CIO seat for ==over five years== and holds direct authority over IT change freezes and post-ERP security refreshes. [1] [3]\n\nPitching him during his publicly declared ==9-month ERP blackout== will hurt long-term credibility — park until Q4 2027.',
+        trackRecord:
+          'Migrated Dunes’ legacy port operating systems onto ==Azure UAE== and sponsored the multi-year SAP S/4HANA finance and logistics modernisation. [1] [2]',
+        publicVoice:
+          'Quoted in ==ME Supply Chain Weekly (Nov 2026)== explaining why strict IT discipline and a 9-month evaluation freeze protect port uptime. [1]',
+        careerTimeline: [
+          {
+            period: 'EARLIER CAREER',
+            detail: 'Senior ERP and supply-chain systems delivery roles across Dubai maritime and aviation operators. Exact dates not public.',
+            label: 'Assumed',
+          },
+          {
+            period: '2021',
+            detail: 'Appointed ==Chief Information Officer== at Dunes Global Logistics in Dubai. [3]',
+            label: 'Known',
+            sourceName: 'Dunes Corporate Profile',
+            sourceUrl: 'https://duneslogistics.ae/about',
+          },
+          {
+            period: 'NOV 2026',
+            detail: 'Declared ==9-month IT change freeze== to focus 100% of engineering capacity on SAP S/4HANA port cutover. [1]',
+            label: 'Known',
+            sourceName: 'ME Supply Chain Weekly',
+            sourceUrl: 'https://example.ae/dunes-erp',
+          },
+        ],
+        careerHighlights: [
+          'EARLIER CAREER — Senior ERP and supply-chain systems leadership across Dubai logistics. Dates not public.',
+          '2021 — Appointed ==Chief Information Officer== at Dunes Global Logistics in Dubai. [3]',
+          'NOV 2026 — Declared ==9-month IT change freeze== for SAP S/4HANA port cutover. [1]',
+        ],
+        inTheirOwnWords:
+          'No new security or governance tooling evaluations will be opened until our SAP S/4HANA port cutover completes cleanly. [1]',
+        inTheirOwnWordsSource: 'ME Supply Chain Weekly (2 Nov 2026)',
+        inTheirOwnWordsCoaching:
+          'Take him literally — ==do not pitch now==. Wait until Q4 2027 and open by acknowledging you respected his freeze.',
+        traits: [
+          { title: 'Zero-downtime first', detail: 'Port uptime overrides every discretionary IT initiative during cutover.' },
+          { title: 'Disciplined planner', detail: 'Publicly sets clear evaluation windows and dislikes vendors who ignore them.' },
+          { title: 'Microsoft aligned', detail: 'Standardised cloud and SIEM footprint around Azure UAE and Microsoft Sentinel.' },
+          { title: 'Anti-distraction', detail: 'Will immediately filter out cold pitches that do not respect current bandwidth.' },
+          { title: 'Low-lift buyer', detail: 'Post-ERP, will favour fast read-only tools over heavy consulting engagements.' },
+          { title: 'Long-term partner', detail: 'Rewards patient vendors who re-engage cleanly at the right inflection point.' },
+        ],
+      },
+      yearTimelineHygieneCheck:
+        'No public cyber incident or regulatory fine found in the last 12 months — key trigger is the 9-month SAP S/4HANA IT change freeze.',
+      yearTimeline: [
+        {
+          date: '02 Nov 2026',
+          event: 'Announced ==9-month IT change freeze== halting all new security and governance evaluations until SAP S/4HANA port cutover completes. [1]',
+          label: 'Known',
+          isMajor: true,
+          sourceName: 'ME Supply Chain Weekly',
+          sourceType: 'Major news',
+          sourceUrl: 'https://example.ae/dunes-erp',
+        },
+        {
+          date: '18 Aug 2026',
+          event: 'Completed ==Azure UAE landing zone== build-out with Microsoft Sentinel ahead of SAP cutover testing. [2]',
+          label: 'Known',
+          isMajor: false,
+          sourceName: 'Microsoft UAE Partner Spotlight',
+          sourceType: 'Company release',
+          sourceUrl: 'https://azure.microsoft.com/en-ae',
+        },
+        {
+          date: '10 May 2026',
+          event: 'UAE PDPL logistics data-governance guidance highlighted post-modernisation audit obligations for Dubai port operators. [4]',
+          label: 'Assumed',
+          isMajor: false,
+          sourceName: 'UAE Data Office Guidance',
+          sourceType: 'Official / Registry',
+          sourceUrl: 'https://u.ae',
+        },
+      ],
+      fiveAnswers: [
+        {
+          question: '1. How does it make money?',
+          answer: 'Operates ==port terminal handling, freight forwarding, and bonded warehouse logistics== centred in Dubai (Jebel Ali). [3]',
+          label: 'Known',
+          sourceName: 'Dunes Corporate Profile',
+          sourceUrl: 'https://duneslogistics.ae/about',
+        },
+        {
+          question: '2. How healthy is it?',
+          answer: 'Stable core logistics cash flows currently committed to the ==SAP S/4HANA port modernisation programme==. [1]',
+          implication: 'Discretionary IT spend is parked until Q4 2027 — keep on automated watchlist rather than active quarterly forecast.',
+          implicationLabel: 'Known',
+          label: 'Known',
+          sourceName: 'ME Supply Chain Weekly',
+          sourceUrl: 'https://example.ae/dunes-erp',
+        },
+        {
+          question: '3. What do the leaders want?',
+          answer: 'CIO ==Saeed Al-Falasi== and the executive team want ==zero-disruption SAP S/4HANA port go-live== before opening any post-cutover cloud security refresh. [1]',
+          label: 'Known',
+          sourceName: 'ME Supply Chain Weekly',
+          sourceUrl: 'https://example.ae/dunes-erp',
+        },
+        {
+          question: '4. What outside pressure applies?',
+          answer: 'Port supply-chain resilience expectations and ==UAE PDPL== data residency requirements across Azure UAE cloud workloads. [4]',
+          label: 'Assumed',
+          sourceName: 'UAE Data Office Guidance',
+          sourceUrl: 'https://u.ae',
+        },
+        {
+          question: '5. Who owns the problem?',
+          answer: '==CIO Saeed Al-Falasi== owns the freeze and post-SAP roadmap; Head of Information Security name is not yet public. [1] [3]',
+          label: 'Known',
+          sourceName: 'Dunes Corporate Profile',
+          sourceUrl: 'https://duneslogistics.ae/about',
+        },
+      ],
+      techEstate: {
+        tiles: [
+          {
+            category: 'CORE ERP (IN CUTOVER)',
+            detail: '==SAP S/4HANA== port modernisation live cutover under a strict 9-month IT change freeze through Q3 2027. [1]',
+            label: 'Known',
+            sourceName: 'ME Supply Chain Weekly',
+            sourceUrl: 'https://example.ae/dunes-erp',
+          },
+          {
+            category: 'CLOUD PLATFORM',
+            detail: '==Microsoft Azure UAE== hosts new digital logistics workloads and post-SAP analytics. [2]',
+            label: 'Known',
+            sourceName: 'Microsoft UAE Partner Spotlight',
+            sourceUrl: 'https://azure.microsoft.com/en-ae',
+          },
+          {
+            category: 'SIEM & MONITORING',
+            detail: '==Microsoft Sentinel== handles security alerting — automated UAE PDPL compliance reporting unconfirmed. [2]',
+            label: 'Known',
+            sourceName: 'Microsoft UAE Partner Spotlight',
+            sourceUrl: 'https://azure.microsoft.com/en-ae',
+          },
+        ],
+        clearOutNote:
+          'No new tooling can enter before Q4 2027 — use the interim period to track SAP cutover completion and align with Microsoft Azure UAE.',
+        whatItMeansForYou:
+          'Park active outreach until ==Q4 2027==, then re-enter cleanly alongside ==Microsoft Azure UAE & Sentinel== with a zero-lift 48-hour compliance baseline.',
+      },
+      pointOfView: {
+        whatTheyWant: 'Complete the ==SAP S/4HANA port cutover== on schedule with zero port downtime, then refresh cloud security governance in ==Q4 2027==. [1]',
+        whatNumbersAllow: 'New tooling budget is frozen until Q4 2027 / FY28 planning opens. [1]',
+        whereYouFit: 'AegisCloud deploys ==read-only on Azure UAE in 48 hours== post-cutover, giving exhausted ERP teams instant UAE PDPL compliance visibility.',
+        thesis: 'Do not pitch Dunes today — the ==9-month SAP change freeze== is a hard stop. [1]\n\nWhen the freeze lifts in ==Q4 2027==, Dunes will have nine months of deferred Azure UAE compliance debt and zero appetite for a heavy consulting project.',
+        testQuestion: '"(Q4 2027) Now that SAP S/4HANA is live, which Azure UAE and UAE PDPL compliance items were deferred during the 9-month freeze?"',
+        fallbackPivot: 'If SAP cutover slips past Q3 2027, keep parked and reset the automated WhyLine watch alert by one quarter.',
+        mappingCue: 'Do not pitch in Q1–Q3 2027. Activate row 1 once SAP S/4HANA go-live is publicly confirmed.',
+      },
+      mappingRows: [
+        {
+          companyGoal: 'Deliver ==zero-downtime SAP S/4HANA port cutover== through Q3 2027 [1]',
+          goalLabel: 'Known',
+          personaPriority: 'Enforce 9-month IT change freeze with zero vendor distractions [1]',
+          personaPriorityLabel: 'Known',
+          likelyProblem: 'Nine months of cloud compliance & UAE PDPL governance items accumulate during the freeze',
+          likelyProblemLabel: 'Assumed',
+          whereYouFit: 'Patient re-entry in Q4 2027 with 48-hour read-only Azure UAE baseline',
+          questionToTest: 'Which Azure UAE compliance items were deferred during the SAP freeze?',
+        },
+        {
+          companyGoal: 'Modernise post-ERP cloud security on ==Azure UAE & Microsoft Sentinel== [2]',
+          goalLabel: 'Known',
+          personaPriority: 'Close compliance gaps quickly without fatiguing the post-cutover IT team',
+          personaPriorityLabel: 'Assumed',
+          likelyProblem: 'Sentinel alerts alone do not package continuous UAE PDPL board evidence',
+          likelyProblemLabel: 'Hypothesis',
+          whereYouFit: 'Read-only UAE compliance layer sitting cleanly alongside Sentinel',
+          questionToTest: 'How much manual work sits between Sentinel alerts and board UAE PDPL reporting?',
+        },
+        {
+          companyGoal: 'Plan ==FY28 cloud governance budget== cleanly post-cutover',
+          goalLabel: 'Hypothesis',
+          personaPriority: 'Prioritise fast-payback security automation for Q4/FY28 approval',
+          personaPriorityLabel: 'Hypothesis',
+          likelyProblem: 'Unknown baseline risk across newly launched Azure UAE port workloads',
+          likelyProblemLabel: 'Gap',
+          whereYouFit: '48-hour read-only compliance snapshot to quantify FY28 business case',
+          questionToTest: 'Would a 48-hour read-only Azure UAE snapshot help scope your FY28 security roadmap?',
+        },
+      ],
+      decisionMakers: [
+        {
+          name: 'Saeed Al-Falasi',
+          title: 'Chief Information Officer (CIO) · Re-engage Q4 2027',
+          statusNote: 'Re-engage Q4 2027',
+          roleInDecision: 'Primary decision maker for the IT change freeze and post-SAP security refresh. [1] [3]',
+          label: 'Known',
+          sourceName: 'ME Supply Chain Weekly',
+          sourceUrl: 'https://example.ae/dunes-erp',
+        },
+        {
+          name: 'Chief Financial Officer',
+          title: 'Executive Committee · Name to confirm',
+          statusNote: 'Name to confirm',
+          roleInDecision: 'Owns FY28 post-ERP capital and opex release once SAP cutover closes.',
+          label: 'Gap',
+        },
+        {
+          name: 'Head of Information Security',
+          title: 'Office of the CIO · Name to confirm',
+          statusNote: 'Name to confirm',
+          roleInDecision: 'Runs Microsoft Sentinel and Azure UAE security governance day-to-day; key Q4 evaluator. [2]',
+          label: 'Gap',
+        },
+        {
+          name: 'SAP S/4HANA Cutover Programme Lead',
+          title: 'Port Transformation · Name to confirm',
+          statusNote: 'Name to confirm',
+          roleInDecision: 'Controls the exact date when the 9-month IT change freeze formally lifts. [1]',
+          label: 'Assumed',
+        },
+      ],
+      whoElseToReach: [
+        {
+          role: 'Microsoft Azure UAE Partner Lead',
+          reason: 'Track SAP S/4HANA go-live progress discreetly without disturbing Dunes during the freeze. [2]',
+          label: 'Known',
+          sourceUrl: 'https://azure.microsoft.com/en-ae',
+        },
+        {
+          role: 'Head of Information Security (Q4 2027)',
+          reason: 'First technical check once freeze lifts to assess deferred Azure UAE compliance backlog.',
+          label: 'Hypothesis',
+        },
+      ],
+      whoElseToReachReferralAsk:
+        '"(Hold until Q4 2027) Who on your team owns Azure UAE cloud compliance post-cutover, and would you be open to a quick 48-hour baseline?"',
+      alternatives: [
+        {
+          name: 'Microsoft Defender for Cloud + Sentinel native',
+          type: 'Incumbent ecosystem',
+          whyThem: 'Already standard on Azure UAE with existing Microsoft enterprise agreement.',
+          whereYouWin: 'Native UAE PDPL & GCC multi-framework executive reporting in 48 hours.',
+          whereAtRisk: 'Microsoft E5 security bundle discounting during FY28 renewal.',
+          label: 'Assumed',
+        },
+      ],
+      postMeetingCheck: {
+        painPrompt: '(Q4 2027) Confirm which ==Azure UAE & UAE PDPL compliance items== were deferred during the 9-month SAP freeze.',
+        budgetPrompt: '(Q4 2027) Confirm whether post-cutover security refresh sits in ==CIO FY28 budget== or a separate board risk line.',
+        timingPrompt: '==SAP S/4HANA 9-month change freeze== runs through Q3 2027 — do not activate pipeline until go-live is publicly verified. [1]',
+        timingLabel: 'Known',
+        pursueCriteria: 'SAP S/4HANA go-live confirmed complete, freeze lifted, and Q4/FY28 Azure UAE compliance priority verified.',
+        nurtureCriteria: 'Keep automated WhyLine signal watch active for SAP cutover news and Microsoft Azure UAE partner updates.',
+        dropCriteria: 'SAP cutover extends past 2027 or Microsoft native tooling covers all UAE PDPL requirements.',
+      },
+      sourcesDirectory: [
+        { number: 1, title: 'Dunes Logistics announces 9-month IT change freeze for SAP S/4HANA port rollout', sourceName: 'ME Supply Chain Weekly', sourceType: 'Major news', publishedDate: '2026-11-02', url: 'https://example.ae/dunes-erp' },
+        { number: 2, title: 'Microsoft UAE Partner Spotlight: Dunes Global Logistics Azure UAE & Sentinel Landing Zone', sourceName: 'Microsoft UAE', sourceType: 'Company release', publishedDate: '2026-08-18', url: 'https://azure.microsoft.com/en-ae' },
+        { number: 3, title: 'Dunes Global Logistics Corporate Leadership Profile', sourceName: 'Dunes Logistics', sourceType: 'Company release', publishedDate: '2026-03-12', url: 'https://duneslogistics.ae/about' },
+        { number: 4, title: 'UAE Personal Data Protection Law (PDPL) Cloud Governance Guidance', sourceName: 'UAE Data Office', sourceType: 'Official / Registry', publishedDate: '2026-05-10', url: 'https://u.ae' },
+        { number: 5, title: 'GulfPay Digital clears UAE PDPL readiness 5 weeks ahead of launch', sourceName: 'AegisCloud Customer Story', sourceType: 'Company release', publishedDate: '2026-09-10', url: 'https://aegiscloud.ae/customers/gulfpay' },
+      ],
+      searchedNotFound: [
+        'Exact calendar go-live date for the SAP S/4HANA port cutover completion.',
+        'Name of Dunes Global Logistics’ Head of Information Security and Chief Financial Officer.',
+        'Whether Microsoft Defender for Cloud is already licensed under Dunes’ existing Azure UAE agreement.',
+      ],
       sayThisThenAskThis: [
         {
           id: 'dn-st-1',
@@ -1295,15 +3243,28 @@ export const initialAccounts: AccountRecord[] = [
         },
       ],
       personaDoAndDoNot: {
-        personaTitle: 'CIO (Logistics)',
-        dos: ['Respect change freeze and send zero cold pitches until Q4.'],
-        doNots: ['Do not push for a Q1 pilot while ERP freeze is active.'],
+        personaTitle: 'Saeed Al-Falasi · CIO (UAE Logistics)',
+        dos: [
+          '==Respect the 9-month change freeze== and send zero cold pitches until Q4 2027.',
+          'Track SAP S/4HANA go-live completion via public trade press and Microsoft UAE co-sell.',
+        ],
+        doNots: [
+          'Do not push for a Q1–Q3 pilot while the SAP S/4HANA change freeze is active.',
+          'Never bypass the CIO to pitch security tooling during a declared blackout.',
+        ],
+        beforeYouGoInVerify: [
+          'Verify publicly that the SAP S/4HANA port cutover has completed and the IT change freeze has lifted.',
+          'Confirm who leads Information Security under Saeed Al-Falasi post-cutover.',
+        ],
+        doNotRaise: [
+          'Any immediate software evaluation before the SAP S/4HANA cutover finishes.',
+        ],
       },
       sections: [
         {
           id: 'dn-s1',
           number: 1,
-          title: 'Timing Verdict: Leave Until Q4',
+          title: '01 Timing Verdict: Leave Until Q4 2027',
           summary: 'Behaviour 11 automatically sinks Leave until accounts to the bottom of Call Lists and Account Lists.',
           claims: [
             {
@@ -1311,6 +3272,7 @@ export const initialAccounts: AccountRecord[] = [
               text: '9-month SAP S/4HANA freeze publicly announced in November.',
               label: 'Known',
               sourceName: 'ME Supply Chain Weekly',
+              sourceUrl: 'https://example.ae/dunes-erp',
               sourceDate: '2026-11-02',
             },
           ],

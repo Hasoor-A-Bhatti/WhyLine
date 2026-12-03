@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -10,11 +10,15 @@ import {
   ChevronUp,
   ChevronsUpDown,
   Clock,
+  Compass,
+  Cpu,
   ExternalLink,
   FileText,
   GitBranch,
+  Layers,
   Loader2,
   MessageSquareQuote,
+  MoreHorizontal,
   Printer,
   RefreshCw,
   SearchX,
@@ -22,10 +26,18 @@ import {
   ShieldCheck,
   Sparkles,
   Target,
+  UserCheck,
+  Users,
   XCircle,
   Zap,
 } from 'lucide-react';
-import { AccountRecord, FrameworkKey, SellerProfile, SourceType } from '../../types/whyline';
+import {
+  AccountRecord,
+  ClaimLabel,
+  FrameworkKey,
+  SellerProfile,
+  SourceType,
+} from '../../types/whyline';
 import {
   ClaimBadge,
   DoNotMentionBadge,
@@ -34,6 +46,7 @@ import {
   StatusPill,
   TimingBadge,
 } from '../shared/UiPrimitives';
+import { BriefHighlightText, stripHighlightMarkup } from './BriefHighlightText';
 import { FRAMEWORK_LABELS, mapQualificationToFramework } from '../../services/frameworkMapper';
 import { searchPublicSignals } from '../../services/exaService';
 import { buildBriefFromPublicSignals } from '../../services/dealIntelligence/briefBuilder';
@@ -56,11 +69,28 @@ interface AeBriefStepProps {
 }
 
 /**
- * AE / BD Step 2: Pre-Call Brief (v12 Standard)
- * ------------------------------------------------------------------
- * Behaviour 1: Opens in Light view first; Full is 1 click; Persona Do & Do Not is PROTECTED.
- * Behaviour 2 (Rule 12m): ZERO input fields inside the brief. The seller types nothing to read a brief.
- * Behaviour 12: Flagged signals marked Do Not Mention and excluded from openers.
+ * Removes duplicated statusNote suffix from a stakeholder title (e.g. "Group CISO · In the meeting" + "In the meeting").
+ */
+function cleanStakeholderTitle(title: string, statusNote?: string): string {
+  if (!statusNote) return title;
+  const escaped = statusNote.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return title.replace(new RegExp(`\\s*[·\\-–—|]\\s*${escaped}\\s*$`, 'i'), '').trim() || title;
+}
+
+/**
+ * Strips leading "1. " / "2. " numbering when rendering a dedicated numbered badge beside a question.
+ */
+function stripLeadingNumber(text: string): string {
+  return text.replace(/^\s*\d+\.\s+/, '').trim();
+}
+
+/**
+ * AE / BD Step 1: Flagship Executive Pre-Call Brief (60-Sec Brief + Complete Extended Brief)
+ * ----------------------------------------------------------------------------------------------------
+ * Behaviour 1: Opens in Light (60-Sec) view first; Full Brief is 1 click; Persona Do & Do Not is PROTECTED.
+ * Behaviour 2 (Rule 12m): Strictly read-only brief — zero editable form controls inside this view.
+ * Behaviour 8: Zero single % deal health score.
+ * Behaviour 12: Flagged signals marked Do Not Mention and excluded from openers & 60s card.
  * Behaviour 13: Public primary sources ONLY (0 outreach contacts).
  */
 export function AeBriefStep({
@@ -73,7 +103,7 @@ export function AeBriefStep({
   onUpdateAccount,
   onNextStep,
 }: AeBriefStepProps) {
-  // Behaviour 1: Always opens in Light view first
+  // Behaviour 1: Always opens in 60-Sec Brief (Light) view first
   const [viewMode, setViewMode] = useState<'light' | 'full'>('light');
   const [expandedClaims, setExpandedClaims] = useState<Record<string, boolean>>({});
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>(() => {
@@ -83,15 +113,22 @@ export function AeBriefStep({
     });
     return initial;
   });
-  const [bridgeOpen, setBridgeOpen] = useState(true);
+  // Keep 60-Sec Brief truly scannable in 60 seconds: Meeting Script collapsed with preview, Persona protected & open
+  const [bridgeOpen, setBridgeOpen] = useState(false);
   const [personaOpen, setPersonaOpen] = useState(true);
   const [snapshotOpen, setSnapshotOpen] = useState(false);
-  const [alternativesOpen, setAlternativesOpen] = useState(false);
-  const [searchedNotFoundOpen, setSearchedNotFoundOpen] = useState(false);
+  const [planOpen, setPlanOpen] = useState(true);
+  const [objectionsOpen, setObjectionsOpen] = useState(true);
+  const [alternativesOpen, setAlternativesOpen] = useState(true);
+  const [searchedNotFoundOpen, setSearchedNotFoundOpen] = useState(true);
+  const [claimsEvidenceOpen, setClaimsEvidenceOpen] = useState(false);
   const [mappingOpen, setMappingOpen] = useState(false);
+  const [moreActionsOpen, setMoreActionsOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [exaNote, setExaNote] = useState<string | null>(null);
   const [refreshMode, setRefreshMode] = useState<'live' | 'fallback' | null>(null);
+
+  const moreActionsRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const next: Record<string, boolean> = {};
@@ -99,12 +136,37 @@ export function AeBriefStep({
       next[sec.id] = sec.number === 1;
     });
     setExpandedSections(next);
-    setBridgeOpen(true);
+    setBridgeOpen(false);
     setPersonaOpen(true);
     setSnapshotOpen(false);
-    setAlternativesOpen(false);
-    setSearchedNotFoundOpen(false);
+    setPlanOpen(true);
+    setObjectionsOpen(true);
+    setAlternativesOpen(true);
+    setSearchedNotFoundOpen(true);
+    setClaimsEvidenceOpen(false);
+    setMoreActionsOpen(false);
   }, [account.id]);
+
+  // Close Actions popover on outside click or Escape key
+  useEffect(() => {
+    if (!moreActionsOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (moreActionsRef.current && !moreActionsRef.current.contains(event.target as Node)) {
+        setMoreActionsOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMoreActionsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [moreActionsOpen]);
 
   const brief = account.brief;
   const llmLive = hasLiveLlm(connections);
@@ -128,17 +190,43 @@ export function AeBriefStep({
         ? account.repIntake.skippedFields
         : [];
 
-  // E6: "The fact you could not have known" with graceful fallback for legacy seed accounts
+  // Numbered Sources Directory (powers clickable inline [1] [2] superscripts across EVERY section)
+  const resolvedSources =
+    brief.sourcesDirectory && brief.sourcesDirectory.length > 0
+      ? brief.sourcesDirectory
+      : account.signals
+          .filter((s) => Boolean(s.sourceUrl))
+          .slice(0, 22)
+          .map((s, idx) => ({
+            number: idx + 1,
+            title: s.title,
+            sourceName: s.sourceName,
+            sourceType: (s.sourceType || 'Major news') as SourceType,
+            publishedDate: s.publishedDate,
+            url: s.sourceUrl,
+          }));
+
+  // E6: "The fact you could not have known" with E5-honest label
   const factCallout: {
     text: string;
+    label: ClaimLabel;
     sourceName: string;
     sourceType: SourceType;
     sourceUrl?: string;
-  } | null =
-    brief.factYouCouldNotHaveKnown ||
-    (account.installedBaseTiming
+  } | null = brief.factYouCouldNotHaveKnown
+    ? {
+        ...brief.factYouCouldNotHaveKnown,
+        label:
+          brief.factYouCouldNotHaveKnown.label ||
+          (brief.factYouCouldNotHaveKnown.sourceUrl ||
+          brief.factYouCouldNotHaveKnown.sourceType === 'Rep context'
+            ? 'Known'
+            : 'Assumed'),
+      }
+    : account.installedBaseTiming
       ? {
           text: account.installedBaseTiming.basisLine,
+          label: account.installedBaseTiming.basisLabel || 'Assumed',
           sourceName: account.installedBaseTiming.basisSourceName,
           sourceType: account.installedBaseTiming.basisSourceType,
           sourceUrl: account.installedBaseTiming.basisSourceUrl || undefined,
@@ -146,36 +234,106 @@ export function AeBriefStep({
       : safeSignals[0]
         ? {
             text: `${safeSignals[0].title} — ${safeSignals[0].summary}`,
+            label: safeSignals[0].label || (safeSignals[0].sourceUrl ? 'Known' : 'Assumed'),
             sourceName: safeSignals[0].sourceName,
             sourceType: safeSignals[0].sourceType || 'Major news',
             sourceUrl: safeSignals[0].sourceUrl || undefined,
           }
-        : null);
+        : null;
 
-  // E6: "YOU LEAVE WITH" with crisp fallback
+  // E6: "YOU LEAVE WITH"
   const youLeaveWithText =
+    brief.sixtySecondCard.leaveWith ||
     brief.youLeaveWith ||
-    `Leave with a confirmed date for the next technical/residency review and clarity on who co-signs a 90-day pilot (${brief.sixtySecondCard.timingActBy}).`;
+    `Agreement to a ==focused working session== with the architecture/programme lead and clarity on who owns budget sign-off (${brief.sixtySecondCard.timingActBy}).`;
 
-  // E20: Meeting Bridge (Open with -> 3 numbered questions in order -> Close)
+  // E20: Meeting Bridge (Open with -> ordered questions -> Close)
   const resolvedBridge = brief.meetingBridge || {
     openWith:
       brief.sayThisThenAskThis[0]?.sayThis ||
-      `We saw the public update on ${account.name} (${brief.sixtySecondCard.whyNowSource}) — peer teams tell us the hardest part is scaling fast without slowing audit readiness.`,
+      `We saw the public update on ${account.name} (${brief.sixtySecondCard.whyNowSource}) — I wanted to hear how you are approaching it before I say anything about ${sellerProfile.companyName}.`,
+    openWithLabel: (brief.sayThisThenAskThis[0]?.label || 'Assumed') as ClaimLabel,
     questions: [
       brief.sayThisThenAskThis[0]?.thenAsk ||
         brief.mappingRows?.[0]?.questionToTest ||
-        'Where is the biggest friction today between moving fast and proving continuous compliance?',
+        'Where is the biggest friction today between moving fast and keeping core systems clean?',
       brief.sayThisThenAskThis[1]?.thenAsk ||
         brief.mappingRows?.[1]?.questionToTest ||
-        'What are your non-negotiable residency or InfoSec gates before a scoped pilot?',
+        'What are your non-negotiable residency, security, or cost-offset gates before a scoped pilot?',
       brief.mappingRows?.[2]?.questionToTest ||
         'If a 90-day pilot proves measurable impact, who besides you needs to co-sign the business case?',
     ],
+    questionLabels: ['Known', 'Assumed', 'Hypothesis'] as ClaimLabel[],
     closeWith: `Book the next technical & sponsor alignment date on the calendar (${brief.sixtySecondCard.timingActBy}).`,
   };
 
-  // Top 3 unconfirmed criteria for the "Qualify With" column
+  // Real WhyLine 4-Quadrant 60-Second Brief content (E5 honest labels)
+  const sixtyWho =
+    brief.sixtySecondCard.who ||
+    `${account.meetingPersona}${account.repIntake?.attendees ? ` (${account.repIntake.attendees})` : ''} at ${account.name}. ${brief.sixtySecondCard.stakeholderFocus}`;
+  const sixtyWhoLabel: ClaimLabel =
+    brief.sixtySecondCard.whoLabel || (account.repIntake?.attendees ? 'Known' : 'Assumed');
+  const sixtyYourView =
+    brief.sixtySecondCard.yourView ||
+    `${brief.sixtySecondCard.whyNow} ${brief.sixtySecondCard.commercialAngle}`;
+  const sixtyAskThem =
+    brief.sixtySecondCard.askThem ||
+    `"${resolvedBridge.questions[0] || 'Where is the hardest operational bottleneck today?'}"`;
+  const sixtyGoldenRule =
+    brief.sixtySecondCard.goldenRule ||
+    `Never present ${sellerProfile.companyName} as ==one more tool==. Anchor every point on what it lets ${account.name} ==simplify, retire, or accelerate== before ${brief.sixtySecondCard.timingActBy}.`;
+  const dealTypeSummary =
+    brief.sixtySecondCard.dealTypeSummary ||
+    (account.repIntake?.dealType === 'renewal'
+      ? 'Renewal · confirm expansion scope'
+      : account.repIntake?.dealType === 'add_on'
+        ? 'Expansion / add-on · sit alongside'
+        : `${account.timingVerdict}`);
+  const disclaimerText =
+    brief.disclaimerNote ||
+    `Built from public sources on ${brief.generatedAt}. Meeting date, place, and length are assumed until you confirm them. ${account.name} has not reviewed this brief.`;
+
+  const personDisplayName =
+    brief.personProfile?.name ||
+    account.repIntake?.attendees ||
+    brief.personaDoAndDoNot.personaTitle;
+
+  const personFirstName =
+    (brief.personProfile?.name || account.repIntake?.attendees || '').trim().split(/\s+/)[0] ||
+    account.meetingPersona;
+
+  const personRoleSubtitle =
+    brief.personProfile?.roleSubtitle ||
+    `${account.meetingPersona}, ${account.name} · ${account.hqCity}`;
+
+  // Meeting Objectives (with jump links mapped cleanly to sections 01..08)
+  const resolvedObjectives =
+    brief.meetingObjectives && brief.meetingObjectives.length > 0
+      ? brief.meetingObjectives
+      : [
+          {
+            title: 'Build rapport and trust',
+            detail: `Show you did your homework on ==${account.name}== and ==${personDisplayName}==. Ask about their priorities before mentioning ${sellerProfile.companyName}, and listen more than you talk.`,
+            label: 'Seller says' as ClaimLabel,
+            jumpTarget: 'brief-m3',
+            jumpLabel: 'Who they are →',
+          },
+          {
+            title: 'Bring a point of view',
+            detail: `Put it to them as a view to correct: ${brief.sixtySecondCard.whyNow}`,
+            label: 'Hypothesis' as ClaimLabel,
+            jumpTarget: 'brief-m6',
+            jumpLabel: 'How we got there →',
+          },
+          {
+            title: 'Show you have done it before',
+            detail: `Bring ==one 60-second peer story== with a concrete result, then earn the next working session.`,
+            label: 'Seller says' as ClaimLabel,
+            jumpTarget: 'brief-m1-proof',
+            jumpLabel: 'Your proof point →',
+          },
+        ];
+
   const qualifyWithItems = [
     ...frameworkItems.filter((item) => item.status !== 'Confirmed'),
     ...frameworkItems.filter((item) => item.status === 'Confirmed'),
@@ -193,9 +351,11 @@ export function AeBriefStep({
       const liveRes = await generateLiveBriefV12(connections, {
         account,
         sellerProfile,
+        researchDepth: 'deep',
       });
       if (liveRes?.brief) {
         const mergedBrief = {
+          ...account.brief,
           ...liveRes.brief,
           companyCheck: liveRes.brief.companyCheck || account.brief.companyCheck,
           factYouCouldNotHaveKnown:
@@ -230,7 +390,7 @@ export function AeBriefStep({
             acc.crmFields,
             acc.id,
             'brief_summary',
-            mergedBrief.sixtySecondCard.whyNow
+            stripHighlightMarkup(mergedBrief.sixtySecondCard.whyNow)
           ),
         }));
         setRefreshMode(liveRes.mode === 'live' ? 'live' : 'fallback');
@@ -238,7 +398,6 @@ export function AeBriefStep({
         return;
       }
 
-      // Direct client Exa fallback if server route unavailable
       const res = await searchPublicSignals(account.name, account.domain, exaApiKey);
       const mergedSignals = [...res.signals, ...account.signals.filter((s) => s.origin !== 'public_exa')];
       const rebuilt = buildBriefFromPublicSignals(
@@ -259,14 +418,14 @@ export function AeBriefStep({
           acc.crmFields,
           acc.id,
           'brief_summary',
-          rebuilt.sixtySecondCard.whyNow
+          stripHighlightMarkup(rebuilt.sixtySecondCard.whyNow)
         ),
       }));
       setRefreshMode(res.mode === 'live_exa' ? 'live' : 'fallback');
       setExaNote(res.note);
     } catch (err) {
       setRefreshMode('fallback');
-      setExaNote(err instanceof Error ? err.message : 'Unable to refresh signals from Exa + AI.');
+      setExaNote(err instanceof Error ? err.message : 'Unable to refresh signals from Exa Deep Search + AI.');
     } finally {
       setRefreshing(false);
     }
@@ -286,234 +445,854 @@ export function AeBriefStep({
       nextMap[sec.id] = nextVal;
     });
     setExpandedSections(nextMap);
+    setPlanOpen(nextVal);
+    setObjectionsOpen(nextVal);
     setAlternativesOpen(nextVal);
     setSearchedNotFoundOpen(nextVal);
+    setClaimsEvidenceOpen(nextVal);
   };
 
-  const handleJumpToSection = (sectionId: string) => {
-    setExpandedSections((prev) => ({ ...prev, [sectionId]: true }));
+  const resolveObjectiveJumpTarget = (target: string, label?: string): string => {
+    const lower = (label || '').toLowerCase();
+    if (target === 'brief-m1-proof' || lower.includes('proof')) return 'brief-m1-proof';
+    if (lower.includes('who he') || lower.includes('who she') || lower.includes('who they') || lower.includes('person')) {
+      return 'brief-m3';
+    }
+    if (lower.includes('how we got there') || lower.includes('point of view') || lower.includes('pov')) {
+      return 'brief-m6';
+    }
+    if (lower.includes('who decides') || lower.includes('committee') || lower.includes('stakeholder')) {
+      return 'brief-m7';
+    }
+    if (lower.includes('this year') || lower.includes('timeline')) return 'brief-m4';
+    if (lower.includes('account') || lower.includes('tech')) return 'brief-m5';
+    return target;
+  };
+
+  const handleJumpToAnchor = (anchorId: string) => {
+    if (viewMode !== 'full') {
+      setViewMode('full');
+    }
+    if (anchorId === 'brief-evidence-sections') {
+      setClaimsEvidenceOpen(true);
+    }
     setTimeout(() => {
-      document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 60);
+      document.getElementById(anchorId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
   };
 
+  // Export clean Extended Full PDF without duplicating raw categorized evidence claims
   const handleExportPdf = (mode: 'short' | 'full') => {
     if (mode === 'full') {
-      const allOpen: Record<string, boolean> = {};
-      brief.sections.forEach((sec) => {
-        allOpen[sec.id] = true;
-      });
-      setExpandedSections(allOpen);
+      setPlanOpen(true);
+      setObjectionsOpen(true);
       setAlternativesOpen(true);
       setSearchedNotFoundOpen(true);
+      setClaimsEvidenceOpen(false);
       if (viewMode !== 'full') {
         setViewMode('full');
       }
-      setTimeout(() => window.print(), 180);
+      setTimeout(() => window.print(), 220);
     } else if (viewMode !== 'light') {
       setViewMode('light');
-      setTimeout(() => window.print(), 180);
+      setTimeout(() => window.print(), 200);
     } else {
       window.print();
     }
   };
 
-  const accountMonogram = account.name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() || '')
-    .join('') || 'WL';
+  const accountMonogram =
+    account.name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase() || '')
+      .join('') || 'WL';
+
+  const personMonogram =
+    personDisplayName
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase() || '')
+      .join('') || 'EX';
+
+  const exaModeBadge =
+    brief.exaResearchMode === 'deep'
+      ? 'Exa Deep Search'
+      : brief.exaResearchMode === 'deep-lite'
+        ? 'Exa Deep-Lite'
+        : brief.liveExaEnriched
+          ? 'Live Exa'
+          : null;
+
+  // Editorial section header helper (matches PDF numbered `01`..`08` crisp gold hairline dividers)
+  const renderSectionHeader = (
+    num: string,
+    title: string,
+    subtitle?: React.ReactNode,
+    rightSlot?: React.ReactNode
+  ) => (
+    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#C9A45C]/30 pb-3.5">
+      <div className="min-w-0 flex-1">
+        <h3 className="font-display flex items-baseline gap-2.5 text-xl sm:text-[23px] font-bold tracking-tight text-[#111114]">
+          <span className="text-[12px] font-bold tracking-[0.16em] text-[#8A6520] tabular-nums shrink-0">
+            {num}
+          </span>
+          <span className="break-words">{title}</span>
+        </h3>
+        {subtitle && (
+          <div className="mt-1.5 text-[13px] leading-[1.62] text-[#5C5750]">{subtitle}</div>
+        )}
+      </div>
+      {rightSlot && <div className="shrink-0">{rightSlot}</div>}
+    </div>
+  );
+
+  // Reusable: Dark Obsidian 4-Quadrant "THE BRIEF IN 60 SECONDS" Card (rendered in BOTH Light & Full)
+  const renderSixtySecondObsidianCard = (showFullLink: boolean) => (
+    <div className="claret-velvet-hero print-avoid-break rounded-2xl p-5 sm:p-7 text-[#FAF8F4]">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="eyebrow-rule !text-[#E6CA8A]">The Brief in 60 Seconds</span>
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#C8C2B8]">
+          {brief.sixtySecondCard.whyNowSourceUrl ? (
+            <a
+              href={brief.sixtySecondCard.whyNowSourceUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-semibold text-[#E6CA8A] hover:underline"
+            >
+              {brief.sixtySecondCard.whyNowSource}
+              <ExternalLink className="h-3 w-3 shrink-0" />
+            </a>
+          ) : (
+            <span>{brief.sixtySecondCard.whyNowSource}</span>
+          )}
+        </div>
+      </div>
+
+      {/* 2×2 Real WhyLine 60-Second Executive Grid: WHO · YOUR VIEW · ASK THEM · LEAVE WITH */}
+      <div className="mt-4 grid gap-3.5 md:grid-cols-2">
+        <div className="rounded-xl border border-white/12 bg-white/[0.045] p-4 sm:p-5 backdrop-blur-sm space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#E6CA8A]">Who</span>
+            <ClaimBadge label={sixtyWhoLabel} />
+          </div>
+          <BriefHighlightText
+            text={sixtyWho}
+            dark
+            multiline
+            sources={resolvedSources}
+            className="text-[13.5px] sm:text-sm text-[#FAF8F4]"
+          />
+        </div>
+
+        <div className="rounded-xl border border-white/12 bg-white/[0.045] p-4 sm:p-5 backdrop-blur-sm space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#E6CA8A]">Your View</span>
+            <ClaimBadge label={brief.sixtySecondCard.whyNowLabel} />
+          </div>
+          <BriefHighlightText
+            text={sixtyYourView}
+            dark
+            multiline
+            sources={resolvedSources}
+            className="text-[13.5px] sm:text-sm text-[#FAF8F4]"
+          />
+        </div>
+
+        <div className="rounded-xl border border-[#C9A45C]/35 bg-[#C9A45C]/[0.08] p-4 sm:p-5 backdrop-blur-sm space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#E6CA8A]">Ask Them</span>
+            <MessageSquareQuote className="h-3.5 w-3.5 text-[#E6CA8A]" />
+          </div>
+          <BriefHighlightText
+            text={sixtyAskThem}
+            dark
+            multiline
+            sources={resolvedSources}
+            className="font-display text-[14.5px] sm:text-[15.5px] font-medium text-[#FAF8F4]"
+          />
+        </div>
+
+        <div className="rounded-xl border border-white/12 bg-white/[0.045] p-4 sm:p-5 backdrop-blur-sm space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#E6CA8A]">Leave With</span>
+            <Target className="h-3.5 w-3.5 text-[#E6CA8A]" />
+          </div>
+          <BriefHighlightText
+            text={youLeaveWithText}
+            dark
+            multiline
+            sources={resolvedSources}
+            className="text-[13.5px] sm:text-sm text-[#FAF8F4]"
+          />
+        </div>
+      </div>
+
+      {/* Bottom Tactical Golden Rule Strip */}
+      <div className="mt-4 flex flex-col gap-2.5 rounded-xl border border-[#C9A45C]/35 bg-black/35 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-xs sm:text-[13px] leading-[1.68] text-[#E7E0D4]">
+          <BriefHighlightText text={sixtyGoldenRule} dark sources={resolvedSources} />
+        </p>
+        {showFullLink && (
+          <button
+            type="button"
+            onClick={() => setViewMode('full')}
+            className="no-print shrink-0 inline-flex items-center gap-1 text-[11.5px] font-bold text-[#E6CA8A] hover:text-white cursor-pointer"
+          >
+            Read Extended Brief <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+
+  // Reusable: 01 Your objective for this meeting + YOU LEAVE WITH + The Fact You Could Not Have Known
+  const renderObjectivesCard = (withAnchorId: boolean) => (
+    <section
+      id={withAnchorId ? 'brief-m1' : undefined}
+      className="glass-card print-avoid-break scroll-mt-24 rounded-2xl p-5 sm:p-7 space-y-5"
+    >
+      {renderSectionHeader(
+        '01',
+        'Your objective for this meeting',
+        <>
+          First meeting with <strong className="text-[#111114]">{personFirstName}</strong>. You are
+          not here to sell in meeting one. You are here to{' '}
+          <strong className="text-[#111114]">earn a second meeting</strong>.
+        </>
+      )}
+
+      <div className="space-y-3">
+        {resolvedObjectives.map((obj, idx) => (
+          <div
+            key={idx}
+            className="flex items-start gap-3.5 rounded-xl border border-[#E6DFD2] bg-[#FCFBF8] px-4 py-3.5"
+          >
+            <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#C9A45C]/55 bg-[#111114] text-xs font-bold text-[#E6CA8A]">
+              {idx + 1}
+            </span>
+            <div className="min-w-0 flex-1 text-[13px] sm:text-[14px] leading-[1.68] text-[#2E2A25]">
+              <strong className="text-[#111114]">{obj.title}.</strong>{' '}
+              <BriefHighlightText text={obj.detail} sources={resolvedSources} />
+              {obj.label && (
+                <span className="ml-2 inline-flex align-middle">
+                  <ClaimBadge label={obj.label} />
+                </span>
+              )}
+              {obj.jumpTarget && obj.jumpLabel && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleJumpToAnchor(resolveObjectiveJumpTarget(obj.jumpTarget!, obj.jumpLabel))
+                  }
+                  className="no-print ml-2 inline-flex items-center text-[12px] font-bold text-[#8A6520] hover:text-[#111114] hover:underline cursor-pointer"
+                >
+                  {obj.jumpLabel}
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* PDF-style Left-Label YOU LEAVE WITH Box */}
+      <div className="grid gap-2 sm:grid-cols-[140px_1fr] sm:items-baseline rounded-xl border border-[#14533C]/22 bg-[#EEF6F2] px-4 py-3.5">
+        <div className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#14533C]">
+          You Leave With
+        </div>
+        <BriefHighlightText
+          text={youLeaveWithText}
+          multiline
+          sources={resolvedSources}
+          className="text-[13px] sm:text-[14px] text-[#14392B]"
+        />
+      </div>
+
+      {/* 18K Champagne Gold Callout: The Fact You Could Not Have Known (E6) */}
+      {factCallout && (
+        <div className="glass-tint-violet rounded-xl border-[#C9A45C]/45 p-4 sm:p-5 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <span className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#8A6520]">
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#9A742B]" />
+                The Fact You Could Not Have Known
+              </span>
+              <ClaimBadge label={factCallout.label} />
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0 text-[11px]">
+              {factCallout.sourceUrl ? (
+                <a
+                  href={factCallout.sourceUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-w-0 max-w-full items-center gap-1 font-semibold text-[#8A6520] hover:text-[#111114] hover:underline break-words"
+                >
+                  <span className="break-words">{factCallout.sourceName}</span>
+                  <ExternalLink className="h-3 w-3 shrink-0" />
+                </a>
+              ) : (
+                <span className="min-w-0 break-words font-semibold text-[#8A6520]">
+                  {factCallout.sourceName}
+                </span>
+              )}
+              <SourceTypeBadge sourceType={factCallout.sourceType} />
+            </div>
+          </div>
+          <BriefHighlightText
+            text={factCallout.text}
+            multiline
+            sources={resolvedSources}
+            className="font-display text-[15px] sm:text-[16.5px] font-medium text-[#111114]"
+          />
+        </div>
+      )}
+    </section>
+  );
+
+  // Reusable: How to Treat Them (Do / Do Not / Before You Go In: Verify / Do Not Raise) — rendered in BOTH Light & Full
+  const renderHowToTreatThemGrid = (includeQualifyWith: boolean) => (
+    <div className="space-y-3.5">
+      <div className={`grid gap-3.5 ${includeQualifyWith ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
+        {/* DO */}
+        <div className="min-w-0 rounded-xl border border-[#14533C]/25 bg-[#EFF7F3] p-4 sm:p-5">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.15em] text-[#14533C]">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-[#19674B]" /> Do
+          </div>
+          <ul className="mt-3 space-y-2 text-[13px] leading-[1.64] text-[#14392B]">
+            {brief.personaDoAndDoNot.dos.map((d, i) => (
+              <li key={i} className="flex items-start gap-2.5">
+                <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#14533C]" />
+                <span className="min-w-0 break-words">
+                  <BriefHighlightText text={d} sources={resolvedSources} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {/* DO NOT */}
+        <div className="min-w-0 rounded-xl border border-[#8C2434]/22 bg-[#FDF3F4] p-4 sm:p-5">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.15em] text-[#8C2434]">
+            <XCircle className="h-4 w-4 shrink-0 text-[#8C2434]" /> Do Not
+          </div>
+          <ul className="mt-3 space-y-2 text-[13px] leading-[1.64] text-[#5C1A25]">
+            {brief.personaDoAndDoNot.doNots.map((d, i) => (
+              <li key={i} className="flex items-start gap-2.5">
+                <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#8C2434]" />
+                <span className="min-w-0 break-words">
+                  <BriefHighlightText text={d} sources={resolvedSources} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {/* QUALIFY WITH (Light View only — connects directly to Deal Framework) */}
+        {includeQualifyWith && (
+          <div className="glass-tint-violet min-w-0 rounded-xl border-[#C9A45C]/35 p-4 sm:p-5">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.15em] text-[#8A6520]">
+              <Target className="h-4 w-4 shrink-0 text-[#9A742B]" /> Qualify With
+            </div>
+            <div className="mt-3 space-y-2.5">
+              {qualifyWithItems.map((item) => (
+                <div
+                  key={item.displayCode + item.displayName}
+                  className="rounded-lg border border-[#C9A45C]/30 bg-[#FAF8F4]/95 p-3 text-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="font-bold text-[#111114] break-words">
+                      {item.displayCode} · {item.displayName}
+                    </span>
+                    <StatusPill status={item.status} compact />
+                  </div>
+                  <p className="mt-1.5 text-[12px] leading-[1.58] text-[#5C5750] break-words">
+                    &ldquo;{item.closingQuestion}&rdquo;
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Before You Go In: Verify + Do Not Raise (PDF Page 6) */}
+      {(brief.personaDoAndDoNot.beforeYouGoInVerify?.length ||
+        brief.personaDoAndDoNot.doNotRaise?.length) && (
+        <div className="grid gap-3.5 md:grid-cols-2">
+          {brief.personaDoAndDoNot.beforeYouGoInVerify &&
+            brief.personaDoAndDoNot.beforeYouGoInVerify.length > 0 && (
+              <div className="rounded-xl border border-[#C9A45C]/40 bg-[#FBF5E8] p-4 sm:p-5">
+                <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520]">
+                  Before You Go In: Verify
+                </div>
+                <ul className="mt-2.5 space-y-1.5 text-[13px] leading-[1.64] text-[#3D3529]">
+                  {brief.personaDoAndDoNot.beforeYouGoInVerify.map((item, i) => (
+                    <li key={i} className="flex items-start gap-2">
+                      <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#B38A3E]" />
+                      <span className="min-w-0 break-words">
+                        <BriefHighlightText text={item} sources={resolvedSources} />
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          {brief.personaDoAndDoNot.doNotRaise &&
+            brief.personaDoAndDoNot.doNotRaise.length > 0 && (
+              <div className="rounded-xl border border-[#8C2434]/22 bg-[#FDF3F4] p-4 sm:p-5">
+                <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8C2434]">
+                  Do Not Raise
+                </div>
+                <ul className="mt-2.5 space-y-1.5 text-[13px] leading-[1.64] text-[#5C1A25]">
+                  {brief.personaDoAndDoNot.doNotRaise.map((item, i) => (
+                    <li key={i} className="flex items-start gap-2">
+                      <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#8C2434]" />
+                      <span className="min-w-0 break-words">
+                        <BriefHighlightText text={item} sources={resolvedSources} />
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+        </div>
+      )}
+    </div>
+  );
+
+  // Reusable: Compact Light-View Meeting Script (`OPEN WITH` → `THEN ASK` → `CLOSE WITH`)
+  const renderLightMeetingScriptBody = () => (
+    <div className="space-y-3.5">
+      <div className="rounded-xl border border-[#14533C]/20 bg-[#FCFBF8] p-4">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#14533C]">
+            Open With
+          </span>
+          {resolvedBridge.openWithLabel && <ClaimBadge label={resolvedBridge.openWithLabel} />}
+        </div>
+        <p className="mt-1.5 text-[14px] font-semibold leading-[1.68] text-[#111114] break-words">
+          &ldquo;<BriefHighlightText text={resolvedBridge.openWith} sources={resolvedSources} />&rdquo;
+        </p>
+      </div>
+
+      <div className="space-y-2">
+        <div className="px-1 text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#19674B]">
+          Then Ask (In Order)
+        </div>
+        {resolvedBridge.questions.slice(0, 5).map((q, idx) => (
+          <div
+            key={idx}
+            className="flex items-start gap-3 rounded-xl border border-[#14533C]/18 bg-[#FCFBF8] px-3.5 py-3"
+          >
+            <span className="compact-pill mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-[#C9A45C]/35 bg-[#18171B] text-[11px] font-bold text-[#E6CA8A]">
+              {idx + 1}
+            </span>
+            <p className="min-w-0 flex-1 text-[13px] sm:text-[13.5px] font-medium leading-[1.66] text-[#111114] break-words">
+              &ldquo;<BriefHighlightText text={q} sources={resolvedSources} />&rdquo;
+            </p>
+            {resolvedBridge.questionLabels?.[idx] && (
+              <ClaimBadge label={resolvedBridge.questionLabels[idx]} />
+            )}
+          </div>
+        ))}
+      </div>
+
+      <div className="flex items-start gap-2.5 rounded-xl border border-[#14533C]/25 bg-[#EAF4EF] px-4 py-3">
+        <CalendarCheck2 className="mt-0.5 h-4 w-4 shrink-0 text-[#14533C]" />
+        <div className="min-w-0 flex-1 text-[13px] leading-[1.66] text-[#14533C] break-words">
+          <span className="font-bold uppercase tracking-[0.12em] text-[#14533C]">Close With: </span>
+          <span className="font-semibold">
+            <BriefHighlightText text={resolvedBridge.closeWith} sources={resolvedSources} />
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+
+  // Reusable: Company Check Disambiguation Strip
+  const renderCompanyCheckStrip = () =>
+    brief.companyCheck ? (
+      <div className="print-avoid-break flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E5DDD0] bg-[#FAF8F3] px-4 py-3 text-[13px] leading-[1.6]">
+        <div className="flex flex-wrap items-center gap-2 text-[#4A4640]">
+          <Building2 className="h-4 w-4 shrink-0 text-[#14533C]" />
+          <span>
+            <strong className="text-[#111114]">Company check:</strong>{' '}
+            <strong className="text-[#111114]">{brief.companyCheck.matchedEntity}</strong>
+            {brief.companyCheck.parentGroup ? ` (${brief.companyCheck.parentGroup})` : ''}
+          </span>
+        </div>
+        {brief.companyCheck.excludedNamesakes && brief.companyCheck.excludedNamesakes.length > 0 && (
+          <span className="text-xs text-[#736C63]">
+            Not: {brief.companyCheck.excludedNamesakes.join(' · ')}
+          </span>
+        )}
+      </div>
+    ) : null;
 
   return (
     <div className="space-y-4">
-      {/* Deep Claret Velvet Executive Header (ZERO input fields anywhere in the Brief — Rule 12m!) */}
-      <div className="claret-velvet-hero no-print relative overflow-hidden rounded-2xl p-4 sm:p-6 text-[#fdfaf5]">
-        {/* Subtle atmospheric refraction washes */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full bg-[#2f7b55]/25 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute bottom-0 left-1/3 h-28 w-56 bg-[#dec280]/14 blur-3xl"
-        />
-
-        {/* Row 1: Monogram + Identity + Light/Full Frosted Segmented Toggle */}
-        <div className="relative flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-          <div className="flex min-w-0 items-start gap-3.5">
-            <div className="flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/10 font-display text-base sm:text-lg font-bold tracking-wide text-[#fdfaf5] shadow-inner backdrop-blur-md">
-              {accountMonogram}
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="eyebrow-rule !text-[#e8d5c8]">
-                  Stage 1 of 4 · Pre-Call Brief
-                </span>
-                <span
-                  title="Behaviour 13 enforced: Briefs and Qualification records use dated public primary sources only — never outreach contacts."
-                  className="inline-flex items-center gap-1 rounded-md border border-[#6bd49c]/35 bg-[#2f7b55]/35 px-2 py-0.5 text-[10px] font-semibold text-[#e6f7ee] backdrop-blur-md"
-                >
-                  <ShieldCheck className="h-3 w-3 shrink-0 text-[#7fe0ab]" />
-                  Public primary sources only
-                </span>
-                {llmLive && (
-                  <span className="inline-flex items-center gap-1 rounded-md border border-[#eedba6]/35 bg-[#dec280]/20 px-2 py-0.5 text-[10px] font-semibold text-[#f7e7ba] backdrop-blur-md">
-                    <Sparkles className="h-2.5 w-2.5" /> Live AI
-                  </span>
-                )}
-              </div>
-
-              <h2 className="font-display mt-1 text-2xl sm:text-[32px] font-bold leading-tight text-[#fdfaf5] break-words">
-                {account.name}
-              </h2>
-
-              <p className="mt-1 text-xs text-[#e3d2c9]">
-                Read this 60-second card before you walk in — zero typing, dated public sources only.
-              </p>
-
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <TimingBadge
-                  verdict={account.timingVerdict}
-                  leaveLabel={account.leaveUntilLabel}
-                  dark
-                />
-                {flaggedSignals.length > 0 && (
-                  <DoNotMentionBadge
-                    reason={flaggedSignals[0]?.doNotMentionReason}
-                    dark
-                  />
-                )}
-                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#dcc8bf] break-words">
-                  {brief.rechecked24h && <Clock className="h-3 w-3 shrink-0 text-[#eedba6]" />}
-                  {account.hqCity}, {account.region} · {brief.sourceCount} sources · Updated {brief.generatedAt}
-                </span>
-              </div>
+      {/* ============================================================
+          PRINT-ONLY BRANDED EXECUTIVE HEADER (Headless PDF Exports)
+      ============================================================ */}
+      <div className="print-only claret-velvet-hero rounded-2xl p-5 text-[#FAF8F4] mb-4">
+        <div className="flex items-center justify-between border-b border-[#C9A45C]/30 pb-2.5 mb-3">
+          <div className="flex items-center gap-2">
+            <span className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-[#C9A45C]/60 bg-[#18171B] text-[11px] font-bold text-[#E6CA8A]">
+              WL
+            </span>
+            <span className="font-display text-sm font-bold tracking-[0.14em] uppercase text-[#FAF8F4]">
+              WHYLINE · EXECUTIVE PRE-CALL BRIEF
+            </span>
+          </div>
+          <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#E6CA8A]">
+            PREPARED FOR {sellerProfile.companyName}
+          </span>
+        </div>
+        <h1 className="font-display text-2xl font-bold text-[#FAF8F4]">
+          {account.name}. <span className="text-[#E6CA8A]">Meeting {account.meetingPersona}.</span>
+        </h1>
+        <p className="mt-1 text-[11px] text-[#D8D0C2]">
+          Every fact comes from a dated public source. Click any numbered citation [1] to open its source.
+        </p>
+        <div className="mt-3 grid grid-cols-4 gap-2 text-[10.5px]">
+          <div className="rounded-lg border border-white/15 bg-white/5 p-2">
+            <div className="font-bold uppercase tracking-wider text-[#E6CA8A]">Meeting</div>
+            <div className="mt-0.5 text-[#FAF8F4]">{account.meetingDate || 'First meeting · 45 min'}</div>
+          </div>
+          <div className="rounded-lg border border-white/15 bg-white/5 p-2">
+            <div className="font-bold uppercase tracking-wider text-[#E6CA8A]">You Are Meeting</div>
+            <div className="mt-0.5 text-[#FAF8F4]">
+              {personDisplayName !== account.meetingPersona
+                ? `${personDisplayName}, ${account.meetingPersona}`
+                : account.meetingPersona}
             </div>
           </div>
+          <div className="rounded-lg border border-white/15 bg-white/5 p-2">
+            <div className="font-bold uppercase tracking-wider text-[#E6CA8A]">The Seller</div>
+            <div className="mt-0.5 text-[#FAF8F4]">{sellerProfile.companyName}</div>
+          </div>
+          <div className="rounded-lg border border-white/15 bg-white/5 p-2">
+            <div className="font-bold uppercase tracking-wider text-[#E6CA8A]">Deal Type</div>
+            <div className="mt-0.5 text-[#FAF8F4]">{dealTypeSummary}</div>
+          </div>
+        </div>
+        <div className="mt-2.5 text-[10px] text-[#C8C2B8]">
+          {disclaimerText} · <strong>How to read it:</strong> Known = public source · Assumed = follows from facts · Hypothesis = test live · Gap = not public
+        </div>
+      </div>
 
-          {/* Light vs Full Frosted Segmented Control (Behaviour 1) */}
-          <div className="grid grid-cols-2 keep-2-col gap-1 shrink-0 rounded-xl border border-white/18 bg-black/25 p-1 backdrop-blur-md lg:inline-flex">
+      {/* ============================================================
+          SCREEN PIANO-LACQUER OBSIDIAN EXECUTIVE HEADER
+          Floats cleanly over the crisp, unblurred 4K Dubai sunset!
+      ============================================================ */}
+      <div className="claret-velvet-hero no-print relative z-20 rounded-2xl p-5 sm:p-7 text-[#FAF8F4]">
+        <div aria-hidden="true" className="hero-orbit-ring" />
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl">
+          <div className="absolute -right-10 -top-10 h-44 w-44 rounded-full bg-[#14533C]/30 blur-3xl" />
+          <div className="absolute bottom-0 left-1/3 h-28 w-56 bg-[#C9A45C]/18 blur-3xl" />
+        </div>
+
+        {/* Row 1: Monogram + Identity + 4 Real PDF Executive Meta Tiles */}
+        <div className="relative flex min-w-0 items-start gap-3.5">
+          <div className="flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl border border-[#C9A45C]/40 bg-[#18171B]/80 font-display text-base sm:text-lg font-bold tracking-wide text-[#E6CA8A] shadow-inner backdrop-blur-md">
+            {accountMonogram}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="eyebrow-rule !text-[#E6CA8A]">
+                Executive Pre-Call Brief · Prepared for {sellerProfile.companyName}
+              </span>
+              <span
+                title="Behaviour 13 enforced: Briefs and Qualification records use dated public primary sources only — never outreach contacts."
+                className="inline-flex items-center gap-1 rounded-md border border-[#48B485]/35 bg-[#14533C]/45 px-2 py-0.5 text-[10px] font-semibold text-[#EAF4EF] backdrop-blur-md"
+              >
+                <ShieldCheck className="h-3 w-3 shrink-0 text-[#6ED3A5]" />
+                Public primary sources only
+              </span>
+              {exaModeBadge && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-[#C9A45C]/50 bg-[#C9A45C]/20 px-2 py-0.5 text-[10px] font-semibold text-[#F6DFA2] backdrop-blur-md">
+                  <Sparkles className="h-2.5 w-2.5" /> {exaModeBadge}
+                </span>
+              )}
+              {llmLive && !exaModeBadge && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-[#C9A45C]/45 bg-[#C9A45C]/18 px-2 py-0.5 text-[10px] font-semibold text-[#E6CA8A] backdrop-blur-md">
+                  <Sparkles className="h-2.5 w-2.5" /> Live AI
+                </span>
+              )}
+            </div>
+
+            <h2 className="font-display mt-1.5 text-2xl sm:text-[32px] font-bold leading-tight text-[#FAF8F4] break-words">
+              {account.name}.{' '}
+              <span className="font-medium text-[#E6CA8A]">Meeting {account.meetingPersona}.</span>
+            </h2>
+
+            <p className="mt-1.5 text-xs sm:text-[13px] leading-relaxed text-[#C8C2B8]">
+              Everything you need before the meeting. Every fact comes from a dated public source — click any numbered citation{' '}
+              <span className="text-[#E6CA8A] font-semibold">[1]</span> or link to open its source.
+            </p>
+
+            {/* 4 Executive Meta Tiles (exact RS Group PDF Page 1: MEETING, YOU ARE MEETING, THE SELLER, DEAL TYPE) */}
+            <div className="mt-3.5 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 backdrop-blur-sm">
+                <div className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#C9A45C]">Meeting</div>
+                <div className="mt-0.5 text-[12px] font-medium text-[#FAF8F4] leading-snug">
+                  {account.meetingDate || 'First meeting · 45 min assumed'}
+                </div>
+              </div>
+              <div className="rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 backdrop-blur-sm">
+                <div className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#C9A45C]">You Are Meeting</div>
+                <div className="mt-0.5 text-[12px] font-medium text-[#FAF8F4] leading-snug">
+                  {personDisplayName !== account.meetingPersona
+                    ? `${personDisplayName} · ${account.meetingPersona}`
+                    : `${account.meetingPersona} · ${account.hqCity}`}
+                </div>
+              </div>
+              <div className="rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 backdrop-blur-sm">
+                <div className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#C9A45C]">The Seller</div>
+                <div className="mt-0.5 truncate text-[12px] font-medium text-[#FAF8F4] leading-snug">
+                  {sellerProfile.companyName}
+                  {sellerProfile.servicesProvided ? ` · ${sellerProfile.servicesProvided.slice(0, 42)}` : ''}
+                </div>
+              </div>
+              <div className="rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 backdrop-blur-sm">
+                <div className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#C9A45C]">Deal Type</div>
+                <div className="mt-0.5 line-clamp-2 text-[12px] font-medium text-[#FAF8F4] leading-snug">
+                  {dealTypeSummary}
+                </div>
+              </div>
+            </div>
+
+            {/* Always-Visible Transparency Disclaimer + Label Reading Key (PDF Page 1) */}
+            <div className="mt-3 rounded-xl border border-white/10 bg-black/25 px-3.5 py-2.5 text-[11px] text-[#C8C2B8] space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>{disclaimerText}</span>
+                <span className="inline-flex items-center gap-1 font-semibold text-[#E6CA8A]">
+                  {brief.rechecked24h && <Clock className="h-3 w-3 shrink-0" />}
+                  {resolvedSources.length || brief.sourceCount} public sources
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-white/10 pt-1.5 text-[10.5px]">
+                <span className="font-bold text-[#FAF8F4]">How to read it:</span>
+                <span>
+                  <strong className="text-[#6ED3A5]">Known</strong> = stated in dated public source
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  <strong className="text-[#E6CA8A]">Assumed</strong> = follows from facts
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  <strong className="text-[#F0B488]">Hypothesis</strong> = test in meeting
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  <strong className="text-[#F59CA7]">Gap</strong> = searched &amp; not public
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <TimingBadge
+                verdict={account.timingVerdict}
+                leaveLabel={account.leaveUntilLabel}
+                dark
+              />
+              {flaggedSignals.length > 0 && (
+                <DoNotMentionBadge
+                  reason={flaggedSignals[0]?.doNotMentionReason}
+                  dark
+                />
+              )}
+              <span className="text-[11px] font-medium text-[#C8C2B8]">
+                {account.hqCity}, {account.region} · {account.industry}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Row 2: View Switch · Actions (Re-run Deep Brief Analysis) · Primary 18K Gold CTA */}
+        <div className="claret-refracted-bar relative mt-4 flex flex-col gap-2.5 rounded-xl px-3 py-2.5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="grid grid-cols-2 keep-2-col gap-1 rounded-xl border border-[#C9A45C]/25 bg-[#111114]/55 p-1 backdrop-blur-md lg:inline-flex">
             <button
               type="button"
               onClick={() => setViewMode('light')}
-              className={`compact-pill inline-flex items-center justify-center gap-1.5 rounded-[9px] px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+              className={`compact-pill inline-flex items-center justify-center gap-1.5 rounded-[9px] px-3 py-1.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
                 viewMode === 'light'
-                  ? 'bg-[#fffdf9] text-[#2b0a13] shadow-sm'
-                  : 'text-[#e8d7ce] hover:text-white'
+                  ? 'bg-[#FAF8F4] text-[#111114] shadow-sm'
+                  : 'text-[#C8C2B8] hover:text-[#FAF8F4]'
               }`}
             >
               <Zap className="h-3.5 w-3.5 shrink-0" />
-              <span>Light (60s)</span>
+              <span>60-Sec Brief</span>
             </button>
             <button
               type="button"
               onClick={() => setViewMode('full')}
-              className={`compact-pill inline-flex items-center justify-center gap-1.5 rounded-[9px] px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+              className={`compact-pill inline-flex items-center justify-center gap-1.5 rounded-[9px] px-3 py-1.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
                 viewMode === 'full'
-                  ? 'bg-[#fffdf9] text-[#2b0a13] shadow-sm'
-                  : 'text-[#e8d7ce] hover:text-white'
+                  ? 'bg-[#FAF8F4] text-[#111114] shadow-sm'
+                  : 'text-[#C8C2B8] hover:text-[#FAF8F4]'
               }`}
             >
               <BookOpen className="h-3.5 w-3.5 shrink-0" />
-              <span>Full ({brief.sections.length})</span>
+              <span>Extended Full Brief</span>
             </button>
           </div>
-        </div>
 
-        {/* Row 2: Crisp Executive Frosted Action Strip */}
-        <div className="claret-refracted-bar relative mt-3 flex flex-col gap-2 rounded-xl px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {brief.mappingRows && brief.mappingRows.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
+            <div ref={moreActionsRef} className="relative">
               <button
                 type="button"
-                onClick={() => setMappingOpen(true)}
-                className="compact-pill inline-flex items-center gap-1.5 rounded-[9px] border border-white/20 bg-white/10 px-2.5 py-1.5 text-[11px] font-semibold text-[#fdfaf5] transition hover:bg-white/18 cursor-pointer"
+                aria-haspopup="menu"
+                aria-expanded={moreActionsOpen}
+                onClick={() => setMoreActionsOpen((open) => !open)}
+                className="compact-pill inline-flex items-center gap-1.5 rounded-[10px] border border-[#C9A45C]/30 bg-[#18171B]/75 px-3 py-2 text-xs font-semibold text-[#FAF8F4] backdrop-blur-md transition hover:border-[#C9A45C]/55 hover:bg-[#18171B] cursor-pointer"
               >
-                <GitBranch className="h-3.5 w-3.5 shrink-0 text-[#eedba6]" />
-                <span>Why We Fit (3-Row Map)</span>
+                {refreshing ? (
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#E6CA8A]" />
+                ) : (
+                  <MoreHorizontal className="h-3.5 w-3.5 shrink-0 text-[#E6CA8A]" />
+                )}
+                <span>{refreshing ? 'Running Deep Brief...' : 'Actions'}</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 shrink-0 text-[#E6CA8A] transition-transform ${
+                    moreActionsOpen ? 'rotate-180' : ''
+                  }`}
+                />
               </button>
-            )}
+
+              {moreActionsOpen && (
+                <div
+                  role="menu"
+                  aria-label="More brief actions"
+                  className="glass-surface animate-glass-in absolute left-0 sm:left-auto sm:right-0 top-full z-40 mt-2 w-68 rounded-2xl border-[#C9A45C]/30 p-1.5 text-[#111114] shadow-2xl"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={refreshing}
+                    onClick={() => {
+                      setMoreActionsOpen(false);
+                      handleRefreshWithExa();
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-[#111114] transition hover:bg-[#FBF5E8] hover:text-[#8A6520] cursor-pointer disabled:opacity-50"
+                  >
+                    {refreshing ? (
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#9A742B]" />
+                    ) : (
+                      <RefreshCw className="h-4 w-4 shrink-0 text-[#14533C]" />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div>Re-run Deep Brief Analysis</div>
+                      <div className="text-[10.5px] font-normal text-[#787168]">
+                        2-stage Exa Deep Search + inline-cited brief
+                      </div>
+                    </div>
+                  </button>
+
+                  {brief.mappingRows && brief.mappingRows.length > 0 && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreActionsOpen(false);
+                        setMappingOpen(true);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-[#111114] transition hover:bg-[#FBF5E8] hover:text-[#8A6520] cursor-pointer"
+                    >
+                      <GitBranch className="h-4 w-4 shrink-0 text-[#9A742B]" />
+                      <div className="min-w-0 flex-1">
+                        <div>Goal-to-Question Map (3 Rows)</div>
+                        <div className="text-[10.5px] font-normal text-[#787168]">
+                          CEO goals → buyer priority → live question
+                        </div>
+                      </div>
+                    </button>
+                  )}
+
+                  <div className="my-1 border-t border-[#DFD8CC]" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreActionsOpen(false);
+                      handleExportPdf('short');
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-[#111114] transition hover:bg-[#FBF5E8] hover:text-[#8A6520] cursor-pointer"
+                  >
+                    <Printer className="h-4 w-4 shrink-0 text-[#8A6520]" />
+                    <span>Export 60-Sec PDF</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreActionsOpen(false);
+                      handleExportPdf('full');
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-[#111114] transition hover:bg-[#FBF5E8] hover:text-[#8A6520] cursor-pointer"
+                  >
+                    <FileText className="h-4 w-4 shrink-0 text-[#8A6520]" />
+                    <span>Export Extended Full PDF (~5–6p)</span>
+                  </button>
+                </div>
+              )}
+            </div>
 
             <button
               type="button"
-              onClick={handleRefreshWithExa}
-              disabled={refreshing}
-              className="compact-pill inline-flex items-center gap-1.5 rounded-[9px] border border-white/20 bg-white/10 px-2.5 py-1.5 text-[11px] font-semibold text-[#fdfaf5] transition hover:bg-white/18 cursor-pointer disabled:opacity-50"
+              onClick={onNextStep}
+              className="btn-champagne inline-flex items-center justify-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-bold cursor-pointer shrink-0"
             >
-              {refreshing ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#eedba6]" /> : <RefreshCw className="h-3.5 w-3.5 shrink-0 text-[#eedba6]" />}
-              <span>{refreshing ? 'Refreshing...' : 'Refresh Exa + AI'}</span>
+              Next: After Meeting <ArrowRight className="h-3.5 w-3.5" />
             </button>
-
-            <div className="inline-flex rounded-[9px] border border-white/20 bg-black/20 p-0.5">
-              <button
-                type="button"
-                onClick={() => handleExportPdf('short')}
-                className="compact-pill inline-flex items-center gap-1 rounded-[7px] px-2 py-1 text-[11px] font-semibold text-[#f3e6df] transition hover:bg-white/15 cursor-pointer"
-                title="Print or save 60-second executive card as PDF"
-              >
-                <Printer className="h-3 w-3 text-[#eedba6]" /> 1-Pg PDF
-              </button>
-              <button
-                type="button"
-                onClick={() => handleExportPdf('full')}
-                className="compact-pill inline-flex items-center gap-1 rounded-[7px] px-2 py-1 text-[11px] font-semibold text-[#f3e6df] transition hover:bg-white/15 cursor-pointer"
-                title="Print or save full 10-section brief as PDF"
-              >
-                Full PDF
-              </button>
-            </div>
           </div>
-
-          <button
-            type="button"
-            onClick={onNextStep}
-            className="btn-champagne inline-flex items-center justify-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-bold cursor-pointer shrink-0"
-          >
-            Go to After Meeting <ArrowRight className="h-3.5 w-3.5" />
-          </button>
         </div>
       </div>
 
       {exaNote && (
         <div
-          className={`flex flex-wrap items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-medium ${
+          className={`no-print flex flex-wrap items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-medium ${
             refreshMode === 'live'
-              ? 'glass-tint-sky border-[#bedbc9] text-[#1e5a3d]'
-              : 'glass-tint-violet border-[#e8d39f] text-[#5c3e0d]'
+              ? 'glass-tint-sky border-[#14533C]/25 text-[#14533C]'
+              : 'glass-tint-violet border-[#C9A45C]/35 text-[#8A6520]'
           }`}
         >
           <Sparkles
-            className={`h-4 w-4 shrink-0 ${refreshMode === 'live' ? 'text-[#2f7b55]' : 'text-[#8f6920]'}`}
+            className={`h-4 w-4 shrink-0 ${refreshMode === 'live' ? 'text-[#19674B]' : 'text-[#9A742B]'}`}
           />
           {refreshMode && (
             <span
               className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                refreshMode === 'live' ? 'bg-[#2f7b55] text-white' : 'bg-[#541625] text-[#fdfaf5]'
+                refreshMode === 'live' ? 'bg-[#14533C] text-[#FAF8F4]' : 'bg-[#18171B] text-[#E6CA8A]'
               }`}
             >
-              {refreshMode === 'live' ? 'Live AI' : 'Smart Local'}
+              {refreshMode === 'live' ? 'Exa Deep Live' : 'Smart Local'}
             </span>
           )}
           <span className="flex-1">{exaNote}</span>
         </div>
       )}
 
-      {/* Sensitive Signal Guardrail Banner */}
+      {/* Sensitive Signal Guardrail Banner (Behaviour 12) */}
       {flaggedSignals.length > 0 && (
         <div
           title="Flagged sensitive signals (incidents, fines, layoffs, website visits) are excluded from openers and outreach"
-          className="glass-tint-indigo rounded-2xl border-[#e6c5ce] p-4"
+          className="print-avoid-break rounded-2xl border border-[#8C2434]/22 bg-[#FAF0F1]/92 p-4 backdrop-blur-xl"
         >
           <div className="flex flex-wrap items-center gap-2">
-            <ShieldAlert className="h-4 w-4 text-[#8a223a]" />
-            <span className="text-xs font-bold uppercase tracking-wider text-[#7c2238]">
+            <ShieldAlert className="h-4 w-4 text-[#8C2434]" />
+            <span className="text-xs font-bold uppercase tracking-wider text-[#8C2434]">
               Sensitive Signal Hidden from Openers
             </span>
             <DoNotMentionBadge />
           </div>
           {flaggedSignals.map((sig) => (
-            <p key={sig.id} className="mt-1.5 text-xs text-[#541625]">
+            <p key={sig.id} className="mt-1.5 text-xs leading-relaxed text-[#5C1A25]">
               <strong>{sig.title}:</strong> {sig.doNotMentionReason || 'Do not mention directly in outreach or openers.'}
             </p>
           ))}
@@ -521,564 +1300,288 @@ export function AeBriefStep({
       )}
 
       {/* ============================================================
-          LIGHT VIEW (Default — Prototype p. 5 & Roadmap E6/E20)
-          Strictly ZERO input fields anywhere in the Brief (Rule 12m)
+          LIGHT VIEW — TRUE 60-SECOND EXECUTIVE BRIEF
+          Dark 60-Sec card floats over Dubai sunset; lower sections
+          sit inside the crisp Rolls-Royce `.rr-band-white` cut-off sheet.
       ============================================================ */}
       {viewMode === 'light' && (
         <div className="space-y-4">
-          {/* Top Strip: Entity Disambiguation (Company Check) + E2 Intake Gaps Notice */}
-          {(brief.companyCheck || intakeGaps.length > 0) && (
-            <div className="space-y-2">
-              {brief.companyCheck && (
-                <div className="glass-inset flex flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-2.5 text-xs">
-                  <div className="flex flex-wrap items-center gap-2 text-[#4b3b36]">
-                    <Building2 className="h-3.5 w-3.5 text-[#2f7b55]" />
-                    <span>
-                      <strong className="text-[#1c1013]">Company check:</strong> Matched{' '}
-                      <strong className="text-[#1c1013]">{brief.companyCheck.matchedEntity}</strong>
-                      {brief.companyCheck.parentGroup ? ` (Group: ${brief.companyCheck.parentGroup})` : ''}
+          {/* Floating over unblurred 4K Dubai sunset */}
+          {renderSixtySecondObsidianCard(true)}
+
+          {/* Rolls-Royce Full-Width White Editorial Cut-Off Sheet */}
+          <div className="rr-band-white mt-6 pt-7 pb-10 space-y-6">
+            {(brief.companyCheck || intakeGaps.length > 0) && (
+              <div className="space-y-2.5">
+                {renderCompanyCheckStrip()}
+                {intakeGaps.length > 0 && (
+                  <div className="glass-tint-violet flex flex-wrap items-center gap-2 rounded-xl border-[#C9A45C]/30 px-4 py-2.5 text-xs text-[#8A6520]">
+                    <span className="inline-flex items-center gap-1 rounded-md border border-[#C9A45C]/35 bg-[#FAF8F4] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#8A6520]">
+                      <AlertCircle className="h-3 w-3" /> Unanswered Pre-Call Context
+                    </span>
+                    <span className="text-[#5C5750]">
+                      <strong className="text-[#111114]">{intakeGaps.join(' · ')}</strong> — Confirm live in the meeting.
                     </span>
                   </div>
-                  {brief.companyCheck.excludedNamesakes && brief.companyCheck.excludedNamesakes.length > 0 && (
-                    <span className="text-[11px] text-[#7c6b65]">
-                      Excluded namesakes: {brief.companyCheck.excludedNamesakes.join(' · ')}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {intakeGaps.length > 0 && (
-                <div className="glass-tint-violet flex flex-wrap items-center gap-2 rounded-xl px-4 py-2 text-xs text-[#5c3e0d]">
-                  <span className="inline-flex items-center gap-1 rounded-md border border-[#e8d39f] bg-[#fffdf9] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#835e18]">
-                    <AlertCircle className="h-3 w-3" /> Unanswered Pre-Call Context
-                  </span>
-                  <span className="text-[#4b3b36]">
-                    <strong className="text-[#1c1013]">{intakeGaps.join(' · ')}</strong> — Skipped before research — confirm live in the meeting.
-                  </span>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* THE BRIEF IN 60 SECONDS (3-Column Executive Layout + Antique Champagne Callout) */}
-          <div className="glass-card rounded-2xl p-4 sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2 min-w-0">
-                <span className="eyebrow-rule">
-                  The Brief in 60 Seconds
-                </span>
-                <ClaimBadge label={brief.sixtySecondCard.whyNowLabel} />
-              </div>
-              <span className="min-w-0 break-words text-[11px] sm:text-xs font-medium text-[#7c6b65]">
-                {brief.sixtySecondCard.whyNowSource} ·{' '}
-                <strong className="text-[#8f6920]">{brief.sixtySecondCard.timingActBy}</strong>
-              </span>
-            </div>
-
-            <div className="mt-3 grid gap-2.5 md:grid-cols-3">
-              {/* Column 1: WHO */}
-              <div className="glass-inset min-w-0 rounded-xl p-3 sm:p-4 space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#7c6b65]">
-                    Who
-                  </span>
-                  <ClaimBadge label="Known" />
-                </div>
-                <p className="text-sm font-bold leading-snug text-[#1c1013] break-words">
-                  {account.meetingPersona}
-                </p>
-                {account.repIntake?.attendees && (
-                  <p className="text-xs font-semibold text-[#541625] break-words">
-                    In room: {account.repIntake.attendees}
-                  </p>
                 )}
-                <p className="text-xs leading-relaxed text-[#5c4c47] break-words">
-                  {brief.sixtySecondCard.stakeholderFocus}
-                </p>
-              </div>
-
-              {/* Column 2: YOUR VIEW */}
-              <div className="glass-inset min-w-0 rounded-xl p-3 sm:p-4 space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#7c6b65]">
-                    Your View
-                  </span>
-                  <ClaimBadge label="Hypothesis" />
-                </div>
-                <p className="text-sm font-semibold leading-snug text-[#1c1013] break-words">
-                  {brief.sixtySecondCard.whyNow}
-                </p>
-                <p className="text-xs leading-relaxed text-[#5c4c47] break-words">
-                  {brief.sixtySecondCard.commercialAngle}
-                </p>
-              </div>
-
-              {/* Column 3: YOU LEAVE WITH */}
-              <div className="glass-inset min-w-0 rounded-xl p-3 sm:p-4 space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#541625]">
-                    You Leave With
-                  </span>
-                  <Target className="h-3.5 w-3.5 shrink-0 text-[#541625]" />
-                </div>
-                <p className="text-sm font-semibold leading-relaxed text-[#1c1013] break-words">
-                  {youLeaveWithText}
-                </p>
-              </div>
-            </div>
-
-            {/* Antique Champagne Crystal Callout: The fact you could not have known (E6) */}
-            {factCallout && (
-              <div className="glass-tint-violet mt-3 rounded-xl p-3.5 sm:p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                    <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#835e18]">
-                      <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#8f6920]" />
-                      The Fact You Could Not Have Known
-                    </span>
-                    <SourceTypeBadge sourceType={factCallout.sourceType} />
-                  </div>
-                  {factCallout.sourceUrl ? (
-                    <a
-                      href={factCallout.sourceUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex min-w-0 max-w-full items-center gap-1 text-[11px] font-semibold text-[#541625] hover:underline break-words"
-                    >
-                      <span className="break-words">{factCallout.sourceName}</span>
-                      <ExternalLink className="h-3 w-3 shrink-0" />
-                    </a>
-                  ) : (
-                    <span className="min-w-0 break-words text-[11px] font-semibold text-[#7c5b1e]">
-                      {factCallout.sourceName}
-                    </span>
-                  )}
-                </div>
-                <p className="font-display mt-1.5 text-[15px] sm:text-[17px] font-medium italic leading-relaxed text-[#1c1013] break-words">
-                  &ldquo;{factCallout.text}&rdquo;
-                </p>
               </div>
             )}
-          </div>
 
-          {/* SAY THIS, THEN ASK THIS — Collapsible Meeting Bridge in Botanical Forest Sage Crystal (E20 · Prototype p. 5) */}
-          <div className="glass-tint-sky overflow-hidden rounded-2xl">
-            <button
-              type="button"
-              onClick={() => setBridgeOpen((v) => !v)}
-              aria-expanded={bridgeOpen}
-              className="flex w-full items-center justify-between gap-3 p-4 sm:p-5 text-left transition hover:bg-white/30 cursor-pointer"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <MessageSquareQuote className="h-4 w-4 shrink-0 text-[#236142]" />
-                  <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#1e5a3d]">
-                    Say This, Then Ask This · Meeting Bridge
+            {renderObjectivesCard(false)}
+
+            {/* SAY THIS, THEN ASK THIS — Compact Preview + 1-Click Expand */}
+            <div className="glass-tint-sky print-avoid-break overflow-hidden rounded-2xl border-[#14533C]/25">
+              <button
+                type="button"
+                onClick={() => setBridgeOpen((v) => !v)}
+                aria-expanded={bridgeOpen}
+                className="flex w-full items-center justify-between gap-3 p-5 sm:p-6 text-left transition hover:bg-white/35 cursor-pointer"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <MessageSquareQuote className="h-4 w-4 shrink-0 text-[#14533C]" />
+                    <h3 className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#14533C]">
+                      Say This, Then Ask This · Meeting Script
+                    </h3>
+                    <span className="text-[11.5px] font-medium text-[#19674B]">
+                      Open → {Math.min(resolvedBridge.questions.length, 5)} Qs in Order → Close
+                    </span>
+                  </div>
+                  {!bridgeOpen && (
+                    <p className="mt-2 line-clamp-1 text-[13px] font-medium text-[#19674B]">
+                      Open: &ldquo;{stripHighlightMarkup(resolvedBridge.openWith)}&rdquo;
+                    </p>
+                  )}
+                </div>
+                <span className="no-print inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#14533C]/25 bg-[#FAF8F4]/95 px-3 py-1.5 text-[11.5px] font-semibold text-[#14533C]">
+                  {bridgeOpen ? 'Hide' : 'Open Script'}
+                  {bridgeOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                </span>
+              </button>
+
+              {bridgeOpen && (
+                <div className="animate-accordion border-t border-[#14533C]/18 px-5 pb-5 pt-4 sm:px-6 sm:pb-6">
+                  {renderLightMeetingScriptBody()}
+                </div>
+              )}
+            </div>
+
+            {/* DO / DO NOT / QUALIFY WITH — Protected Persona Section (Behaviour 1: NEVER Cut from Light View) */}
+            <div className="glass-card print-avoid-break overflow-hidden rounded-2xl !p-0">
+              <button
+                type="button"
+                onClick={() => setPersonaOpen((v) => !v)}
+                aria-expanded={personaOpen}
+                className="flex w-full items-center justify-between gap-3 p-5 sm:p-6 text-left transition hover:bg-[#FAF8F4]/70 cursor-pointer"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="eyebrow-rule !text-[#8A6520]">
+                      Protected Section · How to Treat Them
+                    </span>
+                    <span className="rounded-md border border-[#C9A45C]/35 bg-[#FBF5E8] px-2 py-0.5 text-[10px] font-semibold text-[#8A6520]">
+                      {activeFrameworkLabel}
+                    </span>
+                  </div>
+                  <h3 className="font-display mt-1.5 text-lg sm:text-xl font-bold text-[#111114] break-words">
+                    Do / Do Not / Qualify With — {brief.personaDoAndDoNot.personaTitle}
                   </h3>
-                  <span className="rounded-md border border-[#bedbc9] bg-[#fffdf9]/85 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#1e5a3d]">
-                    Open → 3 Qs → Close
-                  </span>
                 </div>
-                {!bridgeOpen && (
-                  <p className="mt-1.5 line-clamp-1 text-xs font-medium text-[#2c5740]">
-                    Open: &ldquo;{resolvedBridge.openWith}&rdquo;
-                  </p>
-                )}
-              </div>
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#bedbc9] bg-[#fffdf9]/90 px-2.5 py-1 text-[11px] font-semibold text-[#1e5a3d]">
-                {bridgeOpen ? 'Hide' : 'Open'}
-                {bridgeOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-              </span>
-            </button>
+                <span className="no-print btn-parchment compact-pill inline-flex shrink-0 items-center gap-1 rounded-lg px-3 py-1.5 text-[11.5px] font-semibold text-[#111114]">
+                  {personaOpen ? 'Hide' : 'Open'}
+                  {personaOpen ? <ChevronUp className="h-3.5 w-3.5 text-[#8A6520]" /> : <ChevronDown className="h-3.5 w-3.5 text-[#8A6520]" />}
+                </span>
+              </button>
 
-            {bridgeOpen && (
-              <div className="animate-accordion border-t border-[#bedbc9]/70 px-4 pb-4 pt-3.5 sm:px-5 sm:pb-5">
-                {/* Open with */}
-                <div className="rounded-xl border border-[#d6e6dc] bg-[#fffdf9]/90 p-3.5">
-                  <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#236142]">
-                    Open With
+              {personaOpen && (
+                <div className="animate-accordion border-t border-[#DFD8CC] px-5 pb-5 pt-4 sm:px-6 sm:pb-6">
+                  {renderHowToTreatThemGrid(true)}
+                </div>
+              )}
+            </div>
+
+            {/* Collapsible Qualification Framework Snapshot (Behaviour 8: zero % score) */}
+            <div className="glass-card no-print overflow-hidden rounded-2xl !p-0">
+              <button
+                type="button"
+                onClick={() => setSnapshotOpen((v) => !v)}
+                aria-expanded={snapshotOpen}
+                className="flex w-full items-center justify-between gap-3 p-5 sm:p-6 text-left transition hover:bg-[#FAF8F4]/70 cursor-pointer"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-display text-base sm:text-lg font-bold text-[#111114]">
+                      {activeFrameworkLabel} Evidence Snapshot
+                    </h3>
+                    <span className="rounded-md border border-[#C9A45C]/30 bg-[#FBF5E8] px-2 py-0.5 text-[10px] font-bold text-[#8A6520] tabular-nums">
+                      {frameworkItems.filter((i) => i.status === 'Confirmed').length}/{frameworkItems.length} confirmed
+                    </span>
                   </div>
-                  <p className="mt-1 text-sm font-bold leading-relaxed text-[#1c1013] break-words">
-                    &ldquo;{resolvedBridge.openWith}&rdquo;
+                  <p className="mt-1 text-xs text-[#787168]">
+                    Pre-meeting letter baseline (no percentage score — tap to inspect letters).
                   </p>
                 </div>
-
-                {/* 3 Numbered Questions in Order */}
-                <div className="mt-3 space-y-2">
-                  <div className="px-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#2c5740]">
-                    Ask In Order
-                  </div>
-                  {resolvedBridge.questions.slice(0, 3).map((q, idx) => (
+                <span className="btn-parchment compact-pill inline-flex shrink-0 items-center gap-1 rounded-lg px-3 py-1.5 text-[11.5px] font-semibold text-[#111114]">
+                  {snapshotOpen ? 'Hide' : 'Letters'}
+                  {snapshotOpen ? <ChevronUp className="h-3.5 w-3.5 text-[#8A6520]" /> : <ChevronDown className="h-3.5 w-3.5 text-[#8A6520]" />}
+                </span>
+              </button>
+              {snapshotOpen && (
+                <div className="animate-accordion flex flex-wrap gap-2 border-t border-[#DFD8CC] px-5 pb-5 pt-4 sm:px-6 sm:pb-6">
+                  {frameworkItems.map((item) => (
                     <div
-                      key={idx}
-                      className="flex items-start gap-2.5 rounded-xl border border-[#d6e6dc] bg-[#fffdf9]/80 px-3 py-2.5"
+                      key={item.displayCode + item.displayName}
+                      className="glass-inset inline-flex max-w-full items-center gap-2 rounded-xl px-3 py-1.5"
                     >
-                      <span className="btn-claret compact-pill mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[11px] font-bold">
-                        {idx + 1}
+                      <span className="truncate text-xs font-bold text-[#111114]">
+                        {item.displayCode} · {item.displayName}
                       </span>
-                      <p className="min-w-0 flex-1 text-xs sm:text-sm font-medium leading-relaxed text-[#1c1013] break-words">
-                        &ldquo;{q}&rdquo;
-                      </p>
+                      <StatusPill status={item.status} compact />
                     </div>
                   ))}
                 </div>
+              )}
+            </div>
 
-                {/* Close */}
-                <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-[#bedbc9] bg-[#eaf4ee] px-3 py-2.5">
-                  <CalendarCheck2 className="mt-0.5 h-4 w-4 shrink-0 text-[#2f7b55]" />
-                  <div className="min-w-0 flex-1 text-xs leading-relaxed text-[#1e5a3d] break-words">
-                    <span className="font-bold uppercase tracking-[0.12em] text-[#236142]">Close: </span>
-                    <span className="font-semibold">{resolvedBridge.closeWith}</span>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* DO / DON'T / QUALIFY WITH — Collapsible Protected Persona Section (Never Cut from Light View!) */}
-          <div className="glass-card overflow-hidden rounded-2xl !p-0">
-            <button
-              type="button"
-              onClick={() => setPersonaOpen((v) => !v)}
-              aria-expanded={personaOpen}
-              className="flex w-full items-center justify-between gap-3 p-4 sm:p-5 text-left transition hover:bg-[#faf6ef]/60 cursor-pointer"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="eyebrow-rule !text-[#8f6920]">
-                    Protected Section · Never Cut
-                  </span>
-                  <span className="rounded-md border border-[#e8d39f] bg-[#faf2de] px-2 py-0.5 text-[10px] font-semibold text-[#835e18]">
-                    {activeFrameworkLabel}
-                  </span>
-                </div>
-                <h3 className="font-display mt-1 text-lg sm:text-xl font-bold text-[#1c1013] break-words">
-                  Do / Don&rsquo;t / Qualify With — {brief.personaDoAndDoNot.personaTitle}
-                </h3>
-              </div>
-              <span className="btn-parchment compact-pill inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[#541625]">
-                {personaOpen ? 'Hide' : 'Open'}
-                {personaOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-              </span>
-            </button>
-
-            {personaOpen && (
-              <div className="animate-accordion border-t border-[#e3dace] px-4 pb-4 pt-3.5 sm:px-5 sm:pb-5">
-                <div className="grid gap-3 md:grid-cols-3">
-                  {/* Column 1: DO (Botanical Forest Sage Accent) */}
-                  <div className="min-w-0 rounded-xl border border-[#bedbc9] bg-[#eef6f1] p-3.5">
-                    <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#1e5a3d]">
-                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#2f7b55]" /> Do
-                    </div>
-                    <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-[#1c3a2b]">
-                      {brief.personaDoAndDoNot.dos.map((d, i) => (
-                        <li key={i} className="flex items-start gap-2">
-                          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-[2px] bg-[#2f7b55]" />
-                          <span className="min-w-0 break-words">{d}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  {/* Column 2: DON'T (Soft Claret Blush Accent) */}
-                  <div className="min-w-0 rounded-xl border border-[#e6c5ce] bg-[#faecef] p-3.5">
-                    <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#7c2238]">
-                      <XCircle className="h-4 w-4 shrink-0 text-[#8a223a]" /> Don&rsquo;t
-                    </div>
-                    <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-[#4f1625]">
-                      {brief.personaDoAndDoNot.doNots.map((d, i) => (
-                        <li key={i} className="flex items-start gap-2">
-                          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-[2px] bg-[#8a223a]" />
-                          <span className="min-w-0 break-words">{d}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  {/* Column 3: QUALIFY WITH (Warm Antique Champagne Crystal) */}
-                  <div className="glass-tint-violet min-w-0 rounded-xl p-3.5">
-                    <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#835e18]">
-                      <Target className="h-4 w-4 shrink-0 text-[#8f6920]" /> Qualify With
-                    </div>
-                    <div className="mt-2 space-y-2">
-                      {qualifyWithItems.map((item) => (
-                        <div
-                          key={item.displayCode + item.displayName}
-                          className="rounded-lg border border-[#e8d8b5] bg-[#fffdf9]/85 p-2.5 text-xs"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-1.5">
-                            <span className="font-bold text-[#1c1013] break-words">
-                              {item.displayCode} · {item.displayName}
-                            </span>
-                            <StatusPill status={item.status} compact />
-                          </div>
-                          <p className="mt-1 text-[11px] leading-snug text-[#5c4c47] break-words">
-                            &ldquo;{item.closingQuestion}&rdquo;
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Collapsible Qualification Framework Snapshot */}
-          <div className="glass-card overflow-hidden rounded-2xl !p-0">
-            <button
-              type="button"
-              onClick={() => setSnapshotOpen((v) => !v)}
-              aria-expanded={snapshotOpen}
-              className="flex w-full items-center justify-between gap-3 p-4 sm:p-5 text-left transition hover:bg-[#faf6ef]/60 cursor-pointer"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="font-display text-base sm:text-lg font-bold text-[#1c1013]">
-                    {activeFrameworkLabel} Evidence Snapshot
-                  </h3>
-                  <span className="rounded-md border border-[#e3dace] bg-[#f7f2e9] px-2 py-0.5 text-[10px] font-bold text-[#541625] tabular-nums">
-                    {frameworkItems.filter((i) => i.status === 'Confirmed').length}/{frameworkItems.length} confirmed
-                  </span>
-                </div>
-                <p className="mt-0.5 text-[11px] text-[#7c6b65]">
-                  Pre-meeting letter baseline (no percentage score — tap to inspect letters).
-                </p>
-              </div>
-              <span className="btn-parchment compact-pill inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[#541625]">
-                {snapshotOpen ? 'Hide' : 'Letters'}
-                {snapshotOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-              </span>
-            </button>
-            {snapshotOpen && (
-              <div className="animate-accordion flex flex-wrap gap-1.5 border-t border-[#e3dace] px-4 pb-4 pt-3.5 sm:px-5 sm:pb-5">
-                {frameworkItems.map((item) => (
-                  <div
-                    key={item.displayCode + item.displayName}
-                    className="glass-inset inline-flex max-w-full items-center gap-2 rounded-xl px-2.5 py-1.5"
-                  >
-                    <span className="truncate text-xs font-bold text-[#1c1013]">
-                      {item.displayCode} · {item.displayName}
-                    </span>
-                    <StatusPill status={item.status} compact />
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Clean Bottom Stage Navigation Bar */}
-          <div className="no-print flex items-center justify-end border-t border-[#e3dace] pt-4">
-            <button
-              type="button"
-              onClick={onNextStep}
-              className="btn-claret inline-flex items-center gap-2 rounded-[10px] px-5 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer"
-            >
-              Next: After the Meeting <ArrowRight className="h-4 w-4" />
-            </button>
+            <div className="no-print flex flex-wrap items-center justify-between gap-2.5 border-t border-[#DFD8CC] pt-5">
+              <button
+                type="button"
+                onClick={() => setViewMode('full')}
+                className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2.5 text-xs font-semibold text-[#111114] cursor-pointer"
+              >
+                <BookOpen className="h-3.5 w-3.5 text-[#8A6520]" />
+                Open Complete Extended Brief (Sections 01–08)
+              </button>
+              <button
+                type="button"
+                onClick={onNextStep}
+                className="btn-claret inline-flex items-center gap-2 rounded-[10px] px-5 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer"
+              >
+                Next: After Meeting <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         </div>
       )}
 
       {/* ============================================================
-          FULL VIEW (10 Collapsible v12 Parchment Accordions + Contents Strip)
+          EXTENDED FULL BRIEF — EXACT RS GROUP PDF EDITORIAL STRUCTURE
+          Top over unblurred sunset: Quick Jump Bar + 60-Second Card
+          Followed by 4 alternating Rolls-Royce Scroll-Curtain Bands:
+            Band 1 (.rr-band-white):     01 Objective · 02 Running the meeting
+            Band 2 (.rr-band-champagne): 03 The person · 04 What happened this year
+            Band 3 (.rr-band-white):     05 Account in five answers · 06 Our point of view
+            Band 4 (.rr-band-champagne): 07 Who decides · 08 After the meeting · Sources
       ============================================================ */}
       {viewMode === 'full' && (
-        <div className="space-y-3">
-          {/* Contents Strip + Expand/Collapse All Control */}
+        <div className="space-y-4">
+          {/* Quick Jump Contents Bar (Over unblurred sunset, Screen Only) */}
           <div className="glass-card no-print rounded-2xl p-4 sm:p-5">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#7c6b65]">
-                <FileText className="h-3.5 w-3.5 text-[#541625]" />
-                Brief v12 Contents ({brief.sections.length} Sections)
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520]">
+                <FileText className="h-3.5 w-3.5 text-[#9A742B]" />
+                Complete Extended Executive Brief · Sections 01–08 &amp; Sources
               </div>
               <button
                 type="button"
                 onClick={handleToggleAllSections}
-                className="btn-parchment compact-pill inline-flex items-center gap-1 rounded-[10px] px-2.5 py-1 text-[11px] font-semibold text-[#541625] cursor-pointer"
+                className="btn-parchment compact-pill inline-flex items-center gap-1 rounded-[10px] px-2.5 py-1 text-[11px] font-semibold text-[#111114] cursor-pointer"
               >
-                <ChevronsUpDown className="h-3.5 w-3.5" />
-                {allSectionsExpanded ? 'Collapse all' : 'Expand all'}
+                <ChevronsUpDown className="h-3.5 w-3.5 text-[#8A6520]" />
+                {allSectionsExpanded ? 'Collapse details' : 'Expand all'}
               </button>
             </div>
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 lg:flex-wrap lg:overflow-visible">
-              {brief.sections.map((sec) => {
-                const isOpen = Boolean(expandedSections[sec.id]);
-                return (
-                  <button
-                    key={sec.id}
-                    type="button"
-                    onClick={() => handleJumpToSection(sec.id)}
-                    className={`compact-pill shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[11px] sm:text-xs font-medium transition cursor-pointer ${
-                      isOpen
-                        ? 'border-[#dbb8c2] bg-[#f7eef0] text-[#541625]'
-                        : 'border-[#e3dace] bg-[#fffdf9] text-[#5c4c47] hover:border-[#541625]/30 hover:text-[#1c1013]'
-                    }`}
-                  >
-                    {sec.number}. {sec.title}
-                  </button>
-                );
-              })}
+              {[
+                { id: 'brief-m1', label: '01 Objective' },
+                { id: 'brief-m2', label: '02 Running the meeting' },
+                { id: 'brief-m3', label: '03 The person' },
+                { id: 'brief-m4', label: '04 This year' },
+                { id: 'brief-m5', label: '05 Five answers & tech' },
+                { id: 'brief-m6', label: '06 Point of view' },
+                { id: 'brief-m7', label: '07 Who decides' },
+                { id: 'brief-m8', label: '08 After the meeting' },
+                { id: 'brief-sources', label: `Sources (${resolvedSources.length})` },
+              ].map((nav) => (
+                <button
+                  key={nav.id}
+                  type="button"
+                  onClick={() => handleJumpToAnchor(nav.id)}
+                  className="compact-pill shrink-0 whitespace-nowrap rounded-lg border border-[#C9A45C]/35 bg-[#FAF8F4] px-2.5 py-1.5 text-[11px] font-semibold text-[#3D3529] transition hover:border-[#C9A45C] hover:bg-[#FBF5E8] hover:text-[#8A6520] cursor-pointer"
+                >
+                  {nav.label}
+                </button>
+              ))}
             </div>
           </div>
 
-          {/* 10 Collapsible Section Accordions (Section 1 open by default) */}
-          <div className="space-y-2.5">
-            {brief.sections.map((sec) => {
-              const isSectionOpen = Boolean(expandedSections[sec.id]);
-              return (
-                <div
-                  key={sec.id}
-                  id={sec.id}
-                  className={`glass-card scroll-mt-24 overflow-hidden rounded-2xl !p-0 transition ${
-                    isSectionOpen ? 'ring-1 ring-[#541625]/20 border-[#541625]/20' : ''
-                  }`}
-                >
+          {/* Floating over unblurred 4K Dubai sunset */}
+          {renderSixtySecondObsidianCard(false)}
+
+          {/* ============================================================
+              CUT-OFF BAND 1 (.rr-band-white): 01 Objective + 02 Running the meeting
+          ============================================================ */}
+          <div className="rr-band-white mt-6 pt-7 pb-8 space-y-6">
+            {/* 01 · YOUR OBJECTIVE FOR THIS MEETING */}
+            {renderObjectivesCard(true)}
+
+            {/* 02 · RUNNING THE MEETING */}
+            <section id="brief-m2" className="glass-card scroll-mt-24 rounded-2xl p-5 sm:p-7 space-y-6">
+              {renderSectionHeader(
+                '02',
+                'Running the meeting',
+                brief.meetingPlan?.shortCallRule ||
+                  'A rough plan for 45 minutes. Let them talk most. If they give you 20 minutes, keep the opener, questions 1 and 2, and the close.',
+                brief.meetingPlan && brief.meetingPlan.blocks.length > 0 ? (
                   <button
                     type="button"
-                    aria-expanded={isSectionOpen}
-                    onClick={() => toggleSection(sec.id)}
-                    className="flex w-full items-center justify-between gap-2.5 px-3.5 py-3 sm:px-5 sm:py-3.5 text-left transition hover:bg-[#faf6ef]/70 cursor-pointer"
+                    onClick={() => setPlanOpen((v) => !v)}
+                    className="no-print btn-parchment compact-pill inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[11px] font-semibold cursor-pointer"
                   >
-                    <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
-                      <span
-                        className={`compact-pill inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold shadow-xs transition ${
-                          isSectionOpen
-                            ? 'btn-claret'
-                            : 'border border-[#e4cfd4] bg-[#f7eef0] text-[#541625]'
-                        }`}
+                    {planOpen ? 'Hide 45-min plan' : 'Open 45-min plan'}
+                    {planOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                  </button>
+                ) : undefined
+              )}
+
+              {/* 5-Block Visual Strip + Collapsible 45-Min Plan Guidance (PDF Page 2) */}
+              {brief.meetingPlan && brief.meetingPlan.blocks.length > 0 && (
+                <div className="space-y-3.5">
+                  <div className="grid gap-2.5 sm:grid-cols-5">
+                    {brief.meetingPlan.blocks.map((blk, i) => (
+                      <div
+                        key={i}
+                        className="rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] px-3.5 py-3"
                       >
-                        {sec.number}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <h3 className="font-display text-sm sm:text-[17px] font-bold text-[#1c1013] truncate">{sec.title}</h3>
-                        <p
-                          className={`mt-0.5 text-xs text-[#7c6b65] ${
-                            isSectionOpen ? 'break-words' : 'line-clamp-1'
-                          }`}
-                        >
-                          {sec.summary}
-                        </p>
+                        <div className="text-[11px] font-bold text-[#8A6520] tabular-nums">
+                          {blk.window}
+                        </div>
+                        <div className="mt-0.5 text-[12.5px] font-semibold leading-snug text-[#111114]">
+                          {blk.phase}
+                        </div>
                       </div>
-                    </div>
+                    ))}
+                  </div>
 
-                    <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-                      <span className="rounded-md border border-[#e3dace] bg-[#f7f2e9] px-2 py-0.5 text-[10px] sm:text-[11px] font-semibold text-[#5c4c47] whitespace-nowrap">
-                        {sec.claims.length} {sec.claims.length === 1 ? 'claim' : 'claims'}
-                      </span>
-                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#e3dace] bg-[#fffdf9] text-[#6c5b55]">
-                        {isSectionOpen ? (
-                          <ChevronUp className="h-4 w-4 text-[#541625]" />
-                        ) : (
-                          <ChevronDown className="h-4 w-4" />
-                        )}
-                      </span>
-                    </div>
-                  </button>
-
-                  {isSectionOpen && (
-                    <div className="animate-glass-in space-y-2.5 border-t border-[#e3dace] px-3.5 pb-4 pt-3 sm:px-5 sm:pb-5 sm:pt-4">
-                      {sec.claims.map((claim) => {
-                        const isOpen = !!expandedClaims[claim.id];
-                        return (
-                          <div key={claim.id} className="glass-inset min-w-0 rounded-xl p-3 sm:p-3.5">
-                            <div className="flex flex-wrap items-start justify-between gap-2">
-                              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-                                <ClaimBadge label={claim.label} />
-                                <SourceTypeBadge sourceType={claim.sourceType} />
-                                {claim.sourceName && (
-                                  claim.sourceUrl ? (
-                                    <a
-                                      href={claim.sourceUrl}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      className="inline-flex min-w-0 max-w-full items-center gap-1 text-[11px] font-semibold text-[#541625] hover:underline break-words"
-                                    >
-                                      <span className="break-words">{claim.sourceName} {claim.sourceDate ? `(${claim.sourceDate})` : ''}</span>
-                                      <ExternalLink className="h-3 w-3 shrink-0" />
-                                    </a>
-                                  ) : (
-                                    <span className="min-w-0 break-words text-[11px] font-medium text-[#7c6b65]">
-                                      {claim.sourceName} {claim.sourceDate ? `(${claim.sourceDate})` : ''}
-                                    </span>
-                                  )
-                                )}
-                              </div>
-
-                              {claim.moreDetail && (
-                                <button
-                                  type="button"
-                                  onClick={() => toggleClaimDetail(claim.id)}
-                                  className="compact-pill shrink-0 inline-flex items-center gap-1 rounded-md border border-[#dfd5c6] bg-[#fffdf9] px-2 py-0.5 text-[11px] font-semibold text-[#5c4c47] hover:text-[#541625] cursor-pointer"
-                                >
-                                  More {isOpen ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-                                </button>
-                              )}
-                            </div>
-
-                            <p className="mt-2 text-xs sm:text-sm leading-relaxed text-[#1c1013] break-words">{claim.text}</p>
-
-                            {isOpen && claim.moreDetail && (
-                              <div className="mt-2 rounded-lg border border-[#e3dace] bg-[#fffdf9] p-2.5 text-xs text-[#4b3b36] break-words">
-                                {claim.moreDetail}
-                              </div>
-                            )}
+                  {planOpen && (
+                    <div className="animate-accordion rounded-xl border border-[#E6DFD2] bg-[#FCFBF8] p-4 sm:p-5 divide-y divide-[#ECE6DA]">
+                      {brief.meetingPlan.blocks.map((blk, i) => (
+                        <div
+                          key={i}
+                          className="print-avoid-break py-3.5 first:pt-0 last:pb-0 space-y-1.5"
+                        >
+                          <div className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#8A6520]">
+                            {blk.window} · {blk.phase}
                           </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Collapsible Alternatives & Searched-Not-Found Honesty Block (Full View) */}
-          {(brief.alternatives?.length || brief.searchedNotFound?.length) && (
-            <div className="grid gap-3 md:grid-cols-2 items-start">
-              {brief.alternatives && brief.alternatives.length > 0 && (
-                <div className="glass-card overflow-hidden rounded-2xl">
-                  <button
-                    type="button"
-                    aria-expanded={alternativesOpen}
-                    onClick={() => setAlternativesOpen((prev) => !prev)}
-                    className="flex w-full items-center justify-between gap-2 px-5 py-3.5 text-left transition hover:bg-[#faf6ef]/70 cursor-pointer"
-                  >
-                    <div>
-                      <h3 className="font-display text-base font-bold text-[#1c1013]">What They Could Choose Instead</h3>
-                      <p className="text-[11px] text-[#7c6b65]">
-                        Competitive positioning &amp; risk tradeoffs
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <span className="rounded-md border border-[#e3dace] bg-[#f7f2e9] px-2.5 py-0.5 text-[11px] font-semibold text-[#5c4c47]">
-                        {brief.alternatives.length} options
-                      </span>
-                      {alternativesOpen ? (
-                        <ChevronUp className="h-4 w-4 text-[#541625]" />
-                      ) : (
-                        <ChevronDown className="h-4 w-4 text-[#8c7b74]" />
-                      )}
-                    </div>
-                  </button>
-
-                  {alternativesOpen && (
-                    <div className="animate-glass-in space-y-2.5 border-t border-[#e3dace] px-5 pb-5 pt-3.5">
-                      {brief.alternatives.map((alt) => (
-                        <div key={alt.name} className="glass-inset rounded-xl p-3.5 text-xs space-y-1.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-bold text-[#1c1013]">{alt.name}</span>
-                            <ClaimBadge label={alt.label} />
+                          <div className="text-[13px] font-bold text-[#111114]">
+                            Goal: {blk.goal}
                           </div>
-                          <p className="text-[#5c4c47]">
-                            <strong className="text-[#1c1013]">Why them:</strong> {alt.whyThem}
-                          </p>
-                          <p className="text-[#1e5a3d]">
-                            <strong>Where you win:</strong> {alt.whereYouWin}
-                          </p>
-                          <p className="text-[#835e18]">
-                            <strong>At risk:</strong> {alt.whereAtRisk}
-                          </p>
+                          <BriefHighlightText
+                            text={blk.guidance}
+                            multiline
+                            sources={resolvedSources}
+                            className="text-[13px] text-[#3D3529]"
+                          />
                         </div>
                       ))}
                     </div>
@@ -1086,41 +1589,1166 @@ export function AeBriefStep({
                 </div>
               )}
 
-              {brief.searchedNotFound && brief.searchedNotFound.length > 0 && (
-                <div className="glass-card overflow-hidden rounded-2xl">
-                  <button
-                    type="button"
-                    aria-expanded={searchedNotFoundOpen}
-                    onClick={() => setSearchedNotFoundOpen((prev) => !prev)}
-                    className="flex w-full items-center justify-between gap-2 px-5 py-3.5 text-left transition hover:bg-[#faf6ef]/70 cursor-pointer"
+              {/* PDF-Style 2-Column Left-Label Editorial Script Grid (PDF Pages 2–4) */}
+              <div className="rounded-2xl border border-[#E5DEC9] bg-[#FFFFFF] px-4 sm:px-6 divide-y divide-[#EAE3D5]">
+                {/* RAPPORT */}
+                {brief.rapportHooks && brief.rapportHooks.length > 0 && (
+                  <div className="print-avoid-break grid gap-2.5 py-5 md:grid-cols-[148px_1fr] md:gap-6">
+                    <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520] md:pt-1">
+                      Rapport
+                    </div>
+                    <ul className="space-y-3 text-[13.5px] leading-[1.68] text-[#1F1D1A]">
+                      {brief.rapportHooks.map((hook, i) => (
+                        <li key={i} className="flex items-start gap-2.5">
+                          <span className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#C9A45C]" />
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div>
+                              <BriefHighlightText text={hook.text} sources={resolvedSources} />{' '}
+                              <span className="inline-flex align-middle gap-1.5 ml-1">
+                                <ClaimBadge label={hook.label} />
+                                {hook.sourceName &&
+                                  (hook.sourceUrl ? (
+                                    <a
+                                      href={hook.sourceUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#8A6520] hover:underline"
+                                    >
+                                      {hook.sourceName} <ExternalLink className="h-2.5 w-2.5" />
+                                    </a>
+                                  ) : (
+                                    <span className="text-[11px] text-[#787168]">{hook.sourceName}</span>
+                                  ))}
+                              </span>
+                            </div>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {/* OPEN WITH */}
+                <div className="print-avoid-break grid gap-2.5 py-5 md:grid-cols-[148px_1fr] md:gap-6">
+                  <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#14533C] md:pt-1">
+                    Open With
+                  </div>
+                  <div className="text-[14px] sm:text-[14.5px] font-semibold leading-[1.68] text-[#111114] break-words">
+                    &ldquo;<BriefHighlightText text={resolvedBridge.openWith} sources={resolvedSources} />&rdquo;
+                    {resolvedBridge.openWithLabel && (
+                      <span className="ml-2 inline-flex align-middle">
+                        <ClaimBadge label={resolvedBridge.openWithLabel} />
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* THEN ASK */}
+                <div className="print-avoid-break grid gap-2.5 py-5 md:grid-cols-[148px_1fr] md:gap-6">
+                  <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520] md:pt-1">
+                    Then Ask
+                  </div>
+                  <ol className="space-y-3 text-[13.5px] leading-[1.68] text-[#1F1D1A]">
+                    {resolvedBridge.questions.slice(0, 5).map((q, idx) => (
+                      <li key={idx} className="flex items-start gap-2.5">
+                        <span className="mt-0.5 shrink-0 font-bold text-[#8A6520] tabular-nums">
+                          {idx + 1}.
+                        </span>
+                        <div className="min-w-0 flex-1 break-words">
+                          <BriefHighlightText text={q} sources={resolvedSources} />
+                          {resolvedBridge.questionLabels?.[idx] && (
+                            <span className="ml-2 inline-flex align-middle">
+                              <ClaimBadge label={resolvedBridge.questionLabels[idx]} />
+                            </span>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+
+                {/* YOUR PROOF POINT (id="brief-m1-proof") */}
+                {brief.proofPoint && (
+                  <div
+                    id="brief-m1-proof"
+                    className="print-avoid-break scroll-mt-24 grid gap-2.5 py-5 md:grid-cols-[148px_1fr] md:gap-6"
                   >
-                    <div>
-                      <div className="flex items-center gap-1.5 font-display text-base font-bold text-[#1c1013]">
-                        <SearchX className="h-4 w-4 text-[#7c6b65]" />
-                        Searched &amp; Not Found (Anti-Hallucination Log)
+                    <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520] md:pt-2">
+                      Your Proof Point
+                    </div>
+                    <div className="rounded-xl border border-dashed border-[#C9A45C]/70 bg-[#FBF6EA] p-4 sm:p-5 space-y-3 text-[13.5px] leading-[1.68]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-[#5C5750]">
+                          One similar customer, one problem, one result. Bring it ready to tell in 60 seconds.
+                        </span>
+                        <ClaimBadge label={brief.proofPoint.label} />
                       </div>
-                      <p className="text-[11px] text-[#7c6b65]">
-                        Checked in public sources — verify live in discovery
+                      <BriefHighlightText
+                        text={brief.proofPoint.template}
+                        multiline
+                        sources={resolvedSources}
+                        className="font-medium text-[#111114]"
+                      />
+                      {brief.proofPoint.publicExample && (
+                        <div className="rounded-lg border border-[#C9A45C]/30 bg-white/85 px-3.5 py-3 text-[13px] leading-[1.66] text-[#2E2A25]">
+                          <strong className="text-[#8A6520]">What is public: </strong>
+                          <BriefHighlightText text={brief.proofPoint.publicExample} sources={resolvedSources} />
+                          {brief.proofPoint.sourceUrl && (
+                            <>
+                              {' '}
+                              <a
+                                href={brief.proofPoint.sourceUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-0.5 font-semibold text-[#8A6520] hover:underline"
+                              >
+                                Source <ExternalLink className="h-3 w-3" />
+                              </a>
+                            </>
+                          )}
+                        </div>
+                      )}
+                      <p className="text-xs italic text-[#5C5750]">
+                        <BriefHighlightText text={brief.proofPoint.permissionNote} sources={resolvedSources} />
                       </p>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <span className="rounded-md border border-[#e3dace] bg-[#f7f2e9] px-2.5 py-0.5 text-[11px] font-semibold text-[#5c4c47]">
-                        {brief.searchedNotFound.length} gaps
+                  </div>
+                )}
+
+                {/* IF THEY SAY (Objections) */}
+                {brief.objections && brief.objections.length > 0 && (
+                  <div className="grid gap-2.5 py-5 md:grid-cols-[148px_1fr] md:gap-6">
+                    <div className="space-y-1.5 md:pt-1">
+                      <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520]">
+                        If They Say
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setObjectionsOpen((v) => !v)}
+                        className="no-print text-[11px] font-semibold text-[#8A6520] hover:underline cursor-pointer"
+                      >
+                        {objectionsOpen ? `Hide (${brief.objections.length})` : `Show ${brief.objections.length}`}
+                      </button>
+                    </div>
+                    {objectionsOpen ? (
+                      <div className="space-y-4">
+                        {brief.objections.map((obj, idx) => (
+                          <div
+                            key={idx}
+                            className="print-avoid-break space-y-1 border-b border-[#F0EAE0] pb-3.5 last:border-b-0 last:pb-0"
+                          >
+                            <div className="text-[13.5px] sm:text-[14px] font-bold leading-snug text-[#111114]">
+                              <BriefHighlightText text={obj.objection} sources={resolvedSources} />
+                            </div>
+                            <BriefHighlightText
+                              text={obj.response}
+                              multiline
+                              sources={resolvedSources}
+                              className="text-[13.5px] text-[#35312B]"
+                            />
+                            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                              <ClaimBadge label={obj.label} />
+                              {obj.sourceName &&
+                                (obj.sourceUrl ? (
+                                  <a
+                                    href={obj.sourceUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#8A6520] hover:underline"
+                                  >
+                                    {obj.sourceName} <ExternalLink className="h-2.5 w-2.5" />
+                                  </a>
+                                ) : (
+                                  <span className="text-[11px] text-[#787168]">{obj.sourceName}</span>
+                                ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="text-xs italic text-[#736C63]">
+                        {brief.objections.length} sourced objection counters ready — click Show to expand.
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* CLOSE WITH */}
+                <div className="print-avoid-break grid gap-2.5 py-5 md:grid-cols-[148px_1fr] md:gap-6">
+                  <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#14533C] md:pt-1">
+                    Close With
+                  </div>
+                  <div className="text-[13.5px] sm:text-[14px] font-semibold leading-[1.68] text-[#14392B] break-words">
+                    <BriefHighlightText text={resolvedBridge.closeWith} sources={resolvedSources} />
+                    <span className="ml-2 inline-flex align-middle">
+                      <ClaimBadge label="Seller says" />
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          {/* ============================================================
+              CUT-OFF BAND 2 (.rr-band-champagne): 03 The person + 04 What happened this year
+          ============================================================ */}
+          <div className="rr-band-champagne !mt-0 pt-8 pb-8 space-y-6">
+            {/* 03 · THE PERSON YOU ARE MEETING */}
+            <section id="brief-m3" className="glass-card scroll-mt-24 rounded-2xl p-5 sm:p-7 space-y-6">
+              {renderSectionHeader(
+                '03',
+                'The person you are meeting',
+                `Who ${personFirstName} is, where they have come from, and how they will likely want to be treated.`
+              )}
+
+              {/* Identity Header Card (PDF Page 5: Monogram + Name + Role Subtitle + Summary + Title Discrepancy) */}
+              <div className="print-avoid-break rounded-2xl border border-[#E5DEC9] bg-[#FAF8F4] p-5 flex items-start gap-4">
+                <div className="flex h-12 w-12 sm:h-14 sm:w-14 shrink-0 items-center justify-center rounded-full border border-[#C9A45C]/55 bg-[#111114] font-display text-base sm:text-lg font-bold text-[#E6CA8A] shadow-sm">
+                  {personMonogram}
+                </div>
+                <div className="min-w-0 flex-1 space-y-2.5">
+                  <div>
+                    <div className="font-display flex items-center gap-2 text-lg sm:text-xl font-bold text-[#111114]">
+                      <span>{personDisplayName}</span>
+                      <UserCheck className="h-4 w-4 text-[#8A6520] shrink-0" />
+                    </div>
+                    <div className="mt-0.5 text-[13px] font-medium text-[#6B5A3E]">
+                      {personRoleSubtitle}
+                    </div>
+                  </div>
+                  {brief.personProfile?.summary && (
+                    <BriefHighlightText
+                      text={brief.personProfile.summary}
+                      multiline
+                      sources={resolvedSources}
+                      className="text-[13.5px] text-[#1F1D1A]"
+                    />
+                  )}
+                  {brief.personProfile?.titleDiscrepancyNote && (
+                    <div className="flex flex-wrap items-start gap-2 border-t border-[#E5DEC9] pt-2.5 text-[12.5px] leading-[1.6] text-[#6B5018]">
+                      <ClaimBadge label="Assumed" />
+                      <span className="min-w-0 flex-1">
+                        <BriefHighlightText
+                          text={brief.personProfile.titleDiscrepancyNote}
+                          sources={resolvedSources}
+                        />
                       </span>
-                      {searchedNotFoundOpen ? (
-                        <ChevronUp className="h-4 w-4 text-[#541625]" />
-                      ) : (
-                        <ChevronDown className="h-4 w-4 text-[#8c7b74]" />
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {brief.personProfile && (
+                <>
+                  {/* Where they have come from — Structured Dated Career Timeline (PDF Page 5) */}
+                  {(brief.personProfile.careerTimeline?.length ||
+                    brief.personProfile.careerHighlights.length > 0) && (
+                    <div className="space-y-3">
+                      <h4 className="font-display text-base font-bold text-[#111114]">
+                        Where they have come from
+                      </h4>
+                      <div className="relative space-y-3.5 pl-6 before:absolute before:bottom-3 before:left-[7px] before:top-3 before:w-[2px] before:bg-gradient-to-b before:from-[#C9A45C]/55 before:via-[#C9A45C]/70 before:to-[#C9A45C]">
+                        {brief.personProfile.careerTimeline &&
+                        brief.personProfile.careerTimeline.length > 0
+                          ? brief.personProfile.careerTimeline.map((ms, i, arr) => {
+                              const isRecent = i >= arr.length - 2;
+                              return (
+                                <div key={i} className="print-avoid-break relative text-[13.5px] leading-[1.68] text-[#1F1D1A]">
+                                  <span
+                                    aria-hidden="true"
+                                    className={`absolute -left-[24px] top-1.5 h-3.5 w-3.5 rounded-full ${
+                                      isRecent
+                                        ? 'bg-[#C9A45C] ring-4 ring-[#C9A45C]/20'
+                                        : 'border-2 border-[#C9A45C] bg-white'
+                                    }`}
+                                  />
+                                  <div>
+                                    <span className="mr-2 inline-block rounded bg-[#FBF5E8] border border-[#C9A45C]/45 px-1.5 py-0.5 text-[10.5px] font-bold uppercase tracking-[0.1em] text-[#8A6520] align-baseline">
+                                      {ms.period}
+                                    </span>
+                                    <BriefHighlightText text={ms.detail} sources={resolvedSources} />
+                                    {(ms.label || ms.sourceName) && (
+                                      <span className="ml-2 inline-flex flex-wrap items-center gap-1.5 align-middle">
+                                        {ms.label && <ClaimBadge label={ms.label} />}
+                                        {ms.sourceName &&
+                                          (ms.sourceUrl ? (
+                                            <a
+                                              href={ms.sourceUrl}
+                                              target="_blank"
+                                              rel="noreferrer"
+                                              className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#8A6520] hover:underline"
+                                            >
+                                              {ms.sourceName} <ExternalLink className="h-2.5 w-2.5" />
+                                            </a>
+                                          ) : (
+                                            <span className="text-[11px] text-[#787168]">{ms.sourceName}</span>
+                                          ))}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })
+                          : brief.personProfile.careerHighlights.map((item, i, arr) => {
+                              const isRecent = i >= arr.length - 2;
+                              return (
+                                <div key={i} className="print-avoid-break relative text-[13.5px] leading-[1.68] text-[#1F1D1A]">
+                                  <span
+                                    aria-hidden="true"
+                                    className={`absolute -left-[24px] top-1.5 h-3.5 w-3.5 rounded-full ${
+                                      isRecent
+                                        ? 'bg-[#C9A45C] ring-4 ring-[#C9A45C]/20'
+                                        : 'border-2 border-[#C9A45C] bg-white'
+                                    }`}
+                                  />
+                                  <BriefHighlightText text={item} sources={resolvedSources} />
+                                </div>
+                              );
+                            })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* NOT NEW IN ROLE Callout Box (PDF Page 5) */}
+                  {brief.personProfile.tenureWarning && (
+                    <div className="print-avoid-break rounded-xl border border-[#C9A45C]/45 bg-[#FBF6EA] p-4 sm:p-5 space-y-2">
+                      <div className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#8A6520]">
+                        {brief.personProfile.tenureHeading || 'Not New in Role'}
+                      </div>
+                      <BriefHighlightText
+                        text={brief.personProfile.tenureWarning}
+                        multiline
+                        sources={resolvedSources}
+                        className="text-[13.5px] text-[#18171B]"
+                      />
+                    </div>
+                  )}
+
+                  {/* What they are known for: 2-Column TRACK RECORD & PUBLIC VOICE (PDF Page 5) */}
+                  {(brief.personProfile.trackRecord || brief.personProfile.publicVoice) && (
+                    <div className="space-y-3">
+                      <h4 className="font-display text-base font-bold text-[#111114]">
+                        What they are known for
+                      </h4>
+                      <div className="grid gap-3.5 md:grid-cols-2">
+                        {brief.personProfile.trackRecord && (
+                          <div className="print-avoid-break rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] p-4 sm:p-5 space-y-1.5">
+                            <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520]">
+                              Track Record
+                            </div>
+                            <BriefHighlightText
+                              text={brief.personProfile.trackRecord}
+                              multiline
+                              sources={resolvedSources}
+                              className="text-[13.5px] text-[#2E2A25]"
+                            />
+                          </div>
+                        )}
+                        {brief.personProfile.publicVoice && (
+                          <div className="print-avoid-break rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] p-4 sm:p-5 space-y-1.5">
+                            <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520]">
+                              Public Voice
+                            </div>
+                            <BriefHighlightText
+                              text={brief.personProfile.publicVoice}
+                              multiline
+                              sources={resolvedSources}
+                              className="text-[13.5px] text-[#2E2A25]"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* IN THEIR OWN WORDS (PDF Page 5) */}
+                  <div className="print-avoid-break rounded-xl border border-[#C9A45C]/40 bg-[#FAF6EC] p-4 sm:p-5 space-y-2.5">
+                    <div className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#8A6520]">
+                      In Their Own Words
+                    </div>
+                    {brief.personProfile.inTheirOwnWords ? (
+                      <>
+                        <BriefHighlightText
+                          text={`"${brief.personProfile.inTheirOwnWords}"`}
+                          multiline
+                          sources={resolvedSources}
+                          className="font-display text-[15px] sm:text-[16px] italic text-[#111114]"
+                        />
+                        {brief.personProfile.inTheirOwnWordsSource && (
+                          <div className="text-xs font-semibold text-[#8A6520]">
+                            — {brief.personProfile.inTheirOwnWordsSource}
+                          </div>
+                        )}
+                        {brief.personProfile.inTheirOwnWordsCoaching && (
+                          <div className="border-t border-[#C9A45C]/25 pt-2.5">
+                            <BriefHighlightText
+                              text={brief.personProfile.inTheirOwnWordsCoaching}
+                              multiline
+                              sources={resolvedSources}
+                              className="text-[13px] font-medium text-[#3D3529]"
+                            />
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <BriefHighlightText
+                        text={
+                          brief.personProfile.inTheirOwnWordsCoaching ||
+                          'No direct verbatim public quote was located in Exa primary sources — mirror ==their exact words== from the first 10 minutes instead of pitching slides.'
+                        }
+                        multiline
+                        sources={resolvedSources}
+                        className="text-[13.5px] text-[#3D3529]"
+                      />
+                    )}
+                  </div>
+
+                  {/* Likely persona: 6 Trait Cards (PDF Page 6) */}
+                  {brief.personProfile.traits.length > 0 && (
+                    <div className="space-y-3">
+                      <div className="flex items-center gap-2">
+                        <h4 className="font-display text-base font-bold text-[#111114]">
+                          Likely persona
+                        </h4>
+                        <ClaimBadge label="Assumed" />
+                      </div>
+                      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                        {brief.personProfile.traits.map((tr, i) => (
+                          <div
+                            key={i}
+                            className="print-avoid-break rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] p-4 space-y-1.5"
+                          >
+                            <div className="text-[13.5px] font-bold text-[#111114]">{tr.title}</div>
+                            <p className="text-[13px] leading-[1.64] text-[#4A4640]">
+                              <BriefHighlightText text={tr.detail} sources={resolvedSources} />
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* How to treat them: 4-Quadrant DO / DO NOT / BEFORE YOU GO IN: VERIFY / DO NOT RAISE */}
+              <div className="space-y-3 border-t border-[#E5DEC9] pt-5">
+                <h4 className="font-display text-base font-bold text-[#111114]">
+                  How to treat them
+                </h4>
+                {renderHowToTreatThemGrid(false)}
+              </div>
+            </section>
+
+            {/* 04 · WHAT HAPPENED THIS YEAR */}
+            {brief.yearTimeline && brief.yearTimeline.length > 0 && (
+              <section id="brief-m4" className="glass-card scroll-mt-24 rounded-2xl p-5 sm:p-7 space-y-5">
+                {renderSectionHeader(
+                  '04',
+                  'What happened this year',
+                  <BriefHighlightText
+                    text={
+                      brief.yearTimelineHygieneCheck ||
+                      'No public cyber incident, regulator action, or change of technology leadership was found in the last 12 months.'
+                    }
+                    sources={resolvedSources}
+                  />
+                )}
+
+                <div className="relative space-y-4 pl-6 before:absolute before:bottom-3 before:left-[7px] before:top-3 before:w-[2px] before:bg-gradient-to-b before:from-[#C9A45C] before:via-[#C9A45C]/45 before:to-transparent">
+                  {brief.yearTimeline.map((item, idx) => (
+                    <div
+                      key={idx}
+                      className="print-avoid-break relative rounded-xl border border-[#E5DEC9] bg-[#FCFBF8] p-4 space-y-2"
+                    >
+                      {/* Solid gold dot for isMajor vs hollow gold ring for standard events (PDF pp. 6–7) */}
+                      <span
+                        aria-hidden="true"
+                        className={`absolute -left-[24px] top-5 h-3.5 w-3.5 rounded-full ${
+                          item.isMajor
+                            ? 'bg-[#C9A45C] ring-4 ring-[#C9A45C]/25'
+                            : 'border-2 border-[#C9A45C] bg-white'
+                        }`}
+                      />
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span
+                          className={`rounded-md px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider tabular-nums ${
+                            item.isMajor
+                              ? 'bg-[#111114] text-[#E6CA8A]'
+                              : 'border border-[#C9A45C]/45 bg-[#FBF5E8] text-[#8A6520]'
+                          }`}
+                        >
+                          {item.date}
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <ClaimBadge label={item.label} />
+                          <SourceTypeBadge sourceType={item.sourceType} />
+                          {item.sourceName &&
+                            (item.sourceUrl ? (
+                              <a
+                                href={item.sourceUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#8A6520] hover:underline"
+                              >
+                                {item.sourceName} <ExternalLink className="h-2.5 w-2.5" />
+                              </a>
+                            ) : (
+                              <span className="text-[11px] text-[#787168]">{item.sourceName}</span>
+                            ))}
+                        </div>
+                      </div>
+                      <BriefHighlightText
+                        text={item.event}
+                        multiline
+                        sources={resolvedSources}
+                        className="text-[13.5px] text-[#18171B]"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
+
+          {/* ============================================================
+              CUT-OFF BAND 3 (.rr-band-white): 05 Account in five answers + 06 Our point of view
+          ============================================================ */}
+          <div className="rr-band-white !mt-0 pt-8 pb-8 space-y-6">
+            {/* 05 · THE ACCOUNT IN FIVE ANSWERS */}
+            {(brief.fiveAnswers?.length || brief.techEstate?.tiles?.length) && (
+              <section id="brief-m5" className="glass-card scroll-mt-24 rounded-2xl p-5 sm:p-7 space-y-6">
+                {renderSectionHeader('05', 'The account in five answers')}
+
+                {renderCompanyCheckStrip()}
+
+                {/* 5 Numbered Q&A Cards (PDF Pages 7–8) */}
+                {brief.fiveAnswers && brief.fiveAnswers.length > 0 && (
+                  <div className="space-y-3.5">
+                    {brief.fiveAnswers.map((item, idx) => (
+                      <div
+                        key={idx}
+                        className="print-avoid-break rounded-xl border border-[#E5DEC9] bg-[#FCFBF8] p-4 sm:p-5 flex items-start gap-3.5"
+                      >
+                        <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#C9A45C]/50 bg-[#111114] text-xs font-bold text-[#E6CA8A]">
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0 flex-1 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h4 className="font-display text-[15px] sm:text-base font-bold text-[#111114]">
+                              {stripLeadingNumber(item.question)}
+                            </h4>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <ClaimBadge label={item.label} />
+                              {item.sourceName &&
+                                (item.sourceUrl ? (
+                                  <a
+                                    href={item.sourceUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#8A6520] hover:underline"
+                                  >
+                                    {item.sourceName} <ExternalLink className="h-2.5 w-2.5" />
+                                  </a>
+                                ) : (
+                                  <span className="text-[11px] text-[#787168]">{item.sourceName}</span>
+                                ))}
+                            </div>
+                          </div>
+                          <BriefHighlightText
+                            text={item.answer}
+                            multiline
+                            sources={resolvedSources}
+                            className="text-[13.5px] text-[#2E2A25]"
+                          />
+                          {item.implication && (
+                            <div className="border-l-2 border-[#C9A45C] pl-3 pt-0.5 space-y-1">
+                              <BriefHighlightText
+                                text={item.implication}
+                                multiline
+                                sources={resolvedSources}
+                                className="text-[13px] font-medium text-[#5C4618]"
+                              />
+                              {item.implicationLabel && (
+                                <div className="pt-0.5">
+                                  <ClaimBadge label={item.implicationLabel} />
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Their technology, from public sources (PDF Page 8) */}
+                {brief.techEstate && brief.techEstate.tiles.length > 0 && (
+                  <div className="space-y-4 border-t border-[#E5DEC9] pt-5">
+                    <div className="flex items-center gap-2">
+                      <Cpu className="h-4 w-4 text-[#8A6520]" />
+                      <h4 className="font-display text-base sm:text-lg font-bold text-[#111114]">
+                        Their technology, from public sources
+                      </h4>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      {brief.techEstate.tiles.map((tile, i) => (
+                        <div
+                          key={i}
+                          className="print-avoid-break rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] p-4 space-y-2 flex flex-col justify-between"
+                        >
+                          <div className="space-y-2">
+                            <div className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#8A6520]">
+                              {tile.category}
+                            </div>
+                            <p className="text-[13px] leading-[1.64] text-[#2E2A25]">
+                              <BriefHighlightText text={tile.detail} sources={resolvedSources} />
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                            <ClaimBadge label={tile.label} />
+                            {tile.sourceName &&
+                              (tile.sourceUrl ? (
+                                <a
+                                  href={tile.sourceUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#8A6520] hover:underline"
+                                >
+                                  {tile.sourceName} <ExternalLink className="h-2.5 w-2.5" />
+                                </a>
+                              ) : (
+                                <span className="text-[10.5px] text-[#787168]">{tile.sourceName}</span>
+                              ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {brief.techEstate.clearOutNote && (
+                      <div className="print-avoid-break rounded-xl border border-[#E5DEC9] bg-[#FAF8F3] px-4 py-3.5 text-[13px] text-[#4A4640]">
+                        <BriefHighlightText
+                          text={brief.techEstate.clearOutNote}
+                          multiline
+                          sources={resolvedSources}
+                        />
+                      </div>
+                    )}
+
+                    <div className="glass-tint-violet print-avoid-break rounded-xl border-[#C9A45C]/40 p-4 sm:p-5 text-[13.5px] text-[#111114]">
+                      <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520] mb-1">
+                        What it means for you
+                      </div>
+                      <BriefHighlightText
+                        text={brief.techEstate.whatItMeansForYou}
+                        multiline
+                        sources={resolvedSources}
+                      />
+                    </div>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* 06 · OUR POINT OF VIEW */}
+            {(brief.pointOfView || (brief.mappingRows && brief.mappingRows.length > 0)) && (
+              <section id="brief-m6" className="glass-card scroll-mt-24 rounded-2xl p-5 sm:p-7 space-y-6">
+                {renderSectionHeader(
+                  '06',
+                  'Our point of view',
+                  `It sits where three things meet: what ${account.name}'s leaders want, what the numbers allow, and where ${sellerProfile.companyName} fits.`,
+                  <Compass className="h-5 w-5 text-[#8A6520] hidden sm:block" />
+                )}
+
+                {brief.pointOfView && (
+                  <div className="space-y-4">
+                    {/* 3 Editorial Pillars: WHAT THEY WANT · WHAT THE NUMBERS ALLOW · WHERE YOU FIT */}
+                    <div className="grid gap-3.5 md:grid-cols-3">
+                      <div className="print-avoid-break rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] p-4 sm:p-5 space-y-2">
+                        <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520]">
+                          What They Want
+                        </div>
+                        <BriefHighlightText
+                          text={brief.pointOfView.whatTheyWant}
+                          multiline
+                          sources={resolvedSources}
+                          className="text-[13.5px] text-[#18171B]"
+                        />
+                      </div>
+                      <div className="print-avoid-break rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] p-4 sm:p-5 space-y-2">
+                        <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520]">
+                          What the Numbers Allow
+                        </div>
+                        <BriefHighlightText
+                          text={brief.pointOfView.whatNumbersAllow}
+                          multiline
+                          sources={resolvedSources}
+                          className="text-[13.5px] text-[#18171B]"
+                        />
+                      </div>
+                      <div className="print-avoid-break rounded-xl border border-[#14533C]/22 bg-[#F2F8F5] p-4 sm:p-5 space-y-2">
+                        <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#14533C]">
+                          Where You Fit
+                        </div>
+                        <BriefHighlightText
+                          text={brief.pointOfView.whereYouFit}
+                          multiline
+                          sources={resolvedSources}
+                          className="text-[13.5px] text-[#18171B]"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Obsidian OUR POINT OF VIEW & TEST IT (PDF Page 9) */}
+                    <div className="claret-velvet-hero print-avoid-break rounded-2xl p-5 sm:p-6 text-[#FAF8F4] space-y-4">
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#E6CA8A]">
+                            Our Point of View
+                          </span>
+                          <ClaimBadge label="Hypothesis" />
+                        </div>
+                        <BriefHighlightText
+                          text={brief.pointOfView.thesis}
+                          dark
+                          multiline
+                          sources={resolvedSources}
+                          className="font-display text-[15px] sm:text-[17px] font-medium text-[#FAF8F4]"
+                        />
+                      </div>
+                      <div className="rounded-xl border border-[#C9A45C]/40 bg-black/45 px-4 py-3.5 space-y-1">
+                        <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#E6CA8A]">
+                          Test It
+                        </div>
+                        <p className="text-[13.5px] sm:text-[14.5px] font-semibold leading-[1.66] text-[#FAF8F4]">
+                          <BriefHighlightText text={brief.pointOfView.testQuestion} dark sources={resolvedSources} />
+                        </p>
+                      </div>
+                    </div>
+
+                    {brief.pointOfView.fallbackPivot && (
+                      <div className="print-avoid-break rounded-xl border border-[#E5DEC9] bg-[#FAF8F3] px-4 py-3.5 text-[13px] text-[#4A4640]">
+                        <span className="font-bold text-[#111114]">Fallback pivot: </span>
+                        <BriefHighlightText
+                          text={brief.pointOfView.fallbackPivot}
+                          sources={resolvedSources}
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* From the CEO's goals to your questions — Clean 3-Row 5-Column Table (PDF Pages 9–10) */}
+                {brief.mappingRows && brief.mappingRows.length > 0 && (
+                  <div className="space-y-3 border-t border-[#E5DEC9] pt-5">
+                    <div>
+                      <h4 className="font-display text-base sm:text-lg font-bold text-[#111114]">
+                        From the CEO&apos;s goals to your questions
+                      </h4>
+                      <p className="mt-0.5 text-[13px] text-[#5C5750]">
+                        What leadership wants, followed down to {personFirstName}, their likely problem, where you fit, and the question that tests it.
+                      </p>
+                    </div>
+
+                    <div className="overflow-x-auto rounded-xl border border-[#E5DEC9] bg-white">
+                      <table className="w-full min-w-[720px] border-collapse text-left text-[12.5px] leading-[1.6]">
+                        <thead>
+                          <tr className="border-b border-[#E5DEC9] bg-[#FAF7F0] text-[10px] font-bold uppercase tracking-[0.14em] text-[#736C63]">
+                            <th className="px-4 py-3 w-[20%]">CEO Goal</th>
+                            <th className="px-4 py-3 w-[19%]">Buyer Priority</th>
+                            <th className="px-4 py-3 w-[21%]">Likely Problem</th>
+                            <th className="px-4 py-3 w-[19%]">Where You Fit</th>
+                            <th className="px-4 py-3 w-[21%]">Question to Test It</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#EFEAE0]">
+                          {brief.mappingRows.map((row, idx) => (
+                            <tr key={idx} className="print-avoid-break align-top hover:bg-[#FCFBF8]">
+                              <td className="px-4 py-4 space-y-2">
+                                <div className="flex items-start gap-2">
+                                  <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#111114] text-[10px] font-bold text-[#E6CA8A]">
+                                    {idx + 1}
+                                  </span>
+                                  <span className="font-bold text-[#111114]">
+                                    <BriefHighlightText text={row.companyGoal} sources={resolvedSources} />
+                                  </span>
+                                </div>
+                                <div className="pl-7">
+                                  <ClaimBadge label={row.goalLabel} />
+                                </div>
+                              </td>
+                              <td className="px-4 py-4 space-y-2 text-[#2E2A25]">
+                                <div>
+                                  <BriefHighlightText text={row.personaPriority} sources={resolvedSources} />
+                                </div>
+                                {row.personaPriorityLabel && (
+                                  <div>
+                                    <ClaimBadge label={row.personaPriorityLabel} />
+                                  </div>
+                                )}
+                              </td>
+                              <td className="px-4 py-4 space-y-2 text-[#2E2A25]">
+                                <div>
+                                  <BriefHighlightText text={row.likelyProblem} sources={resolvedSources} />
+                                </div>
+                                {row.likelyProblemLabel && (
+                                  <div>
+                                    <ClaimBadge label={row.likelyProblemLabel} />
+                                  </div>
+                                )}
+                              </td>
+                              <td className="px-4 py-4 text-[#14392B]">
+                                <BriefHighlightText text={row.whereYouFit} sources={resolvedSources} />
+                              </td>
+                              <td className="px-4 py-4 bg-[#FCF9F1] font-semibold text-[#111114]">
+                                &ldquo;<BriefHighlightText text={row.questionToTest} sources={resolvedSources} />&rdquo;
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <p className="text-[12.5px] font-medium italic text-[#5C5750]">
+                      {brief.pointOfView?.mappingCue ||
+                        'Bring row 1 to the meeting. Keep rows 2 and 3 for when they open the door.'}
+                    </p>
+                  </div>
+                )}
+              </section>
+            )}
+          </div>
+
+          {/* ============================================================
+              CUT-OFF BAND 4 (.rr-band-champagne): 07 Who decides + 08 After the meeting + Sources
+          ============================================================ */}
+          <div className="rr-band-champagne !mt-0 pt-8 pb-10 space-y-6">
+            {/* 07 · WHO DECIDES */}
+            <section id="brief-m7" className="glass-card scroll-mt-24 rounded-2xl p-5 sm:p-7 space-y-6">
+              {renderSectionHeader(
+                '07',
+                'Who decides',
+                'Buying committee, sponsor path, and what they could choose instead.',
+                <Users className="h-5 w-5 text-[#8A6520] hidden sm:block" />
+              )}
+
+              {/* Buying Committee Table (PDF Page 10) */}
+              {brief.decisionMakers && brief.decisionMakers.length > 0 && (
+                <div className="overflow-x-auto rounded-xl border border-[#E5DEC9] bg-white">
+                  <table className="w-full min-w-[600px] border-collapse text-left text-[13px] leading-[1.64]">
+                    <thead>
+                      <tr className="border-b border-[#E5DEC9] bg-[#FAF7F0] text-[10px] font-bold uppercase tracking-[0.14em] text-[#736C63]">
+                        <th className="px-4 py-3 w-[30%]">Person</th>
+                        <th className="px-4 py-3 w-[50%]">Role in the Decision</th>
+                        <th className="px-4 py-3 w-[20%]">Evidence</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#EFEAE0]">
+                      {brief.decisionMakers.map((dm, idx) => (
+                        <tr key={idx} className="print-avoid-break align-top hover:bg-[#FCFBF8]">
+                          <td className="px-4 py-3.5 space-y-0.5">
+                            <div className="font-bold text-[#111114]">{dm.name}</div>
+                            <div className="text-[12px] text-[#4A4640]">
+                              {cleanStakeholderTitle(dm.title, dm.statusNote)}
+                            </div>
+                            {dm.statusNote && (
+                              <div className="text-[11px] font-semibold text-[#8A6520]">
+                                {dm.statusNote}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5 text-[#2E2A25]">
+                            <BriefHighlightText
+                              text={dm.roleInDecision}
+                              multiline
+                              sources={resolvedSources}
+                            />
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <ClaimBadge label={dm.label} />
+                              {dm.sourceName &&
+                                (dm.sourceUrl ? (
+                                  <a
+                                    href={dm.sourceUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#8A6520] hover:underline"
+                                  >
+                                    {dm.sourceName} <ExternalLink className="h-2.5 w-2.5" />
+                                  </a>
+                                ) : (
+                                  <span className="text-[11px] text-[#787168]">{dm.sourceName}</span>
+                                ))}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* Who else to reach — Ordered Sponsor-Path List (PDF Pages 10–11) */}
+              {brief.whoElseToReach && brief.whoElseToReach.length > 0 && (
+                <div className="space-y-3 border-t border-[#E5DEC9] pt-5">
+                  <div>
+                    <h4 className="font-display text-base font-bold text-[#111114]">
+                      Who else to reach
+                    </h4>
+                    <p className="mt-0.5 text-[13px] text-[#5C5750]">
+                      Keep {personFirstName} as your sponsor and do not go around them. Open these threads with their help, in this order.
+                    </p>
+                  </div>
+                  <div className="space-y-2.5">
+                    {brief.whoElseToReach.map((w, idx) => (
+                      <div
+                        key={idx}
+                        className="print-avoid-break flex items-start gap-3.5 rounded-xl border border-[#E5DEC9] bg-[#FCFBF8] px-4 py-3.5"
+                      >
+                        <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#C9A45C]/45 bg-[#111114] text-xs font-bold text-[#E6CA8A]">
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[13.5px] font-bold text-[#111114]">{w.role}</span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <ClaimBadge label={w.label} />
+                              {w.sourceUrl && (
+                                <a
+                                  href={w.sourceUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#8A6520] hover:underline"
+                                >
+                                  Source <ExternalLink className="h-2.5 w-2.5" />
+                                </a>
+                              )}
+                            </div>
+                          </div>
+                          <p className="text-[13px] leading-[1.64] text-[#4A4640]">
+                            <BriefHighlightText text={w.reason} sources={resolvedSources} />
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Dark Obsidian ASK [NAME] Verbatim Referral Box (PDF Page 11) */}
+              {brief.whoElseToReachReferralAsk && (
+                <div className="claret-velvet-hero print-avoid-break rounded-xl px-5 py-4 text-[#FAF8F4]">
+                  <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#E6CA8A]">
+                    Ask {personFirstName}
+                  </div>
+                  <p className="font-display mt-1.5 text-[14.5px] sm:text-[15.5px] font-medium leading-[1.62] text-[#FAF8F4]">
+                    <BriefHighlightText text={brief.whoElseToReachReferralAsk} dark sources={resolvedSources} />
+                  </p>
+                </div>
+              )}
+
+              {/* What they could choose instead — Competitive Alternatives */}
+              {brief.alternatives && brief.alternatives.length > 0 && (
+                <div className="space-y-3 border-t border-[#E5DEC9] pt-5">
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-display text-base font-bold text-[#111114]">
+                      What they could choose instead
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={() => setAlternativesOpen((v) => !v)}
+                      className="no-print text-xs font-semibold text-[#8A6520] hover:underline cursor-pointer"
+                    >
+                      {alternativesOpen ? 'Hide' : `Show ${brief.alternatives.length}`}
+                    </button>
+                  </div>
+                  {alternativesOpen && (
+                    <div className="grid gap-3 md:grid-cols-2">
+                      {brief.alternatives.map((alt) => (
+                        <div
+                          key={alt.name}
+                          className="print-avoid-break rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] p-4 text-[13px] leading-[1.64] space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-[#111114]">{alt.name}</span>
+                            <ClaimBadge label={alt.label} />
+                          </div>
+                          <p className="text-[#4A4640]">
+                            <strong className="text-[#111114]">Why them:</strong>{' '}
+                            <BriefHighlightText text={alt.whyThem} sources={resolvedSources} />
+                          </p>
+                          <p className="text-[#14533C]">
+                            <strong>Where you win:</strong>{' '}
+                            <BriefHighlightText text={alt.whereYouWin} sources={resolvedSources} />
+                          </p>
+                          <p className="text-[#8A6520]">
+                            <strong>At risk:</strong>{' '}
+                            <BriefHighlightText text={alt.whereAtRisk} sources={resolvedSources} />
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+
+            {/* 08 · AFTER THE MEETING: IS THERE A DEAL? (PDF Page 11) */}
+            {brief.postMeetingCheck && (
+              <section id="brief-m8" className="glass-card scroll-mt-24 rounded-2xl p-5 sm:p-7 space-y-5">
+                {renderSectionHeader(
+                  '08',
+                  'After the meeting: is there a deal?',
+                  'Fill this in within an hour of leaving. Three answers decide whether to pursue.'
+                )}
+
+                <div className="space-y-3 print-avoid-break">
+                  <div className="rounded-xl border border-[#E5DEC9] bg-[#FCFBF8] p-4 sm:p-5 space-y-2">
+                    <div className="text-[14px] font-bold text-[#111114]">
+                      1. The pain, in their words
+                    </div>
+                    <BriefHighlightText
+                      text={brief.postMeetingCheck.painPrompt}
+                      multiline
+                      sources={resolvedSources}
+                      className="text-[13px] text-[#4A4640]"
+                    />
+                    <div aria-hidden="true" className="pt-2 border-b border-dashed border-[#D8CEBC]" />
+                  </div>
+
+                  <div className="rounded-xl border border-[#E5DEC9] bg-[#FCFBF8] p-4 sm:p-5 space-y-2">
+                    <div className="text-[14px] font-bold text-[#111114]">
+                      2. Who owns the budget and who signs
+                    </div>
+                    <BriefHighlightText
+                      text={brief.postMeetingCheck.budgetPrompt}
+                      multiline
+                      sources={resolvedSources}
+                      className="text-[13px] text-[#4A4640]"
+                    />
+                    <div aria-hidden="true" className="pt-2 border-b border-dashed border-[#D8CEBC]" />
+                  </div>
+
+                  <div className="rounded-xl border border-[#E5DEC9] bg-[#FCFBF8] p-4 sm:p-5 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-[14px] font-bold text-[#111114]">3. When it lands</div>
+                      {brief.postMeetingCheck.timingLabel && (
+                        <ClaimBadge label={brief.postMeetingCheck.timingLabel} />
                       )}
                     </div>
-                  </button>
+                    <BriefHighlightText
+                      text={brief.postMeetingCheck.timingPrompt}
+                      multiline
+                      sources={resolvedSources}
+                      className="text-[13px] text-[#4A4640]"
+                    />
+                    <div aria-hidden="true" className="pt-2 border-b border-dashed border-[#D8CEBC]" />
+                  </div>
+                </div>
 
+                {/* Pursue / Nurture / Drop for now Verdict Cards */}
+                <div className="grid gap-3.5 md:grid-cols-3 text-[13px] leading-[1.64]">
+                  <div className="print-avoid-break rounded-xl border border-[#14533C]/25 bg-[#EFF7F3] p-4">
+                    <div className="font-bold text-[#14533C]">Pursue</div>
+                    <p className="mt-1.5 text-[#14392B]">
+                      <BriefHighlightText text={brief.postMeetingCheck.pursueCriteria} sources={resolvedSources} />
+                    </p>
+                  </div>
+                  <div className="print-avoid-break rounded-xl border border-[#C9A45C]/40 bg-[#FBF5E8] p-4">
+                    <div className="font-bold text-[#8A6520]">Nurture</div>
+                    <p className="mt-1.5 text-[#5C4514]">
+                      <BriefHighlightText text={brief.postMeetingCheck.nurtureCriteria} sources={resolvedSources} />
+                    </p>
+                  </div>
+                  <div className="print-avoid-break rounded-xl border border-[#8C2434]/22 bg-[#FDF3F4] p-4">
+                    <div className="font-bold text-[#8C2434]">Drop for now</div>
+                    <p className="mt-1.5 text-[#5C1A25]">
+                      <BriefHighlightText text={brief.postMeetingCheck.dropCriteria} sources={resolvedSources} />
+                    </p>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* SOURCES · EVERY CLAIM, WITH ITS SOURCE (PDF Page 13) */}
+            <section id="brief-sources" className="glass-card scroll-mt-24 rounded-2xl p-5 sm:p-7 space-y-5">
+              <div className="border-b border-[#C9A45C]/30 pb-3.5">
+                <h3 className="font-display flex flex-wrap items-baseline gap-2.5 text-xl sm:text-[23px] font-bold tracking-tight text-[#111114]">
+                  <span className="text-[11.5px] font-bold uppercase tracking-[0.18em] text-[#8A6520]">
+                    Sources
+                  </span>
+                  <span>Every claim, with its source</span>
+                </h3>
+              </div>
+
+              {resolvedSources.length > 0 && (
+                <ol className="space-y-3">
+                  {resolvedSources.map((src) => (
+                    <li
+                      key={src.number + src.url}
+                      id={`source-${src.number}`}
+                      className="print-avoid-break flex items-start gap-2.5 text-[13px] leading-[1.6] border-b border-[#F2ECE1] pb-2.5 last:border-b-0 last:pb-0"
+                    >
+                      <span className="shrink-0 font-bold text-[#8A6520] tabular-nums w-7">
+                        {src.number}.
+                      </span>
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <a
+                            href={src.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-semibold text-[#111114] underline decoration-[#C9A45C]/65 underline-offset-2 hover:text-[#8A6520] break-words"
+                          >
+                            {src.title}
+                          </a>
+                          <span className="text-[#736C63]">· {src.sourceName}</span>
+                          <SourceTypeBadge sourceType={src.sourceType} />
+                          <span className="text-[#736C63]">· {src.publishedDate}</span>
+                        </div>
+                        <a
+                          href={src.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] text-[#8A6520] hover:underline break-all"
+                        >
+                          <span>{src.url}</span>
+                          <ExternalLink className="h-2.5 w-2.5 shrink-0" />
+                        </a>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              )}
+
+              {/* Searched and not found Honesty Log (PDF Pages 13–14) */}
+              {brief.searchedNotFound && brief.searchedNotFound.length > 0 && (
+                <div className="print-avoid-break rounded-xl border border-[#E5DEC9] bg-[#F7F3EA] p-4 sm:p-5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em] text-[#111114]">
+                      <SearchX className="h-4 w-4 text-[#8A6520]" />
+                      Searched and not found
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSearchedNotFoundOpen((v) => !v)}
+                      className="no-print text-[11.5px] font-semibold text-[#8A6520] hover:underline cursor-pointer"
+                    >
+                      {searchedNotFoundOpen ? 'Hide' : 'Show'}
+                    </button>
+                  </div>
                   {searchedNotFoundOpen && (
-                    <div className="animate-glass-in border-t border-[#e3dace] px-5 pb-5 pt-3.5">
-                      <ul className="space-y-2 text-xs text-[#4b3b36]">
+                    <div className="space-y-1.5 text-[12.5px] leading-[1.64] text-[#5C5750]">
+                      <p className="text-[12px] text-[#736C63]">
+                        Directory and contact-database sites were not used as evidence.
+                      </p>
+                      <ul className="space-y-1.5">
                         {brief.searchedNotFound.map((item, i) => (
-                          <li key={i} className="glass-inset rounded-lg p-3">
-                            {item}
+                          <li key={i} className="flex items-start gap-2">
+                            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#B38A3E]" />
+                            <span>
+                              <BriefHighlightText text={item} sources={resolvedSources} />
+                            </span>
                           </li>
                         ))}
                       </ul>
@@ -1128,52 +2756,221 @@ export function AeBriefStep({
                   )}
                 </div>
               )}
-            </div>
-          )}
+            </section>
 
-          <div className="no-print flex justify-end border-t border-[#e3dace] pt-4">
-            <button
-              type="button"
-              onClick={onNextStep}
-              className="btn-claret inline-flex items-center gap-2 rounded-[10px] px-5 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer"
+            {/* Categorized Evidence Log (Interactive Explorer — hidden from PDF print via no-print) */}
+            <section
+              id="brief-evidence-sections"
+              className="glass-card no-print scroll-mt-24 overflow-hidden rounded-2xl !p-0"
             >
-              Next: After the Meeting <ArrowRight className="h-4 w-4" />
-            </button>
+              <button
+                type="button"
+                aria-expanded={claimsEvidenceOpen}
+                onClick={() => setClaimsEvidenceOpen((v) => !v)}
+                className="flex w-full items-center justify-between gap-3 px-5 py-4 sm:px-7 sm:py-5 text-left transition hover:bg-[#FAF8F4]/70 cursor-pointer"
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Layers className="h-4 w-4 text-[#8A6520]" />
+                    <h3 className="font-display text-base sm:text-lg font-bold text-[#111114]">
+                      Categorized Evidence Log ({brief.sections.length} Sections)
+                    </h3>
+                  </div>
+                  <p className="mt-1 text-xs text-[#787168]">
+                    Inspect every individual claim grouped by section with verification label, source category, date, and direct link.
+                  </p>
+                </div>
+                <span className="btn-parchment compact-pill inline-flex shrink-0 items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold">
+                  {claimsEvidenceOpen ? 'Hide Claims' : 'Inspect Claims'}
+                  {claimsEvidenceOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                </span>
+              </button>
+
+              {claimsEvidenceOpen && (
+                <div className="animate-accordion space-y-2.5 border-t border-[#DFD8CC] p-4 sm:p-6">
+                  {brief.sections.map((sec) => {
+                    const isSectionOpen = Boolean(expandedSections[sec.id]);
+                    return (
+                      <div
+                        key={sec.id}
+                        id={sec.id}
+                        className={`rounded-xl border border-[#DFD8CC] bg-[#FAF8F4]/90 overflow-hidden transition ${
+                          isSectionOpen ? 'ring-1 ring-[#C9A45C]/35 border-[#C9A45C]/45' : ''
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          aria-expanded={isSectionOpen}
+                          onClick={() => toggleSection(sec.id)}
+                          className="flex w-full items-center justify-between gap-2.5 px-4 py-3 text-left transition hover:bg-white/70 cursor-pointer"
+                        >
+                          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                            <span
+                              className={`compact-pill inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-xs font-bold ${
+                                isSectionOpen
+                                  ? 'bg-[#18171B] text-[#E6CA8A]'
+                                  : 'border border-[#C9A45C]/35 bg-[#FBF5E8] text-[#8A6520]'
+                              }`}
+                            >
+                              {sec.number}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <div className="font-display text-sm font-bold text-[#111114] truncate">{sec.title}</div>
+                              <div className="text-[11px] text-[#787168] truncate">
+                                {stripHighlightMarkup(sec.summary)}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <span className="rounded-md border border-[#DFD8CC] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#5C5750]">
+                              {sec.claims.length} {sec.claims.length === 1 ? 'claim' : 'claims'}
+                            </span>
+                            {isSectionOpen ? (
+                              <ChevronUp className="h-4 w-4 text-[#8A6520]" />
+                            ) : (
+                              <ChevronDown className="h-4 w-4 text-[#787168]" />
+                            )}
+                          </div>
+                        </button>
+
+                        {isSectionOpen && (
+                          <div className="space-y-2.5 border-t border-[#DFD8CC] p-4">
+                            {sec.claims.map((claim) => {
+                              const isOpen = !!expandedClaims[claim.id];
+                              return (
+                                <div key={claim.id} className="glass-inset min-w-0 rounded-xl p-3.5">
+                                  <div className="flex flex-wrap items-start justify-between gap-2">
+                                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                                      <ClaimBadge label={claim.label} />
+                                      <SourceTypeBadge sourceType={claim.sourceType} />
+                                      {claim.sourceName &&
+                                        (claim.sourceUrl ? (
+                                          <a
+                                            href={claim.sourceUrl}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="inline-flex min-w-0 max-w-full items-center gap-1 text-[11px] font-semibold text-[#8A6520] hover:text-[#111114] hover:underline break-words"
+                                          >
+                                            <span className="break-words">
+                                              {claim.sourceName} {claim.sourceDate ? `(${claim.sourceDate})` : ''}
+                                            </span>
+                                            <ExternalLink className="h-3 w-3 shrink-0" />
+                                          </a>
+                                        ) : (
+                                          <span className="min-w-0 break-words text-[11px] font-medium text-[#787168]">
+                                            {claim.sourceName} {claim.sourceDate ? `(${claim.sourceDate})` : ''}
+                                          </span>
+                                        ))}
+                                    </div>
+                                    {claim.moreDetail && (
+                                      <button
+                                        type="button"
+                                        onClick={() => toggleClaimDetail(claim.id)}
+                                        className="compact-pill shrink-0 inline-flex items-center gap-1 rounded-md border border-[#DFD8CC] bg-[#FAF8F4] px-2 py-0.5 text-[11px] font-semibold text-[#5C5750] hover:border-[#C9A45C]/45 hover:text-[#8A6520] cursor-pointer"
+                                      >
+                                        More {isOpen ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                                      </button>
+                                    )}
+                                  </div>
+
+                                  <div className="mt-2">
+                                    <BriefHighlightText
+                                      text={claim.text}
+                                      multiline
+                                      sources={resolvedSources}
+                                      className="text-[13px] text-[#111114]"
+                                    />
+                                  </div>
+
+                                  {isOpen && claim.moreDetail && (
+                                    <div className="mt-2 rounded-lg border border-[#C9A45C]/28 bg-[#FAF8F4] p-3 text-xs text-[#5C5750] break-words">
+                                      <BriefHighlightText text={claim.moreDetail} multiline sources={resolvedSources} />
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            <div className="no-print flex flex-wrap items-center justify-between gap-2.5 border-t border-[#D8CEBC] pt-5">
+              <button
+                type="button"
+                onClick={() => setViewMode('light')}
+                className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2.5 text-xs font-semibold text-[#111114] cursor-pointer"
+              >
+                <Zap className="h-3.5 w-3.5 text-[#8A6520]" />
+                Back to 60-Sec Brief
+              </button>
+              <button
+                type="button"
+                onClick={onNextStep}
+                className="btn-claret inline-flex items-center gap-2 rounded-[10px] px-5 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer"
+              >
+                Next: After Meeting <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         </div>
       )}
 
-      {/* 3-Row Strategy-to-Question Mapping Modal ("How the mapping works") */}
+      {/* 3-Row Strategy-to-Question Mapping Modal ("From the CEO's goals to your questions") */}
       <GlassModal
         open={mappingOpen}
         onClose={() => setMappingOpen(false)}
-        title={`How the Mapping Works — ${account.name}`}
+        title={`From the CEO's Goals to Your Questions — ${account.name}`}
         subtitle="Three rows is the rule: maps public company goals to the executive's priority, likely problem, your fit, and the exact question to test."
       >
         <div className="max-h-[65vh] space-y-3 overflow-y-auto pr-1">
           {(brief.mappingRows || []).map((row, idx) => (
-            <div key={idx} className="glass-inset rounded-xl p-4 text-xs space-y-2">
+            <div key={idx} className="glass-inset rounded-xl p-4 text-xs space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-[#541625]">Row {idx + 1} · Public Goal</span>
+                <span className="font-bold text-[#8A6520]">Row {idx + 1} · CEO Goal</span>
                 <ClaimBadge label={row.goalLabel} />
               </div>
-              <p className="text-sm font-semibold text-[#1c1013]">{row.companyGoal}</p>
-              <div className="grid gap-2 pt-1 sm:grid-cols-2">
-                <div className="rounded-lg border border-[#e3dace] bg-[#fffdf9] p-2.5">
-                  <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#7c6b65]">Executive Priority</div>
-                  <p className="mt-0.5 text-[#3a282d]">{row.personaPriority}</p>
+              <p className="text-sm font-semibold leading-relaxed text-[#111114]">
+                <BriefHighlightText text={row.companyGoal} sources={resolvedSources} />
+              </p>
+              <div className="grid gap-2.5 pt-1 sm:grid-cols-2">
+                <div className="rounded-lg border border-[#DFD8CC] bg-[#FAF8F4] p-3 space-y-1">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#787168]">
+                      Buyer Priority
+                    </span>
+                    {row.personaPriorityLabel && <ClaimBadge label={row.personaPriorityLabel} />}
+                  </div>
+                  <p className="leading-relaxed text-[#18171B]">
+                    <BriefHighlightText text={row.personaPriority} sources={resolvedSources} />
+                  </p>
                 </div>
-                <div className="rounded-lg border border-[#e8d39f] bg-[#faf2de]/70 p-2.5">
-                  <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#835e18]">Likely Problem</div>
-                  <p className="mt-0.5 text-[#3a282d]">{row.likelyProblem}</p>
+                <div className="rounded-lg border border-[#C9A45C]/30 bg-[#FBF5E8]/75 p-3 space-y-1">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#8A6520]">
+                      Likely Problem
+                    </span>
+                    {row.likelyProblemLabel && <ClaimBadge label={row.likelyProblemLabel} />}
+                  </div>
+                  <p className="leading-relaxed text-[#18171B]">
+                    <BriefHighlightText text={row.likelyProblem} sources={resolvedSources} />
+                  </p>
                 </div>
-                <div className="rounded-lg border border-[#bedbc9] bg-[#eaf4ee]/75 p-2.5">
-                  <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#1e5a3d]">Where You Fit</div>
-                  <p className="mt-0.5 text-[#1c3a2b]">{row.whereYouFit}</p>
+                <div className="rounded-lg border border-[#14533C]/25 bg-[#EAF4EF]/80 p-3 space-y-1">
+                  <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#14533C]">Where You Fit</div>
+                  <p className="leading-relaxed text-[#14392B]">
+                    <BriefHighlightText text={row.whereYouFit} sources={resolvedSources} />
+                  </p>
                 </div>
-                <div className="rounded-lg border border-[#e4cfd4] bg-[#f7eef0] p-2.5">
-                  <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#541625]">Question to Test Live</div>
-                  <p className="mt-0.5 font-semibold text-[#2b0912]">&ldquo;{row.questionToTest}&rdquo;</p>
+                <div className="rounded-lg border border-[#C9A45C]/40 bg-[#FBF5E8] p-3 space-y-1">
+                  <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#8A6520]">Question to Test It</div>
+                  <p className="font-semibold leading-relaxed text-[#111114]">
+                    &ldquo;<BriefHighlightText text={row.questionToTest} sources={resolvedSources} />&rdquo;
+                  </p>
                 </div>
               </div>
             </div>

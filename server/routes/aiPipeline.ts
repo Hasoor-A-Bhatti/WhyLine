@@ -78,6 +78,61 @@ const EXCLUDED_PUBLIC_DOMAINS = [
   'rocketreach.co',
 ];
 
+const DISCOVERY_EXCLUDED_DOMAINS = [
+  ...EXCLUDED_PUBLIC_DOMAINS,
+  'wikipedia.org',
+  'reddit.com',
+  'youtube.com',
+  'facebook.com',
+  'instagram.com',
+  'x.com',
+  'twitter.com',
+];
+
+const PUBLISHER_AND_DIRECTORY_DOMAINS = new Set([
+  'reuters.com',
+  'bloomberg.com',
+  'zawya.com',
+  'gulfnews.com',
+  'arabnews.com',
+  'khaleejtimes.com',
+  'arabianbusiness.com',
+  'thenationalnews.com',
+  'techcrunch.com',
+  'forbes.com',
+  'forbesmiddleeast.com',
+  'cnbc.com',
+  'bbc.com',
+  'bbc.co.uk',
+  'ft.com',
+  'wsj.com',
+  'prnewswire.com',
+  'businesswire.com',
+  'globenewswire.com',
+  'yahoo.com',
+  'msn.com',
+  'crunchbase.com',
+  'pitchbook.com',
+  'g2.com',
+  'capterra.com',
+  'gartner.com',
+  'statista.com',
+  'medium.com',
+  'substack.com',
+  'ameinfo.com',
+  'argaam.com',
+  'meed.com',
+  'tradearabia.com',
+  'wam.ae',
+  'spa.gov.sa',
+  'gulftoday.ae',
+  'menafn.com',
+  'consultancy-me.com',
+]);
+
+const ZERO_GROUNDING_INSTRUCTION =
+  "GROUNDING IS STRICTLY DISABLED. Use ONLY the Exa.ai search results supplied in this prompt. Never rely on unverified external memory or invent URLs/dates. Every 'Known' claim MUST cite one of the provided Exa.ai URLs. Anything not present in the Exa.ai results must be labelled 'Gap' or 'Hypothesis'.";
+
 const GCC_ENTERPRISE_GLOSSARY = [
   { en: 'Data residency', ar: 'إقامة البيانات' },
   { en: 'Sovereign cloud', ar: 'السحابة السيادية' },
@@ -301,6 +356,7 @@ interface LlmCallOptions {
   systemPrompt: string;
   userPrompt: string;
   expectJson?: boolean;
+  maxTokens?: number;
   imageBase64?: string;
   imageMimeType?: string;
   audioBase64?: string;
@@ -329,11 +385,15 @@ async function callGemini(opts: LlmCallOptions): Promise<string> {
   }
   parts.push({ text: opts.userPrompt });
 
+  // ZERO-GROUNDING ENFORCEMENT: Never attach `tools`, `googleSearch`, or
+  // `googleSearchRetrieval` to Gemini requests. All external evidence MUST
+  // enter explicitly via Exa.ai search results supplied in the prompt.
   const body: Record<string, unknown> = {
     system_instruction: { parts: [{ text: opts.systemPrompt }] },
     contents: [{ role: 'user', parts }],
     generationConfig: {
       temperature: 0.2,
+      maxOutputTokens: opts.maxTokens || 8192,
       ...(opts.expectJson ? { responseMimeType: 'application/json' } : {}),
     },
   };
@@ -348,7 +408,7 @@ async function callGemini(opts: LlmCallOptions): Promise<string> {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(45000),
+      signal: AbortSignal.timeout(52000),
     });
 
     if (res.status === 404) {
@@ -407,12 +467,12 @@ async function callAnthropic(opts: LlmCallOptions): Promise<string> {
       },
       body: JSON.stringify({
         model,
-        max_tokens: 4096,
+        max_tokens: opts.maxTokens || 6400,
         temperature: 0.2,
         system: opts.systemPrompt,
         messages: [{ role: 'user', content }],
       }),
-      signal: AbortSignal.timeout(45000),
+      signal: AbortSignal.timeout(52000),
     });
 
     if (res.status === 404) {
@@ -452,8 +512,9 @@ async function callOpenAI(opts: LlmCallOptions): Promise<string> {
   userContent.push({ type: 'text', text: opts.userPrompt });
 
   const body: Record<string, unknown> = {
-    model: opts.imageBase64 ? 'gpt-4o' : 'gpt-4o-mini',
+    model: opts.imageBase64 || (opts.maxTokens && opts.maxTokens >= 6000) ? 'gpt-4o' : 'gpt-4o-mini',
     temperature: 0.2,
+    max_tokens: opts.maxTokens || 6000,
     messages: [
       { role: 'system', content: opts.systemPrompt },
       { role: 'user', content: opts.imageBase64 ? userContent : opts.userPrompt },
@@ -468,7 +529,7 @@ async function callOpenAI(opts: LlmCallOptions): Promise<string> {
       Authorization: `Bearer ${opts.apiKey}`,
     },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(45000),
+    signal: AbortSignal.timeout(52000),
   });
 
   if (!res.ok) {
@@ -510,89 +571,1237 @@ interface PublicSignal {
   origin: 'public_exa' | 'public_filing' | 'public_news' | 'seller_note';
 }
 
-async function fetchExaPublicSignals(
+interface ExaBriefResearchOptions {
+  companyName: string;
+  domain: string;
+  exaKey: string;
+  servicesContext?: string;
+  sellerCompanyName?: string;
+  meetingPersona?: string;
+  attendees?: string;
+  region?: string;
+  industry?: string;
+  researchDepth?: 'deep' | 'deep-lite';
+}
+
+interface ExaBriefResearchResult {
+  signals: PublicSignal[];
+  researchMode: 'deep' | 'deep-lite' | 'auto';
+  synthesizedOverview?: string;
+  queriesUsed: string[];
+}
+
+interface RawExaResultItem {
+  title?: string;
+  url?: string;
+  publishedDate?: string;
+  text?: string;
+  summary?: string;
+  highlights?: string[];
+}
+
+function mapRawExaResultsToSignals(
+  results: RawExaResultItem[],
   companyName: string,
-  domain: string,
-  exaKey: string
-): Promise<PublicSignal[]> {
-  if (!exaKey) return [];
-
-  const res = await fetch('https://api.exa.ai/search', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': exaKey,
-    },
-    body: JSON.stringify({
-      query: `"${companyName}" OR site:${domain} (cloud OR cybersecurity OR AI OR digital transformation OR annual report OR partnership OR regulatory OR expansion)`,
-      type: 'auto',
-      numResults: 6,
-      excludeDomains: EXCLUDED_PUBLIC_DOMAINS,
-      contents: {
-        highlights: {
-          numSentences: 2,
-          highlightsPerUrl: 2,
-        },
-      },
-    }),
-    signal: AbortSignal.timeout(20000),
-  });
-
-  if (!res.ok) {
-    const errText = await res.text().catch(() => res.statusText);
-    throw new Error(`Exa search failed (${res.status}): ${errText.slice(0, 150)}`);
-  }
-
-  const data = (await res.json()) as {
-    results?: Array<{
-      title?: string;
-      url: string;
-      publishedDate?: string;
-      text?: string;
-      highlights?: string[];
-    }>;
-  };
-
+  maxItems = 18
+): PublicSignal[] {
   const today = new Date().toISOString().slice(0, 10);
-  return (data.results || []).map((r, idx) => {
+  const seen = new Set<string>();
+  const mapped: PublicSignal[] = [];
+
+  for (let idx = 0; idx < results.length && mapped.length < maxItems; idx += 1) {
+    const r = results[idx];
+    if (!r || !r.url) continue;
+    const key = normalizeUrlKey(r.url);
+    if (seen.has(key)) continue;
+    const host = hostnameFromUrl(r.url);
+    if (EXCLUDED_PUBLIC_DOMAINS.some((ex) => host === ex || host.endsWith(`.${ex}`))) continue;
+
+    seen.add(key);
+    const highlightText = Array.isArray(r.highlights) ? r.highlights.filter(Boolean).join(' ') : '';
+    const summaryText = typeof r.summary === 'string' ? r.summary.trim() : '';
+    const rawSnippet = [summaryText, highlightText]
+      .filter(Boolean)
+      .join(' — ')
+      .trim();
     const snippet =
-      (r.highlights && r.highlights.join(' ')) ||
-      (r.text ? r.text.slice(0, 240) : `Public update referenced on ${hostnameFromUrl(r.url)}.`);
+      (rawSnippet ? rawSnippet.slice(0, 880) : '') ||
+      (r.text ? r.text.slice(0, 520) : `Public primary update referenced on ${host}.`);
+
     const dnm = detectDoNotMention(`${r.title || ''} ${snippet}`);
-    const sourceName = hostnameFromUrl(r.url);
-    const sourceType = inferSourceType(r.url, sourceName, 'public_exa');
+    const sourceType = inferSourceType(r.url, host, 'public_exa');
     const rawLabel: ClaimLabel = r.publishedDate ? 'Known' : 'Assumed';
-    return {
-      id: `exa-live-${Date.now()}-${idx}`,
+
+    mapped.push({
+      id: `exa-deep-${Date.now()}-${idx}`,
       title: (r.title || `${companyName} public signal`).trim(),
-      summary: snippet.trim(),
+      summary: snippet,
       label: validateClaimLabel(rawLabel, r.url, sourceType),
-      sourceName,
+      sourceName: host,
       sourceType,
-      sourceUrl: r.url,
+      sourceUrl: r.url.trim(),
       publishedDate: r.publishedDate ? r.publishedDate.slice(0, 10) : today,
       doNotMention: dnm.flagged,
       doNotMentionReason: dnm.reason,
       origin: 'public_exa',
+    });
+  }
+
+  return mapped;
+}
+
+/**
+ * Flagship Exa.ai Deep Search Engine for WhyLine Pre-Call Briefs.
+ * Mirrors the real WhyLine executive brief methodology:
+ *   1. Financial results, margin targets, CEO/CFO strategic mandates & principal risks
+ *   2. Technology estate, modernization programmes, vendor case studies & app clear-outs
+ *   3. Target executive biography, conference panels, interviews & buying committee (CIO/CFO/CEO)
+ *   4. Live job adverts exposing internal platforms, shared services & hiring priorities
+ *   5. M&A, regulatory pressures, regional expansion & industry headwinds
+ * Uses Exa `type: "deep"` (with `additionalQueries` + `systemPrompt` + `highlights` + `summary`),
+ * gracefully falling back to `deep-lite` and then a 4-facet parallel `auto` sweep if needed.
+ */
+async function fetchExaPublicSignals(
+  opts: ExaBriefResearchOptions
+): Promise<ExaBriefResearchResult> {
+  if (!opts.exaKey) {
+    return { signals: [], researchMode: 'auto', queriesUsed: [] };
+  }
+
+  const companyName = opts.companyName.trim();
+  const domain = opts.domain.trim();
+  const cleanServices = (opts.servicesContext || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 140);
+  const execTarget = (opts.attendees || opts.meetingPersona || 'CIO OR VP Technology').trim().slice(0, 80);
+  const regionHint = (opts.region || '').trim();
+  const sellerHint = (opts.sellerCompanyName || '').trim();
+
+  const primaryQuery = `Comprehensive executive pre-call brief research on "${companyName}" (${domain}): latest financial results, dated 12-month company news timeline (earnings, M&A, launches, partnerships, tech programmes), named leadership team & buying committee (CEO, CFO, CIO, CISO, VP Technology, transformation leads), biography & public quotes of ${execTarget}, installed enterprise platforms, live technology job adverts, and operational pressures relevant to ${cleanServices || 'enterprise technology transformation'}`;
+
+  const additionalQueries = [
+    `"${companyName}" annual report OR half-year results OR earnings transcript OR CEO CFO priorities margin capex 2025 2026`,
+    `"${companyName}" technology estate OR ERP OR cloud OR AI OR digital transformation OR application consolidation OR case study ${cleanServices ? cleanServices.slice(0, 80) : ''}`.trim(),
+    `"${companyName}" executive committee OR leadership team CIO CISO CFO CEO "${execTarget}" VP Technology biography appointed interview`,
+    `"${companyName}" job advert OR hiring IT operations OR shared services OR programme lead OR platform OR "${sellerHint || 'enterprise software'}"`,
+    `"${companyName}" news 2025 2026 acquisition OR partnership OR launch OR programme OR regulatory risk OR expansion ${regionHint}`.trim(),
+  ];
+
+  const exaSystemPrompt = `You are WhyLine's primary-source executive brief researcher. Gather deep, verifiable, dated public evidence for a first-meeting B2B executive pre-call brief on "${companyName}" (${domain}).
+Prioritise primary sources in this exact order:
+1. Regulatory filings, annual/half-year financial results, earnings transcripts and investor presentations (extract revenue, profit, margins, cash conversion, net debt, capex/IT spend, CEO/CFO named goals, principal risks, fiscal year-end).
+2. Dated last-12-months company news timeline: exact dates for earnings releases, M&A/acquisitions, product/platform launches, vendor partnerships, major hiring hubs, and technology modernisation programmes.
+3. Named executives & buying committee to meet and contact: official leadership pages, Executive Committee bios, conference speaker profiles, advisory boards, and interviews for ${execTarget}, plus the CIO, CISO, CFO, CEO, VP Technology, Head of Shared Services, and Transformation/Programme Leads (exact full names, titles, join dates/tenure, prior companies, direct quotes in their own words).
+4. Vendor case studies, technology announcements, ERP/cloud/AI/application-clear-out programmes, and live or recent job adverts explicitly revealing internal tech stack, shared services hubs, or active transformation programmes.
+5. Entity disambiguation (official legal entity name, listing/ticker, former names, HQ) and external regulatory or geopolitical pressures.
+Strictly exclude contact-database directories and social-scraping sites (LinkedIn, Lusha, Apollo, ZoomInfo, RocketReach). Prefer dated facts, exact figures, and verifiable primary URLs.`;
+
+  const desiredMode: 'deep' | 'deep-lite' = opts.researchDepth === 'deep-lite' ? 'deep-lite' : 'deep';
+
+  const runDeepAttempt = async (mode: 'deep' | 'deep-lite', includeSystemPrompt: boolean) => {
+    const payload: Record<string, unknown> = {
+      query: primaryQuery,
+      type: mode,
+      numResults: mode === 'deep' ? 16 : 12,
+      // Keep ALL 5 pillars even in deep-lite so Job Adverts & M&A/Risk are never dropped!
+      additionalQueries,
+      excludeDomains: EXCLUDED_PUBLIC_DOMAINS,
+      contents: {
+        highlights: {
+          numSentences: mode === 'deep' ? 4 : 3,
+          highlightsPerUrl: mode === 'deep' ? 3 : 2,
+        },
+        summary: true,
+      },
+    };
+    if (includeSystemPrompt) {
+      payload.systemPrompt = exaSystemPrompt;
+    }
+
+    const res = await fetch('https://api.exa.ai/search', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': opts.exaKey,
+      },
+      body: JSON.stringify(payload),
+      // Sized to finish comfortably inside Vercel's 60s Stage-1 serverless budget
+      signal: AbortSignal.timeout(mode === 'deep' ? 36000 : 20000),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => res.statusText);
+      throw new Error(`Exa ${mode} (${res.status}): ${errText.slice(0, 160)}`);
+    }
+
+    const data = (await res.json()) as {
+      results?: RawExaResultItem[];
+      output?: { content?: unknown };
+    };
+    const synthesizedOverview =
+      typeof data.output?.content === 'string'
+        ? data.output.content.trim().slice(0, 3200)
+        : undefined;
+    return {
+      rawResults: data.results || [],
+      researchMode: mode,
+      synthesizedOverview,
+    };
+  };
+
+  // Supplemental parallel sweeps (run concurrently with primary Deep Search — zero extra latency!):
+  // 1) Seller/Partner Public Case Study Search (populates proofPoint.publicExample like RS Group PDF [19][20])
+  // 2) Targeted Executive Biography, Advisory Board & Quotes Sweep (populates personProfile & In Their Own Words)
+  const runSupplementalSweep = async (q: string, numResults: number): Promise<RawExaResultItem[]> => {
+    try {
+      const res = await fetch('https://api.exa.ai/search', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': opts.exaKey,
+        },
+        body: JSON.stringify({
+          query: q,
+          type: 'auto',
+          numResults,
+          excludeDomains: EXCLUDED_PUBLIC_DOMAINS,
+          contents: {
+            highlights: { numSentences: 3, highlightsPerUrl: 2 },
+            summary: true,
+          },
+        }),
+        signal: AbortSignal.timeout(16000),
+      });
+      if (!res.ok) return [];
+      const data = (await res.json()) as { results?: RawExaResultItem[] };
+      return data.results || [];
+    } catch {
+      return [];
+    }
+  };
+
+  const industryHint = (opts.industry || '').trim();
+  const sellerProofQuery = sellerHint
+    ? `"${sellerHint}" case study OR customer story ${industryHint || cleanServices.slice(0, 60)}`
+    : '';
+  const execBioQuery = `"${companyName}" "${execTarget}" OR CIO OR CISO OR CFO OR CEO executive committee speaker biography OR advisory board OR interview OR appointed`;
+  const newsTimelineQuery = `"${companyName}" 2025 OR 2026 announces OR launches OR acquires OR partnership OR results OR hiring OR programme ${regionHint}`.trim();
+
+  const supplementalPromise = Promise.all([
+    runSupplementalSweep(execBioQuery, 5),
+    runSupplementalSweep(newsTimelineQuery, 5),
+    sellerProofQuery ? runSupplementalSweep(sellerProofQuery, 3) : Promise.resolve([]),
+  ]);
+
+  // Tier 1: Flagship Exa Deep Search (`deep` or `deep-lite`) in parallel with supplemental sweeps
+  try {
+    const [primaryRes, [execResults, newsResults, proofResults]] = await Promise.all([
+      runDeepAttempt(desiredMode, true),
+      supplementalPromise,
+    ]);
+    const mergedRaw = [...primaryRes.rawResults, ...execResults, ...newsResults, ...proofResults];
+    const signals = mapRawExaResultsToSignals(mergedRaw, companyName, 22);
+    if (signals.length > 0) {
+      return {
+        signals,
+        researchMode: primaryRes.researchMode,
+        synthesizedOverview: primaryRes.synthesizedOverview,
+        queriesUsed: [
+          primaryQuery,
+          ...additionalQueries,
+          execBioQuery,
+          newsTimelineQuery,
+          ...(sellerProofQuery ? [sellerProofQuery] : []),
+        ],
+      };
+    }
+  } catch {
+    // Retry without systemPrompt or step down to deep-lite
+  }
+
+  const [execResults, newsResults, proofResults] = await supplementalPromise.catch(
+    () => [[], [], []] as [RawExaResultItem[], RawExaResultItem[], RawExaResultItem[]]
+  );
+
+  // Tier 2: Resilient `deep-lite` without optional systemPrompt
+  try {
+    const liteRes = await runDeepAttempt('deep-lite', false);
+    const mergedRaw = [...liteRes.rawResults, ...execResults, ...newsResults, ...proofResults];
+    const signals = mapRawExaResultsToSignals(mergedRaw, companyName, 22);
+    if (signals.length > 0) {
+      return {
+        signals,
+        researchMode: 'deep-lite',
+        synthesizedOverview: liteRes.synthesizedOverview,
+        queriesUsed: [primaryQuery, ...additionalQueries, execBioQuery, newsTimelineQuery],
+      };
+    }
+  } catch {
+    // Fall back to parallel multi-facet `auto` sweep
+  }
+
+  // Tier 3: 5-facet parallel `auto` sweep so all 5 pillars (incl. Job Adverts) still deliver rich primary sources
+  const settled = await Promise.allSettled(
+    additionalQueries.map((q) => runSupplementalSweep(q, 4))
+  );
+
+  const combined: RawExaResultItem[] = [...execResults, ...newsResults, ...proofResults];
+  for (const s of settled) {
+    if (s.status === 'fulfilled') combined.push(...s.value);
+  }
+  if (combined.length === 0) {
+    throw new Error('Exa deep and fallback searches returned no public results.');
+  }
+
+  return {
+    signals: mapRawExaResultsToSignals(combined, companyName, 22),
+    researchMode: 'auto',
+    queriesUsed: [...additionalQueries, execBioQuery, newsTimelineQuery],
+  };
+}
+
+// ============================================================================
+// 0B. POST /api/whyline/research (Stage 1 Dedicated Exa Deep Search Route)
+// Splits Exa Deep Research from LLM Synthesis so Vercel 60s limit is never hit.
+// ============================================================================
+export async function handleResearchAccount(ctx: RouteContext): Promise<RouteResult> {
+  const creds = resolveCreds(ctx.headers);
+  const account = (ctx.body.account || {}) as Record<string, unknown>;
+  const sellerProfile = (ctx.body.sellerProfile || {}) as Record<string, unknown>;
+  const researchDepth: 'deep' | 'deep-lite' =
+    ctx.body.researchDepth === 'deep-lite' ? 'deep-lite' : 'deep';
+  const companyName = String(account.name || 'Target Account');
+  const domain = String(account.domain || 'example.com');
+  const repIntake = (account.repIntake || undefined) as RepContextIntakeInput | undefined;
+
+  if (!creds.exaKey) {
+    return {
+      status: 200,
+      data: {
+        mode: 'fallback',
+        researchMode: 'fallback',
+        signals: Array.isArray(account.signals) ? account.signals : [],
+        synthesizedOverview: '',
+        queriesUsed: [],
+        note: 'No Exa API key configured — skipped live Stage 1 Exa Deep Research.',
+      },
+    };
+  }
+
+  const servicesContext = [
+    String(sellerProfile.servicesProvided || '').trim(),
+    String(sellerProfile.additionalServices || '').trim(),
+    String(sellerProfile.productSpec || '').trim(),
+  ]
+    .filter(Boolean)
+    .join('; ');
+
+  try {
+    const exaRes = await fetchExaPublicSignals({
+      companyName,
+      domain,
+      exaKey: creds.exaKey,
+      servicesContext: servicesContext || undefined,
+      sellerCompanyName: String(sellerProfile.companyName || '').trim() || undefined,
+      meetingPersona: String(account.meetingPersona || '').trim() || undefined,
+      attendees: repIntake?.attendees || undefined,
+      region: String(account.region || '').trim() || undefined,
+      industry: String(account.industry || '').trim() || undefined,
+      researchDepth,
+    });
+    return {
+      status: 200,
+      data: {
+        mode: exaRes.signals.length > 0 ? 'live' : 'fallback',
+        researchMode: exaRes.researchMode,
+        signals: exaRes.signals,
+        synthesizedOverview: exaRes.synthesizedOverview || '',
+        queriesUsed: exaRes.queriesUsed,
+        note: `Stage 1 complete: fetched ${exaRes.signals.length} primary public sources via Exa ${exaRes.researchMode}.`,
+      },
+    };
+  } catch (err) {
+    return {
+      status: 200,
+      data: {
+        mode: 'fallback',
+        researchMode: 'fallback',
+        signals: Array.isArray(account.signals) ? account.signals : [],
+        synthesizedOverview: '',
+        queriesUsed: [],
+        note: `Stage 1 Exa research warning (${err instanceof Error ? err.message : 'failed'}).`,
+      },
+    };
+  }
+}
+
+// ============================================================================
+// 0. POST /api/whyline/discover-accounts (Zero-Grounding Gemini + Exa.ai)
+// ============================================================================
+
+type DiscoveryTimingVerdict =
+  | 'Approach now: sit alongside'
+  | 'Approach now: replace'
+  | 'Approach now: tender open'
+  | 'Watch';
+
+const VALID_DISCOVERY_VERDICTS: DiscoveryTimingVerdict[] = [
+  'Approach now: sit alongside',
+  'Approach now: replace',
+  'Approach now: tender open',
+  'Watch',
+];
+
+interface DiscoverySellerProfileInput {
+  companyName?: string;
+  website?: string;
+  servicesProvided?: string;
+  additionalServices?: string;
+  productSpec?: string;
+  icpIndustries?: string[];
+  icpRegions?: string[];
+  icpRoles?: string[];
+  icpSizes?: string[];
+}
+
+interface ExaDiscoveryResult {
+  url: string;
+  title: string;
+  publishedDate: string;
+  hostname: string;
+  snippet: string;
+}
+
+interface DiscoveredAccountOutput {
+  name: string;
+  domain: string;
+  industry: string;
+  region: string;
+  hqCity: string;
+  meetingPersona: string;
+  timingVerdict: DiscoveryTimingVerdict;
+  actByLine: string;
+  whyTheyFit: string;
+  installedBase: string[];
+  sourceUrls: string[];
+  signals: PublicSignal[];
+}
+
+function normalizeUrlKey(url: string): string {
+  return url.trim().toLowerCase().replace(/\/+$/, '');
+}
+
+function cleanHostname(raw: string, fallbackName = 'company'): string {
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .replace(/^www\./, '')
+    .split('/')[0]
+    .split('?')[0]
+    .split('#')[0]
+    .trim();
+  if (cleaned && cleaned.includes('.') && !/\s/.test(cleaned)) {
+    return cleaned;
+  }
+  const slug = fallbackName
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '')
+    .slice(0, 24);
+  return `${slug || 'enterprise'}.com`;
+}
+
+function isPublisherDomain(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^www\./, '');
+  if (PUBLISHER_AND_DIRECTORY_DOMAINS.has(host)) return true;
+  for (const pub of PUBLISHER_AND_DIRECTORY_DOMAINS) {
+    if (host.endsWith(`.${pub}`)) return true;
+  }
+  return false;
+}
+
+function isExcludedDiscoveryDomain(hostname: string, sellerDomain: string): boolean {
+  const host = hostname.toLowerCase().replace(/^www\./, '');
+  if (sellerDomain && (host === sellerDomain || host.endsWith(`.${sellerDomain}`))) {
+    return true;
+  }
+  for (const ex of DISCOVERY_EXCLUDED_DOMAINS) {
+    if (host === ex || host.endsWith(`.${ex}`)) return true;
+  }
+  return false;
+}
+
+function sanitizeDiscoveryVerdict(val: unknown, fallback: DiscoveryTimingVerdict = 'Approach now: sit alongside'): DiscoveryTimingVerdict {
+  const s = String(val || '').trim().toLowerCase();
+  const exact = VALID_DISCOVERY_VERDICTS.find((v) => v.toLowerCase() === s);
+  if (exact) return exact;
+  if (s.includes('tender') || s.includes('rfp')) return 'Approach now: tender open';
+  if (s.includes('replace')) return 'Approach now: replace';
+  if (s.includes('watch')) return 'Watch';
+  if (s.includes('sit') || s.includes('alongside') || s.includes('now')) return 'Approach now: sit alongside';
+  return fallback;
+}
+
+function combineSellerServices(sp: DiscoverySellerProfileInput): string {
+  return [sp.servicesProvided, sp.additionalServices, sp.productSpec]
+    .map((s) => String(s || '').trim())
+    .filter(Boolean)
+    .join('; ');
+}
+
+function toStringList(val: unknown): string[] {
+  if (!Array.isArray(val)) return [];
+  return val.map((item) => String(item || '').trim()).filter(Boolean);
+}
+
+function buildDefaultDiscoveryQueries(sp: DiscoverySellerProfileInput): string[] {
+  const regions = toStringList(sp.icpRegions).slice(0, 3).join(' OR ') || 'UAE Saudi Arabia GCC';
+  const industries = toStringList(sp.icpIndustries).slice(0, 3).join(' OR ') || 'enterprise financial energy healthcare';
+  const primaryService =
+    String(sp.servicesProvided || sp.productSpec || 'enterprise technology').trim().slice(0, 90);
+  const extraService =
+    String(sp.additionalServices || sp.servicesProvided || 'digital infrastructure').trim().slice(0, 80);
+
+  return [
+    `${regions} ${industries} company launches OR expands ${primaryService} program`,
+    `${regions} ${industries} enterprise tender RFP OR partnership ${primaryService}`,
+    `${regions} ${industries} digital transformation modernization ${extraService}`,
+  ];
+}
+
+async function searchExaForDiscovery(
+  queries: string[],
+  exaKey: string,
+  sellerDomain: string
+): Promise<ExaDiscoveryResult[]> {
+  const excludeDomains = sellerDomain
+    ? [...DISCOVERY_EXCLUDED_DOMAINS, sellerDomain]
+    : DISCOVERY_EXCLUDED_DOMAINS;
+
+  const settled = await Promise.allSettled(
+    queries.slice(0, 3).map(async (query) => {
+      const res = await fetch('https://api.exa.ai/search', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': exaKey,
+        },
+        body: JSON.stringify({
+          query,
+          type: 'auto',
+          numResults: 10,
+          excludeDomains,
+          contents: {
+            highlights: {
+              numSentences: 2,
+              highlightsPerUrl: 2,
+            },
+          },
+        }),
+        signal: AbortSignal.timeout(22000),
+      });
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => res.statusText);
+        throw new Error(`Exa search failed (${res.status}): ${errText.slice(0, 150)}`);
+      }
+
+      const data = (await res.json()) as {
+        results?: Array<{
+          title?: string;
+          url?: string;
+          publishedDate?: string;
+          text?: string;
+          highlights?: string[];
+        }>;
+      };
+      return data.results || [];
+    })
+  );
+
+  const fulfilled = settled.filter(
+    (r): r is PromiseFulfilledResult<Array<{ title?: string; url?: string; publishedDate?: string; text?: string; highlights?: string[] }>> =>
+      r.status === 'fulfilled'
+  );
+  if (fulfilled.length === 0) {
+    const firstErr = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+    throw new Error(firstErr?.reason instanceof Error ? firstErr.reason.message : 'All Exa discovery searches failed.');
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  const seen = new Set<string>();
+  const unique: ExaDiscoveryResult[] = [];
+
+  for (const batch of fulfilled) {
+    for (const item of batch.value) {
+      if (!item.url) continue;
+      const key = normalizeUrlKey(item.url);
+      if (seen.has(key)) continue;
+      const host = hostnameFromUrl(item.url);
+      if (isExcludedDiscoveryDomain(host, sellerDomain)) continue;
+
+      seen.add(key);
+      const snippet =
+        (item.highlights && item.highlights.join(' ')) ||
+        (item.text ? item.text.slice(0, 260) : `Public web signal on ${host}.`);
+
+      unique.push({
+        url: item.url.trim(),
+        title: (item.title || host).trim(),
+        publishedDate: item.publishedDate ? item.publishedDate.slice(0, 10) : today,
+        hostname: host,
+        snippet: snippet.trim(),
+      });
+
+      if (unique.length >= 28) break;
+    }
+    if (unique.length >= 28) break;
+  }
+
+  return unique;
+}
+
+function exaResultToPublicSignal(r: ExaDiscoveryResult, companyName: string, idx: number): PublicSignal {
+  const sourceName = r.hostname || hostnameFromUrl(r.url);
+  const sourceType = inferSourceType(r.url, sourceName, 'public_exa');
+  const dnm = detectDoNotMention(`${r.title} ${r.snippet}`);
+  const rawLabel: ClaimLabel = r.publishedDate ? 'Known' : 'Assumed';
+  return {
+    id: `exa-disc-${Date.now()}-${idx}`,
+    title: r.title || `${companyName} public signal`,
+    summary: r.snippet,
+    label: validateClaimLabel(rawLabel, r.url, sourceType),
+    sourceName,
+    sourceType,
+    sourceUrl: r.url,
+    publishedDate: r.publishedDate,
+    doNotMention: dnm.flagged,
+    doNotMentionReason: dnm.reason,
+    origin: 'public_exa',
+  };
+}
+
+const GENERIC_PAGE_TITLE_PATTERN =
+  /^(home|news|press|about|blog|annual report|sustainability report|overview|insights|the power of|regional expansion|welcome|contact|careers|investor|privacy|terms|gitex|summit|conference|forum|events?|pdf|document)\b/i;
+
+function extractRootBrandFromHostname(hostname: string): string {
+  const parts = hostname
+    .toLowerCase()
+    .replace(/^www\./, '')
+    .split('.')
+    .filter(Boolean);
+  const skipSubdomains = new Set([
+    'en', 'ar', 'sa', 'ae', 'qa', 'kw', 'bh', 'om', 'me', 'mena', 'gcc', 'uk', 'us',
+    'news', 'newsroom', 'press', 'media', 'blog', 'ir', 'investors', 'investor',
+    'cloud', 'portal', 'app', 'docs', 'go', 'info', 'my', 'corporate', 'group',
+  ]);
+  // Drop TLD(s) like .com, .ae, .com.sa, .co.uk, .gov.ae
+  const trimmed = [...parts];
+  if (trimmed.length >= 2) trimmed.pop();
+  if (trimmed.length >= 2 && ['co', 'com', 'gov', 'org', 'net', 'ac', 'edu'].includes(trimmed[trimmed.length - 1])) {
+    trimmed.pop();
+  }
+  const meaningful = trimmed.filter((p) => p.length >= 3 && !skipSubdomains.has(p));
+  const root = meaningful[meaningful.length - 1] || trimmed[trimmed.length - 1] || '';
+  if (!root || root.length < 3) return '';
+  return root
+    .replace(/[-_]+/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase())
+    .trim();
+}
+
+function inferCompanyNameFromExaResult(r: ExaDiscoveryResult): { name: string; domain: string } | null {
+  if (!isPublisherDomain(r.hostname)) {
+    const prettyHost = extractRootBrandFromHostname(r.hostname);
+    const segments = r.title
+      .split(/\s*[\|\-–—:]\s*/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const head = segments[0] || '';
+    const tail = segments.length > 1 ? segments[segments.length - 1] : '';
+
+    const isCleanOrgSegment = (seg: string): boolean =>
+      seg.length >= 3 &&
+      seg.length <= 38 &&
+      seg.split(/\s+/).length <= 5 &&
+      !GENERIC_PAGE_TITLE_PATTERN.test(seg) &&
+      !/\b(is here|in middle east|report \d{4}|how to|what is|why )\b/i.test(seg);
+
+    // Prefer trailing brand segment if page title has "Article / Page | Company Name"
+    const name = isCleanOrgSegment(tail)
+      ? tail
+      : isCleanOrgSegment(head)
+        ? head
+        : prettyHost;
+    if (!name || name.length < 3 || GENERIC_PAGE_TITLE_PATTERN.test(name)) return null;
+    return { name, domain: r.hostname };
+  }
+
+  // Publisher article: extract leading organization phrase before action verbs or punctuation
+  const match = /^([A-Z][A-Za-z0-9&'.\-]+(?:\s+[A-Z][A-Za-z0-9&'.\-]+){0,3})\s+(?:announces|launches|expands|signs|partners|selects|opens|unveils|deploys|wins|raises|plans|builds|invests|introduces|completes|secures)\b/.exec(
+    r.title.trim()
+  );
+  if (match && match[1]) {
+    const candidateName = match[1].trim();
+    if (
+      candidateName.length >= 3 &&
+      candidateName.length <= 48 &&
+      !GENERIC_PAGE_TITLE_PATTERN.test(candidateName)
+    ) {
+      return { name: candidateName, domain: cleanHostname('', candidateName) };
+    }
+  }
+  return null;
+}
+
+function extractExaOnlyAccounts(
+  exaResults: ExaDiscoveryResult[],
+  sp: DiscoverySellerProfileInput,
+  count: number,
+  excludeNames = new Set<string>(),
+  excludeDomains = new Set<string>()
+): DiscoveredAccountOutput[] {
+  const defaultRegion = toStringList(sp.icpRegions)[0] || 'UAE / GCC';
+  const defaultIndustry = toStringList(sp.icpIndustries)[0] || 'Enterprise';
+  const defaultPersona = toStringList(sp.icpRoles)[0] || 'Chief Information Officer';
+  const servicesLabel =
+    String(sp.servicesProvided || sp.productSpec || 'your core services').trim().slice(0, 100);
+  const sellerNameLower = String(sp.companyName || '').trim().toLowerCase();
+  const sellerDomain = sp.website ? cleanHostname(sp.website, '') : '';
+
+  const accounts: DiscoveredAccountOutput[] = [];
+  const seenNames = new Set<string>(excludeNames);
+  const seenDomains = new Set<string>(excludeDomains);
+
+  // Prefer direct company domains first, then publisher-reported organizations
+  const ordered = [
+    ...exaResults.filter((r) => !isPublisherDomain(r.hostname)),
+    ...exaResults.filter((r) => isPublisherDomain(r.hostname)),
+  ];
+
+  for (let i = 0; i < ordered.length && accounts.length < count; i += 1) {
+    const r = ordered[i];
+    const inferred = inferCompanyNameFromExaResult(r);
+    if (!inferred) continue;
+
+    const normName = inferred.name.toLowerCase();
+    const normDomain = inferred.domain.toLowerCase();
+    if (
+      (sellerNameLower && normName.includes(sellerNameLower)) ||
+      (sellerDomain && normDomain === sellerDomain) ||
+      seenNames.has(normName) ||
+      seenDomains.has(normDomain)
+    ) {
+      continue;
+    }
+
+    seenNames.add(normName);
+    seenDomains.add(normDomain);
+
+    const signal = exaResultToPublicSignal(r, inferred.name, i);
+    const safeActBy = signal.doNotMention
+      ? `Active public initiative noted (${r.publishedDate}) — review relevance ahead of next budget cycle`
+      : `Public signal on ${r.hostname} (${r.publishedDate}): ${r.title.slice(0, 86)}`;
+
+    accounts.push({
+      name: inferred.name,
+      domain: inferred.domain,
+      industry: defaultIndustry,
+      region: defaultRegion,
+      hqCity: defaultRegion.includes('Saudi') || defaultRegion.includes('KSA') ? 'Riyadh' : 'Dubai',
+      meetingPersona: defaultPersona,
+      timingVerdict: /tender|rfp|procurement/i.test(`${r.title} ${r.snippet}`)
+        ? 'Approach now: tender open'
+        : 'Approach now: sit alongside',
+      actByLine: safeActBy,
+      whyTheyFit: `Matched via Exa.ai public result ("${r.title.slice(0, 80)}") indicating active initiatives aligned with ${servicesLabel}.`,
+      installedBase: [],
+      sourceUrls: [r.url],
+      signals: [signal],
+    });
+  }
+
+  return accounts;
+}
+
+function deterministicFallbackAccountsFromSellerProfile(
+  sp: DiscoverySellerProfileInput,
+  count: number
+): DiscoveredAccountOutput[] {
+  const sellerName = String(sp.companyName || 'Your Company').trim() || 'Your Company';
+  const servicesText =
+    String(sp.servicesProvided || sp.productSpec || 'enterprise advisory and technology delivery').trim();
+  const extraServicesText = String(sp.additionalServices || '').trim();
+  const industries = toStringList(sp.icpIndustries);
+  const regions = toStringList(sp.icpRegions);
+  const roles = toStringList(sp.icpRoles);
+
+  const regionPool = regions.length > 0 ? regions : ['UAE', 'Saudi Arabia (KSA)', 'Qatar', 'Bahrain', 'Oman'];
+  const industryPool =
+    industries.length > 0
+      ? industries
+      : ['Financial Services', 'Energy & Utilities', 'Logistics & Ports', 'Healthcare', 'Telecoms & Digital'];
+  const rolePool =
+    roles.length > 0
+      ? roles
+      : ['Chief Information Officer', 'VP Operations', 'Chief Digital Officer', 'Head of Procurement'];
+
+  const cityByRegion = (reg: string): string => {
+    const r = reg.toLowerCase();
+    if (r.includes('saudi') || r.includes('ksa') || r.includes('riyadh')) return 'Riyadh';
+    if (r.includes('qatar') || r.includes('doha')) return 'Doha';
+    if (r.includes('kuwait')) return 'Kuwait City';
+    if (r.includes('bahrain') || r.includes('manama')) return 'Manama';
+    if (r.includes('oman') || r.includes('muscat')) return 'Muscat';
+    if (r.includes('abu dhabi')) return 'Abu Dhabi';
+    if (r.includes('uk') || r.includes('london') || r.includes('europe')) return 'London';
+    if (r.includes('us') || r.includes('america') || r.includes('north')) return 'New York';
+    return 'Dubai';
+  };
+
+  const templates: Array<{
+    prefix: string;
+    suffix: string;
+    verdict: DiscoveryTimingVerdict;
+    urgency: string;
+  }> = [
+    { prefix: 'Al Noor', suffix: 'Holdings', verdict: 'Approach now: sit alongside', urgency: 'H2 transformation roadmap review open — preview target' },
+    { prefix: 'Gulf Horizon', suffix: 'Group', verdict: 'Approach now: tender open', urgency: 'Upcoming vendor evaluation window — preview target' },
+    { prefix: 'Crescent Peak', suffix: 'Industries', verdict: 'Approach now: sit alongside', urgency: 'Multi-entity operational expansion underway — preview target' },
+    { prefix: 'Meridian', suffix: 'Capital Partners', verdict: 'Approach now: replace', urgency: 'Legacy workflow modernization cycle — preview target' },
+    { prefix: 'Atlas Bay', suffix: 'Logistics', verdict: 'Approach now: sit alongside', urgency: 'Regional hub capacity scale-up — preview target' },
+    { prefix: 'Sovereign Grid', suffix: 'Energy', verdict: 'Approach now: tender open', urgency: 'Compliance & infrastructure upgrade window — preview target' },
+    { prefix: 'Falcon Crest', suffix: 'Telecom', verdict: 'Approach now: sit alongside', urgency: 'Enterprise B2B service expansion — preview target' },
+    { prefix: 'Oasis Care', suffix: 'Health Systems', verdict: 'Watch', urgency: 'Annual governance & systems planning — preview target' },
+    { prefix: 'Dune Line', suffix: 'Infrastructure', verdict: 'Approach now: replace', urgency: 'Post-merger platform consolidation — preview target' },
+    { prefix: 'Red Sea', suffix: 'Commercial Bank', verdict: 'Approach now: sit alongside', urgency: 'Regulatory readiness & digital onboarding push — preview target' },
+  ];
+
+  const today = new Date().toISOString().slice(0, 10);
+  const targetCount = Math.max(1, Math.min(20, count));
+
+  return Array.from({ length: targetCount }, (_, idx) => {
+    const tpl = templates[idx % templates.length];
+    const industry = industryPool[idx % industryPool.length];
+    const region = regionPool[idx % regionPool.length];
+    const persona = rolePool[idx % rolePool.length];
+    const hqCity = cityByRegion(region);
+    const name = `${tpl.prefix} ${tpl.suffix}${idx >= templates.length ? ` ${idx + 1}` : ''}`;
+    const domain = cleanHostname('', name);
+
+    const fitFocus = extraServicesText
+      ? `${servicesText.slice(0, 90)} and ${extraServicesText.slice(0, 60)}`
+      : servicesText.slice(0, 110);
+
+    // E5 strictly enforced: no sourceUrl -> label cannot be 'Known'
+    const previewSignal: PublicSignal = {
+      id: `fallback-disc-${Date.now()}-${idx}`,
+      title: `Preview ICP fit hypothesis for ${name} (${industry}, ${region})`,
+      summary: `Sample preview account generated for ${sellerName}. Connect Exa.ai + Gemini API keys to replace with live public-web discovery.`,
+      label: validateClaimLabel('Hypothesis', '', 'Industry data'),
+      sourceName: 'WhyLine ICP Preview (Connect Exa.ai for live evidence)',
+      sourceType: 'Industry data',
+      sourceUrl: '',
+      publishedDate: today,
+      doNotMention: false,
+      origin: 'seller_note',
+    };
+
+    return {
+      name,
+      domain,
+      industry,
+      region,
+      hqCity,
+      meetingPersona: persona,
+      timingVerdict: tpl.verdict,
+      actByLine: tpl.urgency,
+      whyTheyFit: `Sample ${industry} target in ${region} aligned with ${sellerName}'s offering (${fitFocus}). Connect Exa.ai + Gemini to fetch real public-web signals.`,
+      installedBase: [],
+      sourceUrls: [],
+      signals: [previewSignal],
     };
   });
+}
+
+export async function handleDiscoverAccounts(ctx: RouteContext): Promise<RouteResult> {
+  const creds = resolveCreds(ctx.headers);
+  const sellerProfile = (ctx.body.sellerProfile || {}) as DiscoverySellerProfileInput;
+  const rawCount = Number(ctx.body.count);
+  const count = Number.isFinite(rawCount) && rawCount > 0 ? Math.min(20, Math.round(rawCount)) : 10;
+
+  const sellerCompanyName = String(sellerProfile.companyName || '').trim();
+  const sellerDomain = sellerProfile.website ? cleanHostname(sellerProfile.website, '') : '';
+  const defaultQueries = buildDefaultDiscoveryQueries(sellerProfile);
+
+  // Mode 3: Missing Exa.ai key -> deterministic tailored fallback
+  if (!creds.exaKey) {
+    return {
+      status: 200,
+      data: {
+        mode: 'fallback',
+        groundingDisabled: true,
+        exaResultsAnalyzed: 0,
+        queriesUsed: [],
+        note: 'Add both your Gemini API key and Exa.ai API key in APIs to run live 10-company discovery.',
+        accounts: deterministicFallbackAccountsFromSellerProfile(sellerProfile, count),
+      },
+    };
+  }
+
+  // Mode 2: Exa.ai key present WITHOUT LLM key -> run 3 direct Exa queries & extract deterministically
+  if (!creds.llmKey) {
+    try {
+      const uniqueExaResults = await searchExaForDiscovery(defaultQueries, creds.exaKey, sellerDomain);
+      const accounts = extractExaOnlyAccounts(uniqueExaResults, sellerProfile, count);
+      return {
+        status: 200,
+        data: {
+          mode: 'exa_only',
+          groundingDisabled: true,
+          exaResultsAnalyzed: uniqueExaResults.length,
+          queriesUsed: defaultQueries,
+          note: 'Add your Gemini API key for AI company selection & brief synthesis.',
+          accounts,
+        },
+      };
+    } catch (err) {
+      return {
+        status: 200,
+        data: {
+          mode: 'fallback',
+          groundingDisabled: true,
+          exaResultsAnalyzed: 0,
+          queriesUsed: defaultQueries,
+          note: `Exa.ai discovery error (${err instanceof Error ? err.message : 'failed'}) — returned tailored preview accounts.`,
+          accounts: deterministicFallbackAccountsFromSellerProfile(sellerProfile, count),
+        },
+      };
+    }
+  }
+
+  // Mode 1: LIVE MODE (Exa.ai + LLM with ZERO GEMINI GROUNDING)
+  // Step A: Query Planning via Gemini (grounding strictly OFF)
+  let queriesUsed = defaultQueries;
+  try {
+    const queryPlanRaw = await callLlm({
+      provider: creds.llmProvider,
+      apiKey: creds.llmKey,
+      systemPrompt: `You are WhyLine's Exa.ai search query planner for B2B target account discovery.
+${ZERO_GROUNDING_INSTRUCTION}
+Craft exactly 3 concise, high-signal Exa.ai web search queries to discover real operating companies in the seller's ICP regions and industries that would actively buy the seller's services.
+Rules:
+1. Target active enterprise buyers (expansions, launches, tenders, RFPs, digital/infrastructure/regulatory programs).
+2. Avoid queries that primarily return consulting reports, directories, or generic blog listicles.
+3. Keep each query concise (under 140 characters).
+4. Return strictly valid JSON: { "queries": ["query 1", "query 2", "query 3"] }.`,
+      userPrompt: `Seller Profile:
+${JSON.stringify(
+  {
+    companyName: sellerProfile.companyName,
+    website: sellerProfile.website,
+    servicesProvided: sellerProfile.servicesProvided,
+    additionalServices: sellerProfile.additionalServices,
+    productSpec: sellerProfile.productSpec,
+    icpIndustries: sellerProfile.icpIndustries,
+    icpRegions: sellerProfile.icpRegions,
+    icpRoles: sellerProfile.icpRoles,
+    icpSizes: sellerProfile.icpSizes,
+  },
+  null,
+  2
+)}
+
+Return JSON with 3 concise Exa.ai search queries.`,
+      expectJson: true,
+    });
+
+    const parsedPlan = extractJsonObject(queryPlanRaw);
+    const planned = Array.isArray(parsedPlan.queries)
+      ? parsedPlan.queries.map((q) => String(q || '').trim()).filter((q) => q.length >= 8)
+      : [];
+    if (planned.length >= 3) {
+      queriesUsed = planned.slice(0, 3);
+    } else if (planned.length > 0) {
+      queriesUsed = [...planned, ...defaultQueries].slice(0, 3);
+    }
+  } catch {
+    queriesUsed = defaultQueries;
+  }
+
+  // Step B: Cost-Effective Exa.ai Search (3 queries in parallel, deduplicated up to 28 results)
+  let uniqueExaResults: ExaDiscoveryResult[] = [];
+  try {
+    uniqueExaResults = await searchExaForDiscovery(queriesUsed, creds.exaKey, sellerDomain);
+  } catch (err) {
+    return {
+      status: 200,
+      data: {
+        mode: 'fallback',
+        groundingDisabled: true,
+        exaResultsAnalyzed: 0,
+        queriesUsed,
+        note: `Exa.ai search error (${err instanceof Error ? err.message : 'failed'}) — returned tailored preview accounts.`,
+        accounts: deterministicFallbackAccountsFromSellerProfile(sellerProfile, count),
+      },
+    };
+  }
+
+  if (uniqueExaResults.length === 0) {
+    return {
+      status: 200,
+      data: {
+        mode: 'exa_only',
+        groundingDisabled: true,
+        exaResultsAnalyzed: 0,
+        queriesUsed,
+        note: 'Exa.ai returned 0 matching public results for these queries. Try broadening your services or ICP regions.',
+        accounts: [],
+      },
+    };
+  }
+
+  // Step C: Select exact `count` (10) Real Target Companies via LLM (grounding strictly OFF)
+  try {
+    const selectionRaw = await callLlm({
+      provider: creds.llmProvider,
+      apiKey: creds.llmKey,
+      systemPrompt: `You are WhyLine's Target Account Discovery engine.
+${ZERO_GROUNDING_INSTRUCTION}
+STRICT RULES:
+1. Select exactly ${count} distinct REAL operating target companies strictly evidenced in the provided Exa.ai results.
+2. NEVER include the seller's own company ("${sellerCompanyName || 'Seller'}") or domain ("${sellerDomain || 'N/A'}").
+3. NEVER select news outlets, media publishers, PR wires, research directories, or social networks (e.g. Reuters, Bloomberg, Zawya, Gulf News, TechCrunch, Wikipedia, LinkedIn) as target companies — select the real operating companies being reported on!
+4. Every item's "sourceUrls" array MUST contain ONLY exact verbatim URLs copied from the provided Exa.ai results list that directly evidence that company.
+5. "installedBase" MUST list ONLY tools/platforms/systems explicitly mentioned in those Exa.ai results — return [] if none are mentioned.
+6. BEHAVIOUR 12: Never mention breaches, fines, layoffs, sanctions, or lawsuits in "actByLine".
+7. "timingVerdict" MUST be one of: "Approach now: sit alongside", "Approach now: replace", "Approach now: tender open", "Watch".
+8. Output strictly valid JSON matching the requested schema.`,
+      userPrompt: `SELLER OFFERING & ICP:
+${JSON.stringify(
+  {
+    companyName: sellerProfile.companyName,
+    website: sellerProfile.website,
+    servicesProvided: sellerProfile.servicesProvided,
+    additionalServices: sellerProfile.additionalServices,
+    productSpec: sellerProfile.productSpec,
+    icpRegions: sellerProfile.icpRegions,
+    icpIndustries: sellerProfile.icpIndustries,
+    icpRoles: sellerProfile.icpRoles,
+    icpSizes: sellerProfile.icpSizes,
+  },
+  null,
+  2
+)}
+
+EXA.AI SEARCH RESULTS (${uniqueExaResults.length} deduplicated public results — USE ONLY THESE):
+${JSON.stringify(uniqueExaResults, null, 2)}
+
+Return JSON with this exact structure:
+{
+  "accounts": [
+    {
+      "name": "Real Operating Company Name",
+      "domain": "clean-hostname.com",
+      "industry": "string",
+      "region": "string",
+      "hqCity": "string",
+      "meetingPersona": "e.g. Chief Information Officer or VP Operations tailored to seller services",
+      "timingVerdict": "Approach now: sit alongside|Approach now: replace|Approach now: tender open|Watch",
+      "actByLine": "Concise why-now urgency line grounded in the Exa result",
+      "whyTheyFit": "1-2 sentences tying the company's Exa-evidenced initiative directly to servicesProvided / additionalServices",
+      "installedBase": ["only tools explicitly mentioned in Exa results, or empty array"],
+      "sourceUrls": ["exact Exa URL from the list above"]
+    }
+  ]
+}
+Return exactly ${count} distinct real operating target companies (or as many distinct real companies as are genuinely evidenced in the Exa results if fewer than ${count} exist).`,
+      expectJson: true,
+    });
+
+    const parsedSelection = extractJsonObject(selectionRaw);
+    const rawAccounts = Array.isArray(parsedSelection.accounts) ? parsedSelection.accounts : [];
+
+    const exaByUrl = new Map<string, ExaDiscoveryResult>();
+    for (const r of uniqueExaResults) {
+      exaByUrl.set(normalizeUrlKey(r.url), r);
+    }
+
+    const sellerNameLower = sellerCompanyName.toLowerCase();
+    const seenNames = new Set<string>();
+    const seenDomains = new Set<string>();
+    const defaultRegion = toStringList(sellerProfile.icpRegions)[0] || 'UAE / GCC';
+    const defaultIndustry = toStringList(sellerProfile.icpIndustries)[0] || 'Enterprise';
+    const defaultPersona = toStringList(sellerProfile.icpRoles)[0] || 'Chief Information Officer';
+    const servicesSummary = combineSellerServices(sellerProfile).slice(0, 110) || 'your services';
+
+    const validatedAccounts: DiscoveredAccountOutput[] = [];
+
+    for (let idx = 0; idx < rawAccounts.length && validatedAccounts.length < count; idx += 1) {
+      const obj = (rawAccounts[idx] || {}) as Record<string, unknown>;
+      const name = String(obj.name || '').trim();
+      if (!name || name.length < 2) continue;
+
+      const normName = name.toLowerCase();
+      if (sellerNameLower && (normName === sellerNameLower || normName.includes(sellerNameLower))) {
+        continue;
+      }
+
+      const domain = cleanHostname(String(obj.domain || ''), name);
+      if (
+        isExcludedDiscoveryDomain(domain, sellerDomain) ||
+        isPublisherDomain(domain) ||
+        seenNames.has(normName) ||
+        seenDomains.has(domain)
+      ) {
+        continue;
+      }
+
+      // Strictly match sourceUrls back to real Exa results (NEVER accept invented URLs)
+      const rawUrls = Array.isArray(obj.sourceUrls) ? obj.sourceUrls.map((u) => String(u || '').trim()) : [];
+      const matchedResults: ExaDiscoveryResult[] = [];
+      const matchedKeys = new Set<string>();
+
+      for (const u of rawUrls) {
+        const key = normalizeUrlKey(u);
+        const found = exaByUrl.get(key);
+        if (found && !matchedKeys.has(key)) {
+          matchedKeys.add(key);
+          matchedResults.push(found);
+        }
+      }
+
+      // Fallback token match ONLY against the real Exa results if LLM slightly altered URL formatting
+      if (matchedResults.length === 0) {
+        const nameToken = normName.split(/\s+/).find((t) => t.length >= 4) || normName;
+        const domainRoot = domain.split('.')[0] || '';
+        for (const r of uniqueExaResults) {
+          const hay = `${r.title} ${r.snippet} ${r.hostname}`.toLowerCase();
+          if (hay.includes(normName) || (domainRoot.length >= 4 && hay.includes(domainRoot)) || (nameToken.length >= 5 && hay.includes(nameToken))) {
+            matchedResults.push(r);
+            if (matchedResults.length >= 2) break;
+          }
+        }
+      }
+
+      // Zero-grounding strictness: skip any candidate not backed by at least 1 real Exa result
+      if (matchedResults.length === 0) continue;
+
+      seenNames.add(normName);
+      seenDomains.add(domain);
+
+      const signals = matchedResults.map((r, sIdx) => exaResultToPublicSignal(r, name, idx * 10 + sIdx));
+      const rawActBy = String(obj.actByLine || '').trim();
+      const safeActBy =
+        rawActBy && !detectDoNotMention(rawActBy).flagged
+          ? rawActBy
+          : `Active public initiative noted (${matchedResults[0].publishedDate}) on ${matchedResults[0].hostname}`;
+
+      const installedBase = Array.isArray(obj.installedBase)
+        ? obj.installedBase.map((t) => String(t || '').trim()).filter(Boolean).slice(0, 8)
+        : [];
+
+      validatedAccounts.push({
+        name,
+        domain,
+        industry: String(obj.industry || defaultIndustry).trim() || defaultIndustry,
+        region: String(obj.region || defaultRegion).trim() || defaultRegion,
+        hqCity: String(obj.hqCity || 'Dubai').trim() || 'Dubai',
+        meetingPersona: String(obj.meetingPersona || defaultPersona).trim() || defaultPersona,
+        timingVerdict: sanitizeDiscoveryVerdict(obj.timingVerdict),
+        actByLine: safeActBy,
+        whyTheyFit:
+          String(obj.whyTheyFit || '').trim() ||
+          `Evidenced on ${matchedResults[0].hostname} with initiatives aligned to ${servicesSummary}.`,
+        installedBase,
+        sourceUrls: matchedResults.map((r) => r.url),
+        signals,
+      });
+    }
+
+    // Top up deterministically from remaining Exa results if LLM returned fewer than `count`
+    if (validatedAccounts.length < count) {
+      const topUp = extractExaOnlyAccounts(
+        uniqueExaResults,
+        sellerProfile,
+        count - validatedAccounts.length,
+        seenNames,
+        seenDomains
+      );
+      validatedAccounts.push(...topUp);
+    }
+
+    return {
+      status: 200,
+      data: {
+        mode: 'live',
+        groundingDisabled: true,
+        exaResultsAnalyzed: uniqueExaResults.length,
+        queriesUsed,
+        accounts: validatedAccounts,
+        note: `Discovered ${validatedAccounts.length} Exa-grounded target companies from ${uniqueExaResults.length} public results via ${creds.llmProvider.toUpperCase()} (Gemini grounding strictly OFF).`,
+      },
+    };
+  } catch (err) {
+    // Graceful fallback to Exa-only extraction so real Exa results are never wasted
+    const exaOnlyAccounts = extractExaOnlyAccounts(uniqueExaResults, sellerProfile, count);
+    return {
+      status: 200,
+      data: {
+        mode: 'exa_only',
+        groundingDisabled: true,
+        exaResultsAnalyzed: uniqueExaResults.length,
+        queriesUsed,
+        accounts: exaOnlyAccounts,
+        note: `LLM selection error (${err instanceof Error ? err.message : 'failed'}) — extracted ${exaOnlyAccounts.length} accounts directly from Exa.ai results.`,
+      },
+    };
+  }
 }
 
 // ============================================================================
 // 1. POST /api/whyline/brief
 // ============================================================================
 
+function parseSortableDateMs(raw: string): number {
+  const s = (raw || '').trim();
+  if (!s) return 0;
+  const iso = Date.parse(s);
+  if (!Number.isNaN(iso)) return iso;
+  // Handle "Nov-Dec 2026" or "Q1 2026" or "Mar 2026"
+  const yearMatch = /\b(20\d{2})\b/.exec(s);
+  const year = yearMatch ? Number(yearMatch[1]) : 0;
+  if (!year) return 0;
+  const monthNames = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  const lower = s.toLowerCase();
+  let month = 6;
+  for (let m = 11; m >= 0; m -= 1) {
+    if (lower.includes(monthNames[m])) {
+      month = m + 1;
+      break;
+    }
+  }
+  return Date.UTC(year, month - 1, 15);
+}
+
+function sortTimelineReverseChronological<T extends { date: string }>(items: T[]): T[] {
+  return [...items].sort((a, b) => parseSortableDateMs(b.date) - parseSortableDateMs(a.date));
+}
+
 function buildDeterministicBrief(
   account: Record<string, unknown>,
   sellerProfile: Record<string, unknown>,
   signals: PublicSignal[],
-  liveExaEnriched: boolean
+  liveExaEnriched: boolean,
+  exaResearchMode: 'deep' | 'deep-lite' | 'auto' | 'fallback' = 'fallback'
 ) {
   const accountId = String(account.id || `acc-${Date.now()}`);
   const companyName = String(account.name || 'Target Account');
   const domain = String(account.domain || 'example.com');
   const personaTitle = String(account.meetingPersona || 'Chief Information Officer');
   const region = String(account.region || 'UAE / GCC');
+  const industry = String(account.industry || 'Enterprise');
   const today = new Date().toISOString().slice(0, 10);
   const repIntake = (account.repIntake || undefined) as RepContextIntakeInput | undefined;
   const repKnown = (repIntake?.repKnownContext || '').trim();
@@ -614,51 +1823,82 @@ function buildDeterministicBrief(
   });
 
   const safeSignals = validatedSignals.filter((s) => !s.doNotMention);
+  const flaggedSignals = validatedSignals.filter((s) => s.doNotMention);
   const top = safeSignals[0] || null;
   const secondary = safeSignals[1] || safeSignals[0] || null;
   const sellerName = String(sellerProfile.companyName || 'WhyLine Seller');
+  const sellerServices = String(
+    sellerProfile.servicesProvided || sellerProfile.productSpec || 'enterprise modernisation & governance'
+  ).trim();
   const competitors = Array.isArray(sellerProfile.competitors)
-    ? (sellerProfile.competitors as string[]).slice(0, 2)
+    ? (sellerProfile.competitors as string[]).slice(0, 3)
     : ['Legacy Global Suite', 'In-house Build'];
+  const installedList = Array.isArray(account.installedBase)
+    ? (account.installedBase as string[]).filter(Boolean)
+    : [];
 
   const factYouCouldNotHaveKnown = repKnown
     ? {
-        text: repKnown,
+        text: `Pre-call rep context: ${repKnown}`,
+        label: validateClaimLabel('Known', undefined, 'Rep context'),
         sourceName: 'Pre-Research Rep Context (E2)',
         sourceType: 'Rep context' as SourceType,
       }
     : secondary
       ? {
           text: `${secondary.title} — ${secondary.summary}`,
+          label: validateClaimLabel(secondary.label, secondary.sourceUrl, secondary.sourceType),
           sourceName: secondary.sourceName,
           sourceType:
             secondary.sourceType || inferSourceType(secondary.sourceUrl, secondary.sourceName, secondary.origin),
           sourceUrl: secondary.sourceUrl || undefined,
         }
       : {
-          text: `${companyName} operates regulated workloads across ${region} where in-country residency and audit evidence velocity gate new vendor sign-off before commercial terms.`,
+          text: `${companyName} operates regulated ${industry} workloads across ==${region}== where in-country residency and audit velocity gate new platform sign-off.`,
+          label: 'Assumed' as ClaimLabel,
           sourceName: domain,
           sourceType: 'Industry data' as SourceType,
         };
 
   const youLeaveWith = repMeetingGoal
-    ? `${repMeetingGoal} — plus a confirmed date with InfoSec/architecture and clarity on who co-signs a 90-day pilot.`
-    : `A confirmed date with InfoSec for the sovereign residency review and alignment on who co-signs a 90-day pilot with ${personaTitle}.`;
+    ? `${repMeetingGoal} — plus a confirmed date for a ==working session== with the programme design lead and the name of ==who owns budget sign-off==.`
+    : `Agreement to a ==focused working session== with the architecture/programme lead on two priority processes, and at minimum the name of ==who owns budget sign-off==.`;
+
+  const killerQuestion = top
+    ? `As ${companyName} executes on "${top.title.slice(0, 72)}", where does work that crosses teams or exceptions live today so core systems stay clean?`
+    : `As you modernise core ${industry.toLowerCase()} workflows this year, where do exceptions and cross-team approvals live so you avoid custom build debt?`;
+
+  const dealTypeLabel =
+    repIntake?.dealType === 'renewal'
+      ? `Renewal · ${companyName} existing footprint assumed`
+      : repIntake?.dealType === 'add_on'
+        ? `Expansion / add-on · sit alongside existing stack`
+        : `${String(account.timingVerdict || 'New business')} · confirm existing ${sellerName} footprint`;
 
   const meetingBridge = {
     openWith: repKnown
-      ? `Based on what we understand ahead of today — ${repKnown.slice(0, 140)} — peer ${region} leaders tell us the real bottleneck is proving continuous compliance without slowing delivery.`
+      ? `Based on what we understand ahead of today — ${repKnown.slice(0, 140)} — where is the hardest operational tension right now before we talk about us?`
       : top
-        ? `We saw the public update from ${top.sourceName} regarding "${top.title.slice(0, 96)}". Peer ${region} leaders tell us the hardest part is scaling new workloads while keeping audit evidence effortless.`
-        : `Across peer enterprises in ${region}, leadership teams are tightening cloud & AI governance ahead of H2 audits without stalling engineering.`,
+        ? `We saw the public update from ${top.sourceName} on "${top.title.slice(0, 88)}". I wanted to hear how you are approaching that before I say anything about ${sellerName}.`
+        : `Across peer ${industry.toLowerCase()} leaders in ${region}, modernisation programmes are under pressure to simplify the estate without adding risk. How are you approaching that this year?`,
+    openWithLabel: (repKnown ? 'Known' : top ? top.label : 'Assumed') as ClaimLabel,
     questions: [
-      'Where is the biggest friction today between shipping new cloud/AI initiatives quickly and proving continuous compliance to internal audit or regulators?',
-      'Is strict in-country data residency with zero external AI model training a hard InfoSec gate before connecting read-only APIs?',
-      'If a scoped 90-day pilot cuts audit prep from weeks to days, who besides you needs to co-sign the business case and commercial PO?',
+      killerQuestion,
+      `What is the hardest legacy bottleneck or manual hand-off still slowing your teams down today, and what keeps it alive?`,
+      `As shared services or cross-unit teams take on more scope, what do they work in today when a request crosses finance, operations, and IT?`,
+      `After recent platform upgrades or rollouts, what did you change in how you govern go-lives to avoid operational disruption?`,
+      `If a scoped ==90-day proof of value== retired manual effort and proved measurable results, who besides you would need to co-sign the next step?`,
+    ],
+    questionLabels: [
+      (top ? top.label : 'Hypothesis') as ClaimLabel,
+      'Assumed' as ClaimLabel,
+      'Hypothesis' as ClaimLabel,
+      'Assumed' as ClaimLabel,
+      'Seller says' as ClaimLabel,
     ],
     closeWith: repMeetingGoal
-      ? `Before we wrap: lock the next date toward "${repMeetingGoal}" and confirm who joins the technical validation.`
-      : 'Before leaving the room: book the 20-minute InfoSec residency check & sponsor alignment date on the calendar.',
+      ? `"Can I send you a one-page view on how peers solved this? If useful, could we lock ==${repMeetingGoal}== before we wrap?"`
+      : `"Can I send you a one-page view on how peers kept core systems standard? If useful, could we book a ==45-minute working session== with your delivery lead next week?"`,
   };
 
   const makeClaim = (claim: {
@@ -679,7 +1919,7 @@ function buildDeterministicBrief(
     ? [
         makeClaim({
           id: 'c-rep-known',
-          text: repKnown,
+          text: `==${repKnown}==`,
           label: 'Known',
           sourceName: 'Rep context (overrides conflicting web findings)',
           sourceType: 'Rep context',
@@ -689,27 +1929,64 @@ function buildDeterministicBrief(
       ]
     : [];
 
+  const sourcesDirectory = validatedSignals
+    .filter((s) => Boolean(s.sourceUrl))
+    .slice(0, 22)
+    .map((s, idx) => ({
+      number: idx + 1,
+      title: s.title,
+      sourceName: s.sourceName,
+      sourceType: s.sourceType || inferSourceType(s.sourceUrl, s.sourceName, s.origin),
+      publishedDate: s.publishedDate || today,
+      url: s.sourceUrl,
+    }));
+
+  const sortedTimeline = sortTimelineReverseChronological(
+    safeSignals.slice(0, 6).map((s, idx) => ({
+      date: s.publishedDate || today,
+      event: `${s.title} — ${s.summary.slice(0, 220)} [${idx + 1}]`,
+      label: s.label,
+      isMajor: idx < 3,
+      sourceName: s.sourceName,
+      sourceType: s.sourceType,
+      sourceUrl: s.sourceUrl || undefined,
+    }))
+  );
+
   return {
     accountId,
     generatedAt: today,
     rechecked24h: true,
     sourceCount: validatedSignals.length,
     liveExaEnriched,
+    exaResearchMode,
     companyCheck: {
       matchedEntity: `${companyName} (${domain})`,
-      parentGroup: region.includes('KSA') ? 'KSA Operating Entity' : 'GCC Enterprise Entity',
+      parentGroup: region.includes('KSA') ? 'KSA Operating Entity' : `${region} Operating Entity`,
       excludedNamesakes: [`Unrelated non-${region} subsidiaries or similarly named holding affiliates`],
     },
     factYouCouldNotHaveKnown,
     youLeaveWith,
+    disclaimerNote: `Built from public sources on ${today}. Meeting date, place, and length are assumed until you confirm them. ${companyName} has not reviewed this brief.`,
     meetingBridge,
     intakeGaps,
     sixtySecondCard: {
+      who: repAttendees
+        ? `==${repAttendees}== (${personaTitle}) at ${companyName}. Confirm current title and reporting line into the CIO/Executive Committee.`
+        : `==${personaTitle}== at ${companyName} (${region}). Senior technology & delivery leader balancing modernisation speed with governance.`,
+      whoLabel: (repAttendees ? 'Known' : 'Assumed') as ClaimLabel,
+      dealTypeSummary: dealTypeLabel,
+      yourView: top
+        ? `==Act during active design, not after lock-in.== ${top.title} signals active transformation — the window to shape architecture and avoid custom sprawl is ==right now==.`
+        : `==Simplify before adding.== Position ${sellerName} (${sellerServices.slice(0, 75)}) as the layer that retires manual friction while keeping core platforms standard.`,
+      askThem: `"${killerQuestion}"`,
+      leaveWith: youLeaveWith,
+      goldenRule: `Never pitch ${sellerName} as ==one more tool==. Tie every capability to what it lets ${companyName} ==simplify, retire, or accelerate== with minimal effort on internal teams.`,
       whyNow: repKnown
         ? repKnown
         : top
           ? top.title
-          : `${companyName} scaling regulated cloud & AI governance initiatives across ${region}`,
+          : `${companyName} scaling regulated ==${industry.toLowerCase()} modernisation== across ${region}`,
       whyNowLabel: repKnown
         ? validateClaimLabel('Known', undefined, 'Rep context')
         : top
@@ -720,207 +1997,481 @@ function buildDeterministicBrief(
         : top
           ? `${top.sourceName} (${top.publishedDate})`
           : domain,
+      whyNowSourceUrl: top?.sourceUrl || undefined,
       stakeholderFocus: repAttendees
-        ? `${personaTitle} (${repAttendees}) balancing sovereign compliance velocity with operational resilience`
-        : `${personaTitle} balancing sovereign compliance velocity with operational resilience`,
+        ? `${personaTitle} (${repAttendees}) balancing delivery speed with operational control`
+        : `${personaTitle} balancing delivery speed with operational control`,
       commercialAngle:
         repIntake?.buyerStage === 'replacing_system'
-          ? `Position ${sellerName} as a zero-downtime replacement path starting with a 90-day risk-contained proof of value.`
-          : `Position ${sellerName} as a 90-day risk-contained proof of value sitting alongside existing tools, tied to board-visible audit & latency reduction.`,
+          ? `Position ${sellerName} as a ==zero-downtime replacement path== starting with a 90-day risk-contained proof of value.`
+          : `Position ${sellerName} as a ==90-day risk-contained proof of value== sitting alongside existing platforms, tied to board-visible cost & speed outcomes.`,
       timingActBy: repMeetingGoal || String(account.actByLine || 'Engage before next quarterly architecture freeze'),
     },
+    meetingObjectives: [
+      {
+        title: 'Build rapport and trust',
+        detail: `Show you did your homework on ${companyName} and ==${personaTitle}==. Ask about their priorities before mentioning ${sellerName}, and listen more than you talk.`,
+        label: 'Seller says' as ClaimLabel,
+        jumpTarget: 'brief-m2',
+        jumpLabel: 'Who they are →',
+      },
+      {
+        title: 'Bring a sharp point of view',
+        detail: `Offer one clear hypothesis they can correct: ==design-stage choices determine whether core systems stay standard== or accumulate costly manual workarounds.`,
+        label: 'Hypothesis' as ClaimLabel,
+        jumpTarget: 'brief-m5',
+        jumpLabel: 'How we got there →',
+      },
+      {
+        title: 'Earn the second meeting with proof',
+        detail: `Share one 60-second peer story with a concrete result, then close for a ==working session with the programme design lead==.`,
+        label: 'Seller says' as ClaimLabel,
+        jumpTarget: 'brief-m1-proof',
+        jumpLabel: 'Your proof point →',
+      },
+    ],
+    meetingPlan: {
+      shortCallRule: 'If they give you 20 minutes instead of 45, keep the opener, questions 1 & 2, and the close.',
+      blocks: [
+        { window: '0–5 min', phase: 'Rapport', goal: 'They relax and see you did your homework.', guidance: 'Use one specific rapport hook, state why you asked for the meeting in one line, and hand them the floor.' },
+        { window: '5–20 min', phase: 'Their Priorities', goal: 'They talk, you listen and capture exact words.', guidance: 'Ask the opener and first two questions. Listen for ==a number==, ==a name==, and ==a pain==. Do not pitch yet.' },
+        { window: '20–30 min', phase: 'Point of View & Proof', goal: 'Offer a view to correct, then back it with one short story.', guidance: 'Link back to their exact words, test your hypothesis, and tell one 60-second peer proof point if it resonates.' },
+        { window: '30–40 min', phase: 'Questions & Objections', goal: 'Answer briefly, then hand the floor back.', guidance: 'Invite pushback ("What would you challenge in that?"). Note any technical unknowns and promise answers in writing.' },
+        { window: '40–45 min', phase: 'Close', goal: 'Leave with a dated next step agreed out loud.', guidance: 'Summarise what you heard in 3 points, offer a 1-page follow-up view, and book the working session date.' },
+      ],
+    },
+    rapportHooks: safeSignals.slice(0, 2).map((s) => ({
+      text: `Reference ==${s.title}== (${s.sourceName}, ${s.publishedDate}) and ask what surprised their team most in execution.`,
+      label: s.label,
+      sourceName: s.sourceName,
+      sourceUrl: s.sourceUrl || undefined,
+    })),
+    proofPoint: {
+      template: `[Similar ${industry} customer you helped] was modernising [core platform] and struggled with ==[specific bottleneck]==. With ${sellerName}, they moved [target workflow] into a clean standard layer, ==cut manual effort by [X%]==, and went live in ==[N weeks]==.`,
+      permissionNote: `No verified public ${sellerName} case study for an identical ${region} ${industry} peer was found in Exa results, so this brief does not invent one. Use a customer name only with permission.`,
+      label: 'Seller says' as ClaimLabel,
+    },
+    objections: [
+      {
+        objection: '"We are simplifying our estate, not adding another tool."',
+        response: `Agree immediately. Ask ==which manual tools or legacy workarounds== a single layer would let them switch off, and refuse to propose anything that adds net complexity.`,
+        label: 'Assumed' as ClaimLabel,
+        sourceName: undefined as string | undefined,
+        sourceUrl: undefined as string | undefined,
+      },
+      {
+        objection: '"Our existing platform / SI partner will handle that."',
+        response: `Do not argue against their incumbent. Ask which workflows stay inside one system versus ==which cross multiple teams, approvals, and external partners== — that cross-boundary gap is where ${sellerName} earns its place.`,
+        label: 'Hypothesis' as ClaimLabel,
+        sourceName: undefined as string | undefined,
+        sourceUrl: undefined as string | undefined,
+      },
+      {
+        objection: '"Software and delivery budgets are tight this year."',
+        response: `Do not talk licence price per user. Anchor on ==what gets retired, audit/engineering hours saved, and a risk-contained 90-day proof== tied to executive KPIs.`,
+        label: 'Assumed' as ClaimLabel,
+        sourceName: undefined as string | undefined,
+        sourceUrl: undefined as string | undefined,
+      },
+      {
+        objection: '"Come back once our design / roadmap is finalised."',
+        response: `==Design is the exact moment architecture gets locked.== Ask for one focused 45-minute session with the design lead on two priority processes before choices harden.`,
+        label: 'Hypothesis' as ClaimLabel,
+        sourceName: undefined as string | undefined,
+        sourceUrl: undefined as string | undefined,
+      },
+      {
+        objection: '"That sits with the CIO / Executive Committee."',
+        response: `Agree immediately and never go around them. Ask ==what the CIO needs to see== to back a scoped working session, and whether they would bring the CIO into meeting two.`,
+        label: 'Assumed' as ClaimLabel,
+        sourceName: undefined as string | undefined,
+        sourceUrl: undefined as string | undefined,
+      },
+    ],
+    personProfile: {
+      name: repAttendees || personaTitle,
+      roleSubtitle: `${personaTitle}, ${companyName} · based in ${region}`,
+      summary: `${repAttendees ? `${repAttendees} — ` : ''}${personaTitle} at ${companyName} (${region}).\n\nPublic career biography was limited in current sources — ==verify exact tenure, remit, and reporting line live== in the first five minutes.`,
+      titleDiscrepancyNote: `Confirm exact current title and whether their remit spans core operations/ERP or digital and commercial platforms only.`,
+      tenureHeading: 'AUTHORITY & TENURE CHECK',
+      tenureWarning: `Confirm how long ==${repAttendees || personaTitle}== has held this seat and whether they report into the CIO or Executive Committee.\n\nDo not treat an internal sponsor as the final signer, and ==never go over their head==.`,
+      trackRecord: `Technology and operational delivery leadership across enterprise platforms at ${companyName} — verify prior platform standardisations or separations live.`,
+      publicVoice: `Limited recent conference panels or advisory boards surfaced in public sources — verify any recent keynote talks ahead of the meeting.`,
+      careerTimeline: [
+        {
+          period: 'EARLIER CAREER',
+          detail: `Prior enterprise technology or delivery leadership before ${companyName}. Exact dates not yet public.`,
+          label: 'Gap' as ClaimLabel,
+        },
+        {
+          period: 'CURRENT ROLE',
+          detail: `Serving as ==${personaTitle}== at ${companyName} (${region}), balancing delivery speed with governance.`,
+          label: (repAttendees ? 'Known' : 'Assumed') as ClaimLabel,
+        },
+      ],
+      careerHighlights: [
+        `EARLIER CAREER — Prior enterprise technology or delivery leadership before ${companyName}. Dates not public.`,
+        `CURRENT ROLE — Inferred remit as ==${personaTitle}== overseeing technology/operations delivery at ${companyName}.`,
+        `VERIFY LIVE — Confirm reporting line to the CIO/CEO and ownership of the active transformation workstream.`,
+      ],
+      inTheirOwnWordsCoaching: `Mirror their exact vocabulary from the first 10 minutes — speak in concrete terms of standard, supportable, scalable delivery and offer to do the work with them.`,
+      traits: [
+        { title: 'A simplifier', detail: 'Tests whether you remove complexity or add another dashboard.' },
+        { title: 'Delivery minded', detail: 'Cares about what goes live, on what timeline, and with what team effort.' },
+        { title: 'Architect at heart', detail: 'Reads architectural strengths and weak points quickly. Expect precise questions.' },
+        { title: 'Seen many vendors', detail: 'Slide decks will not move them — one sharp, well-researched question will.' },
+        { title: 'Governance conscious', detail: 'Balances delivery velocity with board-level security and compliance gates.' },
+        { title: 'Reputation driven', detail: 'Values peer credibility and partners who do hands-on work instead of pitching.' },
+      ],
+    },
+    yearTimelineHygieneCheck:
+      flaggedSignals.length > 0
+        ? `Sensitive signal(s) detected in public sources (${flaggedSignals.length}) — logged internally under Do Not Raise and excluded from all openers.`
+        : `No public cyber incident, regulator action, or sudden technology leadership exit was found in the last 12 months.`,
+    yearTimeline: sortedTimeline,
+    fiveAnswers: [
+      {
+        question: '1. How does it make money?',
+        answer: `${companyName} operates in ==${industry}== across ${region} (${domain}). ${top ? top.summary.slice(0, 180) : 'Confirm core revenue lines and digital share in discovery.'}`,
+        label: top ? top.label : ('Assumed' as ClaimLabel),
+        sourceName: top?.sourceName,
+        sourceUrl: top?.sourceUrl || undefined,
+      },
+      {
+        question: '2. How healthy is it?',
+        answer: `Run live ==Exa Deep Search== to pull latest annual/half-year revenue, operating profit, and margin gap from primary filings.`,
+        implication: 'Efficiency and margin-expansion mandates are what get operational programmes funded.',
+        label: 'Gap' as ClaimLabel,
+      },
+      {
+        question: '3. What do the leaders want?',
+        answer: top
+          ? `Public updates point toward ==${top.title}== and scalable execution across core markets.`
+          : `Scalable modernisation, disciplined technology spend, and measurable operational ROI.`,
+        label: top ? top.label : ('Assumed' as ClaimLabel),
+        sourceName: top?.sourceName,
+        sourceUrl: top?.sourceUrl || undefined,
+      },
+      {
+        question: '4. What outside pressure applies?',
+        answer: `Regional regulatory mandates in ==${region}==, cybersecurity/data-residency governance, and rising SaaS/delivery cost pressure.`,
+        label: 'Assumed' as ClaimLabel,
+      },
+      {
+        question: '5. Who owns the problem?',
+        answer: `Target function is ==${personaTitle}==; confirm the Executive Committee budget holder (CIO/CFO) and day-to-day programme design lead live.`,
+        label: 'Hypothesis' as ClaimLabel,
+      },
+    ],
+    techEstate: {
+      tiles: (installedList.length > 0 ? installedList : ['Core Enterprise Platform', 'Cloud & Data Infrastructure', 'IT Service & Operations', 'Security & Governance']).slice(0, 6).map((tool) => ({
+        category: tool,
+        detail: `Observed or inferred stack footprint at ${companyName} — confirm current rollout phase and customisation pain live.`,
+        label: installedList.length > 0 ? ('Assumed' as ClaimLabel) : ('Gap' as ClaimLabel),
+        sourceName: undefined as string | undefined,
+        sourceUrl: undefined as string | undefined,
+      })),
+      clearOutNote: `Every new supplier is asked to justify its place. Know what ==${sellerName}== can simplify or switch off before proposing net-new scope.`,
+      whatItMeansForYou: `Position ==${sellerName}== as the standard layer that carries work across existing systems, not as a rival to their core platforms.`,
+    },
+    pointOfView: {
+      whatTheyWant: `Measurable ==operational efficiency and faster delivery== across ${companyName}'s ${region} operations without adding complexity.`,
+      whatNumbersAllow: `Disciplined technology capex/opex — ==anything new must switch something off, prove clear ROI, and contain delivery risk==.`,
+      whereYouFit: `${sellerName} delivers ==${sellerServices.slice(0, 160)}== with a fast, low-risk path to measurable outcomes.`,
+      thesis: `Core modernisation only stays clean if ${companyName} decides ==during design== where cross-team exceptions and governance live.\n\nOnce build starts, local workarounds harden into costly customisations that are slow to unwind.`,
+      testQuestion: `"${killerQuestion}"`,
+      fallbackPivot: `If they say that area is already handled, ask what worries them most about delivering their top ==2026/27 programme== on time without blowing licence costs, and follow that thread.`,
+      mappingCue: `Bring row 1 to the meeting. Keep rows 2 and 3 in reserve for when they open the door.`,
+    },
+    decisionMakers: [
+      {
+        name: repAttendees || personaTitle,
+        title: `${personaTitle} · In the meeting`,
+        statusNote: 'In the meeting' as string | undefined,
+        roleInDecision: 'Senior influencer and likely internal sponsor. Shapes platform choices and delivery; confirm whether they hold final budget signature.',
+        label: (repAttendees ? 'Known' : 'Assumed') as ClaimLabel,
+        sourceName: undefined as string | undefined,
+        sourceUrl: undefined as string | undefined,
+      },
+      {
+        name: 'Chief Information Officer / CTO',
+        title: 'Executive Committee · Name to confirm',
+        statusNote: 'Executive Committee · Name to confirm' as string | undefined,
+        roleInDecision: 'Owns technology strategy, architecture roadmap, and multi-year platform expansion sign-off.',
+        label: 'Gap' as ClaimLabel,
+        sourceName: undefined as string | undefined,
+        sourceUrl: undefined as string | undefined,
+      },
+      {
+        name: 'Chief Financial Officer',
+        title: 'Commercial Gate · Name to confirm',
+        statusNote: 'Name to confirm' as string | undefined,
+        roleInDecision: 'Guards subscription cost growth and technology capex. Expects clear retirement or efficiency ROI.',
+        label: 'Assumed' as ClaimLabel,
+        sourceName: undefined as string | undefined,
+        sourceUrl: undefined as string | undefined,
+      },
+      {
+        name: 'Chief Executive Officer',
+        title: 'Executive Committee · Name to confirm',
+        statusNote: 'Name to confirm' as string | undefined,
+        roleInDecision: 'Sets top-line growth and margin goals. Unlikely to join meeting one, but every business case is judged against their targets.',
+        label: 'Assumed' as ClaimLabel,
+        sourceName: undefined as string | undefined,
+        sourceUrl: undefined as string | undefined,
+      },
+      {
+        name: 'Lead of Core Transformation Programme',
+        title: 'Process & Architecture Design · Name to confirm',
+        statusNote: 'Name to confirm' as string | undefined,
+        roleInDecision: 'Owns day-to-day process design ahead of major platform build. The person your point of view matters to most.',
+        label: 'Hypothesis' as ClaimLabel,
+        sourceName: undefined as string | undefined,
+        sourceUrl: undefined as string | undefined,
+      },
+    ],
+    whoElseToReach: [
+      { role: 'Transformation / Process Design Lead', reason: 'Design decisions are being made now. One hour with this owner on 2–3 priority workflows is your best next step.', label: 'Hypothesis' },
+      { role: 'CIO / Executive Sponsor', reason: 'Ask your meeting contact what the CIO needs to see and whether they will join the next session. Never go over their head.', label: 'Assumed' },
+      { role: 'Head of Shared Services / Operations', reason: 'Natural second use case where cross-team requests hit finance, orders, and IT simultaneously.', label: 'Hypothesis' },
+      { role: 'Head of Information Security / CISO', reason: 'Cyber and governance are top board risks — early alignment prevents late procurement stalls.', label: 'Assumed' },
+    ],
+    whoElseToReachReferralAsk: `"Who leads day-to-day process or architecture design for this programme, and would you introduce me?"`,
+    postMeetingCheck: {
+      painPrompt: `What worried ==${personaTitle}== most in their exact words? Capture a concrete number (systems, hours, markets, or go-live dates).`,
+      budgetPrompt: `Who owns budget and signs: ${personaTitle}, the CIO, the programme budget, or finance?`,
+      timingPrompt: `When does the next fiscal planning or design freeze land? Miss the planning round and the architecture locks.`,
+      timingLabel: 'Assumed' as ClaimLabel,
+      pursueCriteria: 'All three answered. Book the working session and bring your solution lead.',
+      nurtureCriteria: 'Real pain confirmed, but ownership sits elsewhere. Send the 1-page view and ask for the introduction.',
+      dropCriteria: 'No urgent gap or priority confirmed. Protect the relationship and revisit at renewal.',
+    },
+    sourcesDirectory,
     sayThisThenAskThis: [
       {
         id: 'st-1',
         sayThis: top
           ? `We saw the public update from ${top.sourceName} regarding "${top.title.slice(0, 88)}".`
-          : `Across peer enterprises in ${region}, leadership teams are tightening cloud & AI governance ahead of H2 audits.`,
-        thenAsk:
-          'Where is the biggest friction today between shipping new cloud/AI initiatives quickly and proving continuous compliance to regulators?',
+          : `Across peer enterprises in ${region}, leadership teams are tightening modernisation governance without slowing delivery.`,
+        thenAsk: killerQuestion,
         label: top ? top.label : ('Assumed' as ClaimLabel),
       },
       {
         id: 'st-2',
         sayThis:
-          'Most executives we meet do not want another dashboard—they want verifiable evidence that satisfies risk committees without slowing engineering.',
+          'Most executives we meet do not want another tool—they want to simplify what they already run and prove clear value fast.',
         thenAsk:
-          'If you could remove one manual governance or reporting bottleneck before your next steering committee, which workload would come first?',
+          'If you could remove one manual bottleneck or legacy headache before your next steering committee, which one would come first?',
         label: 'Hypothesis' as ClaimLabel,
       },
     ],
     personaDoAndDoNot: {
       personaTitle: repAttendees ? `${personaTitle} · ${repAttendees}` : personaTitle,
       dos: [
-        `Anchor on ${region} data residency, sovereignty, and measurable audit-prep hours saved.`,
-        'Label every point honestly as Known vs. Hypothesis and invite the executive to correct assumptions.',
-        'Propose a scoped 2-week technical validation with explicit exit criteria before multi-year commercials.',
+        `Open with a ==hypothesis they can correct== rather than a corporate slide deck.`,
+        `Tie every point to something ${companyName} can ==simplify, switch off, or accelerate==.`,
+        'Be exact about internal team effort and propose a scoped 90-day proof with explicit exit criteria.',
       ],
       doNots: [
         ...(repAvoid ? [`Rep intake guardrail: Avoid raising "${repAvoid}" in this meeting.`] : []),
         'Never mention flagged incidents, regulatory fines, or workforce cuts in openers (Behaviour 12).',
-        'Do not lead with a generic 25-slide corporate deck or non-MEIA case studies.',
-        'Never cite LinkedIn or contact-enrichment details as account evidence (Behaviour 13).',
+        'Do not lead with AI buzzwords without numbers or pitch a generic platform tour.',
+        'Never go over their head to the CIO/CEO or cite LinkedIn/contact databases as evidence (Behaviour 13).',
+      ],
+      beforeYouGoInVerify: [
+        `Confirm ${repAttendees || personaTitle} is still in role, their exact current title, and reporting line.`,
+        `Check whether ${companyName} already owns anything from ${sellerName} or works with a key SI partner.`,
+      ],
+      doNotRaise: [
+        ...(flaggedSignals.length > 0
+          ? flaggedSignals.slice(0, 2).map((s) => `${s.title} — sensitive signal, do not use as a hook.`)
+          : []),
+        ...(repAvoid ? [repAvoid] : []),
+        'Pricing or multi-year licence figures before scope and retirement value are agreed.',
       ],
     },
     mappingRows: [
       {
-        companyGoal: top ? top.title : `Accelerate compliant digital & cloud modernisation across ${region}`,
+        companyGoal: top ? `==${top.title}==` : `Accelerate compliant digital & operational modernisation across ${region}`,
         goalLabel: top ? top.label : ('Assumed' as ClaimLabel),
-        personaPriority: `${personaTitle}: deliver board-visible resilience without stalling delivery teams`,
-        likelyProblem: 'Manual compliance evidence gathering and fragmented cloud/security visibility across units',
-        whereYouFit: `${sellerName} provides sovereign-ready automation that cuts manual audit prep within 90 days`,
-        questionToTest: 'How many engineering or risk hours per quarter currently go into manual compliance evidence?',
+        personaPriority: `${personaTitle}: deliver board-visible modernisation with less custom build`,
+        likelyProblem: 'Manual cross-team exceptions and fragmented tooling recreate legacy complexity',
+        whereYouFit: `${sellerName} provides a clean, standard layer (${sellerServices.slice(0, 90)}) that cuts manual friction`,
+        questionToTest: killerQuestion,
       },
       {
-        companyGoal: 'Maintain strict in-country data residency & zero-trust posture under regional mandates',
+        companyGoal: `Keep technology spend disciplined while meeting ==${region} regulatory & security standards==`,
         goalLabel: 'Assumed' as ClaimLabel,
-        personaPriority: 'Pass InfoSec and regulatory reviews without multi-quarter procurement delays',
-        likelyProblem: 'Global SaaS tools often fail regional residency or require heavy SI customisation',
-        whereYouFit: 'In-country deployment readiness with pre-built GCC regulatory control mappings',
-        questionToTest: 'What are your non-negotiable residency or InfoSec gates for a scoped pilot?',
+        personaPriority: 'Pass InfoSec and board reviews without multi-quarter delays or licence bloat',
+        likelyProblem: 'Point tools add subscription cost without retiring existing applications',
+        whereYouFit: 'Consolidates workflows with clear retirement and compliance auditability',
+        questionToTest: 'What are your non-negotiable residency, security, or cost-offset gates for any new programme?',
       },
       {
-        companyGoal: 'Consolidate vendor sprawl and prove clear ROI before next fiscal cycle',
+        companyGoal: 'Prove fast executive ROI before the next fiscal planning lock',
         goalLabel: 'Hypothesis' as ClaimLabel,
-        personaPriority: 'Demonstrate measurable business impact to CFO / steering committee',
-        likelyProblem: 'Unproven multi-year platform pitches stall at Economic Buyer sign-off',
-        whereYouFit: 'Time-boxed 90-day Proof of Value with pre-agreed KPI exit criteria',
+        personaPriority: 'Show measurable business outcomes to the CFO / steering committee',
+        likelyProblem: 'Long, open-ended platform pitches stall at Economic Buyer approval',
+        whereYouFit: 'Time-boxed 90-day Proof of Value on 2–3 priority workflows with pre-agreed KPIs',
         questionToTest: 'Which single KPI would make a 90-day pilot an obvious win for your steering committee?',
       },
     ],
     alternatives: [
       {
-        name: competitors[0] || 'Legacy Global Suite',
-        type: 'Incumbent Enterprise Vendor',
-        whyThem: 'Already on approved vendor list with broad portfolio coverage.',
-        whereYouWin: 'Faster GCC sovereign deployment and lower SI overhead.',
+        name: competitors[0] || 'Incumbent Enterprise Suite',
+        type: 'Incumbent Vendor',
+        whyThem: 'Already on approved vendor list with broad portfolio footprint.',
+        whereYouWin: 'Faster deployment, lower customisation debt, and cleaner cross-system orchestration.',
         whereAtRisk: 'Bundled ELA discounting during annual renewal.',
         label: 'Assumed' as ClaimLabel,
       },
       {
-        name: competitors[1] || 'Internal Custom Tooling / Do Nothing',
+        name: competitors[1] || 'Internal Custom Build / Status Quo',
         type: 'Status Quo',
         whyThem: 'Zero immediate software procurement friction.',
-        whereYouWin: 'Eliminates recurring manual audit burden and executive risk exposure.',
-        whereAtRisk: 'If pain is not tied to an upcoming board or regulator deadline.',
+        whereYouWin: 'Eliminates recurring manual burden and executive delivery risk.',
+        whereAtRisk: 'If pain is not tied to an upcoming board, audit, or go-live deadline.',
         label: 'Hypothesis' as ClaimLabel,
       },
     ],
     searchedNotFound: [
       `Exact unallocated budget envelope for ${companyName}'s current fiscal cycle (not publicly disclosed).`,
-      'Internal InfoSec vendor onboarding SLA and Paper Process signatory chain.',
-      'Named executive sponsor owning the 90-day pilot approval.',
+      'Named internal lead of the active transformation / process design programme.',
+      'Named Head of Shared Services and Head of Information Security (not found in current public sources).',
+      `Public ${sellerName} customer case study matching ${companyName}'s exact sub-sector (none invented).`,
     ],
     sections: [
       {
         id: 'sec-1',
         number: 1,
-        title: 'Executive Snapshot & Strategic Mandate',
-        summary: `Public operating context and near-term executive priorities for ${companyName}.`,
+        title: '01 Your objective for this meeting',
+        summary: 'Three objectives for meeting one and the exact exit goal you leave with.',
         claims: [
           ...repClaim,
-          ...validatedSignals.slice(0, 2).map((s, i) =>
-            makeClaim({
-              id: `c1-${i}`,
-              text: `${s.title}: ${s.summary}`,
-              label: s.label,
-              sourceName: s.sourceName,
-              sourceType: s.sourceType,
-              sourceUrl: s.sourceUrl,
-              sourceDate: s.publishedDate,
-              moreDetail: s.doNotMention ? s.doNotMentionReason : `Verified from public source ${s.sourceName}.`,
-            })
-          ),
+          makeClaim({
+            id: 'c1-1',
+            text: `Primary goal is ==not to sell in meeting one== — earn a working session with the process/architecture design lead and confirm who owns budget.`,
+            label: 'Seller says',
+            sourceName: 'WhyLine Meeting Playbook',
+            sourceType: 'Rep context',
+            sourceDate: today,
+          }),
+          makeClaim({
+            id: 'c1-2',
+            text: `You leave with: ${youLeaveWith}`,
+            label: 'Seller says',
+            sourceName: 'WhyLine Meeting Playbook',
+            sourceType: 'Rep context',
+            sourceDate: today,
+          }),
         ],
       },
       {
         id: 'sec-2',
         number: 2,
-        title: 'Why Now Triggers (Public Sources)',
-        summary: 'Dated external catalysts creating buying urgency.',
-        claims: validatedSignals.map((s, i) =>
+        title: '02 Running the meeting',
+        summary: '45-minute 5-block plan, 20-minute cut rule, rapport hooks, opener, ordered questions, proof point, and objection counters.',
+        claims: [
+          ...safeSignals.slice(0, 1).map((s) =>
+            makeClaim({
+              id: 'c2-1',
+              text: `Best public opener hook: ==${s.title}== — ask how they are handling execution friction before mentioning ${sellerName}.`,
+              label: s.label,
+              sourceName: s.sourceName,
+              sourceType: s.sourceType,
+              sourceUrl: s.sourceUrl,
+              sourceDate: s.publishedDate,
+            })
+          ),
           makeClaim({
-            id: `c2-${i}`,
-            text: s.summary,
-            label: s.label,
-            sourceName: s.sourceName,
-            sourceType: s.sourceType,
-            sourceUrl: s.sourceUrl,
-            sourceDate: s.publishedDate,
-          })
-        ),
+            id: 'c2-2',
+            text: `20-minute cut rule: keep the opener, questions 1 & 2, and the close.`,
+            label: 'Seller says',
+            sourceName: 'WhyLine Meeting Playbook',
+            sourceType: 'Rep context',
+            sourceDate: today,
+          }),
+        ],
       },
       {
         id: 'sec-3',
         number: 3,
-        title: 'Financial & Commercial Context',
-        summary: 'Budget envelope, capex/opex framing, and fiscal timing.',
+        title: '03 The person you are meeting',
+        summary: `Pedigree, career timeline, tenure context, likely persona traits, and how to treat ${personaTitle}.`,
         claims: [
           makeClaim({
             id: 'c3-1',
-            text: `Strategic IT allocations at ${companyName} typically lock ahead of semi-annual committee reviews.`,
-            label: 'Assumed',
-            sourceName: 'GCC Enterprise Benchmark',
-            sourceType: 'Industry data',
+            text: `Meeting ==${repAttendees || personaTitle}== at ${companyName}. Confirm current title, remit, and reporting line live before pitching.`,
+            label: repAttendees ? 'Known' : 'Assumed',
+            sourceName: repAttendees ? 'Pre-Research Rep Intake' : domain,
+            sourceType: repAttendees ? 'Rep context' : 'Company release',
             sourceDate: today,
           }),
           makeClaim({
             id: 'c3-2',
-            text: 'Exact allocated budget for this initiative is not yet confirmed by the buyer.',
-            label: 'Gap',
+            text: `Lead with a ==concise hypothesis they can correct==; tie every idea to simplifying their estate rather than adding another tool.`,
+            label: 'Assumed',
+            sourceName: 'Executive Persona Playbook',
+            sourceType: 'Industry data',
+            sourceDate: today,
           }),
         ],
       },
       {
         id: 'sec-4',
         number: 4,
-        title: 'Technology Footprint & Installed Base',
-        summary: 'Observed cloud, data, and security stack signals.',
-        claims: [
+        title: '04 What happened this year',
+        summary: 'Negative-signal check and reverse-chronological dated company news timeline from the last 12 months.',
+        claims: validatedSignals.slice(0, 6).map((s, i) =>
           makeClaim({
-            id: 'c4-1',
-            text: `Observed installed stack indicators: ${
-              Array.isArray(account.installedBase) && account.installedBase.length > 0
-                ? (account.installedBase as string[]).join(', ')
-                : `Hybrid enterprise cloud inferred from ${domain}`
-            }.`,
-            label: 'Assumed',
-            sourceName: domain,
-            sourceType: 'Job advert',
-            sourceDate: today,
-          }),
-        ],
+            id: `c4-${i + 1}`,
+            text: `==${s.title}== (${s.publishedDate}): ${s.summary}`,
+            label: s.label,
+            sourceName: s.sourceName,
+            sourceType: s.sourceType,
+            sourceUrl: s.sourceUrl,
+            sourceDate: s.publishedDate,
+            moreDetail: s.doNotMention ? s.doNotMentionReason : undefined,
+          })
+        ),
       },
       {
         id: 'sec-5',
         number: 5,
-        title: 'Regulatory & Sovereign Residency Posture',
-        summary: 'UAE PDPL, NCA ECC, SAMA, or QCB alignment requirements.',
+        title: '05 The account in five answers',
+        summary: 'Company check, five executive answers on business health & mandate, and public technology estate.',
         claims: [
           makeClaim({
             id: 'c5-1',
-            text: `In-country data residency and zero external AI model training are expected procurement gates in ${region}.`,
-            label: 'Known',
-            sourceName: 'GCC Regulatory Standard',
-            sourceType: 'Official / Registry',
+            text: `${companyName} operates in ==${industry}== across ==${region}==. Observed stack indicators: ${
+              installedList.length > 0 ? `==${installedList.join(', ')}==` : `Hybrid enterprise stack inferred from ${domain}`
+            }.`,
+            label: 'Assumed',
+            sourceName: domain,
+            sourceType: 'Company release',
             sourceDate: today,
+          }),
+          makeClaim({
+            id: 'c5-2',
+            text: `Exact margin gap, IT capex envelope, and ERP/core renewal window require ==live Exa Deep Search== or buyer verification.`,
+            label: 'Gap',
           }),
         ],
       },
       {
         id: 'sec-6',
         number: 6,
-        title: 'Hypothesis Map to Test Live',
-        summary: 'Testable hypotheses to validate or invalidate in the first 15 minutes.',
+        title: '06 Our point of view',
+        summary: 'Where leadership goals, financial constraints, and your offering intersect — plus 3-row CEO-to-question map.',
         claims: [
           makeClaim({
             id: 'c6-1',
-            text: 'Security & architecture teams spend significant capacity on manual compliance evidence assembly.',
+            text: `Point of view: ==deciding now where cross-system exceptions and governance live== keeps core platforms standard and prevents costly custom build.`,
             label: 'Hypothesis',
           }),
           makeClaim({
             id: 'c6-2',
-            text: 'Executive sponsor requires a sovereign deployment guarantee before signing off a pilot.',
+            text: `Test it live: "${killerQuestion}"`,
             label: 'Hypothesis',
           }),
         ],
@@ -928,17 +2479,23 @@ function buildDeterministicBrief(
       {
         id: 'sec-7',
         number: 7,
-        title: 'Public Stakeholder Landscape (Primary Sources Only)',
-        summary: 'Executive functions referenced strictly from primary public disclosures (Behaviour 13).',
+        title: '07 Who decides',
+        summary: 'Buying committee individuals to meet & contact, ordered outreach path, referral ask, and competitive alternatives.',
         claims: [
           makeClaim({
             id: 'c7-1',
-            text: repAttendees
-              ? `Target meeting function: ${personaTitle} (In the room: ${repAttendees}).`
-              : `Target meeting function: ${personaTitle}.`,
-            label: repAttendees ? 'Known' : 'Assumed',
-            sourceName: repAttendees ? 'Pre-Research Rep Intake' : domain,
-            sourceType: repAttendees ? 'Rep context' : 'Company release',
+            text: `Keep ==${repAttendees || personaTitle}== as your sponsor and never go around them; earn warm introductions to the programme lead and CIO/CFO.`,
+            label: 'Assumed',
+            sourceName: 'Enterprise Buying Committee Pattern',
+            sourceType: 'Industry data',
+            sourceDate: today,
+          }),
+          makeClaim({
+            id: 'c7-2',
+            text: `Primary alternatives to anticipate: ==${competitors.join(', ')}== or internal custom workarounds.`,
+            label: 'Assumed',
+            sourceName: 'Seller Competitive Profile',
+            sourceType: 'Rep context',
             sourceDate: today,
           }),
         ],
@@ -946,49 +2503,20 @@ function buildDeterministicBrief(
       {
         id: 'sec-8',
         number: 8,
-        title: 'Competitive Positioning & Traps',
-        summary: 'Likely alternatives and differentiation angles.',
+        title: '08 After the meeting: is there a deal?',
+        summary: 'Three post-call deal-check questions deciding Pursue, Nurture, or Drop — plus searched-and-not-found log.',
         claims: [
           makeClaim({
             id: 'c8-1',
-            text: `Primary alternatives to anticipate: ${competitors.join(', ')}.`,
-            label: 'Assumed',
-            sourceName: 'Regional Market Benchmark',
-            sourceType: 'Industry data',
-            sourceDate: today,
-          }),
-        ],
-      },
-      {
-        id: 'sec-9',
-        number: 9,
-        title: 'Relevant GCC Proof Points',
-        summary: 'Permission-cleared customer outcomes safe to cite.',
-        claims: [
-          makeClaim({
-            id: 'c9-1',
-            text: 'Regional enterprise reference reduced audit preparation time substantially with in-region deployment.',
-            label: 'Known',
-            sourceName: 'Seller Win Library',
+            text: `Verify three facts post-call: ==(1) The pain in their exact words==, ==(2) Who owns budget and signs==, and ==(3) When the planning/design window locks==.`,
+            label: 'Seller says',
+            sourceName: 'WhyLine Deal Check',
             sourceType: 'Rep context',
             sourceDate: today,
           }),
-        ],
-      },
-      {
-        id: 'sec-10',
-        number: 10,
-        title: 'Evidence Gaps & Discovery Checklist',
-        summary: 'Unknowns to move to Buyer Stated during discovery.',
-        claims: [
           makeClaim({
-            id: 'c10-1',
-            text: 'Exact Paper Process stages, legal redline expectations, and InfoSec sign-off lead time.',
-            label: 'Unknown',
-          }),
-          makeClaim({
-            id: 'c10-2',
-            text: 'Final Economic Buyer authority for a 90-day pilot vs. multi-year rollout.',
+            id: 'c8-2',
+            text: 'Paper process stages, InfoSec sign-off lead time, and exact renewal dates remain unverified until discovery.',
             label: 'Gap',
           }),
         ],
@@ -1001,16 +2529,68 @@ export async function handleGenerateBrief(ctx: RouteContext): Promise<RouteResul
   const creds = resolveCreds(ctx.headers);
   const account = (ctx.body.account || {}) as Record<string, unknown>;
   const sellerProfile = (ctx.body.sellerProfile || {}) as Record<string, unknown>;
+  const researchDepth: 'deep' | 'deep-lite' =
+    ctx.body.researchDepth === 'deep-lite' ? 'deep-lite' : 'deep';
   const companyName = String(account.name || 'Target Account');
   const domain = String(account.domain || 'example.com');
   const existingSignals = Array.isArray(account.signals) ? (account.signals as PublicSignal[]) : [];
+  const repIntake = (account.repIntake || undefined) as RepContextIntakeInput | undefined;
+
+  const servicesProvided = String(sellerProfile.servicesProvided || '').trim();
+  const additionalServices = String(sellerProfile.additionalServices || '').trim();
+  const servicesContext = [servicesProvided, additionalServices, String(sellerProfile.productSpec || '').trim()]
+    .filter(Boolean)
+    .join('; ');
+
+  // Stage-2 optimization: reuse preFetchedSignals from Stage-1 /research when supplied
+  // so Vercel's 60s serverless limit is NEVER breached by Exa + LLM in one function call.
+  const preFetchedSignals = Array.isArray(ctx.body.preFetchedSignals)
+    ? (ctx.body.preFetchedSignals as PublicSignal[])
+    : [];
+  const preFetchedOverview =
+    typeof ctx.body.preFetchedOverview === 'string' ? ctx.body.preFetchedOverview.trim() : '';
+  const rawPreMode = String(ctx.body.preFetchedResearchMode || '').trim();
+  const preFetchedMode: 'deep' | 'deep-lite' | 'auto' | 'fallback' | null =
+    rawPreMode === 'deep' || rawPreMode === 'deep-lite' || rawPreMode === 'auto' || rawPreMode === 'fallback'
+      ? rawPreMode
+      : null;
 
   let liveSignals: PublicSignal[] = [];
+  let exaResearchMode: 'deep' | 'deep-lite' | 'auto' | 'fallback' = 'fallback';
+  let exaSynthesizedOverview = '';
   let exaNote = '';
-  if (creds.exaKey) {
+
+  if (preFetchedSignals.length > 0) {
+    liveSignals = preFetchedSignals;
+    exaResearchMode = preFetchedMode || 'deep';
+    exaSynthesizedOverview = preFetchedOverview;
+    exaNote = `Using ${liveSignals.length} Stage-1 Exa.ai ${
+      exaResearchMode === 'deep' ? 'Deep Search' : exaResearchMode === 'deep-lite' ? 'Deep-Lite' : 'public'
+    } sources (2-stage pipeline · Behaviour 13 enforced).`;
+  } else if (creds.exaKey) {
     try {
-      liveSignals = await fetchExaPublicSignals(companyName, domain, creds.exaKey);
-      exaNote = `Fetched ${liveSignals.length} fresh public primary sources via Exa.ai (social & contact directories excluded per Behaviour 13).`;
+      const exaRes = await fetchExaPublicSignals({
+        companyName,
+        domain,
+        exaKey: creds.exaKey,
+        servicesContext: servicesContext || undefined,
+        sellerCompanyName: String(sellerProfile.companyName || '').trim() || undefined,
+        meetingPersona: String(account.meetingPersona || '').trim() || undefined,
+        attendees: repIntake?.attendees || undefined,
+        region: String(account.region || '').trim() || undefined,
+        industry: String(account.industry || '').trim() || undefined,
+        researchDepth,
+      });
+      liveSignals = exaRes.signals;
+      exaResearchMode = exaRes.researchMode;
+      exaSynthesizedOverview = exaRes.synthesizedOverview || '';
+      exaNote = `Fetched ${liveSignals.length} dated public primary sources via Exa.ai ${
+        exaResearchMode === 'deep'
+          ? 'Deep Search'
+          : exaResearchMode === 'deep-lite'
+            ? 'Deep-Lite Search'
+            : 'Multi-Facet Search'
+      } (social & contact directories excluded per Behaviour 13).`;
     } catch (err) {
       exaNote = `Exa fetch warning: ${err instanceof Error ? err.message : 'failed'}. Used existing public signals.`;
     }
@@ -1035,38 +2615,100 @@ export async function handleGenerateBrief(ctx: RouteContext): Promise<RouteResul
     });
   }
 
+  const today = new Date().toISOString().slice(0, 10);
+  const exaSourceCount = mergedSignals.filter((s) => s.origin === 'public_exa').length;
+  const verifiedSignalUrls = new Set(
+    mergedSignals.map((s) => normalizeUrlKey(s.sourceUrl || '')).filter(Boolean)
+  );
   const liveExaEnriched = liveSignals.length > 0 || Boolean((account.brief as Record<string, unknown> | undefined)?.liveExaEnriched);
-  const fallbackBrief = buildDeterministicBrief(account, sellerProfile, mergedSignals, liveExaEnriched);
-  const repIntake = (account.repIntake || undefined) as RepContextIntakeInput | undefined;
+  const fallbackBrief = buildDeterministicBrief(
+    account,
+    sellerProfile,
+    mergedSignals,
+    liveExaEnriched,
+    exaResearchMode
+  );
+
+  // Build canonical Numbered Sources Directory [1]..[22] BEFORE synthesis so the LLM
+  // can embed real clickable inline citations [1] [2] everywhere in the brief!
+  const numberedSourcesDirectory = mergedSignals
+    .filter((s) => Boolean(s.sourceUrl))
+    .slice(0, 22)
+    .map((s, idx) => ({
+      number: idx + 1,
+      title: s.title,
+      sourceName: s.sourceName,
+      sourceType: (s.sourceType || inferSourceType(s.sourceUrl, s.sourceName, s.origin)) as SourceType,
+      publishedDate: s.publishedDate || today,
+      url: s.sourceUrl,
+      doNotMention: s.doNotMention,
+      snippet: s.summary,
+    }));
+
+  const publicSourcesDirectory = numberedSourcesDirectory.map(
+    ({ number, title, sourceName, sourceType, publishedDate, url }) => ({
+      number,
+      title,
+      sourceName,
+      sourceType,
+      publishedDate,
+      url,
+    })
+  );
 
   if (!creds.llmKey) {
     return {
       status: 200,
       data: {
         mode: liveSignals.length > 0 ? 'live' : 'fallback',
+        groundingDisabled: true,
+        exaSourceCount,
+        exaResearchMode,
         signals: mergedSignals,
-        brief: fallbackBrief,
+        brief: { ...fallbackBrief, sourcesDirectory: publicSourcesDirectory },
         note:
           liveSignals.length > 0
-            ? `${exaNote} No LLM key configured — assembled structured v12 brief deterministically (E5 validated).`
-            : 'No LLM or Exa API key configured — generated deterministic Brief v12 baseline (E5 validated). Add API keys in Connections for live synthesis.',
+            ? `${exaNote} No LLM key configured — assembled structured executive brief deterministically (E5 validated, grounding OFF).`
+            : 'No LLM or Exa API key configured — generated deterministic Brief v12 baseline (E5 validated, grounding OFF). Add API keys in Connections for live Exa Deep Search synthesis.',
       },
     };
   }
 
+  const safeNumberedSources = numberedSourcesDirectory.filter((s) => !s.doNotMention);
+  const flaggedNumberedSources = numberedSourcesDirectory.filter((s) => s.doNotMention);
   const safeSignals = mergedSignals.filter((s) => !s.doNotMention);
-  const flaggedSignals = mergedSignals.filter((s) => s.doNotMention);
 
-  const systemPrompt = `You are WhyLine's Deal Intelligence Brief v12 synthesis engine for B2B enterprise sales in the GCC / MEIA region.
-STRICT RULES:
-1. BEHAVIOUR 13 (Public Primary Sources Only): Use ONLY the public primary signals and seller context provided. NEVER invent or cite LinkedIn profiles, Lusha/Apollo contacts, or unverified private facts.
-2. BEHAVIOUR 12 (Do Not Mention): Any signal marked doNotMention=true (breaches, fines, layoffs, sanctions, website visits) MUST NEVER appear in sixtySecondCard.whyNow, meetingBridge, or sayThisThenAskThis.
-3. E5 HONEST LABELLING & SOURCE TYPES: Every claim must carry an honest label from ONLY: "Known", "Assumed", "Hypothesis", "Gap", "Unknown" AND a sourceType from ONLY: "Official / Registry", "Company release", "Major news", "Job advert", "Industry data", "Blog / Opinion", "Rep context". A claim without a sourceUrl (unless sourceType is "Rep context") or sourced from "Blog / Opinion" MUST NEVER be labelled "Known".
-4. E2 REP CONTEXT OVERRIDE: If account.repIntake.repKnownContext is provided, treat it as "Known" with sourceType "Rep context" and let it override conflicting web results. Respect account.repIntake.avoidTopics in personaDoAndDoNot.doNots and meetingBridge.
-5. BEHAVIOUR 1 & E6/E20: Always include factYouCouldNotHaveKnown, youLeaveWith, meetingBridge (openWith, 3 ordered questions, closeWith), and personaDoAndDoNot with concrete GCC-aware dos and doNots.
-6. Output strictly valid JSON matching the requested schema.`;
+  const systemPrompt = `You are WhyLine's flagship Executive Pre-Call Brief engine — modelled with exact structural parity on WhyLine's real-world board-level pre-call briefs (the 8-section + Sources executive PDF).
+GROUNDING IS STRICTLY OFF — USE ONLY THE PROVIDED EXA.AI DEEP SEARCH SOURCES AND SELLER CONTEXT.
+${ZERO_GROUNDING_INSTRUCTION}
 
-  const userPrompt = `Synthesize a complete Brief v12 JSON object for this account.
+EDITORIAL STANDARD & CRAFT (THIS BRIEF IS OUR FLAGSHIP PRODUCT):
+1. VOICE & SENTENCE BUDGET: Crisp, plain-English, boardroom-grade prose. Keep every sentence scannable (**maximum 22 words per sentence**). Zero AI clichés ("leverage", "synergy", "cutting-edge", "unlock", "transformative"). Write like an elite deal strategist preparing an AE 15 minutes before walking into a C-level meeting.
+2. CLEAN PARAGRAPH BREAKS: Whenever a narrative block covers 2 distinct ideas (e.g. facts vs. commercial implication, or tenure vs. authority rule), separate them cleanly with a blank line ("\\n\\n") so every section breathes on screen and in PDF print.
+3. FIRST-MEETING PHILOSOPHY: You are NOT here to sell in meeting one — you are here to earn a second meeting by (a) building rapport from real homework, (b) bringing one sharp, evidence-backed point of view they can correct, and (c) showing one short proof point.
+4. INLINE NUMBERED CITATIONS [1] [2]: Every supplied Exa source below has an exact number [1]..[${numberedSourcesDirectory.length}]. Whenever you state a factual claim, financial metric, platform name, executive detail, timeline event, objection context, or strategic goal supported by those sources, append the exact source number(s) inline right after the sentence like [1] or [1] [4]. NEVER invent a source number outside [1]..[${numberedSourcesDirectory.length}].
+5. GOLD KEY-POINT HIGHLIGHTING: Wrap the 1–3 sharpest numbers, dates, financial margins, deadlines, platform names, or decisive **2–6 word** phrases in double equals ==like this== (e.g. "removed ==about 140 applications since 2024==", "margin is ==9.2% vs mid-teens target==", "ERP upgrade starts in ==2027/28=="). NEVER highlight whole sentences or paragraphs, and NEVER nest ** inside ==.
+6. EXACT 8-SECTION PDF PARITY (~5–6 PRINTED PAGES): Cover EVERY SINGLE PDF heading with deep, specific, non-generic detail:
+   - THE BRIEF IN 60 SECONDS: WHO, YOUR VIEW, ASK THEM, LEAVE WITH + Golden Rule.
+   - 01 Your objective for this meeting: 3 numbered meetingObjectives + YOU LEAVE WITH.
+   - 02 Running the meeting: 5-block 45-min meetingPlan + 20-min cut rule + Script (2–3 rapportHooks, openWith, 5 ordered questions, proofPoint, 5–7 sharp objections, closeWith).
+   - 03 The person you are meeting: named individual (name, roleSubtitle, summary, titleDiscrepancyNote), dated careerTimeline ("Where they have come from") + careerHighlights, tenureHeading ("NOT NEW IN ROLE" or "NEW IN ROLE") + tenureWarning, trackRecord & publicVoice, inTheirOwnWords quote + coaching cue, 6 likely-persona traits, plus personaDoAndDoNot (DO, DO NOT, BEFORE YOU GO IN: VERIFY, DO NOT RAISE).
+   - 04 What happened this year: upfront negative-signal hygiene check + 5–7 reverse-chronological dated company news events (earnings, M&A, launches, partnerships, hiring, tech programmes) with exact dates, summaries, isMajor flag, labels, and source links.
+   - 05 The account in five answers: companyCheck + 5 numbered answers (1. How does it make money? 2. How healthy is it? 3. What do the leaders want? 4. What outside pressure applies? 5. Who owns the problem?) + 6–9 techEstate.tiles + clearOutNote + whatItMeansForYou.
+   - 06 Our point of view: WHAT THEY WANT, WHAT THE NUMBERS ALLOW, WHERE YOU FIT, OUR POINT OF VIEW thesis, TEST IT + fallbackPivot + 3-row CEO-goals-to-questions mappingRows + mappingCue.
+   - 07 Who decides: 5–6 real named executives & named-to-confirm programme/shared-services leads to meet & contact (CIO, CISO, CFO, CEO, VP Tech, Programme Lead) with statusNote, roleInDecision, evidence & source links + 4–5 ordered whoElseToReach + verbatim whoElseToReachReferralAsk + 2–3 Competitive Alternatives.
+   - 08 After the meeting: is there a deal?: 3 deal-check prompts (1. The pain in their words, 2. Who owns budget & signs, 3. When it lands) + Pursue / Nurture / Drop criteria.
+   - SOURCES & Searched-and-not-found: server builds numbered sourcesDirectory; you provide 4–6 concrete searchedNotFound honesty items. Do NOT generate a duplicate "sections" array — the server derives categorized 01–08 evidence sections automatically.
+7. STRICT HONESTY & E5 VALIDATION:
+   - Every label MUST be ONLY: "Known", "Assumed", "Hypothesis", "Gap", "Unknown", or "Seller says".
+   - Every "Known" item MUST cite an exact verbatim sourceUrl from the provided list (or be "Rep context"). Never invent quotes, dates, executive names, or case studies.
+   - PROOF POINT HONESTY: If a real public seller/partner customer story is present in the seller wins or Exa sources, include it in proofPoint.publicExample with its exact sourceUrl; otherwise omit publicExample and state honestly in permissionNote that no matching public story was found so the brief does not invent one.
+8. BEHAVIOUR 12 (DO NOT MENTION): Flagged sensitive signals MUST NEVER appear in sixtySecondCard, meetingBridge, rapportHooks, or sayThisThenAskThis. Put them ONLY in personaDoAndDoNot.doNotRaise and note them discreetly in yearTimelineHygieneCheck if present.
+9. BEHAVIOUR 13 (PUBLIC PRIMARY SOURCES ONLY): Never cite LinkedIn scrapers, Lusha, Apollo, or ZoomInfo.
+10. E2 REP CONTEXT OVERRIDE: If account.repIntake.repKnownContext is provided, treat it as "Known" (Rep context) and let it override conflicting web results. Respect account.repIntake.avoidTopics in doNotRaise & doNots.
+11. Output strictly valid JSON matching the exact requested schema.`;
+
+  const userPrompt = `Synthesize WhyLine's flagship Executive Pre-Call Brief JSON for "${companyName}" using ONLY the numbered Exa.ai Deep Search sources and seller profile below.
 
 ACCOUNT:
 ${JSON.stringify(
@@ -1090,6 +2732,8 @@ SELLER PROFILE:
 ${JSON.stringify(
   {
     companyName: sellerProfile.companyName,
+    servicesProvided: servicesProvided || undefined,
+    additionalServices: additionalServices || undefined,
     productSpec: sellerProfile.productSpec,
     competitors: sellerProfile.competitors,
     whyCustomersPickUs: sellerProfile.whyCustomersPickUs,
@@ -1099,64 +2743,172 @@ ${JSON.stringify(
   2
 )}
 
-SAFE PUBLIC SIGNALS (can cite in openers, meetingBridge & 60s card):
-${JSON.stringify(safeSignals.slice(0, 8), null, 2)}
+${
+  exaSynthesizedOverview
+    ? `EXA.AI DEEP SEARCH SYNTHESIS OVERVIEW (grounded in numbered sources below):\n${exaSynthesizedOverview}\n`
+    : ''
+}
+NUMBERED SAFE PUBLIC PRIMARY SOURCES (cite inline as [number] and copy verbatim url):
+${JSON.stringify(safeNumberedSources, null, 2)}
 
-FLAGGED DO-NOT-MENTION SIGNALS (Behaviour 12 — internal awareness only, NEVER put in openers, meetingBridge, or sixtySecondCard):
-${JSON.stringify(flaggedSignals.slice(0, 4), null, 2)}
+NUMBERED FLAGGED DO-NOT-MENTION SOURCES (Behaviour 12 — internal awareness & doNotRaise ONLY, NEVER in openers, rapportHooks, meetingBridge, or sixtySecondCard):
+${JSON.stringify(flaggedNumberedSources, null, 2)}
 
-Return JSON with this exact structure:
+Return strictly valid JSON matching this exact schema (embed verified inline [1] [2] source numbers and crisp 2–6 word ==gold highlights==):
 {
-  "companyCheck": { "matchedEntity": "string", "parentGroup": "string", "excludedNamesakes": ["string"] },
+  "companyCheck": { "matchedEntity": "string (exact legal entity, ticker/HQ, former name if in Exa)", "parentGroup": "optional string", "excludedNamesakes": ["similarly named unrelated companies to avoid confusing"] },
   "factYouCouldNotHaveKnown": {
-    "text": "string (1 crisp executive insight that beats a one-prompt AI brief)",
+    "text": "string (1 sharp non-obvious public fact with ==gold highlight== and [n] citation)",
+    "label": "Known|Assumed",
     "sourceName": "string",
     "sourceType": "Official / Registry|Company release|Major news|Job advert|Industry data|Blog / Opinion|Rep context",
-    "sourceUrl": "optional string"
+    "sourceUrl": "exact verbatim URL from numbered list above or omit"
   },
-  "youLeaveWith": "string (clear meeting exit goal + minimum fallback outcome)",
-  "meetingBridge": {
-    "openWith": "string (plain-speech opener, MUST NOT mention flagged signals)",
-    "questions": ["question 1 in order", "question 2 in order", "question 3 in order"],
-    "closeWith": "string (booking the next date before leaving the room)"
-  },
+  "youLeaveWith": "string (concrete exit goal + minimum fallback names, with ==gold highlight==)",
   "sixtySecondCard": {
-    "whyNow": "string (MUST NOT mention any flagged signal)",
+    "who": "string (2-3 crisp sentences: executive pedigree, tenure, stated aim + [n] citations + ==gold highlight==)",
+    "whoLabel": "Known|Assumed",
+    "dealTypeSummary": "string (e.g. Expansion assumed · job adverts name existing footprint, or New business · sit alongside)",
+    "yourView": "string (2-3 crisp sentences: your sharp POV + exact timing window + [n] + ==gold highlight==)",
+    "askThem": "string (1 verbatim killer question in quotes)",
+    "leaveWith": "string (1-2 crisp sentences: concrete next step + fallback names to confirm)",
+    "goldenRule": "string (1-2 sentences: the single tactical positioning rule for the room with ==gold highlight==)",
+    "whyNow": "string (1 crisp headline trigger without == wrapping the whole string)",
     "whyNowLabel": "Known|Assumed|Hypothesis",
     "whyNowSource": "string",
-    "whyNowSourceUrl": "optional string",
+    "whyNowSourceUrl": "exact verbatim URL from numbered list above or omit",
     "whyNowSourceType": "Official / Registry|Company release|Major news|Job advert|Industry data|Blog / Opinion|Rep context",
     "stakeholderFocus": "string",
     "commercialAngle": "string",
     "timingActBy": "string"
   },
+  "meetingObjectives": [
+    { "title": "Build rapport and trust", "detail": "string with ==gold highlight== and [n]", "label": "Seller says|Known|Assumed", "jumpTarget": "brief-m2", "jumpLabel": "Who they are →" },
+    { "title": "Bring a point of view", "detail": "string with ==gold highlight== and [n]", "label": "Hypothesis", "jumpTarget": "brief-m5", "jumpLabel": "How we got there →" },
+    { "title": "Show you have done it before", "detail": "string with ==gold highlight== and [n]", "label": "Seller says", "jumpTarget": "brief-m1-proof", "jumpLabel": "Your proof point →" }
+  ],
+  "meetingPlan": {
+    "shortCallRule": "string (e.g. If they give you 20 minutes, keep the opener, questions 1 & 2, and the close.)",
+    "blocks": [
+      { "window": "0–5 min", "phase": "Rapport", "goal": "string", "guidance": "string" },
+      { "window": "5–20 min", "phase": "Their Priorities", "goal": "string", "guidance": "string" },
+      { "window": "20–30 min", "phase": "Your Point of View & Proof", "goal": "string", "guidance": "string" },
+      { "window": "30–40 min", "phase": "Questions & Objections", "goal": "string", "guidance": "string" },
+      { "window": "40–45 min", "phase": "Close", "goal": "string", "guidance": "string" }
+    ]
+  },
+  "rapportHooks": [
+    { "text": "string (specific public rapport hook with ==gold highlight== and [n])", "label": "Known|Assumed", "sourceName": "string", "sourceUrl": "verbatim URL or omit" }
+  ],
+  "meetingBridge": {
+    "openWith": "string (plain-speech opener referencing public evidence + [n], NO flagged signals)",
+    "openWithLabel": "Known|Assumed",
+    "questions": ["question 1 with [n]", "question 2 with [n]", "question 3 with [n]", "question 4 with [n]", "question 5 with [n]"],
+    "questionLabels": ["Known|Assumed|Hypothesis", "Known|Assumed|Hypothesis", "Known|Assumed|Hypothesis", "Known|Assumed|Hypothesis", "Known|Assumed|Hypothesis"],
+    "closeWith": "string (give-get offer to lock the next working session date)"
+  },
+  "proofPoint": {
+    "template": "string (60-second fill-in-the-blank peer story template)",
+    "publicExample": "optional string (ONLY if evidenced in seller wins or Exa sources above — cite [n]; otherwise omit)",
+    "permissionNote": "string (honest note on customer naming permission / whether a matching public story was found)",
+    "label": "Known|Seller says",
+    "sourceUrl": "optional verbatim URL"
+  },
+  "objections": [
+    { "objection": "\"Exact buyer pushback quote\"", "response": "Crisp 2-sentence counter with ==gold highlight== and [n]", "label": "Known|Assumed|Hypothesis", "sourceName": "optional", "sourceUrl": "optional verbatim URL" }
+  ],
+  "personProfile": {
+    "name": "Full name of the person you are meeting (from repIntake or Exa) or target role if unconfirmed",
+    "roleSubtitle": "Exact title, company, office/division, and city/country (e.g. Vice President Technology, RS Group · Office of the CIO · UK)",
+    "summary": "string (2-3 crisp <=22-word sentences on pedigree, tenure & remit; use \\n\\n for 2 distinct ideas + [n] + ==2-6 word highlight==)",
+    "titleDiscrepancyNote": "optional string (if their title varies across public sources, list variants and advise confirming which is current)",
+    "tenureHeading": "NOT NEW IN ROLE|NEW IN ROLE|AUTHORITY & TENURE",
+    "tenureWarning": "string (political/authority guidance: how long in role, whether they are final signer or report to CIO/CEO — never go over their head + [n])",
+    "trackRecord": "string (concrete separations, platform moves, or transformation deliveries + [n])",
+    "publicVoice": "string (advisory boards, conference panels, published articles or note if none found + [n])",
+    "careerTimeline": [
+      { "period": "EARLIER CAREER / ABOUT 3 YEARS / 2021 OR 2022 / AUG 2026", "detail": "1-2 crisp sentences on role & measurable delivery with ==gold highlight== and [n]", "label": "Known|Assumed|Gap", "sourceName": "optional", "sourceUrl": "optional verbatim URL" }
+    ],
+    "careerHighlights": ["PERIOD — Concise dated career milestone matching careerTimeline with ==gold highlight== and [n]"],
+    "inTheirOwnWords": "optional verbatim public quote ONLY if present in Exa sources above + [n]",
+    "inTheirOwnWordsSource": "optional sourceName + date",
+    "inTheirOwnWordsCoaching": "string (1 crisp coaching line on how to speak to them in their own vocabulary)",
+    "traits": [
+      { "title": "Short 2-3 word trait", "detail": "1 crisp sentence on how they operate" }
+    ]
+  },
+  "personaDoAndDoNot": {
+    "personaTitle": "string",
+    "dos": ["4-5 concrete Dos with ==gold highlight=="],
+    "doNots": ["4-5 concrete Do Nots"],
+    "beforeYouGoInVerify": ["4-5 exact facts to verify before/during the call"],
+    "doNotRaise": ["3-4 sensitive topics or traps NOT to raise (include flagged signals & premature pricing)"]
+  },
+  "yearTimelineHygieneCheck": "string (upfront 1-sentence check: e.g. 'No cyber incident, regulator action, or tech leadership change was found in the last 12 months.' OR discreet summary of what was flagged)",
+  "yearTimeline": [
+    { "date": "YYYY-MM-DD or DD MMM YYYY (reverse chronological — newest first)", "event": "Crisp 1-2 sentence (<=22 words each) dated company news event (earnings, M&A, launches, partnerships, hiring, tech programmes) with ==gold highlight== and [n]", "label": "Known|Assumed", "isMajor": true, "sourceName": "string", "sourceType": "Official / Registry|Company release|Major news|Job advert|Industry data|Blog / Opinion|Rep context", "sourceUrl": "verbatim URL or omit" }
+  ],
+  "fiveAnswers": [
+    { "question": "1. How does it make money?", "answer": "string with ==key numbers== and [n] (use \\n\\n for 2 ideas)", "implication": "optional 1-line so-what", "implicationLabel": "Assumed|Hypothesis", "label": "Known|Assumed|Gap", "sourceName": "optional", "sourceUrl": "optional verbatim URL" },
+    { "question": "2. How healthy is it?", "answer": "string with ==revenue/profit/margin metrics== and [n]", "implication": "optional 1-line why programmes get funded", "implicationLabel": "Assumed|Hypothesis", "label": "Known|Assumed|Gap", "sourceName": "optional", "sourceUrl": "optional verbatim URL" },
+    { "question": "3. What do the leaders want?", "answer": "string naming CEO/CFO goals with ==gold highlight== and [n]", "implication": "optional 1-line commercial implication", "implicationLabel": "Assumed|Hypothesis", "label": "Known|Assumed|Gap", "sourceName": "optional", "sourceUrl": "optional verbatim URL" },
+    { "question": "4. What outside pressure applies?", "answer": "string on risks, regulations, cost pressure with ==gold highlight== and [n]", "implication": "optional 1-line buyer implication", "implicationLabel": "Assumed|Hypothesis", "label": "Known|Assumed|Gap", "sourceName": "optional", "sourceUrl": "optional verbatim URL" },
+    { "question": "5. Who owns the problem?", "answer": "string on CIO/sponsor/programme owner + [n]", "implication": "optional 1-line sponsor cue", "implicationLabel": "Hypothesis", "label": "Known|Assumed|Hypothesis|Gap", "sourceName": "optional", "sourceUrl": "optional verbatim URL" }
+  ],
+  "techEstate": {
+    "tiles": [
+      { "category": "e.g. APPLICATION CLEAR-OUT / ERP / DIGITAL COMMERCE / CUSTOMER DATA / PRODUCT DATA / ITSM / SHARED SERVICES / WAREHOUSES / AI IN USE", "detail": "Crisp 1-2 sentence factual summary with ==gold highlight== and [n]", "label": "Known|Assumed|Gap", "sourceName": "optional", "sourceUrl": "optional verbatim URL" }
+    ],
+    "clearOutNote": "optional 1-2 sentence balancing note on stack consolidation / vendor scrutiny + [n]",
+    "whatItMeansForYou": "string (2 crisp sentences on how to position cleanly alongside their real stack + [n])"
+  },
+  "pointOfView": {
+    "whatTheyWant": "string with ==gold highlight== and [n]",
+    "whatNumbersAllow": "string with ==gold highlight== and [n]",
+    "whereYouFit": "string with ==gold highlight== and [n]",
+    "thesis": "string (2-3 crisp <=22-word sentences separated by \\n\\n where helpful: your core testable POV + [n])",
+    "testQuestion": "string (the exact question in quotes to test your POV)",
+    "fallbackPivot": "string (1-2 sentences: if they say that is already handled, what second thread to pivot to)",
+    "mappingCue": "Bring row 1 to the meeting. Keep rows 2 and 3 for when they open the door."
+  },
+  "mappingRows": [
+    { "companyGoal": "string with ==gold highlight== and [n]", "goalLabel": "Known|Assumed|Hypothesis", "personaPriority": "string + [n]", "personaPriorityLabel": "Known|Assumed", "likelyProblem": "string + [n]", "likelyProblemLabel": "Assumed|Hypothesis", "whereYouFit": "string", "questionToTest": "string" }
+  ],
+  "decisionMakers": [
+    { "name": "Real executive full name from Exa OR Role title (if not public)", "title": "Exact executive title", "statusNote": "e.g. In the meeting | Executive Committee · joined May 2024 | Name to confirm", "roleInDecision": "1-2 crisp <=22-word sentences on decision power & relevance + [n]", "label": "Known|Assumed|Hypothesis|Gap", "sourceName": "optional", "sourceUrl": "optional verbatim URL" }
+  ],
+  "whoElseToReach": [
+    { "role": "Named person or Role (in strict outreach order)", "reason": "1 concise sentence on why & how to approach through your sponsor + [n]", "label": "Known|Assumed|Hypothesis", "sourceUrl": "optional verbatim URL" }
+  ],
+  "whoElseToReachReferralAsk": "string (1 crisp verbatim quote in quotes to ask your meeting contact for the introduction)",
+  "alternatives": [
+    { "name": "string", "type": "string", "whyThem": "string", "whereYouWin": "string", "whereAtRisk": "string", "label": "Known|Assumed|Hypothesis" }
+  ],
+  "postMeetingCheck": {
+    "painPrompt": "string",
+    "budgetPrompt": "string",
+    "timingPrompt": "string (reference actual fiscal year-end or programme timing if in Exa + [n])",
+    "timingLabel": "Known|Assumed",
+    "pursueCriteria": "string",
+    "nurtureCriteria": "string",
+    "dropCriteria": "string"
+  },
   "sayThisThenAskThis": [
     { "id": "st-1", "sayThis": "string", "thenAsk": "string", "label": "Known|Assumed|Hypothesis" },
     { "id": "st-2", "sayThis": "string", "thenAsk": "string", "label": "Known|Assumed|Hypothesis" }
   ],
-  "personaDoAndDoNot": {
-    "personaTitle": "string",
-    "dos": ["string", "string", "string"],
-    "doNots": ["string", "string", "string"]
-  },
-  "mappingRows": [
-    { "companyGoal": "string", "goalLabel": "Known|Assumed|Hypothesis", "personaPriority": "string", "likelyProblem": "string", "whereYouFit": "string", "questionToTest": "string" }
-  ],
-  "alternatives": [
-    { "name": "string", "type": "string", "whyThem": "string", "whereYouWin": "string", "whereAtRisk": "string", "label": "Known|Assumed|Hypothesis" }
-  ],
-  "searchedNotFound": ["string", "string", "string"],
-  "sections": [
-    {
-      "id": "sec-1",
-      "number": 1,
-      "title": "string",
-      "summary": "string",
-      "claims": [{ "id": "c1-1", "text": "string", "label": "Known|Assumed|Hypothesis|Gap|Unknown", "sourceName": "optional", "sourceType": "Official / Registry|Company release|Major news|Job advert|Industry data|Blog / Opinion|Rep context", "sourceUrl": "optional", "sourceDate": "optional" }]
-    }
-  ]
+  "searchedNotFound": ["4-6 concrete items checked in public sources and not found"]
 }
-Include exactly 3 mappingRows, 3 meetingBridge.questions in order, 2-3 alternatives, 3 searchedNotFound items, and 8-10 numbered sections.`;
+
+STRICT DEPTH TARGETS (delivering a rich, scannable ~5–6 page executive brief across all 8 PDF headings):
+- 3 meetingObjectives, 5 meetingPlan.blocks, 2-3 rapportHooks, 5 meetingBridge.questions, 5-7 sharp objections, 4-5 personProfile.careerTimeline milestones, 6 personProfile.traits, 5-7 reverse-chronological yearTimeline events, 5 fiveAnswers, 6-9 techEstate.tiles, 3 mappingRows, 5-6 decisionMakers (real named CIO/CISO/CFO/CEO/VP Tech + programme leads), 4-5 ordered whoElseToReach, 2-3 alternatives, 4-6 searchedNotFound.`;
+
+  const verifyExaUrl = (rawUrl: unknown): string | undefined => {
+    const s = rawUrl ? String(rawUrl).trim() : '';
+    if (!s) return undefined;
+    if (verifiedSignalUrls.size === 0 || verifiedSignalUrls.has(normalizeUrlKey(s))) return s;
+    return undefined;
+  };
 
   try {
     const raw = await callLlm({
@@ -1165,10 +2917,10 @@ Include exactly 3 mappingRows, 3 meetingBridge.questions in order, 2-3 alternati
       systemPrompt,
       userPrompt,
       expectJson: true,
+      maxTokens: 8192,
     });
 
     const parsed = extractJsonObject(raw);
-    const today = new Date().toISOString().slice(0, 10);
 
     // Normalize & validate against BriefV12 contract + Behaviour 12 + E5 Claim-Label Validator
     const rawCard = (parsed.sixtySecondCard || {}) as Record<string, unknown>;
@@ -1177,9 +2929,7 @@ Include exactly 3 mappingRows, 3 meetingBridge.questions in order, 2-3 alternati
       ? fallbackBrief.sixtySecondCard.whyNow
       : whyNowText;
 
-    const whyNowSourceUrl = rawCard.whyNowSourceUrl
-      ? String(rawCard.whyNowSourceUrl)
-      : safeSignals[0]?.sourceUrl || undefined;
+    const whyNowSourceUrl = verifyExaUrl(rawCard.whyNowSourceUrl) || safeSignals[0]?.sourceUrl || undefined;
     const whyNowSourceType = sanitizeSourceType(
       rawCard.whyNowSourceType,
       safeSignals[0]?.sourceType || inferSourceType(whyNowSourceUrl, String(rawCard.whyNowSource || ''))
@@ -1190,53 +2940,63 @@ Include exactly 3 mappingRows, 3 meetingBridge.questions in order, 2-3 alternati
       whyNowSourceType
     );
 
-    // E6: factYouCouldNotHaveKnown
+    const safeStr = (val: unknown, fallback: string, checkDnm = false): string => {
+      const s = val ? String(val).trim() : '';
+      if (!s) return fallback;
+      if (checkDnm && detectDoNotMention(s).flagged) return fallback;
+      return s;
+    };
+
+    // E6: factYouCouldNotHaveKnown (with honest E5 label!)
     const rawFact = (parsed.factYouCouldNotHaveKnown || null) as Record<string, unknown> | null;
     const factText = rawFact && rawFact.text ? String(rawFact.text).trim() : '';
+    const verifiedFactUrl = verifyExaUrl(rawFact?.sourceUrl);
+    const factSourceType =
+      sanitizeSourceType(
+        rawFact?.sourceType,
+        inferSourceType(verifiedFactUrl, rawFact?.sourceName ? String(rawFact.sourceName) : undefined)
+      ) || 'Major news';
     const factYouCouldNotHaveKnown =
       factText && !detectDoNotMention(factText).flagged
         ? {
             text: factText,
+            label: validateClaimLabel(
+              sanitizeLabel(rawFact?.label, verifiedFactUrl ? 'Known' : 'Assumed'),
+              verifiedFactUrl,
+              factSourceType
+            ),
             sourceName: String(rawFact?.sourceName || fallbackBrief.factYouCouldNotHaveKnown.sourceName),
-            sourceType:
-              sanitizeSourceType(
-                rawFact?.sourceType,
-                inferSourceType(
-                  rawFact?.sourceUrl ? String(rawFact.sourceUrl) : undefined,
-                  rawFact?.sourceName ? String(rawFact.sourceName) : undefined
-                )
-              ) || 'Major news',
-            sourceUrl: rawFact?.sourceUrl ? String(rawFact.sourceUrl) : undefined,
+            sourceType: factSourceType,
+            sourceUrl: verifiedFactUrl,
           }
         : fallbackBrief.factYouCouldNotHaveKnown;
 
     // E6: youLeaveWith
-    const rawYouLeaveWith = parsed.youLeaveWith ? String(parsed.youLeaveWith).trim() : '';
-    const youLeaveWith = rawYouLeaveWith || fallbackBrief.youLeaveWith;
+    const youLeaveWith = safeStr(parsed.youLeaveWith, fallbackBrief.youLeaveWith, true);
 
-    // E20: meetingBridge (Open with -> 3 numbered questions in order -> Close)
+    // E20: meetingBridge (Open with -> 4-5 numbered questions in order -> Close)
     const rawBridge = (parsed.meetingBridge || null) as Record<string, unknown> | null;
-    const rawBridgeOpen = rawBridge?.openWith ? String(rawBridge.openWith).trim() : '';
-    const rawBridgeClose = rawBridge?.closeWith ? String(rawBridge.closeWith).trim() : '';
     const rawBridgeQs = Array.isArray(rawBridge?.questions)
       ? rawBridge.questions
           .map((q) => String(q || '').trim())
           .filter((q) => Boolean(q) && !detectDoNotMention(q).flagged)
-          .slice(0, 3)
+          .slice(0, 5)
+      : [];
+    const rawBridgeQLabels = Array.isArray(rawBridge?.questionLabels)
+      ? rawBridge.questionLabels.map((l) => sanitizeLabel(l, 'Hypothesis'))
       : [];
     const meetingBridge = {
-      openWith:
-        rawBridgeOpen && !detectDoNotMention(rawBridgeOpen).flagged
-          ? rawBridgeOpen
-          : fallbackBrief.meetingBridge.openWith,
+      openWith: safeStr(rawBridge?.openWith, fallbackBrief.meetingBridge.openWith, true),
+      openWithLabel: sanitizeLabel(rawBridge?.openWithLabel, fallbackBrief.meetingBridge.openWithLabel),
       questions:
-        rawBridgeQs.length === 3
+        rawBridgeQs.length >= 3
           ? rawBridgeQs
-          : [...rawBridgeQs, ...fallbackBrief.meetingBridge.questions].slice(0, 3),
-      closeWith:
-        rawBridgeClose && !detectDoNotMention(rawBridgeClose).flagged
-          ? rawBridgeClose
-          : fallbackBrief.meetingBridge.closeWith,
+          : [...rawBridgeQs, ...fallbackBrief.meetingBridge.questions].slice(0, 5),
+      questionLabels:
+        rawBridgeQLabels.length >= rawBridgeQs.length
+          ? rawBridgeQLabels.slice(0, 5)
+          : fallbackBrief.meetingBridge.questionLabels,
+      closeWith: safeStr(rawBridge?.closeWith, fallbackBrief.meetingBridge.closeWith, true),
     };
 
     const rawOpeners = Array.isArray(parsed.sayThisThenAskThis) ? parsed.sayThisThenAskThis : [];
@@ -1264,7 +3024,9 @@ Include exactly 3 mappingRows, 3 meetingBridge.questions in order, 2-3 alternati
         companyGoal: String(obj.companyGoal || 'Strategic enterprise priority'),
         goalLabel: sanitizeLabel(obj.goalLabel, 'Assumed'),
         personaPriority: String(obj.personaPriority || 'Executive delivery & governance'),
+        personaPriorityLabel: obj.personaPriorityLabel ? sanitizeLabel(obj.personaPriorityLabel, 'Assumed') : undefined,
         likelyProblem: String(obj.likelyProblem || 'Operational & compliance friction'),
+        likelyProblemLabel: obj.likelyProblemLabel ? sanitizeLabel(obj.likelyProblemLabel, 'Hypothesis') : undefined,
         whereYouFit: String(obj.whereYouFit || 'Scoped sovereign-ready capability'),
         questionToTest: String(obj.questionToTest || 'Where is the biggest bottleneck today?'),
       };
@@ -1277,66 +3039,517 @@ Include exactly 3 mappingRows, 3 meetingBridge.questions in order, 2-3 alternati
         name: String(obj.name || 'Alternative Option'),
         type: String(obj.type || 'Competitor / Status Quo'),
         whyThem: String(obj.whyThem || 'Existing footprint'),
-        whereYouWin: String(obj.whereYouWin || 'Faster time-to-value in GCC'),
+        whereYouWin: String(obj.whereYouWin || 'Faster time-to-value'),
         whereAtRisk: String(obj.whereAtRisk || 'Incumbent bundling'),
         label: sanitizeLabel(obj.label, 'Assumed'),
       };
     });
 
-    const rawSections = Array.isArray(parsed.sections) ? parsed.sections : [];
-    const normalizedSections = rawSections.slice(0, 10).map((sec, idx) => {
-      const obj = (sec || {}) as Record<string, unknown>;
-      const claims = Array.isArray(obj.claims)
-        ? obj.claims.map((c, cIdx) => {
-            const co = (c || {}) as Record<string, unknown>;
-            const sourceName = co.sourceName ? String(co.sourceName) : undefined;
-            const sourceUrl = co.sourceUrl ? String(co.sourceUrl) : undefined;
-            const sourceType = sanitizeSourceType(
-              co.sourceType,
-              sourceName || sourceUrl ? inferSourceType(sourceUrl, sourceName) : undefined
-            );
-            const rawLabel = sanitizeLabel(co.label, 'Assumed');
+    const defaultJumpTargets = [
+      { jumpTarget: 'brief-m2', jumpLabel: 'Who they are →' },
+      { jumpTarget: 'brief-m5', jumpLabel: 'How we got there →' },
+      { jumpTarget: 'brief-m1-proof', jumpLabel: 'Your proof point →' },
+    ];
+    const meetingObjectives = Array.isArray(parsed.meetingObjectives) && parsed.meetingObjectives.length > 0
+      ? parsed.meetingObjectives.slice(0, 3).map((o, idx) => {
+          const obj = (o || {}) as Record<string, unknown>;
+          return {
+            title: String(obj.title || 'Meeting Objective'),
+            detail: String(obj.detail || ''),
+            label: obj.label ? sanitizeLabel(obj.label, 'Seller says') : undefined,
+            jumpTarget: obj.jumpTarget ? String(obj.jumpTarget) : defaultJumpTargets[idx]?.jumpTarget,
+            jumpLabel: obj.jumpLabel ? String(obj.jumpLabel) : defaultJumpTargets[idx]?.jumpLabel,
+          };
+        })
+      : fallbackBrief.meetingObjectives;
+
+    const rawPlan = (parsed.meetingPlan || null) as Record<string, unknown> | null;
+    const meetingPlan =
+      rawPlan && Array.isArray(rawPlan.blocks) && rawPlan.blocks.length > 0
+        ? {
+            shortCallRule: safeStr(rawPlan.shortCallRule, fallbackBrief.meetingPlan.shortCallRule),
+            blocks: rawPlan.blocks.slice(0, 5).map((b) => {
+              const bo = (b || {}) as Record<string, unknown>;
+              return {
+                window: String(bo.window || ''),
+                phase: String(bo.phase || ''),
+                goal: String(bo.goal || ''),
+                guidance: String(bo.guidance || ''),
+              };
+            }),
+          }
+        : fallbackBrief.meetingPlan;
+
+    const rapportHooks = Array.isArray(parsed.rapportHooks)
+      ? parsed.rapportHooks
+          .slice(0, 3)
+          .map((h) => {
+            const ho = (h || {}) as Record<string, unknown>;
+            const text = String(ho.text || '').trim();
+            if (!text || detectDoNotMention(text).flagged) return null;
+            const sourceUrl = verifyExaUrl(ho.sourceUrl);
+            const sourceName = ho.sourceName ? String(ho.sourceName) : undefined;
+            const sourceType = sourceUrl || sourceName ? inferSourceType(sourceUrl, sourceName) : undefined;
             return {
-              id: String(co.id || `c${idx + 1}-${cIdx + 1}`),
-              text: String(co.text || ''),
-              label: validateClaimLabel(rawLabel, sourceUrl, sourceType),
+              text,
+              label: validateClaimLabel(sanitizeLabel(ho.label, 'Assumed'), sourceUrl, sourceType),
+              sourceName,
+              sourceUrl,
+            };
+          })
+          .filter((x): x is NonNullable<typeof x> => Boolean(x))
+      : fallbackBrief.rapportHooks;
+
+    const rawProof = (parsed.proofPoint || null) as Record<string, unknown> | null;
+    const proofPoint = rawProof && rawProof.template
+      ? {
+          template: String(rawProof.template).trim(),
+          publicExample: rawProof.publicExample ? String(rawProof.publicExample).trim() : undefined,
+          permissionNote: safeStr(rawProof.permissionNote, fallbackBrief.proofPoint.permissionNote),
+          label: sanitizeLabel(rawProof.label, 'Seller says'),
+          sourceUrl: verifyExaUrl(rawProof.sourceUrl),
+        }
+      : fallbackBrief.proofPoint;
+
+    const objections = Array.isArray(parsed.objections) && parsed.objections.length > 0
+      ? parsed.objections.slice(0, 8).map((o) => {
+          const oo = (o || {}) as Record<string, unknown>;
+          const sourceUrl = verifyExaUrl(oo.sourceUrl);
+          const sourceName = oo.sourceName ? String(oo.sourceName) : undefined;
+          const sourceType = sourceUrl || sourceName ? inferSourceType(sourceUrl, sourceName) : undefined;
+          return {
+            objection: String(oo.objection || ''),
+            response: String(oo.response || ''),
+            label: validateClaimLabel(sanitizeLabel(oo.label, 'Assumed'), sourceUrl, sourceType),
+            sourceName,
+            sourceUrl,
+          };
+        })
+      : fallbackBrief.objections;
+
+    const rawPerson = (parsed.personProfile || null) as Record<string, unknown> | null;
+    const parsedCareerTimeline =
+      rawPerson && Array.isArray(rawPerson.careerTimeline) && rawPerson.careerTimeline.length > 0
+        ? rawPerson.careerTimeline
+            .slice(0, 6)
+            .map((m) => {
+              const mo = (m || {}) as Record<string, unknown>;
+              const period = String(mo.period || '').trim();
+              const detail = String(mo.detail || '').trim();
+              if (!detail) return null;
+              const sourceUrl = verifyExaUrl(mo.sourceUrl);
+              const sourceName = mo.sourceName ? String(mo.sourceName) : undefined;
+              const sourceType = sourceUrl || sourceName ? inferSourceType(sourceUrl, sourceName) : undefined;
+              return {
+                period: period || 'CAREER MILESTONE',
+                detail,
+                label: mo.label
+                  ? validateClaimLabel(sanitizeLabel(mo.label, 'Assumed'), sourceUrl, sourceType)
+                  : undefined,
+                sourceName,
+                sourceUrl,
+              };
+            })
+            .filter((x): x is NonNullable<typeof x> => Boolean(x))
+        : undefined;
+    const rawCareerHighlights =
+      rawPerson && Array.isArray(rawPerson.careerHighlights)
+        ? rawPerson.careerHighlights.map(String).filter(Boolean).slice(0, 6)
+        : [];
+    const syncedCareerHighlights =
+      rawCareerHighlights.length > 0
+        ? rawCareerHighlights
+        : parsedCareerTimeline && parsedCareerTimeline.length > 0
+          ? parsedCareerTimeline.map((m) => `${m.period} — ${m.detail}`)
+          : fallbackBrief.personProfile.careerHighlights;
+    const personProfile = rawPerson && rawPerson.summary
+      ? {
+          name: safeStr(rawPerson.name, fallbackBrief.personProfile.name),
+          roleSubtitle: safeStr(rawPerson.roleSubtitle, fallbackBrief.personProfile.roleSubtitle),
+          summary: String(rawPerson.summary).trim(),
+          titleDiscrepancyNote: rawPerson.titleDiscrepancyNote
+            ? String(rawPerson.titleDiscrepancyNote).trim()
+            : fallbackBrief.personProfile.titleDiscrepancyNote,
+          tenureHeading: safeStr(rawPerson.tenureHeading, fallbackBrief.personProfile.tenureHeading),
+          tenureWarning: safeStr(rawPerson.tenureWarning, fallbackBrief.personProfile.tenureWarning),
+          trackRecord: safeStr(rawPerson.trackRecord, fallbackBrief.personProfile.trackRecord),
+          publicVoice: safeStr(rawPerson.publicVoice, fallbackBrief.personProfile.publicVoice),
+          careerTimeline:
+            parsedCareerTimeline && parsedCareerTimeline.length > 0
+              ? parsedCareerTimeline
+              : fallbackBrief.personProfile.careerTimeline,
+          careerHighlights: syncedCareerHighlights,
+          inTheirOwnWords: rawPerson.inTheirOwnWords ? String(rawPerson.inTheirOwnWords).trim() : undefined,
+          inTheirOwnWordsSource: rawPerson.inTheirOwnWordsSource
+            ? String(rawPerson.inTheirOwnWordsSource).trim()
+            : undefined,
+          inTheirOwnWordsCoaching: safeStr(
+            rawPerson.inTheirOwnWordsCoaching,
+            fallbackBrief.personProfile.inTheirOwnWordsCoaching
+          ),
+          traits:
+            Array.isArray(rawPerson.traits) && rawPerson.traits.length > 0
+              ? rawPerson.traits.slice(0, 6).map((t) => {
+                  const to = (t || {}) as Record<string, unknown>;
+                  return { title: String(to.title || ''), detail: String(to.detail || '') };
+                })
+              : fallbackBrief.personProfile.traits,
+        }
+      : fallbackBrief.personProfile;
+
+    const yearTimelineHygieneCheck = safeStr(
+      parsed.yearTimelineHygieneCheck,
+      fallbackBrief.yearTimelineHygieneCheck
+    );
+
+    const rawTimelineNormalized = Array.isArray(parsed.yearTimeline) && parsed.yearTimeline.length > 0
+      ? parsed.yearTimeline
+          .slice(0, 7)
+          .map((ev, idx) => {
+            const eo = (ev || {}) as Record<string, unknown>;
+            const sourceUrl = verifyExaUrl(eo.sourceUrl);
+            const sourceName = eo.sourceName ? String(eo.sourceName) : undefined;
+            const sourceType = sanitizeSourceType(
+              eo.sourceType,
+              sourceUrl || sourceName ? inferSourceType(sourceUrl, sourceName) : undefined
+            );
+            return {
+              date: String(eo.date || today),
+              event: String(eo.event || ''),
+              label: validateClaimLabel(sanitizeLabel(eo.label, 'Assumed'), sourceUrl, sourceType),
+              isMajor: typeof eo.isMajor === 'boolean' ? eo.isMajor : idx < 3,
               sourceName,
               sourceType,
               sourceUrl,
-              sourceDate: co.sourceDate ? String(co.sourceDate) : undefined,
-              moreDetail: co.moreDetail ? String(co.moreDetail) : undefined,
             };
           })
-        : [];
-      return {
-        id: String(obj.id || `sec-${idx + 1}`),
-        number: Number(obj.number) || idx + 1,
-        title: String(obj.title || `Section ${idx + 1}`),
-        summary: String(obj.summary || ''),
-        claims,
-        moreDetail: obj.moreDetail ? String(obj.moreDetail) : undefined,
-      };
-    });
+          .filter((ev) => Boolean(ev.event))
+      : [];
+    const yearTimeline =
+      rawTimelineNormalized.length > 0
+        ? sortTimelineReverseChronological(rawTimelineNormalized)
+        : fallbackBrief.yearTimeline;
 
-    // E2: If repKnownContext was entered, guarantee it appears as a Known Rep context claim in Section 1
+    const fiveAnswers = Array.isArray(parsed.fiveAnswers) && parsed.fiveAnswers.length > 0
+      ? parsed.fiveAnswers.slice(0, 5).map((fa) => {
+          const fo = (fa || {}) as Record<string, unknown>;
+          const sourceUrl = verifyExaUrl(fo.sourceUrl);
+          const sourceName = fo.sourceName ? String(fo.sourceName) : undefined;
+          const sourceType = sourceUrl || sourceName ? inferSourceType(sourceUrl, sourceName) : undefined;
+          return {
+            question: String(fo.question || ''),
+            answer: String(fo.answer || ''),
+            implication: fo.implication ? String(fo.implication) : undefined,
+            implicationLabel: fo.implicationLabel ? sanitizeLabel(fo.implicationLabel, 'Assumed') : undefined,
+            label: validateClaimLabel(sanitizeLabel(fo.label, 'Assumed'), sourceUrl, sourceType),
+            sourceName,
+            sourceUrl,
+          };
+        })
+      : fallbackBrief.fiveAnswers;
+
+    const rawTech = (parsed.techEstate || null) as Record<string, unknown> | null;
+    const techEstate =
+      rawTech && Array.isArray(rawTech.tiles) && rawTech.tiles.length > 0
+        ? {
+            tiles: rawTech.tiles.slice(0, 9).map((t) => {
+              const to = (t || {}) as Record<string, unknown>;
+              const sourceUrl = verifyExaUrl(to.sourceUrl);
+              const sourceName = to.sourceName ? String(to.sourceName) : undefined;
+              const sourceType = sourceUrl || sourceName ? inferSourceType(sourceUrl, sourceName) : undefined;
+              return {
+                category: String(to.category || 'Platform'),
+                detail: String(to.detail || ''),
+                label: validateClaimLabel(sanitizeLabel(to.label, 'Assumed'), sourceUrl, sourceType),
+                sourceName,
+                sourceUrl,
+              };
+            }),
+            clearOutNote: rawTech.clearOutNote ? String(rawTech.clearOutNote).trim() : undefined,
+            whatItMeansForYou: safeStr(rawTech.whatItMeansForYou, fallbackBrief.techEstate.whatItMeansForYou),
+          }
+        : fallbackBrief.techEstate;
+
+    const rawPov = (parsed.pointOfView || null) as Record<string, unknown> | null;
+    const pointOfView = rawPov && rawPov.thesis
+      ? {
+          whatTheyWant: safeStr(rawPov.whatTheyWant, fallbackBrief.pointOfView.whatTheyWant),
+          whatNumbersAllow: safeStr(rawPov.whatNumbersAllow, fallbackBrief.pointOfView.whatNumbersAllow),
+          whereYouFit: safeStr(rawPov.whereYouFit, fallbackBrief.pointOfView.whereYouFit),
+          thesis: safeStr(rawPov.thesis, fallbackBrief.pointOfView.thesis, true),
+          testQuestion: safeStr(rawPov.testQuestion, fallbackBrief.pointOfView.testQuestion, true),
+          fallbackPivot: safeStr(rawPov.fallbackPivot, fallbackBrief.pointOfView.fallbackPivot),
+          mappingCue: safeStr(rawPov.mappingCue, fallbackBrief.pointOfView.mappingCue),
+        }
+      : fallbackBrief.pointOfView;
+
+    const decisionMakers = Array.isArray(parsed.decisionMakers) && parsed.decisionMakers.length > 0
+      ? parsed.decisionMakers.slice(0, 6).map((dm) => {
+          const dmo = (dm || {}) as Record<string, unknown>;
+          const sourceUrl = verifyExaUrl(dmo.sourceUrl);
+          const sourceName = dmo.sourceName ? String(dmo.sourceName) : undefined;
+          const sourceType = sourceUrl || sourceName ? inferSourceType(sourceUrl, sourceName) : undefined;
+          const statusNote = dmo.statusNote ? String(dmo.statusNote).trim() : undefined;
+          const rawTitle = String(dmo.title || '').trim();
+          const titleWithStatus =
+            statusNote && rawTitle && !rawTitle.toLowerCase().includes(statusNote.toLowerCase())
+              ? `${rawTitle} · ${statusNote}`
+              : rawTitle || statusNote || '';
+          return {
+            name: String(dmo.name || 'Stakeholder'),
+            title: titleWithStatus,
+            statusNote,
+            roleInDecision: String(dmo.roleInDecision || ''),
+            label: validateClaimLabel(sanitizeLabel(dmo.label, 'Assumed'), sourceUrl, sourceType),
+            sourceName,
+            sourceUrl,
+          };
+        })
+      : fallbackBrief.decisionMakers;
+
+    const whoElseToReach = Array.isArray(parsed.whoElseToReach) && parsed.whoElseToReach.length > 0
+      ? parsed.whoElseToReach.slice(0, 5).map((w) => {
+          const wo = (w || {}) as Record<string, unknown>;
+          const sourceUrl = verifyExaUrl(wo.sourceUrl);
+          const sourceType = sourceUrl ? inferSourceType(sourceUrl) : undefined;
+          return {
+            role: String(wo.role || ''),
+            reason: String(wo.reason || ''),
+            label: validateClaimLabel(sanitizeLabel(wo.label, 'Hypothesis'), sourceUrl, sourceType),
+            sourceUrl,
+          };
+        })
+      : fallbackBrief.whoElseToReach;
+
+    const whoElseToReachReferralAsk = safeStr(
+      parsed.whoElseToReachReferralAsk,
+      fallbackBrief.whoElseToReachReferralAsk,
+      true
+    );
+
+    const rawPostCheck = (parsed.postMeetingCheck || null) as Record<string, unknown> | null;
+    const postMeetingCheck = rawPostCheck && rawPostCheck.painPrompt
+      ? {
+          painPrompt: safeStr(rawPostCheck.painPrompt, fallbackBrief.postMeetingCheck.painPrompt),
+          budgetPrompt: safeStr(rawPostCheck.budgetPrompt, fallbackBrief.postMeetingCheck.budgetPrompt),
+          timingPrompt: safeStr(rawPostCheck.timingPrompt, fallbackBrief.postMeetingCheck.timingPrompt),
+          timingLabel: rawPostCheck.timingLabel ? sanitizeLabel(rawPostCheck.timingLabel, 'Assumed') : undefined,
+          pursueCriteria: safeStr(rawPostCheck.pursueCriteria, fallbackBrief.postMeetingCheck.pursueCriteria),
+          nurtureCriteria: safeStr(rawPostCheck.nurtureCriteria, fallbackBrief.postMeetingCheck.nurtureCriteria),
+          dropCriteria: safeStr(rawPostCheck.dropCriteria, fallbackBrief.postMeetingCheck.dropCriteria),
+        }
+      : fallbackBrief.postMeetingCheck;
+
+    // Deterministically derive the 8 categorized source-linked sections matching exact PDF headings 01-08
+    // (saving ~2,500 LLM output tokens for deeper detail in the flagship structured modules above!).
     const repKnownText = (repIntake?.repKnownContext || '').trim();
-    if (repKnownText && normalizedSections.length > 0) {
-      const alreadyIncluded = normalizedSections[0].claims.some(
-        (c) => c.sourceType === 'Rep context' || c.text.toLowerCase().includes(repKnownText.slice(0, 28).toLowerCase())
-      );
-      if (!alreadyIncluded) {
-        normalizedSections[0].claims.unshift({
-          id: 'c-rep-known',
-          text: repKnownText,
-          label: validateClaimLabel('Known', undefined, 'Rep context'),
-          sourceName: 'Rep context (overrides conflicting web findings)',
-          sourceType: 'Rep context',
-          sourceUrl: undefined,
-          sourceDate: today,
-          moreDetail: 'Provided directly in pre-research rep intake (E2).',
-        });
-      }
-    }
+    const derivedSections = [
+      {
+        id: 'sec-1',
+        number: 1,
+        title: '01 Your objective for this meeting',
+        summary: 'Three objectives for meeting one and the exact exit goal you leave with.',
+        claims: [
+          ...(repKnownText
+            ? [
+                {
+                  id: 'c-rep-known',
+                  text: repKnownText,
+                  label: validateClaimLabel('Known', undefined, 'Rep context'),
+                  sourceName: 'Rep context (overrides conflicting web findings)',
+                  sourceType: 'Rep context' as SourceType,
+                  sourceUrl: undefined,
+                  sourceDate: today,
+                  moreDetail: 'Provided directly in pre-research rep intake (E2).',
+                },
+              ]
+            : []),
+          ...meetingObjectives.map((o, i) => ({
+            id: `c1-obj-${i + 1}`,
+            text: `${o.title}: ${o.detail}`,
+            label: (o.label || 'Seller says') as ClaimLabel,
+            sourceName: 'WhyLine Meeting Playbook',
+            sourceType: 'Rep context' as SourceType,
+            sourceUrl: undefined,
+            sourceDate: today,
+          })),
+          {
+            id: 'c1-leave',
+            text: `You leave with: ${youLeaveWith}`,
+            label: 'Seller says' as ClaimLabel,
+            sourceName: 'WhyLine Meeting Playbook',
+            sourceType: 'Rep context' as SourceType,
+            sourceUrl: undefined,
+            sourceDate: today,
+          },
+        ],
+      },
+      {
+        id: 'sec-2',
+        number: 2,
+        title: '02 Running the meeting',
+        summary: '45-minute plan, 20-minute cut rule, rapport hooks, script, proof point, and objection counters.',
+        claims: [
+          ...rapportHooks.map((h, i) => ({
+            id: `c2-rap-${i + 1}`,
+            text: `Rapport hook: ${h.text}`,
+            label: h.label,
+            sourceName: h.sourceName,
+            sourceType: h.sourceUrl || h.sourceName ? inferSourceType(h.sourceUrl, h.sourceName) : undefined,
+            sourceUrl: h.sourceUrl,
+            sourceDate: today,
+          })),
+          ...objections.slice(0, 4).map((obj, i) => ({
+            id: `c2-obj-${i + 1}`,
+            text: `If they say ${obj.objection} → ${obj.response}`,
+            label: obj.label,
+            sourceName: obj.sourceName,
+            sourceType: obj.sourceUrl || obj.sourceName ? inferSourceType(obj.sourceUrl, obj.sourceName) : undefined,
+            sourceUrl: obj.sourceUrl,
+            sourceDate: today,
+          })),
+        ],
+      },
+      {
+        id: 'sec-3',
+        number: 3,
+        title: '03 The person you are meeting',
+        summary: 'Executive pedigree, career timeline, tenure context, track record, public voice, and how to treat them.',
+        claims: [
+          {
+            id: 'c3-sum',
+            text: personProfile.summary,
+            label: sanitizeLabel(rawCard.whoLabel, 'Assumed'),
+            sourceName: domain,
+            sourceType: 'Company release' as SourceType,
+            sourceUrl: undefined,
+            sourceDate: today,
+            moreDetail: personProfile.tenureWarning,
+          },
+          ...personProfile.careerHighlights.slice(0, 4).map((hl, i) => ({
+            id: `c3-car-${i + 1}`,
+            text: hl,
+            label: 'Assumed' as ClaimLabel,
+            sourceName: 'Public biography',
+            sourceType: 'Major news' as SourceType,
+            sourceUrl: undefined,
+            sourceDate: today,
+          })),
+        ],
+      },
+      {
+        id: 'sec-4',
+        number: 4,
+        title: '04 What happened this year',
+        summary: yearTimelineHygieneCheck,
+        claims: yearTimeline.map((ev, i) => ({
+          id: `c4-ev-${i + 1}`,
+          text: `${ev.date}: ${ev.event}`,
+          label: ev.label,
+          sourceName: ev.sourceName,
+          sourceType: ev.sourceType,
+          sourceUrl: ev.sourceUrl,
+          sourceDate: ev.date,
+        })),
+      },
+      {
+        id: 'sec-5',
+        number: 5,
+        title: '05 The account in five answers',
+        summary: 'Company check, five executive answers, and public technology estate.',
+        claims: [
+          ...fiveAnswers.map((fa, i) => ({
+            id: `c5-fa-${i + 1}`,
+            text: `${fa.question} ${fa.answer}`,
+            label: fa.label,
+            sourceName: fa.sourceName,
+            sourceType: fa.sourceUrl || fa.sourceName ? inferSourceType(fa.sourceUrl, fa.sourceName) : undefined,
+            sourceUrl: fa.sourceUrl,
+            sourceDate: today,
+            moreDetail: fa.implication,
+          })),
+          ...techEstate.tiles.slice(0, 4).map((t, i) => ({
+            id: `c5-tech-${i + 1}`,
+            text: `${t.category}: ${t.detail}`,
+            label: t.label,
+            sourceName: t.sourceName,
+            sourceType: t.sourceUrl || t.sourceName ? inferSourceType(t.sourceUrl, t.sourceName) : undefined,
+            sourceUrl: t.sourceUrl,
+            sourceDate: today,
+          })),
+        ],
+      },
+      {
+        id: 'sec-6',
+        number: 6,
+        title: '06 Our point of view',
+        summary: 'Where executive targets, budget reality, and your solution intersect — plus 3-row CEO-to-question map.',
+        claims: [
+          {
+            id: 'c6-pov',
+            text: `Point of View: ${pointOfView.thesis}`,
+            label: 'Hypothesis' as ClaimLabel,
+            moreDetail: `Test live: ${pointOfView.testQuestion}`,
+          },
+          ...normalizedMapping.map((m, i) => ({
+            id: `c6-map-${i + 1}`,
+            text: `Goal: ${m.companyGoal} → Problem: ${m.likelyProblem} → Test: "${m.questionToTest}"`,
+            label: m.goalLabel,
+          })),
+        ],
+      },
+      {
+        id: 'sec-7',
+        number: 7,
+        title: '07 Who decides',
+        summary: 'Buying committee individuals, sponsor introduction path, referral ask, and competitive alternatives.',
+        claims: [
+          ...decisionMakers.map((dm, i) => ({
+            id: `c7-dm-${i + 1}`,
+            text: `${dm.name} (${dm.title}): ${dm.roleInDecision}`,
+            label: dm.label,
+            sourceName: dm.sourceName,
+            sourceType: dm.sourceUrl || dm.sourceName ? inferSourceType(dm.sourceUrl, dm.sourceName) : undefined,
+            sourceUrl: dm.sourceUrl,
+            sourceDate: today,
+          })),
+          ...normalizedAlts.map((a, i) => ({
+            id: `c7-alt-${i + 1}`,
+            text: `Alternative — ${a.name} (${a.type}): Where you win: ${a.whereYouWin} | At risk: ${a.whereAtRisk}`,
+            label: a.label,
+          })),
+        ],
+      },
+      {
+        id: 'sec-8',
+        number: 8,
+        title: '08 After the meeting: is there a deal?',
+        summary: 'Three post-call criteria deciding Pursue vs Nurture vs Drop, plus searched-not-found gaps.',
+        claims: [
+          {
+            id: 'c8-check',
+            text: `Deal check: (1) ${postMeetingCheck.painPrompt} (2) ${postMeetingCheck.budgetPrompt} (3) ${postMeetingCheck.timingPrompt}`,
+            label: 'Seller says' as ClaimLabel,
+            sourceName: 'WhyLine Deal Check',
+            sourceType: 'Rep context' as SourceType,
+            sourceDate: today,
+          },
+          ...(Array.isArray(parsed.searchedNotFound)
+            ? parsed.searchedNotFound.slice(0, 5).map((g, i) => ({
+                id: `c8-gap-${i + 1}`,
+                text: `Searched & not found: ${String(g)}`,
+                label: 'Gap' as ClaimLabel,
+              }))
+            : []),
+        ],
+      },
+    ];
+
+    const rawWhoLabel = sanitizeLabel(rawCard.whoLabel, safeNumberedSources.length > 0 ? 'Assumed' : 'Assumed');
+    const validatedWhoLabel =
+      rawWhoLabel === 'Known' && safeNumberedSources.length === 0 && !repIntake?.attendees
+        ? ('Assumed' as ClaimLabel)
+        : rawWhoLabel;
 
     const brief = {
       accountId: String(account.id || fallbackBrief.accountId),
@@ -1344,6 +3557,7 @@ Include exactly 3 mappingRows, 3 meetingBridge.questions in order, 2-3 alternati
       rechecked24h: true,
       sourceCount: mergedSignals.length,
       liveExaEnriched,
+      exaResearchMode,
       companyCheck: parsed.companyCheck
         ? {
             matchedEntity: String(
@@ -1360,16 +3574,41 @@ Include exactly 3 mappingRows, 3 meetingBridge.questions in order, 2-3 alternati
         : fallbackBrief.companyCheck,
       factYouCouldNotHaveKnown,
       youLeaveWith,
+      disclaimerNote: `Built from public sources on ${today}. The meeting date, place, and length are assumed until you confirm them. ${companyName} has not reviewed this brief.`,
       meetingBridge,
       intakeGaps: fallbackBrief.intakeGaps,
       sixtySecondCard: {
+        who: safeStr(rawCard.who, fallbackBrief.sixtySecondCard.who, true),
+        whoLabel: validatedWhoLabel,
+        dealTypeSummary: safeStr(rawCard.dealTypeSummary, fallbackBrief.sixtySecondCard.dealTypeSummary, true),
+        yourView: safeStr(rawCard.yourView, fallbackBrief.sixtySecondCard.yourView, true),
+        askThem: safeStr(rawCard.askThem, fallbackBrief.sixtySecondCard.askThem, true),
+        leaveWith: safeStr(rawCard.leaveWith, fallbackBrief.sixtySecondCard.leaveWith, true),
+        goldenRule: safeStr(rawCard.goldenRule, fallbackBrief.sixtySecondCard.goldenRule, true),
         whyNow: safeWhyNow,
         whyNowLabel: validatedWhyNowLabel,
         whyNowSource: String(rawCard.whyNowSource || fallbackBrief.sixtySecondCard.whyNowSource),
+        whyNowSourceUrl,
         stakeholderFocus: String(rawCard.stakeholderFocus || fallbackBrief.sixtySecondCard.stakeholderFocus),
         commercialAngle: String(rawCard.commercialAngle || fallbackBrief.sixtySecondCard.commercialAngle),
         timingActBy: String(rawCard.timingActBy || fallbackBrief.sixtySecondCard.timingActBy),
       },
+      meetingObjectives,
+      meetingPlan,
+      rapportHooks: rapportHooks.length > 0 ? rapportHooks : fallbackBrief.rapportHooks,
+      proofPoint,
+      objections,
+      personProfile,
+      yearTimelineHygieneCheck,
+      yearTimeline,
+      fiveAnswers,
+      techEstate,
+      pointOfView,
+      decisionMakers,
+      whoElseToReach,
+      whoElseToReachReferralAsk,
+      postMeetingCheck,
+      sourcesDirectory: publicSourcesDirectory,
       sayThisThenAskThis: safeOpeners.length > 0 ? safeOpeners : fallbackBrief.sayThisThenAskThis,
       personaDoAndDoNot: {
         personaTitle: String(rawPersona.personaTitle || fallbackBrief.personaDoAndDoNot.personaTitle),
@@ -1381,6 +3620,14 @@ Include exactly 3 mappingRows, 3 meetingBridge.questions in order, 2-3 alternati
           Array.isArray(rawPersona.doNots) && rawPersona.doNots.length > 0
             ? rawPersona.doNots.map(String)
             : fallbackBrief.personaDoAndDoNot.doNots,
+        beforeYouGoInVerify:
+          Array.isArray(rawPersona.beforeYouGoInVerify) && rawPersona.beforeYouGoInVerify.length > 0
+            ? rawPersona.beforeYouGoInVerify.map(String)
+            : fallbackBrief.personaDoAndDoNot.beforeYouGoInVerify,
+        doNotRaise:
+          Array.isArray(rawPersona.doNotRaise) && rawPersona.doNotRaise.length > 0
+            ? rawPersona.doNotRaise.map(String)
+            : fallbackBrief.personaDoAndDoNot.doNotRaise,
       },
       mappingRows: normalizedMapping.length > 0 ? normalizedMapping : fallbackBrief.mappingRows,
       alternatives: normalizedAlts.length > 0 ? normalizedAlts : fallbackBrief.alternatives,
@@ -1388,18 +3635,29 @@ Include exactly 3 mappingRows, 3 meetingBridge.questions in order, 2-3 alternati
         Array.isArray(parsed.searchedNotFound) && parsed.searchedNotFound.length > 0
           ? parsed.searchedNotFound.map(String)
           : fallbackBrief.searchedNotFound,
-      sections: normalizedSections.length > 0 ? normalizedSections : fallbackBrief.sections,
+      sections: derivedSections,
     };
 
     return {
       status: 200,
       data: {
         mode: 'live',
+        groundingDisabled: true,
+        exaSourceCount,
+        exaResearchMode,
         signals: mergedSignals,
         brief,
-        note: `Synthesized live Brief v12 via ${creds.llmProvider.toUpperCase()}${
-          liveSignals.length > 0 ? ` + ${liveSignals.length} Exa public sources` : ''
-        } (Behaviours 1, 12, 13 & E5 enforced).`,
+        note: `Synthesized flagship Executive Brief via ${creds.llmProvider.toUpperCase()}${
+          liveSignals.length > 0
+            ? ` + ${liveSignals.length} Exa ${
+                exaResearchMode === 'deep'
+                  ? 'Deep Search'
+                  : exaResearchMode === 'deep-lite'
+                    ? 'Deep-Lite'
+                    : 'public'
+              } sources`
+            : ''
+        } (2-stage pipeline · Gemini grounding OFF · Inline [1..${publicSourcesDirectory.length}] citations & E5 enforced).`,
       },
     };
   } catch (err) {
@@ -1407,9 +3665,12 @@ Include exactly 3 mappingRows, 3 meetingBridge.questions in order, 2-3 alternati
       status: 200,
       data: {
         mode: 'fallback',
+        groundingDisabled: true,
+        exaSourceCount,
+        exaResearchMode,
         signals: mergedSignals,
-        brief: fallbackBrief,
-        note: `LLM synthesis error (${err instanceof Error ? err.message : 'error'}) — fell back to deterministic Brief v12.`,
+        brief: { ...fallbackBrief, sourcesDirectory: publicSourcesDirectory },
+        note: `LLM synthesis error (${err instanceof Error ? err.message : 'error'}) — fell back to deterministic Executive Brief (grounding OFF).`,
       },
     };
   }

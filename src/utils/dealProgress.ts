@@ -96,9 +96,9 @@ export function computeDealProgress(account: AccountRecord): DealProgress {
     };
   } else if (crmPendingCount > 0) {
     nextAction = {
-      label: `Approve ${crmPendingCount} HubSpot Field${crmPendingCount === 1 ? '' : 's'}`,
+      label: `Approve ${crmPendingCount} CRM Field${crmPendingCount === 1 ? '' : 's'}`,
       stage: 4,
-      subHint: 'Review and sync whyline_* fields to HubSpot',
+      subHint: 'Review and sync verified fields to your CRM',
     };
   } else {
     nextAction = {
@@ -179,8 +179,8 @@ export function computeDealProgress(account: AccountRecord): DealProgress {
     },
     {
       stage: 4,
-      label: 'Update CRM',
-      short: 'HubSpot',
+      label: 'Sync CRM',
+      short: 'CRM',
       status: stage4Status,
       badge: crmSynced
         ? 'Synced'
