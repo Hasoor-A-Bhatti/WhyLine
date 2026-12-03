@@ -21,7 +21,6 @@ import { AccountRecord, RepContextIntake, SellerProfile } from '../../types/whyl
 import {
   CatalogueBadge,
   ClaimBadge,
-  DoNotMentionBadge,
   GlassModal,
   SourceTypeBadge,
   TimingBadge,
@@ -432,7 +431,7 @@ export function AeAccountsStep({
   };
 
   const renderExpandedDetails = (acc: AccountRecord) => {
-    const primarySignal = acc.signals.find((s) => !s.doNotMention) || acc.signals[0];
+    const primarySignal = acc.signals.find((s) => !s.doNotMention);
     return (
       <div
         onClick={(e) => e.stopPropagation()}
@@ -554,9 +553,8 @@ export function AeAccountsStep({
   };
 
   const heroParsedMeeting = heroEntry ? parseMeetingDate(heroEntry.acc.meetingDate) : null;
-  const heroHasDoNotMention = heroEntry ? heroEntry.acc.signals.some((s) => s.doNotMention) : false;
   const heroPrimarySignal = heroEntry
-    ? heroEntry.acc.signals.find((s) => !s.doNotMention) || heroEntry.acc.signals[0] || null
+    ? heroEntry.acc.signals.find((s) => !s.doNotMention) || null
     : null;
 
   return (
@@ -816,7 +814,6 @@ export function AeAccountsStep({
                         setTimingAccountId(heroEntry.acc.id);
                       }}
                     />
-                    {heroHasDoNotMention && <DoNotMentionBadge dark />}
                   </div>
                 </div>
 
@@ -899,7 +896,6 @@ export function AeAccountsStep({
                     setTimingAccountId(heroEntry.acc.id);
                   }}
                 />
-                {heroHasDoNotMention && <DoNotMentionBadge dark />}
               </div>
 
               <div className="mt-2.5 grid grid-cols-2 keep-2-col gap-2">
@@ -1308,7 +1304,6 @@ export function AeAccountsStep({
           ) : (
             visibleAccounts.map(({ acc, progress }, idx) => {
               const isParked = acc.timingVerdict === 'Leave until';
-              const hasDoNotMention = acc.signals.some((s) => s.doNotMention);
               const isAlternateTone = idx % 2 === 1;
               const isExpanded = Boolean(expandedCardIds[acc.id]);
               const isSelected = selectedAccountId === acc.id;
@@ -1428,7 +1423,7 @@ export function AeAccountsStep({
                         </div>
                       </div>
 
-                      {/* Column 2: POSTURE (single calm anchor + subtle sensitive flag) */}
+                      {/* Column 2: POSTURE */}
                       <div className="flex flex-wrap items-center gap-1.5">
                         <TimingBadge
                           verdict={acc.timingVerdict}
@@ -1439,7 +1434,6 @@ export function AeAccountsStep({
                             setTimingAccountId(acc.id);
                           }}
                         />
-                        {hasDoNotMention && <DoNotMentionBadge />}
                       </div>
 
                       {/* Column 3: Concise Progress + Primary Next Step CTA + Details Toggle */}
@@ -1536,7 +1530,6 @@ export function AeAccountsStep({
                           setTimingAccountId(acc.id);
                         }}
                       />
-                      {hasDoNotMention && <DoNotMentionBadge />}
                       {acc.brief.liveExaEnriched && (
                         <span className="inline-flex items-center gap-1 rounded-md border border-[#14533C]/25 bg-[#EAF4EF]/85 px-2 py-0.5 text-[10px] font-bold text-[#14533C]">
                           <Sparkles className="h-2.5 w-2.5" /> Deep Search
@@ -1688,7 +1681,6 @@ export function AeAccountsStep({
                           setTimingAccountId(acc.id);
                         }}
                       />
-                      {hasDoNotMention && <DoNotMentionBadge />}
                       {acc.brief.liveExaEnriched && (
                         <span className="inline-flex items-center gap-1 rounded-md border border-[#14533C]/25 bg-[#EAF4EF] px-2 py-0.5 text-[10px] font-bold text-[#14533C]">
                           <Sparkles className="h-2.5 w-2.5" /> Deep Search

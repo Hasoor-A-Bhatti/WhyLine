@@ -42,7 +42,6 @@ import { ConnectionsModal } from './components/shared/ConnectionsModal';
 import {
   CatalogueBadge,
   ClaimBadge,
-  DoNotMentionBadge,
   GlassModal,
   TimingBadge,
 } from './components/shared/UiPrimitives';
@@ -1211,8 +1210,7 @@ export function App() {
 
     const isParked = railAccount.timingVerdict === 'Leave until';
     const initials = getCompanyInitials(railAccount.name);
-    const hasDoNotMention = railAccount.signals.some((s) => s.doNotMention);
-    const primarySignal = railAccount.signals.find((s) => !s.doNotMention) || railAccount.signals[0];
+    const primarySignal = railAccount.signals.find((s) => !s.doNotMention);
 
     const timelineStages: Array<{
       key: string;
@@ -1378,7 +1376,6 @@ export function App() {
                 verdict={railAccount.timingVerdict}
                 leaveLabel={railAccount.leaveUntilLabel}
               />
-              {hasDoNotMention && <DoNotMentionBadge />}
             </div>
 
             {/* Frosted Inner Vertical 5-Stage Timeline Card */}
