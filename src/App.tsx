@@ -840,43 +840,8 @@ export function App() {
           </nav>
         )}
 
-        {/* Right: APIs Status + Deal Panel (AE Portfolio only) + Profile Settings Dropdown */}
+        {/* Right: Deal Panel (AE Portfolio only) + Profile Settings Dropdown */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <button
-            type="button"
-            onClick={() => setConnectionsModalOpen(true)}
-            className={`compact-pill inline-flex items-center gap-1.5 rounded-lg border font-semibold backdrop-blur-md transition cursor-pointer active:scale-95 ${
-              compactPhone
-                ? 'h-7 px-2 text-[11px]'
-                : 'h-7 px-2 text-[11px] sm:h-8 sm:px-2.5 sm:text-xs'
-            } ${
-              liveServicesCount > 0
-                ? 'border-[#14533C]/25 bg-[#EAF4EF]/85 text-[#14533C] shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] hover:bg-[#DCEEE5]/90'
-                : 'border-[#C9A45C]/40 bg-[#FBF5E8]/85 text-[#7D5E22] shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] hover:bg-[#F5E9CE]/90'
-            }`}
-            title="Configure Live APIs (Deep Search, Deep Analysis, Voice & Enrichment)"
-          >
-            {liveServicesCount > 0 ? (
-              <span className="luxury-pulse h-2 w-2 shrink-0 rounded-full bg-[#14533C]" />
-            ) : (
-              <span className="luxury-pulse h-2 w-2 shrink-0 rounded-full bg-[#C9A45C]" />
-            )}
-            <span className="tabular-nums whitespace-nowrap">
-              {liveServicesCount > 0 ? (
-                compactPhone ? (
-                  `${liveServicesCount} Live`
-                ) : (
-                  <>
-                    <span className="sm:hidden">{liveServicesCount} Live</span>
-                    <span className="hidden sm:inline">{liveServicesLabel}</span>
-                  </>
-                )
-              ) : (
-                'Preview · APIs'
-              )}
-            </span>
-          </button>
-
           {!compactPhone && isAePortfolioView && (
             <button
               type="button"

@@ -89,6 +89,8 @@ export function GoogleSignInPage({ onAuthenticated }: GoogleSignInPageProps) {
           auto_select: false,
           cancel_on_tap_outside: true,
           context: 'signin',
+          ux_mode: 'popup',
+          itp_support: true,
           callback: async (response) => {
             if (cancelled) return;
             if (!response?.credential) {
