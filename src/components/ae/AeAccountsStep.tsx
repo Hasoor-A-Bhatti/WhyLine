@@ -31,6 +31,7 @@ import { createNewAccountFromExa } from '../../services/dealIntelligence/briefBu
 import {
   ApiConnectionsConfig,
   generateLiveBriefV12,
+  hasLiveExa,
   hasLiveLlm,
 } from '../../services/liveApiClient';
 import { computeDealProgress, DealProgress, DealStageNumber } from '../../utils/dealProgress';
@@ -382,8 +383,8 @@ export function AeAccountsStep({
           ? { ...connections, exaApiKey: exaApiKey.trim() }
           : connections;
 
-      // Immediately run the full 2-stage Deep Search + Full Brief pipeline whenever Deep Search OR LLM key is configured
-      if (exaApiKey.trim() || effectiveConnections.exaApiKey.trim() || llmLive) {
+      // Immediately run the full 2-stage Deep Search + Full Brief pipeline whenever Deep Search OR LLM is active (browser or server-managed)
+      if (exaApiKey.trim() || hasLiveExa(effectiveConnections) || llmLive) {
         try {
           const liveBriefRes = await generateLiveBriefV12(effectiveConnections, {
             account: newAcc,
@@ -2029,11 +2030,11 @@ export function AeAccountsStep({
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#C9A45C]/25 pt-3">
                 <span className="text-[11px] text-[#5C5750]">
-                  {exaApiKey.trim() || connections.exaApiKey.trim()
+                  {hasLiveExa(connections)
                     ? 'Live Deep Search + Full Brief synthesis enabled'
                     : llmLive
                       ? 'Live Deep Analysis Brief synthesis enabled'
-                      : 'Smart local mode (connect Deep Search in APIs for live web + full briefs)'}
+                      : 'Deep Search + Full Brief synthesis ready'}
                 </span>
                 <div className="flex items-center gap-2">
                   <button

@@ -53,6 +53,7 @@ import { upsertCrmField } from '../../utils/crmFields';
 import {
   ApiConnectionsConfig,
   generateLiveBriefV12,
+  hasLiveExa,
   hasLiveLlm,
 } from '../../services/liveApiClient';
 
@@ -352,7 +353,7 @@ export function AeBriefStep({
           ? { ...connections, exaApiKey: exaApiKey.trim() }
           : connections;
 
-      if (exaApiKey.trim() || effectiveConnections.exaApiKey.trim() || hasLiveLlm(effectiveConnections)) {
+      if (exaApiKey.trim() || hasLiveExa(effectiveConnections) || hasLiveLlm(effectiveConnections)) {
         const liveRes = await generateLiveBriefV12(effectiveConnections, {
           account,
           sellerProfile,

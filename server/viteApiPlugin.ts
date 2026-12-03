@@ -13,6 +13,7 @@ import {
   type RouteResult,
 } from './routes/hubspot';
 import {
+  getServerKeyAvailability,
   handleDiscoverAccounts,
   handleGenerateBrief,
   handleGenerateRecap,
@@ -125,6 +126,7 @@ function createWhylineMiddleware(): Connect.NextHandleFunction {
       sendJson(res, 200, {
         ok: true,
         service: 'whyline-api',
+        serverKeys: getServerKeyAvailability(),
         timestamp: new Date().toISOString(),
       });
       return;

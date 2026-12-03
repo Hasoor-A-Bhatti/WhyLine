@@ -14,6 +14,7 @@ import {
   type RouteResult,
 } from '../server/routes/hubspot.js';
 import {
+  getServerKeyAvailability,
   handleDiscoverAccounts,
   handleGenerateBrief,
   handleGenerateRecap,
@@ -169,6 +170,7 @@ export default async function handler(
     sendJson(res, 200, {
       ok: true,
       service: 'whyline-api-vercel',
+      serverKeys: getServerKeyAvailability(),
       timestamp: new Date().toISOString(),
     });
     return;

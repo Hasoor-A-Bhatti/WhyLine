@@ -7,7 +7,6 @@ import {
   ChevronDown,
   ChevronRight,
   Handshake,
-  KeyRound,
   LineChart,
   LogOut,
   PanelRight,
@@ -34,11 +33,9 @@ import { searchPublicSignals } from './services/exaService';
 import { createNewAccountFromExa } from './services/dealIntelligence/briefBuilder';
 import {
   ApiConnectionsConfig,
-  countConnectedServices,
+  fetchServerKeyStatus,
   getStoredConnections,
-  saveStoredConnections,
 } from './services/liveApiClient';
-import { ConnectionsModal } from './components/shared/ConnectionsModal';
 import {
   CatalogueBadge,
   ClaimBadge,
@@ -201,9 +198,15 @@ export function App() {
     partner: 1,
   });
 
-  // Live API Connections, Optional Portfolio Deal Panel, Profile Menu & Reset Confirmation
-  const [connections, setConnections] = useState<ApiConnectionsConfig>(() => getStoredConnections());
-  const [connectionsModalOpen, setConnectionsModalOpen] = useState(false);
+  // Live API Connections (server-managed env vars), Optional Portfolio Deal Panel, Profile Menu & Reset Confirmation
+  const [connections] = useState<ApiConnectionsConfig>(() => getStoredConnections());
+  const [, setServerKeysReady] = useState(true);
+
+  useEffect(() => {
+    void fetchServerKeyStatus().then((status) => {
+      setServerKeysReady(status.exa || status.llm);
+    });
+  }, []);
   const [phonePreview] = useState(false);
   const [showPortfolioPanel, setShowPortfolioPanel] = useState<boolean>(() => {
     try {
@@ -352,9 +355,6 @@ export function App() {
   }, [authUser, phonePreview, activeMode, inSetup, role, openedDealId, aeStage]);
 
   const exaApiKey = connections.exaApiKey;
-  const liveServicesCount = countConnectedServices(connections);
-  const liveServicesLabel =
-    liveServicesCount === 1 ? '1 API Live' : `${liveServicesCount} APIs Live`;
 
   const selectedAccount = accounts.find((a) => a.id === selectedAccountId) || accounts[0];
   const openedAccount = openedDealId
@@ -570,18 +570,6 @@ export function App() {
     setOpenedDealId(null);
   };
 
-  const handleSaveConnections = (next: ApiConnectionsConfig) => {
-    setConnections(next);
-    saveStoredConnections(next);
-    const syncedProvider: EnrichmentProvider =
-      next.enrichmentProvider === 'apollo' ? 'Apollo' : 'Lusha';
-    setProfile((prev) =>
-      prev.enrichmentProvider === syncedProvider
-        ? prev
-        : { ...prev, enrichmentProvider: syncedProvider }
-    );
-  };
-
   const handleUpdateOpenedAccount = (updater: (acc: AccountRecord) => AccountRecord) => {
     const targetId = openedAccount?.id || selectedAccount.id;
     setAccounts((prev) => prev.map((a) => (a.id === targetId ? updater(a) : a)));
@@ -691,7 +679,6 @@ export function App() {
     setProfileMenuOpen(false);
     setOpenedDealId(null);
     setInSetup(false);
-    setConnectionsModalOpen(false);
     setConfirmReset(false);
   };
 
@@ -995,30 +982,6 @@ export function App() {
                           Active
                         </span>
                       )}
-                    </button>
-
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setConnectionsModalOpen(true);
-                        setProfileMenuOpen(false);
-                      }}
-                      className="group flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-[#111114] transition hover:bg-white/80 cursor-pointer"
-                    >
-                      <span className="flex min-w-0 items-center gap-2.5">
-                        <KeyRound className="h-3.5 w-3.5 shrink-0 text-[#9A742B]" />
-                        <span className="truncate">API Connections</span>
-                      </span>
-                      <span
-                        className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
-                          liveServicesCount > 0
-                            ? 'border-[#14533C]/25 bg-[#EAF4EF]/90 text-[#14533C]'
-                            : 'border-[#C9A45C]/35 bg-[#FBF5E8]/90 text-[#7D5E22]'
-                        }`}
-                      >
-                        {liveServicesCount > 0 ? liveServicesLabel : 'Preview'}
-                      </span>
                     </button>
 
                     <button
@@ -1687,7 +1650,6 @@ export function App() {
           setProfile={setProfile}
           exaApiKey={exaApiKey}
           connections={connections}
-          onOpenConnections={() => setConnectionsModalOpen(true)}
           accountCount={accounts.length}
           onAddSuggestedAccount={handleAddSuggestedAccount}
           onReplaceWorkspaceAccounts={handleReplaceAccounts}
@@ -1711,7 +1673,6 @@ export function App() {
             onOpenDeal={handleOpenDeal}
             onAddAccount={handleAddAccount}
             onUpdateAccountById={handleUpdateAccountById}
-            onOpenConnections={() => setConnectionsModalOpen(true)}
           />
         ) : (
           <>
@@ -1775,7 +1736,6 @@ export function App() {
                   account={openedAccount}
                   profile={profile}
                   connections={connections}
-                  onOpenConnections={() => setConnectionsModalOpen(true)}
                   onBackToAccounts={handleCloseDeal}
                   onPrevStage={() => setAeStage(3)}
                   onUpdateAccount={handleUpdateOpenedAccount}
@@ -1954,14 +1914,6 @@ export function App() {
           {renderBottomDock(false)}
         </>
       )}
-
-      {/* Live API Connections Modal (Exa, LLM, STT, Enrichment) */}
-      <ConnectionsModal
-        open={connectionsModalOpen}
-        onClose={() => setConnectionsModalOpen(false)}
-        config={connections}
-        onSaveConfig={handleSaveConnections}
-      />
 
       {/* Reset Workspace Confirmation Modal */}
       <GlassModal

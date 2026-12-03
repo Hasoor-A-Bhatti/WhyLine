@@ -33,11 +33,55 @@ export interface ApiConnectionsConfig {
 
 const CONNECTIONS_STORAGE_KEY = 'whyline_api_connections_v1';
 
+export interface ServerKeyStatus {
+  exa: boolean;
+  llm: boolean;
+  stt: boolean;
+  loaded: boolean;
+}
+
+let cachedServerKeys: ServerKeyStatus = {
+  exa: true,
+  llm: true,
+  stt: true,
+  loaded: false,
+};
+
+export function getServerKeyStatus(): ServerKeyStatus {
+  return cachedServerKeys;
+}
+
+export async function fetchServerKeyStatus(): Promise<ServerKeyStatus> {
+  try {
+    const res = await fetch('/api/whyline/health', {
+      method: 'GET',
+      cache: 'no-store',
+    });
+    if (res.ok) {
+      const json = (await res.json()) as {
+        serverKeys?: { exa?: boolean; llm?: boolean; stt?: boolean };
+      };
+      if (json?.serverKeys) {
+        cachedServerKeys = {
+          exa: Boolean(json.serverKeys.exa),
+          llm: Boolean(json.serverKeys.llm),
+          stt: Boolean(json.serverKeys.stt),
+          loaded: true,
+        };
+        return cachedServerKeys;
+      }
+    }
+  } catch {
+    // Keep optimistic server-managed defaults if health check is temporarily unreachable
+  }
+  return cachedServerKeys;
+}
+
 const DEFAULT_CONFIG: ApiConnectionsConfig = {
   exaApiKey: '',
   llmProvider: 'gemini',
   llmApiKey: '',
-  sttProvider: 'elevenlabs',
+  sttProvider: 'gemini',
   sttApiKey: '',
   hubspotToken: '',
   enrichmentProvider: 'lusha',
@@ -62,10 +106,13 @@ export function getStoredConnections(): ApiConnectionsConfig {
       ? stored.llmProvider
       : DEFAULT_CONFIG.llmProvider;
 
+  const storedSttKey = (stored.sttApiKey || '').trim();
   const sttProvider: ApiConnectionsConfig['sttProvider'] =
-    stored.sttProvider === 'openai' || stored.sttProvider === 'gemini' || stored.sttProvider === 'elevenlabs'
-      ? stored.sttProvider
-      : DEFAULT_CONFIG.sttProvider;
+    !storedSttKey && llmProvider === 'gemini'
+      ? 'gemini'
+      : stored.sttProvider === 'openai' || stored.sttProvider === 'gemini' || stored.sttProvider === 'elevenlabs'
+        ? stored.sttProvider
+        : DEFAULT_CONFIG.sttProvider;
 
   const enrichmentProvider: ApiConnectionsConfig['enrichmentProvider'] =
     stored.enrichmentProvider === 'apollo' || stored.enrichmentProvider === 'lusha'
@@ -77,7 +124,7 @@ export function getStoredConnections(): ApiConnectionsConfig {
     llmProvider,
     llmApiKey: (stored.llmApiKey || '').trim(),
     sttProvider,
-    sttApiKey: (stored.sttApiKey || '').trim(),
+    sttApiKey: storedSttKey,
     hubspotToken: (stored.hubspotToken || '').trim(),
     enrichmentProvider,
     enrichmentApiKey: (stored.enrichmentApiKey || '').trim(),
@@ -105,8 +152,12 @@ export function saveStoredConnections(cfg: ApiConnectionsConfig): void {
   }
 }
 
+export function hasLiveExa(cfg: ApiConnectionsConfig): boolean {
+  return Boolean(cfg.exaApiKey.trim()) || cachedServerKeys.exa;
+}
+
 export function hasLiveLlm(cfg: ApiConnectionsConfig): boolean {
-  return Boolean(cfg.llmApiKey.trim());
+  return Boolean(cfg.llmApiKey.trim()) || cachedServerKeys.llm;
 }
 
 export function hasLiveHubspot(_cfg: ApiConnectionsConfig): boolean {
@@ -117,7 +168,7 @@ export function hasLiveStt(cfg: ApiConnectionsConfig): boolean {
   if (cfg.sttApiKey.trim()) return true;
   if (cfg.sttProvider === 'gemini' && cfg.llmProvider === 'gemini' && cfg.llmApiKey.trim()) return true;
   if (cfg.sttProvider === 'openai' && cfg.llmProvider === 'openai' && cfg.llmApiKey.trim()) return true;
-  return false;
+  return cachedServerKeys.stt;
 }
 
 export function countConnectedServices(cfg: ApiConnectionsConfig): number {
@@ -477,7 +528,7 @@ export async function generateLiveBriefV12(
     let preFetchedStructuredBrief: Record<string, string> | undefined;
     let preFetchedGrounding: unknown;
 
-    if (cfg.exaApiKey.trim()) {
+    if (hasLiveExa(cfg)) {
       try {
         const researchRes = await postWhylineApi<{
           mode: 'live' | 'fallback';

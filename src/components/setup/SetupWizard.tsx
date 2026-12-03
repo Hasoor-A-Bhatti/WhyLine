@@ -9,7 +9,6 @@ import {
   ChevronDown,
   FileSpreadsheet,
   Globe,
-  KeyRound,
   Layers,
   Loader2,
   Plus,
@@ -37,10 +36,11 @@ import { suggestAccountsFromSellerDomain } from '../../services/exaService';
 import { createNewAccountFromExa } from '../../services/dealIntelligence/briefBuilder';
 import {
   ApiConnectionsConfig,
-  countConnectedServices,
   DiscoveredAccountCandidate,
   discoverTargetAccountsLive,
   generateLiveBriefV12,
+  hasLiveExa,
+  hasLiveLlm,
 } from '../../services/liveApiClient';
 import { stripHighlightMarkup } from '../ae/BriefHighlightText';
 
@@ -51,7 +51,6 @@ interface SetupWizardProps {
   setProfile: React.Dispatch<React.SetStateAction<SellerProfile>>;
   exaApiKey: string;
   connections: ApiConnectionsConfig;
-  onOpenConnections: () => void;
   accountCount: number;
   onAddSuggestedAccount: (name: string, domain: string) => void;
   onReplaceWorkspaceAccounts: (newAccounts: AccountRecord[]) => void;
@@ -328,7 +327,6 @@ export function SetupWizard({
   setProfile,
   exaApiKey,
   connections,
-  onOpenConnections,
   accountCount,
   onAddSuggestedAccount,
   onReplaceWorkspaceAccounts,
@@ -453,8 +451,8 @@ export function SetupWizard({
   const aiDiscoverySelected = Boolean(profile.skipAccountListForAiDiscovery);
   const hasUploadedList = !aiDiscoverySelected && uploadedAccounts.length > 0;
 
-  const hasExaKey = Boolean(connections.exaApiKey.trim());
-  const hasLlmKey = Boolean(connections.llmApiKey.trim());
+  const hasExaKey = hasLiveExa(connections);
+  const hasLlmKey = hasLiveLlm(connections);
   const llmProviderName = 'Deep Analysis';
 
   const updateSalesProcess = (
@@ -476,8 +474,6 @@ export function SetupWizard({
       };
     });
   };
-
-  const liveServicesCount = countConnectedServices(connections);
 
   const handleAccountListUpload = async (file: File | undefined) => {
     if (!file) return;
@@ -529,6 +525,24 @@ export function SetupWizard({
     setLoadingSuggestions(true);
     setSuggestionError(null);
     try {
+      if (!exaApiKey.trim() && hasExaKey) {
+        const liveRes = await discoverTargetAccountsLive(connections, {
+          sellerProfile: profile,
+          count: 6,
+        });
+        if (liveRes.accounts.length > 0) {
+          setSuggestions(
+            liveRes.accounts.map((acc) => ({
+              name: acc.name,
+              domain: acc.domain,
+              reason: acc.actByLine || `${acc.industry} · ${acc.region}`,
+              url: `https://${acc.domain}`,
+            }))
+          );
+          setSuggestionMode(liveRes.mode === 'live' ? 'live_exa' : 'fallback');
+          return;
+        }
+      }
       const res = await suggestAccountsFromSellerDomain(
         profile.website || 'aegiscloud.ae',
         profile.icpRegions.join(', ') || 'UAE, Saudi Arabia',
@@ -760,24 +774,11 @@ export function SetupWizard({
         ) : (
           <AlertTriangle className={`h-3.5 w-3.5 ${dark ? 'text-[#E6CA8A]' : 'text-[#9A742B]'}`} />
         )}
-        <span>{hasExaKey ? 'Deep Search · Ready' : 'Deep Search · Required'}</span>
-        {!hasExaKey && (
-          <button
-            type="button"
-            onClick={onOpenConnections}
-            className={`ml-1 rounded px-1.5 py-0.5 text-[10px] font-bold transition cursor-pointer ${
-              dark
-                ? 'bg-[#E6CA8A] text-[#111114] hover:bg-[#F2DCA4]'
-                : 'bg-[#111114] text-[#E6CA8A] hover:bg-[#232227]'
-            }`}
-          >
-            Add Key
-          </button>
-        )}
+        <span>{hasExaKey ? 'Deep Search · Ready' : 'Deep Search · Connecting'}</span>
       </div>
 
       <div
-        title="Optional: enables post-meeting voice debriefs, EN/AR recaps & reply verification"
+        title="Enables post-meeting voice debriefs, EN/AR recaps & reply verification"
         className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
           hasLlmKey
             ? dark
@@ -793,20 +794,7 @@ export function SetupWizard({
         ) : (
           <Sparkles className={`h-3.5 w-3.5 ${dark ? 'text-[#C8C2B8]' : 'text-[#8A6520]'}`} />
         )}
-        <span>{hasLlmKey ? `${llmProviderName} · Ready` : `${llmProviderName} · Optional`}</span>
-        {!hasLlmKey && (
-          <button
-            type="button"
-            onClick={onOpenConnections}
-            className={`ml-1 rounded px-1.5 py-0.5 text-[10px] font-bold transition cursor-pointer ${
-              dark
-                ? 'bg-white/15 text-[#FAF8F4] hover:bg-white/25'
-                : 'border border-[#D9CEBC] bg-white text-[#111114] hover:bg-[#FBF5E8]'
-            }`}
-          >
-            Add Key
-          </button>
-        )}
+        <span>{hasLlmKey ? `${llmProviderName} · Ready` : `${llmProviderName} · Active`}</span>
       </div>
     </div>
   );
@@ -1798,19 +1786,8 @@ export function SetupWizard({
                   Account Discovery
                 </h2>
                 <p className="mt-1 text-xs sm:text-sm text-[#5C5750]">
-                  Find target companies via Deep Search or connect your live API keys — every brief, debrief, and recap stays tied to one company record.
+                  Find target companies via Deep Search — every brief, debrief, and recap stays tied to one company record.
                 </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={onOpenConnections}
-                  className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-3.5 py-1.5 text-xs font-semibold cursor-pointer"
-                >
-                  <KeyRound className="h-3.5 w-3.5 text-[#9A742B]" />
-                  Configure API Keys
-                  {liveServicesCount > 0 ? ` (${liveServicesCount} Live)` : ''}
-                </button>
               </div>
             </div>
 
@@ -1837,7 +1814,7 @@ export function SetupWizard({
                   ) : (
                     <Sparkles className="h-3.5 w-3.5" />
                   )}
-                  {exaApiKey
+                  {hasExaKey
                     ? 'Discover Target Accounts (Deep Search)'
                     : 'Suggest Target Accounts (Deep Search)'}
                 </button>
@@ -2123,53 +2100,6 @@ export function SetupWizard({
                         : `Generate Briefs for ${Math.min(uploadedAccounts.length, 10)} Uploaded Accounts`}
                       <ArrowRight className="h-4 w-4" />
                     </button>
-                    <button
-                      type="button"
-                      onClick={onOpenConnections}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#C9A45C]/35 bg-white/[0.08] px-3.5 py-2.5 text-xs font-semibold text-[#FAF8F4] hover:bg-white/[0.15] transition cursor-pointer"
-                    >
-                      <KeyRound className="h-3.5 w-3.5 text-[#E6CA8A]" /> API Keys
-                    </button>
-                  </div>
-                )}
-
-                {/* Missing API Keys Inline Notice (Dark Obsidian Gold) */}
-                {genState.missingKeysNotice && !isGenerating && (
-                  <div className="mt-4 rounded-xl border border-[#E6CA8A]/40 bg-[#C9A45C]/12 p-4 backdrop-blur-md">
-                    <div className="flex items-start gap-2.5">
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#E6CA8A]" />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-bold text-[#FAF8F4]">
-                          Deep Search API key is required for live 10-account discovery &amp; full briefs.
-                        </p>
-                        <p className="mt-1 text-xs text-[#C8C2B8]">
-                          Add your Deep Search key in one click to run live public-source discovery and full Brief v12 generation (Deep Analysis is optional for post-meeting voice debriefs, EN/AR recaps &amp; reply verification), or continue in Preview Mode to generate sample structured briefs right away.
-                        </p>
-                        <div className="mt-3 flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setGenState(INITIAL_GENERATION_STATE);
-                              onOpenConnections();
-                            }}
-                            className="btn-champagne inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold cursor-pointer"
-                          >
-                            <KeyRound className="h-3.5 w-3.5" />
-                            Open API Keys
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              void handleRunLiveAccountGeneration(true);
-                            }}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-[#FAF8F4] hover:bg-white/18 transition cursor-pointer"
-                          >
-                            Continue with Preview Mode
-                            <ArrowRight className="h-3.5 w-3.5 text-[#E6CA8A]" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
                   </div>
                 )}
 
@@ -2256,13 +2186,6 @@ export function SetupWizard({
                             className="btn-champagne inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold cursor-pointer"
                           >
                             <RefreshCw className="h-3.5 w-3.5" /> Retry
-                          </button>
-                          <button
-                            type="button"
-                            onClick={onOpenConnections}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-[#FAF8F4] hover:bg-white/18 cursor-pointer"
-                          >
-                            <KeyRound className="h-3.5 w-3.5 text-[#E6CA8A]" /> Check API Keys
                           </button>
                         </div>
                       </div>

@@ -1,3 +1,4 @@
+/// <reference path="./nodeBuiltins.d.ts" />
 // ============================================================================
 // WhyLine Server Route: Multi-Provider Live AI Pipeline
 // Supports Gemini REST, Anthropic Claude, OpenAI, ElevenLabs Scribe, and Exa.ai
@@ -9,6 +10,8 @@
 //   - Spec 09: Independent Arabic -> English back-translation parity verification
 // ============================================================================
 
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { RouteContext, RouteResult } from './hubspot';
 
 type LlmProvider = 'gemini' | 'anthropic' | 'openai';
@@ -276,9 +279,69 @@ function getHeader(headers: Record<string, string | string[] | undefined>, name:
   return (raw || '').trim();
 }
 
+let cachedLocalEnv: Record<string, string> | null = null;
+let localEnvLoadedAt = 0;
+
+function parseDotEnvText(content: string): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const rawLine of content.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const cleaned = line.startsWith('export ') ? line.slice(7).trim() : line;
+    const eqIdx = cleaned.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const key = cleaned.slice(0, eqIdx).trim();
+    let val = cleaned.slice(eqIdx + 1).trim();
+    if (
+      (val.startsWith('"') && val.endsWith('"') && val.length >= 2) ||
+      (val.startsWith("'") && val.endsWith("'") && val.length >= 2)
+    ) {
+      val = val.slice(1, -1);
+    }
+    if (key) result[key] = val;
+  }
+  return result;
+}
+
+function loadLocalEnvFallback(): Record<string, string> {
+  const now = Date.now();
+  if (cachedLocalEnv && now - localEnvLoadedAt < 15000) {
+    return cachedLocalEnv;
+  }
+  const merged: Record<string, string> = {};
+  try {
+    const proc = (globalThis as { process?: { cwd?: () => string } }).process;
+    const cwd = proc?.cwd?.() || '.';
+    for (const filename of ['.env', '.env.local']) {
+      const fullPath = resolve(cwd, filename);
+      if (existsSync(fullPath)) {
+        Object.assign(merged, parseDotEnvText(readFileSync(fullPath, 'utf8')));
+      }
+    }
+  } catch {
+    // No-op in serverless environments where .env.local does not exist
+  }
+  cachedLocalEnv = merged;
+  localEnvLoadedAt = now;
+  return merged;
+}
+
 function getEnv(key: string): string {
   const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
-  return (env?.[key] || '').trim();
+  const fromProcess = (env?.[key] || '').trim();
+  if (fromProcess) return fromProcess;
+  return (loadLocalEnvFallback()[key] || '').trim();
+}
+
+export function getServerKeyAvailability(): { exa: boolean; llm: boolean; stt: boolean } {
+  const exa = Boolean(getEnv('EXA_API_KEY') || getEnv('VITE_EXA_API_KEY'));
+  const llm = Boolean(
+    getEnv('GEMINI_API_KEY') || getEnv('ANTHROPIC_API_KEY') || getEnv('OPENAI_API_KEY')
+  );
+  const stt = Boolean(
+    getEnv('ELEVENLABS_API_KEY') || getEnv('OPENAI_API_KEY') || getEnv('GEMINI_API_KEY')
+  );
+  return { exa, llm, stt };
 }
 
 interface ResolvedCreds {
@@ -303,7 +366,7 @@ function resolveCreds(headers: Record<string, string | string[] | undefined>): R
   const llmKey = getHeader(headers, 'x-llm-key') || envLlmKey;
 
   const rawSttProv = (getHeader(headers, 'x-stt-provider') || getEnv('WHYLINE_STT_PROVIDER') || 'elevenlabs').toLowerCase();
-  const sttProvider: SttProvider =
+  let sttProvider: SttProvider =
     rawSttProv === 'openai' || rawSttProv === 'gemini' ? rawSttProv : 'elevenlabs';
 
   const envSttKey =
@@ -314,7 +377,8 @@ function resolveCreds(headers: Record<string, string | string[] | undefined>): R
         : getEnv('ELEVENLABS_API_KEY');
 
   let sttKey = getHeader(headers, 'x-stt-key') || envSttKey;
-  if (!sttKey && sttProvider === 'gemini' && llmProvider === 'gemini' && llmKey) {
+  if (!sttKey && llmProvider === 'gemini' && llmKey) {
+    sttProvider = 'gemini';
     sttKey = llmKey;
   }
   if (!sttKey && sttProvider === 'openai' && llmProvider === 'openai' && llmKey) {
@@ -496,7 +560,8 @@ function scoreDiscoveredGeminiModel(modelId: string): number {
   let score = 0;
   if (!/(^|[-_])exp($|[-_])/.test(id)) score += 100;
   if (!/preview/i.test(id)) score += 10;
-  if (/3\./.test(id)) score += 45;
+  if (/3\.5/.test(id)) score += 55;
+  else if (/3\./.test(id)) score += 45;
   else if (/2\.5/.test(id)) score += 40;
   else if (/2\.0/.test(id)) score += 25;
   else if (/1\.5/.test(id)) score += 10;
@@ -573,7 +638,14 @@ async function callGemini(opts: LlmCallOptions): Promise<string> {
   };
 
   const cacheKey = opts.apiKey.slice(-8);
-  const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash-001', 'gemini-2.0-flash'];
+  const models = [
+    'gemini-3.5-flash',
+    'gemini-3.5-flash-lite',
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
+    'gemini-2.0-flash-001',
+    'gemini-2.0-flash',
+  ];
   const cachedModels = discoveredGeminiModelsCache.get(cacheKey) || [];
   const initialCandidates = Array.from(new Set([...cachedModels, ...models]));
 
