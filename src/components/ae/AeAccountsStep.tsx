@@ -377,10 +377,15 @@ export function AeAccountsStep({
         repIntake
       );
 
-      // If a live LLM key is configured, immediately synthesize a live Brief v12!
-      if (llmLive) {
+      const effectiveConnections: ApiConnectionsConfig =
+        !connections.exaApiKey.trim() && exaApiKey.trim()
+          ? { ...connections, exaApiKey: exaApiKey.trim() }
+          : connections;
+
+      // Immediately run the full 2-stage Deep Search + Full Brief pipeline whenever Deep Search OR LLM key is configured
+      if (exaApiKey.trim() || effectiveConnections.exaApiKey.trim() || llmLive) {
         try {
-          const liveBriefRes = await generateLiveBriefV12(connections, {
+          const liveBriefRes = await generateLiveBriefV12(effectiveConnections, {
             account: newAcc,
             sellerProfile,
             researchDepth: 'deep',
@@ -2024,13 +2029,11 @@ export function AeAccountsStep({
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#C9A45C]/25 pt-3">
                 <span className="text-[11px] text-[#5C5750]">
-                  {llmLive && exaApiKey
-                    ? 'Live Deep Search + Deep Analysis Brief synthesis enabled'
+                  {exaApiKey.trim() || connections.exaApiKey.trim()
+                    ? 'Live Deep Search + Full Brief synthesis enabled'
                     : llmLive
                       ? 'Live Deep Analysis Brief synthesis enabled'
-                      : exaApiKey
-                        ? 'Live Deep Search enabled'
-                        : 'Smart local mode (connect Live APIs in top bar for live web + AI)'}
+                      : 'Smart local mode (connect Deep Search in APIs for live web + full briefs)'}
                 </span>
                 <div className="flex items-center gap-2">
                   <button

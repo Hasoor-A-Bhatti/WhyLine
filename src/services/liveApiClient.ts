@@ -390,7 +390,7 @@ function buildClientFallbackDiscoveredAccounts(
       hqCity,
       meetingPersona,
       timingVerdict: verdicts[idx % verdicts.length],
-      actByLine: 'Preview ICP account — connect Deep Search + AI Analysis keys for live public triggers',
+      actByLine: 'Preview ICP account — connect Deep Search key for live public triggers',
       whyTheyFit: `Sample ${industry} target in ${region} tailored to ${sellerName}'s offering (${services.slice(0, 100)}).`,
       installedBase: [],
       sourceUrls: [],
@@ -398,7 +398,7 @@ function buildClientFallbackDiscoveredAccounts(
         {
           id: `fb-client-disc-${Date.now()}-${idx}`,
           title: `Preview ICP fit hypothesis for ${name}`,
-          summary: 'Offline preview account. Connect Deep Search + AI Analysis keys in APIs to run live web discovery.',
+          summary: 'Offline preview account. Connect Deep Search key in APIs to run live web discovery.',
           label: 'Hypothesis',
           sourceName: 'WhyLine ICP Preview',
           sourceType: 'Industry data',
@@ -474,6 +474,8 @@ export async function generateLiveBriefV12(
     let preFetchedSignals: SignalItem[] | undefined;
     let preFetchedOverview: string | undefined;
     let preFetchedResearchMode: 'deep' | 'deep-lite' | 'auto' | 'fallback' | undefined;
+    let preFetchedStructuredBrief: Record<string, string> | undefined;
+    let preFetchedGrounding: unknown;
 
     if (cfg.exaApiKey.trim()) {
       try {
@@ -482,18 +484,32 @@ export async function generateLiveBriefV12(
           researchMode?: 'deep' | 'deep-lite' | 'auto' | 'fallback';
           signals?: SignalItem[];
           synthesizedOverview?: string;
+          structuredBriefOutput?: Record<string, string>;
+          outputGrounding?: unknown;
         }>('/research', cfg, input as unknown as Record<string, unknown>);
-        if (researchRes && Array.isArray(researchRes.signals) && researchRes.signals.length > 0) {
-          preFetchedSignals = researchRes.signals;
-          preFetchedOverview = researchRes.synthesizedOverview;
-          preFetchedResearchMode = researchRes.researchMode;
+        if (researchRes) {
+          if (Array.isArray(researchRes.signals) && researchRes.signals.length > 0) {
+            preFetchedSignals = researchRes.signals;
+          }
+          if (researchRes.synthesizedOverview) {
+            preFetchedOverview = researchRes.synthesizedOverview;
+          }
+          if (researchRes.researchMode) {
+            preFetchedResearchMode = researchRes.researchMode;
+          }
+          if (researchRes.structuredBriefOutput) {
+            preFetchedStructuredBrief = researchRes.structuredBriefOutput;
+          }
+          if (researchRes.outputGrounding !== undefined) {
+            preFetchedGrounding = researchRes.outputGrounding;
+          }
         }
       } catch {
         // Proceed to Stage 2 — /brief will gracefully retry or use existing account signals
       }
     }
 
-    // Stage 2: Dedicated Zero-Grounding Flagship Brief Synthesis call (its own 60s budget)
+    // Stage 2: Dedicated Flagship Brief Synthesis call (its own 60s budget)
     const res = await postWhylineApi<{
       mode: 'live' | 'fallback';
       groundingDisabled?: boolean;
@@ -507,6 +523,8 @@ export async function generateLiveBriefV12(
       ...(preFetchedSignals ? { preFetchedSignals } : {}),
       ...(preFetchedOverview ? { preFetchedOverview } : {}),
       ...(preFetchedResearchMode ? { preFetchedResearchMode } : {}),
+      ...(preFetchedStructuredBrief ? { preFetchedStructuredBrief } : {}),
+      ...(preFetchedGrounding !== undefined ? { preFetchedGrounding } : {}),
     } as unknown as Record<string, unknown>);
     if (res && res.brief) {
       return {
@@ -542,7 +560,7 @@ export async function generateLiveBriefV12(
     exaSourceCount: input.account.signals.filter((s) => s.origin === 'public_exa').length,
     signals: input.account.signals,
     brief: fallbackBrief,
-    note: 'Built deterministic Brief v12 from public web sources (connect Deep Search + AI Analysis Engine in Connections for live synthesis).',
+    note: 'Built deterministic Brief v12 from public web sources (connect Deep Search in Connections for live synthesis).',
   };
 }
 

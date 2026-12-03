@@ -347,54 +347,61 @@ export function AeBriefStep({
     setExaNote(null);
     setRefreshMode(null);
     try {
-      const liveRes = await generateLiveBriefV12(connections, {
-        account,
-        sellerProfile,
-        researchDepth: 'deep',
-      });
-      if (liveRes?.brief) {
-        const mergedBrief = {
-          ...account.brief,
-          ...liveRes.brief,
-          companyCheck: liveRes.brief.companyCheck || account.brief.companyCheck,
-          factYouCouldNotHaveKnown:
-            liveRes.brief.factYouCouldNotHaveKnown || account.brief.factYouCouldNotHaveKnown,
-          youLeaveWith: liveRes.brief.youLeaveWith || account.brief.youLeaveWith,
-          meetingBridge: liveRes.brief.meetingBridge || account.brief.meetingBridge,
-          intakeGaps:
-            liveRes.brief.intakeGaps && liveRes.brief.intakeGaps.length > 0
-              ? liveRes.brief.intakeGaps
-              : account.brief.intakeGaps,
-          mappingRows:
-            liveRes.brief.mappingRows && liveRes.brief.mappingRows.length > 0
-              ? liveRes.brief.mappingRows
-              : account.brief.mappingRows,
-          alternatives:
-            liveRes.brief.alternatives && liveRes.brief.alternatives.length > 0
-              ? liveRes.brief.alternatives
-              : account.brief.alternatives,
-          searchedNotFound:
-            liveRes.brief.searchedNotFound && liveRes.brief.searchedNotFound.length > 0
-              ? liveRes.brief.searchedNotFound
-              : account.brief.searchedNotFound,
-        };
-        const mergedSignals =
-          liveRes.signals && liveRes.signals.length > 0 ? liveRes.signals : account.signals;
+      const effectiveConnections: ApiConnectionsConfig =
+        !connections.exaApiKey.trim() && exaApiKey.trim()
+          ? { ...connections, exaApiKey: exaApiKey.trim() }
+          : connections;
 
-        onUpdateAccount((acc) => ({
-          ...acc,
-          signals: mergedSignals,
-          brief: mergedBrief,
-          crmFields: upsertCrmField(
-            acc.crmFields,
-            acc.id,
-            'brief_summary',
-            stripHighlightMarkup(mergedBrief.sixtySecondCard.whyNow)
-          ),
-        }));
-        setRefreshMode(liveRes.mode === 'live' ? 'live' : 'fallback');
-        setExaNote(liveRes.note);
-        return;
+      if (exaApiKey.trim() || effectiveConnections.exaApiKey.trim() || hasLiveLlm(effectiveConnections)) {
+        const liveRes = await generateLiveBriefV12(effectiveConnections, {
+          account,
+          sellerProfile,
+          researchDepth: 'deep',
+        });
+        if (liveRes?.brief) {
+          const mergedBrief = {
+            ...account.brief,
+            ...liveRes.brief,
+            companyCheck: liveRes.brief.companyCheck || account.brief.companyCheck,
+            factYouCouldNotHaveKnown:
+              liveRes.brief.factYouCouldNotHaveKnown || account.brief.factYouCouldNotHaveKnown,
+            youLeaveWith: liveRes.brief.youLeaveWith || account.brief.youLeaveWith,
+            meetingBridge: liveRes.brief.meetingBridge || account.brief.meetingBridge,
+            intakeGaps:
+              liveRes.brief.intakeGaps && liveRes.brief.intakeGaps.length > 0
+                ? liveRes.brief.intakeGaps
+                : account.brief.intakeGaps,
+            mappingRows:
+              liveRes.brief.mappingRows && liveRes.brief.mappingRows.length > 0
+                ? liveRes.brief.mappingRows
+                : account.brief.mappingRows,
+            alternatives:
+              liveRes.brief.alternatives && liveRes.brief.alternatives.length > 0
+                ? liveRes.brief.alternatives
+                : account.brief.alternatives,
+            searchedNotFound:
+              liveRes.brief.searchedNotFound && liveRes.brief.searchedNotFound.length > 0
+                ? liveRes.brief.searchedNotFound
+                : account.brief.searchedNotFound,
+          };
+          const mergedSignals =
+            liveRes.signals && liveRes.signals.length > 0 ? liveRes.signals : account.signals;
+
+          onUpdateAccount((acc) => ({
+            ...acc,
+            signals: mergedSignals,
+            brief: mergedBrief,
+            crmFields: upsertCrmField(
+              acc.crmFields,
+              acc.id,
+              'brief_summary',
+              stripHighlightMarkup(mergedBrief.sixtySecondCard.whyNow)
+            ),
+          }));
+          setRefreshMode(liveRes.mode === 'live' ? 'live' : 'fallback');
+          setExaNote(liveRes.note);
+          return;
+        }
       }
 
       const res = await searchPublicSignals(account.name, account.domain, exaApiKey);
@@ -424,7 +431,7 @@ export function AeBriefStep({
       setExaNote(res.note);
     } catch (err) {
       setRefreshMode('fallback');
-      setExaNote(err instanceof Error ? err.message : 'Unable to refresh signals from Deep Search + Deep Analysis.');
+      setExaNote(err instanceof Error ? err.message : 'Unable to refresh signals from Deep Search.');
     } finally {
       setRefreshing(false);
     }

@@ -551,7 +551,7 @@ export function SetupWizard({
   const handleRunLiveAccountGeneration = async (allowPreviewFallback = false) => {
     const useUploaded = !aiDiscoverySelected && uploadedAccounts.length > 0;
 
-    if ((!hasExaKey || !hasLlmKey) && !allowPreviewFallback) {
+    if (!hasExaKey && !allowPreviewFallback) {
       setGenState({
         ...INITIAL_GENERATION_STATE,
         missingKeysNotice: true,
@@ -597,12 +597,12 @@ export function SetupWizard({
             signals: [],
           };
         });
-        discoveryNote = `Prepared ${candidates.length} uploaded account${candidates.length === 1 ? '' : 's'} for Deep Search & ${llmProviderName} Brief v12 research.`;
+        discoveryNote = `Prepared ${candidates.length} uploaded account${candidates.length === 1 ? '' : 's'} for Deep Search Brief v12 research.`;
       } else {
         setGenState({
           status: 'discovering',
           phaseLabel: 'Phase 1 of 2 · Discovering 10 Target Accounts',
-          currentStepDetail: `Phase 1: Discovering 10 companies for "${profile.companyName || 'your company'}" via ${llmProviderName} & Deep Search...`,
+          currentStepDetail: `Phase 1: Discovering 10 companies for "${profile.companyName || 'your company'}" via Deep Search...`,
           completedCount: 0,
           totalCount: 10,
           completedAccounts: [],
@@ -640,7 +640,7 @@ export function SetupWizard({
       setGenState({
         status: 'briefing',
         phaseLabel: `Phase 2 of 2 · Running Deep Search & Full Briefs (0 of ${totalCount})`,
-        currentStepDetail: `Starting comprehensive Deep Search & ${llmProviderName} 60-Sec & Extended Full Brief synthesis in batches of 2...`,
+        currentStepDetail: 'Starting comprehensive Deep Search 60-Sec & Extended Full Brief synthesis in batches of 2...',
         completedCount: 0,
         totalCount,
         completedAccounts: [],
@@ -746,7 +746,7 @@ export function SetupWizard({
     <div className="flex flex-wrap items-center gap-2">
       <div
         className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
-          hasLlmKey
+          hasExaKey
             ? dark
               ? 'border-[#52B788]/35 bg-[#19674B]/30 text-[#A7E8C9]'
               : 'border-[#14533C]/25 bg-[#EAF4EF] text-[#14533C]'
@@ -755,13 +755,13 @@ export function SetupWizard({
               : 'border-[#C9A45C]/40 bg-[#FBF5E8] text-[#8A6520]'
         }`}
       >
-        {hasLlmKey ? (
+        {hasExaKey ? (
           <CheckCircle2 className={`h-3.5 w-3.5 ${dark ? 'text-[#6ED4A6]' : 'text-[#19674B]'}`} />
         ) : (
           <AlertTriangle className={`h-3.5 w-3.5 ${dark ? 'text-[#E6CA8A]' : 'text-[#9A742B]'}`} />
         )}
-        <span>{hasLlmKey ? `${llmProviderName} · Ready` : 'Deep Analysis · Missing'}</span>
-        {!hasLlmKey && (
+        <span>{hasExaKey ? 'Deep Search · Ready' : 'Deep Search · Required'}</span>
+        {!hasExaKey && (
           <button
             type="button"
             onClick={onOpenConnections}
@@ -777,30 +777,31 @@ export function SetupWizard({
       </div>
 
       <div
+        title="Optional: enables post-meeting voice debriefs, EN/AR recaps & reply verification"
         className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${
-          hasExaKey
+          hasLlmKey
             ? dark
               ? 'border-[#52B788]/35 bg-[#19674B]/30 text-[#A7E8C9]'
               : 'border-[#14533C]/25 bg-[#EAF4EF] text-[#14533C]'
             : dark
-              ? 'border-[#E6CA8A]/35 bg-[#C9A45C]/15 text-[#E6CA8A]'
-              : 'border-[#C9A45C]/40 bg-[#FBF5E8] text-[#8A6520]'
+              ? 'border-white/18 bg-white/[0.06] text-[#C8C2B8]'
+              : 'border-[#DFD8CC] bg-[#FAF8F4] text-[#5C5750]'
         }`}
       >
-        {hasExaKey ? (
+        {hasLlmKey ? (
           <CheckCircle2 className={`h-3.5 w-3.5 ${dark ? 'text-[#6ED4A6]' : 'text-[#19674B]'}`} />
         ) : (
-          <AlertTriangle className={`h-3.5 w-3.5 ${dark ? 'text-[#E6CA8A]' : 'text-[#9A742B]'}`} />
+          <Sparkles className={`h-3.5 w-3.5 ${dark ? 'text-[#C8C2B8]' : 'text-[#8A6520]'}`} />
         )}
-        <span>{hasExaKey ? 'Deep Search · Ready' : 'Deep Search · Missing'}</span>
-        {!hasExaKey && (
+        <span>{hasLlmKey ? `${llmProviderName} · Ready` : `${llmProviderName} · Optional`}</span>
+        {!hasLlmKey && (
           <button
             type="button"
             onClick={onOpenConnections}
             className={`ml-1 rounded px-1.5 py-0.5 text-[10px] font-bold transition cursor-pointer ${
               dark
-                ? 'bg-[#E6CA8A] text-[#111114] hover:bg-[#F2DCA4]'
-                : 'bg-[#111114] text-[#E6CA8A] hover:bg-[#232227]'
+                ? 'bg-white/15 text-[#FAF8F4] hover:bg-white/25'
+                : 'border border-[#D9CEBC] bg-white text-[#111114] hover:bg-[#FBF5E8]'
             }`}
           >
             Add Key
@@ -1311,7 +1312,7 @@ export function SetupWizard({
                 Target ICP &amp; Accounts
               </h2>
               <p className="mt-1 text-xs sm:text-sm text-[#5C5750]">
-                Choose your ideal regions, sectors, and methodology — then upload a target list or let Deep Analysis discover 10 live accounts.
+                Choose your ideal regions, sectors, and methodology — then upload a target list or let Deep Search discover 10 live accounts.
               </p>
             </div>
             {aiDiscoverySelected ? (
@@ -1627,7 +1628,7 @@ export function SetupWizard({
                   }`}
                 >
                   <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#14533C]">
-                    Option 2 · Deep Analysis Live Discovery
+                    Option 2 · Deep Search Live Discovery
                   </span>
 
                   <label className="mt-2 flex cursor-pointer items-start gap-3 select-none">
@@ -1652,10 +1653,10 @@ export function SetupWizard({
                     <div className="glass-tint-sky mt-3 space-y-3 rounded-xl border border-[#14533C]/25 p-3.5">
                       <p className="text-xs leading-relaxed text-[#14533C]">
                         At the end of setup, WhyLine will use{' '}
-                        <strong>Deep Analysis</strong> (verified public primary sources
+                        <strong>Deep Search</strong> (verified public primary sources
                         only) to identify <strong>10 real target companies</strong> that fit your
-                        services, research each via Deep Search, and populate your Dashboard with 10
-                        live accounts and tailored sales briefs.
+                        services and build 10 tailored 60-Sec &amp; Extended sales briefs — only your Deep Search key is required.{' '}
+                        Deep Analysis is optional (for post-meeting voice debriefs, EN/AR recaps &amp; reply verification).
                       </p>
                       <div className="border-t border-[#14533C]/20 pt-2.5">
                         <div className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#14533C]">
@@ -1671,7 +1672,7 @@ export function SetupWizard({
                       <strong className="text-[#111114]">
                         {profile.companyName || 'your company'}
                       </strong>{' '}
-                      using Deep Analysis &amp; Deep Search.
+                      and build full briefs using Deep Search.
                     </p>
                   )}
                 </div>
@@ -1713,15 +1714,14 @@ export function SetupWizard({
                       <Sparkles className="h-3 w-3" /> Active Selection
                     </span>
                     <span className="text-xs font-bold text-[#14533C]">
-                      AI 10-Company Discovery Selected (Deep Analysis · Primary Sources Only)
+                      AI 10-Company Discovery Selected (Deep Search · Primary Sources Only)
                     </span>
                   </div>
                   <p className="mt-1.5 text-xs leading-relaxed text-[#14533C]">
                     In Step 4, WhyLine will discover <strong>10 real target companies</strong> for{' '}
                     <strong>{profile.companyName || 'your company'}</strong> strictly from verified
-                    Deep Search public sources, synthesize 10 tailored Brief v12 records, and load them onto
-                    your Dashboard. You can also discover additional target companies or configure
-                    SDR outreach below.
+                    Deep Search public sources, build 10 tailored 60-Sec &amp; Extended Brief v12 records, and load them onto
+                    your Dashboard. Deep Analysis is optional for post-meeting voice debriefs, EN/AR recaps &amp; reply verification.
                   </p>
                   <div className="mt-2.5">{renderApiReadinessPills()}</div>
                 </div>
@@ -1746,7 +1746,7 @@ export function SetupWizard({
                     </span>
                     <span className="text-xs font-bold text-[#111114]">
                       {uploadedAccounts.length} Uploaded Target Account
-                      {uploadedAccounts.length === 1 ? '' : 's'} Queued for Deep Analysis Briefs
+                      {uploadedAccounts.length === 1 ? '' : 's'} Queued for Deep Search Briefs
                     </span>
                   </div>
                   <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -2100,8 +2100,8 @@ export function SetupWizard({
                     </h3>
                     <p className="mt-1 text-xs leading-relaxed text-[#C8C2B8]">
                       {aiDiscoverySelected
-                        ? `Runs Deep Search & ${llmProviderName} to find 10 real companies matching your services, builds 10 tailored Brief v12 packs in parallel batches of 3, and replaces the sample accounts on your Dashboard.`
-                        : `Researches each uploaded company via Deep Search & ${llmProviderName} in parallel batches of 3, then replaces the sample accounts on your Dashboard.`}
+                        ? 'Runs Deep Search to find 10 real companies matching your services, builds 10 tailored 60-Sec & Extended Brief v12 packs in parallel batches of 2, and replaces the sample accounts on your Dashboard. Deep Analysis is optional (for post-meeting voice debriefs, EN/AR recaps & reply verification).'
+                        : 'Researches each uploaded company via Deep Search in parallel batches of 2 to build 60-Sec & Extended Brief v12 packs, then replaces the sample accounts on your Dashboard. Deep Analysis is optional (for post-meeting voice debriefs, EN/AR recaps & reply verification).'}
                     </p>
                   </div>
                   <div className="shrink-0">{renderApiReadinessPills(true)}</div>
@@ -2119,7 +2119,7 @@ export function SetupWizard({
                     >
                       <Sparkles className="h-4 w-4" />
                       {aiDiscoverySelected
-                        ? 'Generate 10 Target Accounts & Briefs (Deep Analysis)'
+                        ? 'Generate 10 Target Accounts & Briefs (Deep Search)'
                         : `Generate Briefs for ${Math.min(uploadedAccounts.length, 10)} Uploaded Accounts`}
                       <ArrowRight className="h-4 w-4" />
                     </button>
@@ -2140,14 +2140,10 @@ export function SetupWizard({
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#E6CA8A]" />
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-bold text-[#FAF8F4]">
-                          {!hasExaKey && !hasLlmKey
-                            ? 'Deep Analysis and Deep Search API keys are not configured yet.'
-                            : !hasExaKey
-                              ? 'Deep Search API key is required for live public-source discovery.'
-                              : `${llmProviderName} API key is required for live Brief v12 synthesis.`}
+                          Deep Search API key is required for live 10-account discovery &amp; full briefs.
                         </p>
                         <p className="mt-1 text-xs text-[#C8C2B8]">
-                          Add your keys in one click to run live Deep Analysis &amp; Deep Search discovery, or continue in Preview Mode to generate sample structured briefs right away.
+                          Add your Deep Search key in one click to run live public-source discovery and full Brief v12 generation (Deep Analysis is optional for post-meeting voice debriefs, EN/AR recaps &amp; reply verification), or continue in Preview Mode to generate sample structured briefs right away.
                         </p>
                         <div className="mt-3 flex flex-wrap items-center gap-2">
                           <button
@@ -2279,7 +2275,7 @@ export function SetupWizard({
             <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DFD8CC] bg-[#FAF8F4] px-4 py-3">
               <div className="text-xs text-[#5C5750]">
                 <strong className="text-[#111114]">Want 10 fresh target accounts?</strong> Enable
-                Deep Analysis 10-company discovery or upload a CSV in Step 2.
+                Deep Search 10-company discovery or upload a CSV in Step 2.
               </div>
               <button
                 type="button"
@@ -2347,7 +2343,7 @@ export function SetupWizard({
                     Account source:{' '}
                     <strong>
                       {aiDiscoverySelected
-                        ? 'AI 10-Company Discovery (Deep Analysis · Primary Sources Only)'
+                        ? 'AI 10-Company Discovery (Deep Search · Primary Sources Only)'
                         : hasUploadedList
                           ? `${uploadedAccounts.length} Uploaded Target Accounts`
                           : `${accountCount} Workspace Accounts`}
