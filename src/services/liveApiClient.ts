@@ -248,6 +248,7 @@ export interface DiscoverAccountsSellerInput {
   servicesProvided?: string;
   additionalServices?: string;
   productSpec?: string;
+  competitors?: string[];
   icpIndustries?: string[];
   icpRegions?: string[];
   icpRoles?: string[];

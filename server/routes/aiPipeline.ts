@@ -116,19 +116,109 @@ const PUBLISHER_AND_DIRECTORY_DOMAINS = new Set([
   'g2.com',
   'capterra.com',
   'gartner.com',
+  'forrester.com',
+  'idc.com',
   'statista.com',
   'medium.com',
   'substack.com',
-  'ameinfo.com',
-  'argaam.com',
+  'github.com',
+  'gitlab.com',
+  'stackoverflow.com',
+  'clutch.co',
+  'trustradius.com',
+  'softwareadvice.com',
+  'sourceforge.net',
+  'cbinsights.com',
+  'tracxn.com',
+  'owler.com',
+  'craft.co',
+  'dnb.com',
+  'indeed.com',
+  'glassdoor.com',
+  'bayt.com',
+  'gulftalent.com',
+  'naukrigulf.com',
+  'marketsandmarkets.com',
+  'grandviewresearch.com',
+  'mordorintelligence.com',
+  'researchandmarkets.com',
+  'marketscreener.com',
+  'investing.com',
+  'tradingview.com',
+  'seekingalpha.com',
+  'morningstar.com',
+  'gitex.com',
+  'leapevent.com',
+  'scribd.com',
+  'slideshare.net',
+  'researchgate.net',
+  'arxiv.org',
+  'tahawultech.com',
+  'itp.net',
   'meed.com',
-  'tradearabia.com',
+  'menafn.com',
+  'gulftoday.ae',
   'wam.ae',
   'spa.gov.sa',
-  'gulftoday.ae',
-  'menafn.com',
+  'argaam.com',
+  'tradearabia.com',
+  'economymiddleeast.com',
+  'agbi.com',
+  'mckinsey.com',
+  'bcg.com',
+  'bain.com',
+  'deloitte.com',
+  'pwc.com',
+  'ey.com',
+  'kpmg.com',
+  'oliverwyman.com',
+  'accenture.com',
+  'capgemini.com',
+  'ameinfo.com',
   'consultancy-me.com',
 ]);
+
+// Known same-category peer clusters so direct rival vendors are blocked even if the user
+// did not list every single competitor in Setup Step 1 (e.g. Snowflake -> Cloudera/Teradata/Databricks).
+const SAME_CATEGORY_VENDOR_CLUSTERS: Array<{ triggers: string[]; vendors: string[] }> = [
+  {
+    triggers: ['snowflake', 'databricks', 'bigquery', 'redshift', 'fabric', 'data cloud', 'data warehouse', 'lakehouse', 'iceberg', 'analytics platform'],
+    vendors: [
+      'snowflake', 'databricks', 'cloudera', 'teradata', 'dremio', 'starburst', 'clickhouse',
+      'singlestore', 'firebolt', 'vertica', 'confluent', 'fivetran', 'dbtlabs', 'getdbt',
+      'informatica', 'talend', 'palantir', 'oracle', 'bigquery', 'redshift', 'synapse',
+      'microsoft fabric', 'aws', 'amazon web services', 'google cloud', 'microsoft azure',
+      'sap', 'ibm', 'qlik', 'tableau', 'looker', 'domo', 'thoughtspot', 'alteryx', 'mongodb', 'couchbase',
+    ],
+  },
+  {
+    triggers: ['crowdstrike', 'wiz', 'palo alto', 'sentinelone', 'darktrace', 'splunk', 'cnapp', 'cspm', 'edr', 'xdr', 'siem', 'soar', 'cybersecurity', 'cloud security', 'sovereign cloud security'],
+    vendors: [
+      'crowdstrike', 'wiz', 'palo alto', 'paloaltonetworks', 'sentinelone', 'darktrace',
+      'splunk', 'fortinet', 'check point', 'checkpoint', 'zscaler', 'okta', 'cloudflare',
+      'lacework', 'orca security', 'qualys', 'tenable', 'rapid7', 'mandiant', 'trellix',
+      'sophos', 'trend micro', 'trendmicro', 'cyberark', 'proofpoint', 'rubrik', 'cohesity',
+      'varonis', 'netskope', 'arctic wolf', 'snyk', 'datadog', 'dynatrace',
+    ],
+  },
+  {
+    triggers: ['servicenow', 'itsm', 'it service management', 'cmdb', 'bmc', 'jira service', 'freshservice'],
+    vendors: [
+      'servicenow', 'bmc', 'atlassian', 'jira', 'freshworks', 'freshservice', 'zendesk',
+      'ivanti', 'manageengine', 'zoho', 'solarwinds', 'sysaid', 'salesforce', 'workday', 'pega', 'appian',
+    ],
+  },
+  {
+    triggers: ['datadog', 'dynatrace', 'new relic', 'observability', 'apm', 'log management', 'grafana'],
+    vendors: [
+      'datadog', 'dynatrace', 'new relic', 'newrelic', 'splunk', 'grafana', 'elastic',
+      'elastic.co', 'sumo logic', 'sumologic', 'chronosphere', 'honeycomb', 'appdynamics', 'pagerduty',
+    ],
+  },
+];
+
+const NON_COMPANY_NAME_PATTERN =
+  /^(the\s+)?(middle east|gcc|mena|uae|united arab emirates|saudi arabia|ksa|qatar|bahrain|oman|kuwait|dubai|abu dhabi|riyadh|doha|europe|uk|usa|global|world|enterprise|market|industry|sector|digital transformation|cloud computing|artificial intelligence|cybersecurity|data analytics|report|guide|overview|news|blog|article|press release|whitepaper|case study|summit|conference|forum|expo|gitex|leap|top \d+|best \d+|list of|how to|what is|why )\b/i;
 
 const ZERO_GROUNDING_INSTRUCTION =
   "GROUNDING IS STRICTLY DISABLED. Use ONLY the Exa.ai search results supplied in this prompt. Never rely on unverified external memory or invent URLs/dates. Every 'Known' claim MUST cite one of the provided Exa.ai URLs. Anything not present in the Exa.ai results must be labelled 'Gap' or 'Hypothesis'.";
@@ -398,8 +488,8 @@ async function callGemini(opts: LlmCallOptions): Promise<string> {
     },
   };
 
-  const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
-  let lastErr = '';
+  const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash-001', 'gemini-2.0-flash'];
+  const errors: string[] = [];
   for (const model of models) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
       opts.apiKey
@@ -412,12 +502,12 @@ async function callGemini(opts: LlmCallOptions): Promise<string> {
     });
 
     if (res.status === 404) {
-      lastErr = `Model ${model} not found`;
+      errors.push(`${model}: 404`);
       continue;
     }
     if (!res.ok) {
       const errText = await res.text().catch(() => res.statusText);
-      throw new Error(`Gemini API (${res.status}): ${errText.slice(0, 220)}`);
+      throw new Error(`Gemini API (${res.status} on ${model}): ${errText.slice(0, 220)}`);
     }
 
     const json = (await res.json()) as {
@@ -431,7 +521,7 @@ async function callGemini(opts: LlmCallOptions): Promise<string> {
     return text;
   }
 
-  throw new Error(`Gemini call failed: ${lastErr}`);
+  throw new Error(`Gemini call failed (${errors.join(', ') || 'no supported model'})`);
 }
 
 async function callAnthropic(opts: LlmCallOptions): Promise<string> {
@@ -959,6 +1049,7 @@ interface DiscoverySellerProfileInput {
   servicesProvided?: string;
   additionalServices?: string;
   productSpec?: string;
+  competitors?: string[];
   icpIndustries?: string[];
   icpRegions?: string[];
   icpRoles?: string[];
@@ -1021,13 +1112,167 @@ function isPublisherDomain(hostname: string): boolean {
   return false;
 }
 
-function isExcludedDiscoveryDomain(hostname: string, sellerDomain: string): boolean {
+const GENERIC_VENDOR_STOPWORDS = new Set([
+  'cloud', 'data', 'ai', 'enterprise', 'software', 'platform', 'systems', 'solutions',
+  'technologies', 'technology', 'services', 'autonomous', 'warehouse', 'security',
+  'global', 'group', 'inc', 'corp', 'ltd', 'llc', 'limited', 'international', 'meia',
+  'middle', 'east', 'arabia', 'saudi', 'gulf', 'network', 'networks', 'digital',
+]);
+
+interface CompetitorExclusionSet {
+  names: string[];
+  tokens: string[];
+  domains: string[];
+}
+
+function buildCompetitorExclusions(sp: DiscoverySellerProfileInput): CompetitorExclusionSet {
+  const rawNames = new Set<string>();
+  const tokens = new Set<string>();
+  const domains = new Set<string>();
+
+  const addEntry = (raw: string) => {
+    const cleaned = raw.trim().toLowerCase();
+    if (!cleaned || cleaned.length < 2) return;
+    rawNames.add(cleaned);
+
+    // Compact alphanumeric slug (e.g. "Palo Alto Networks" -> "paloaltonetworks", "Databricks" -> "databricks")
+    const compact = cleaned.replace(/[^a-z0-9]+/g, '');
+    if (compact.length >= 4 && !GENERIC_VENDOR_STOPWORDS.has(compact)) {
+      tokens.add(compact);
+    }
+
+    // Meaningful individual brand tokens (e.g. "Oracle Autonomous Data Warehouse" -> "oracle", "Microsoft Fabric" -> "microsoft", "Amazon Redshift" -> "redshift")
+    const words = cleaned.split(/[^a-z0-9]+/).filter(Boolean);
+    for (const w of words) {
+      if (w.length >= 4 && !GENERIC_VENDOR_STOPWORDS.has(w)) {
+        tokens.add(w);
+      }
+    }
+
+    // Infer canonical competitor domain for Exa excludeDomains
+    const firstWord = words.find((w) => w.length >= 3 && !GENERIC_VENDOR_STOPWORDS.has(w));
+    if (cleaned.includes('.')) {
+      domains.add(cleanHostname(cleaned, ''));
+    } else if (firstWord && words.length <= 2) {
+      domains.add(`${compact.length <= 18 ? compact : firstWord}.com`);
+    } else if (firstWord) {
+      domains.add(`${firstWord}.com`);
+    }
+  };
+
+  // 1. Seller itself
+  if (sp.companyName) addEntry(sp.companyName);
+  if (sp.website) {
+    const sellerHost = cleanHostname(sp.website, '');
+    if (sellerHost) {
+      domains.add(sellerHost);
+      const sellerRoot = sellerHost.split('.')[0];
+      if (sellerRoot && sellerRoot.length >= 3) tokens.add(sellerRoot);
+    }
+  }
+
+  // 2. Declared competitors from Setup Step 1
+  for (const comp of toStringList(sp.competitors)) {
+    addEntry(comp);
+  }
+
+  // 3. Smart same-category rival expansion (blocks unmentioned direct peers like Cloudera/Teradata for Snowflake)
+  const sellerFingerprint = [
+    sp.companyName,
+    sp.servicesProvided,
+    sp.additionalServices,
+    sp.productSpec,
+    ...toStringList(sp.competitors),
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+
+  for (const cluster of SAME_CATEGORY_VENDOR_CLUSTERS) {
+    if (cluster.triggers.some((t) => sellerFingerprint.includes(t))) {
+      for (const vendor of cluster.vendors) {
+        addEntry(vendor);
+      }
+    }
+  }
+
+  return {
+    names: Array.from(rawNames),
+    tokens: Array.from(tokens),
+    domains: Array.from(domains).slice(0, 35),
+  };
+}
+
+function isCompetitorOrSeller(
+  candidateName: string,
+  candidateDomain: string,
+  exclusions: CompetitorExclusionSet
+): boolean {
+  const normName = candidateName.trim().toLowerCase();
+  const compactName = normName.replace(/[^a-z0-9]+/g, '');
+  const normHost = candidateDomain.trim().toLowerCase().replace(/^www\./, '');
+  const hostRoot = normHost.split('.')[0] || '';
+
+  for (const d of exclusions.domains) {
+    if (normHost === d || normHost.endsWith(`.${d}`)) return true;
+  }
+
+  for (const exName of exclusions.names) {
+    if (!exName || exName.length < 3) continue;
+    if (normName === exName) return true;
+    const exCompact = exName.replace(/[^a-z0-9]+/g, '');
+    if (exCompact.length >= 4 && (compactName === exCompact || hostRoot === exCompact)) {
+      return true;
+    }
+    // Whole-word match inside candidate name (e.g. "Databricks UAE" or "Cloudera Middle East")
+    const escaped = exName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (new RegExp(`(^|\\b)${escaped}(\\b|$)`, 'i').test(normName)) {
+      return true;
+    }
+  }
+
+  for (const tok of exclusions.tokens) {
+    if (tok.length < 4) continue;
+    if (hostRoot === tok || compactName === tok) return true;
+    if (tok.length >= 5 && (hostRoot.includes(tok) || new RegExp(`(^|\\b)${tok}(\\b|$)`, 'i').test(normName))) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function isNonCompanyEntity(candidateName: string, candidateDomain: string): boolean {
+  const name = candidateName.trim();
+  if (!name || name.length < 2 || name.length > 72) return true;
+  if (NON_COMPANY_NAME_PATTERN.test(name)) return true;
+  if (GENERIC_PAGE_TITLE_PATTERN.test(name)) return true;
+  // Reject sentence-like titles or generic plural categories ("Top 10 Banks in UAE", "Enterprise Data Platforms")
+  if (name.split(/\s+/).length > 7) return true;
+  if (/\b(top \d+|best \d+|market size|forecast|trends|statistics|comparison|vs\.?|alternatives|pricing|review|reviews)\b/i.test(name)) {
+    return true;
+  }
+  const host = candidateDomain.trim().toLowerCase().replace(/^www\./, '');
+  if (!host || !host.includes('.')) return true;
+  if (isPublisherDomain(host)) return true;
+  return false;
+}
+
+function isExcludedDiscoveryDomain(
+  hostname: string,
+  sellerDomain: string,
+  extraExcludedDomains: string[] = []
+): boolean {
   const host = hostname.toLowerCase().replace(/^www\./, '');
   if (sellerDomain && (host === sellerDomain || host.endsWith(`.${sellerDomain}`))) {
     return true;
   }
   for (const ex of DISCOVERY_EXCLUDED_DOMAINS) {
     if (host === ex || host.endsWith(`.${ex}`)) return true;
+  }
+  for (const ex of extraExcludedDomains) {
+    const cleanEx = ex.toLowerCase().replace(/^www\./, '');
+    if (cleanEx && (host === cleanEx || host.endsWith(`.${cleanEx}`))) return true;
   }
   return false;
 }
@@ -1057,27 +1302,32 @@ function toStringList(val: unknown): string[] {
 
 function buildDefaultDiscoveryQueries(sp: DiscoverySellerProfileInput): string[] {
   const regions = toStringList(sp.icpRegions).slice(0, 3).join(' OR ') || 'UAE Saudi Arabia GCC';
-  const industries = toStringList(sp.icpIndustries).slice(0, 3).join(' OR ') || 'enterprise financial energy healthcare';
+  const industries = toStringList(sp.icpIndustries).slice(0, 4).join(' OR ') || 'bank energy telecom aviation logistics';
   const primaryService =
-    String(sp.servicesProvided || sp.productSpec || 'enterprise technology').trim().slice(0, 90);
+    String(sp.servicesProvided || sp.productSpec || 'enterprise technology').trim().slice(0, 80);
   const extraService =
-    String(sp.additionalServices || sp.servicesProvided || 'digital infrastructure').trim().slice(0, 80);
+    String(sp.additionalServices || sp.servicesProvided || 'digital transformation').trim().slice(0, 75);
 
   return [
-    `${regions} ${industries} company launches OR expands ${primaryService} program`,
-    `${regions} ${industries} enterprise tender RFP OR partnership ${primaryService}`,
-    `${regions} ${industries} digital transformation modernization ${extraService}`,
+    `${regions} (${industries}) enterprise customer deploys OR modernizes ${primaryService} 2025 2026`,
+    `${regions} (${industries}) company announces AI OR cloud OR data transformation program RFP tender`,
+    `${regions} (${industries}) group CIO OR CISO OR Chief AI Officer strategic roadmap ${extraService}`,
   ];
 }
 
 async function searchExaForDiscovery(
   queries: string[],
   exaKey: string,
-  sellerDomain: string
+  sellerDomain: string,
+  competitorDomains: string[] = []
 ): Promise<ExaDiscoveryResult[]> {
-  const excludeDomains = sellerDomain
-    ? [...DISCOVERY_EXCLUDED_DOMAINS, sellerDomain]
-    : DISCOVERY_EXCLUDED_DOMAINS;
+  const excludeDomains = Array.from(
+    new Set([
+      ...DISCOVERY_EXCLUDED_DOMAINS,
+      ...(sellerDomain ? [sellerDomain] : []),
+      ...competitorDomains,
+    ])
+  );
 
   const settled = await Promise.allSettled(
     queries.slice(0, 3).map(async (query) => {
@@ -1139,7 +1389,7 @@ async function searchExaForDiscovery(
       const key = normalizeUrlKey(item.url);
       if (seen.has(key)) continue;
       const host = hostnameFromUrl(item.url);
-      if (isExcludedDiscoveryDomain(host, sellerDomain)) continue;
+      if (isExcludedDiscoveryDomain(host, sellerDomain, competitorDomains)) continue;
 
       seen.add(key);
       const snippet =
@@ -1269,6 +1519,7 @@ function extractExaOnlyAccounts(
     String(sp.servicesProvided || sp.productSpec || 'your core services').trim().slice(0, 100);
   const sellerNameLower = String(sp.companyName || '').trim().toLowerCase();
   const sellerDomain = sp.website ? cleanHostname(sp.website, '') : '';
+  const exclusions = buildCompetitorExclusions(sp);
 
   const accounts: DiscoveredAccountOutput[] = [];
   const seenNames = new Set<string>(excludeNames);
@@ -1290,6 +1541,8 @@ function extractExaOnlyAccounts(
     if (
       (sellerNameLower && normName.includes(sellerNameLower)) ||
       (sellerDomain && normDomain === sellerDomain) ||
+      isNonCompanyEntity(inferred.name, inferred.domain) ||
+      isCompetitorOrSeller(inferred.name, inferred.domain, exclusions) ||
       seenNames.has(normName) ||
       seenDomains.has(normDomain)
     ) {
@@ -1433,6 +1686,8 @@ export async function handleDiscoverAccounts(ctx: RouteContext): Promise<RouteRe
 
   const sellerCompanyName = String(sellerProfile.companyName || '').trim();
   const sellerDomain = sellerProfile.website ? cleanHostname(sellerProfile.website, '') : '';
+  const declaredCompetitors = toStringList(sellerProfile.competitors);
+  const competitorExclusions = buildCompetitorExclusions(sellerProfile);
   const defaultQueries = buildDefaultDiscoveryQueries(sellerProfile);
 
   // Mode 3: Missing Exa.ai key -> deterministic tailored fallback
@@ -1453,7 +1708,12 @@ export async function handleDiscoverAccounts(ctx: RouteContext): Promise<RouteRe
   // Mode 2: Exa.ai key present WITHOUT LLM key -> run 3 direct Exa queries & extract deterministically
   if (!creds.llmKey) {
     try {
-      const uniqueExaResults = await searchExaForDiscovery(defaultQueries, creds.exaKey, sellerDomain);
+      const uniqueExaResults = await searchExaForDiscovery(
+        defaultQueries,
+        creds.exaKey,
+        sellerDomain,
+        competitorExclusions.domains
+      );
       const accounts = extractExaOnlyAccounts(uniqueExaResults, sellerProfile, count);
       return {
         status: 200,
@@ -1490,13 +1750,13 @@ export async function handleDiscoverAccounts(ctx: RouteContext): Promise<RouteRe
       apiKey: creds.llmKey,
       systemPrompt: `You are WhyLine's Exa.ai search query planner for B2B target account discovery.
 ${ZERO_GROUNDING_INSTRUCTION}
-Craft exactly 3 concise, high-signal Exa.ai web search queries to discover real operating companies in the seller's ICP regions and industries that would actively buy the seller's services.
-Rules:
-1. Target active enterprise buyers (expansions, launches, tenders, RFPs, digital/infrastructure/regulatory programs).
-2. Avoid queries that primarily return consulting reports, directories, or generic blog listicles.
+Craft exactly 3 concise, high-signal Exa.ai web search queries to discover REAL OPERATING END-BUYER COMPANIES (potential clients) in the seller's ICP regions and industries that would BUY the seller's offering.
+STRICT RULES:
+1. Target actual enterprise BUYERS in the ICP verticals (e.g. banks, energy companies, telecom operators, airlines, logistics groups, hospitals, insurers, retailers) launching expansions, AI/cloud/digital programs, tenders, or RFPs.
+2. NEVER write queries that pull in rival software/service vendors, direct competitors (${declaredCompetitors.join(', ') || 'same-category vendors'}), product comparison pages, analyst reports, software directories, or generic blog listicles.
 3. Keep each query concise (under 140 characters).
 4. Return strictly valid JSON: { "queries": ["query 1", "query 2", "query 3"] }.`,
-      userPrompt: `Seller Profile:
+      userPrompt: `Seller Profile (the company SEEKING CLIENTS):
 ${JSON.stringify(
   {
     companyName: sellerProfile.companyName,
@@ -1504,6 +1764,7 @@ ${JSON.stringify(
     servicesProvided: sellerProfile.servicesProvided,
     additionalServices: sellerProfile.additionalServices,
     productSpec: sellerProfile.productSpec,
+    competitorsToExclude: declaredCompetitors,
     icpIndustries: sellerProfile.icpIndustries,
     icpRegions: sellerProfile.icpRegions,
     icpRoles: sellerProfile.icpRoles,
@@ -1513,7 +1774,7 @@ ${JSON.stringify(
   2
 )}
 
-Return JSON with 3 concise Exa.ai search queries.`,
+Return JSON with 3 concise Exa.ai search queries targeting real enterprise buyer companies (NOT competitors).`,
       expectJson: true,
     });
 
@@ -1533,7 +1794,12 @@ Return JSON with 3 concise Exa.ai search queries.`,
   // Step B: Cost-Effective Exa.ai Search (3 queries in parallel, deduplicated up to 28 results)
   let uniqueExaResults: ExaDiscoveryResult[] = [];
   try {
-    uniqueExaResults = await searchExaForDiscovery(queriesUsed, creds.exaKey, sellerDomain);
+    uniqueExaResults = await searchExaForDiscovery(
+      queriesUsed,
+      creds.exaKey,
+      sellerDomain,
+      competitorExclusions.domains
+    );
   } catch (err) {
     return {
       status: 200,
@@ -1567,18 +1833,20 @@ Return JSON with 3 concise Exa.ai search queries.`,
     const selectionRaw = await callLlm({
       provider: creds.llmProvider,
       apiKey: creds.llmKey,
-      systemPrompt: `You are WhyLine's Target Account Discovery engine.
+      systemPrompt: `You are WhyLine's Target Account Discovery engine for "${sellerCompanyName || 'the Seller'}", which is actively SEEKING ENTERPRISE CLIENTS (BUYERS).
 ${ZERO_GROUNDING_INSTRUCTION}
-STRICT RULES:
-1. Select exactly ${count} distinct REAL operating target companies strictly evidenced in the provided Exa.ai results.
-2. NEVER include the seller's own company ("${sellerCompanyName || 'Seller'}") or domain ("${sellerDomain || 'N/A'}").
-3. NEVER select news outlets, media publishers, PR wires, research directories, or social networks (e.g. Reuters, Bloomberg, Zawya, Gulf News, TechCrunch, Wikipedia, LinkedIn) as target companies — select the real operating companies being reported on!
-4. Every item's "sourceUrls" array MUST contain ONLY exact verbatim URLs copied from the provided Exa.ai results list that directly evidence that company.
-5. "installedBase" MUST list ONLY tools/platforms/systems explicitly mentioned in those Exa.ai results — return [] if none are mentioned.
-6. BEHAVIOUR 12: Never mention breaches, fines, layoffs, sanctions, or lawsuits in "actByLine".
-7. "timingVerdict" MUST be one of: "Approach now: sit alongside", "Approach now: replace", "Approach now: tender open", "Watch".
-8. Output strictly valid JSON matching the requested schema.`,
-      userPrompt: `SELLER OFFERING & ICP:
+NON-NEGOTIABLE SELECTION RULES:
+1. ACTUAL OPERATING COMPANIES ONLY: Every selected account MUST be a real, legally operating commercial enterprise (e.g. a real bank, airline, energy company, telco, insurer, logistics group, hospital, or conglomerate) with its own real corporate domain — strictly evidenced in the provided Exa.ai results. NEVER select news outlets, media publishers, PR wires, research/analyst firms, conferences/events (e.g. GITEX, LEAP), software directories (G2, Capterra, Crunchbase), blogs, countries/regions, or generic topics as accounts.
+2. PROSPECTIVE CLIENTS ONLY — ZERO DIRECT COMPETITORS OR SAME-CATEGORY VENDORS: "${sellerCompanyName || 'The Seller'}" is looking for BUYERS to sell to, NOT rivals. NEVER select:
+   - The seller itself ("${sellerCompanyName || 'Seller'}" / "${sellerDomain || 'N/A'}") or its subsidiaries.
+   - ANY declared competitor: ${declaredCompetitors.length > 0 ? declaredCompetitors.join(', ') : '(check seller offering below)'}.
+   - ANY other direct or adjacent competing vendor that builds or sells a competing product/platform in the same category (for example, if Snowflake is seeking clients, NEVER select Databricks, Cloudera, Teradata, Microsoft Fabric, Oracle, Google BigQuery, Amazon Redshift, Starburst, ClickHouse, Confluent, or other data-cloud/lakehouse vendors — ONLY select end-user enterprise buyers!).
+3. VERBATIM EVIDENCE ONLY: Every item's "sourceUrls" array MUST contain ONLY exact verbatim URLs copied from the provided Exa.ai results list that directly evidence that buyer company.
+4. "installedBase" MUST list ONLY tools/platforms/systems explicitly mentioned in those Exa.ai results — return [] if none are mentioned.
+5. BEHAVIOUR 12: Never mention breaches, fines, layoffs, sanctions, or lawsuits in "actByLine".
+6. "timingVerdict" MUST be one of: "Approach now: sit alongside", "Approach now: replace", "Approach now: tender open", "Watch".
+7. Output strictly valid JSON matching the requested schema.`,
+      userPrompt: `SELLER OFFERING & ICP (the company SEEKING CLIENTS):
 ${JSON.stringify(
   {
     companyName: sellerProfile.companyName,
@@ -1586,6 +1854,7 @@ ${JSON.stringify(
     servicesProvided: sellerProfile.servicesProvided,
     additionalServices: sellerProfile.additionalServices,
     productSpec: sellerProfile.productSpec,
+    directCompetitorsStrictlyExcluded: declaredCompetitors,
     icpRegions: sellerProfile.icpRegions,
     icpIndustries: sellerProfile.icpIndustries,
     icpRoles: sellerProfile.icpRoles,
@@ -1650,8 +1919,9 @@ Return exactly ${count} distinct real operating target companies (or as many dis
 
       const domain = cleanHostname(String(obj.domain || ''), name);
       if (
-        isExcludedDiscoveryDomain(domain, sellerDomain) ||
-        isPublisherDomain(domain) ||
+        isExcludedDiscoveryDomain(domain, sellerDomain, competitorExclusions.domains) ||
+        isNonCompanyEntity(name, domain) ||
+        isCompetitorOrSeller(name, domain, competitorExclusions) ||
         seenNames.has(normName) ||
         seenDomains.has(domain)
       ) {
@@ -2706,7 +2976,8 @@ EDITORIAL STANDARD & CRAFT (THIS BRIEF IS OUR FLAGSHIP PRODUCT):
 8. BEHAVIOUR 12 (DO NOT MENTION): Flagged sensitive signals MUST NEVER appear in sixtySecondCard, meetingBridge, rapportHooks, or sayThisThenAskThis. Put them ONLY in personaDoAndDoNot.doNotRaise and note them discreetly in yearTimelineHygieneCheck if present.
 9. BEHAVIOUR 13 (PUBLIC PRIMARY SOURCES ONLY): Never cite LinkedIn scrapers, Lusha, Apollo, or ZoomInfo.
 10. E2 REP CONTEXT OVERRIDE: If account.repIntake.repKnownContext is provided, treat it as "Known" (Rep context) and let it override conflicting web results. Respect account.repIntake.avoidTopics in doNotRaise & doNots.
-11. Output strictly valid JSON matching the exact requested schema.`;
+11. BUYER-VS-COMPETITOR CLARITY: "${companyName}" is a real operating PROSPECTIVE CLIENT that "${sellerProfile.companyName || 'the Seller'}" is seeking to win. If any direct competitor of "${sellerProfile.companyName || 'the Seller'}" (${Array.isArray(sellerProfile.competitors) && sellerProfile.competitors.length > 0 ? sellerProfile.competitors.join(', ') : 'incumbent vendors'}) appears in the Exa sources, treat it STRICTLY as an incumbent tool inside "${companyName}"'s tech estate (Section 05/06) or a competitive alternative (Section 07) — NEVER treat a competitor as the target buyer itself.
+12. Output strictly valid JSON matching the exact requested schema.`;
 
   const userPrompt = `Synthesize WhyLine's flagship Executive Pre-Call Brief JSON for "${companyName}" using ONLY the numbered Exa.ai Deep Search sources and seller profile below.
 

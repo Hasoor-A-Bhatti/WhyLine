@@ -21,6 +21,7 @@ import {
   handleTranscribeDebrief,
 } from './routes/aiPipeline';
 import { handleOutreachReveal } from './routes/outreach';
+import { handleGoogleAuthVerify } from './routes/googleAuth';
 
 const MAX_BODY_BYTES = 15 * 1024 * 1024; // 15 MB for audio/photo base64
 
@@ -139,6 +140,7 @@ function createWhylineMiddleware(): Connect.NextHandleFunction {
       '/recap': handleGenerateRecap,
       '/parse-reply': handleParseReply,
       '/outreach/reveal': handleOutreachReveal,
+      '/auth/google': handleGoogleAuthVerify,
     };
 
     const handler = routes[pathname];

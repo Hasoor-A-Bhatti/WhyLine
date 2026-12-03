@@ -20,6 +20,7 @@ import {
   handleTranscribeDebrief,
 } from '../../server/routes/aiPipeline';
 import { handleOutreachReveal } from '../../server/routes/outreach';
+import { handleGoogleAuthVerify } from '../../server/routes/googleAuth';
 
 interface VercelLikeRequest {
   url?: string;
@@ -131,6 +132,7 @@ const ROUTES: Record<string, (ctx: RouteContext) => Promise<RouteResult>> = {
   '/recap': handleGenerateRecap,
   '/parse-reply': handleParseReply,
   '/outreach/reveal': handleOutreachReveal,
+  '/auth/google': handleGoogleAuthVerify,
 };
 
 export default async function handler(

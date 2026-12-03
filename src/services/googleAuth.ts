@@ -1,0 +1,403 @@
+// ============================================================================
+// WhyLine Google Identity Services (GIS) SSO Client Service
+// Handles:
+//   - Google ID token verification via POST /api/whyline/auth/google
+//     (with graceful client-side JWT payload decode fallback if offline)
+//   - Session persistence in localStorage (`whyline_auth_user`)
+//   - Client ID resolution: `import.meta.env.VITE_GOOGLE_CLIENT_ID` first,
+//     with runtime `localStorage` (`whyline_google_client_id`) override fallback
+//   - Clean sign-out via `google.accounts.id.disableAutoSelect()`
+// ============================================================================
+
+export const AUTH_USER_STORAGE_KEY = 'whyline_auth_user';
+export const GOOGLE_CLIENT_ID_STORAGE_KEY = 'whyline_google_client_id';
+
+export interface GoogleCredentialResponse {
+  credential?: string;
+  select_by?: string;
+  clientId?: string;
+}
+
+export interface GoogleIdConfiguration {
+  client_id: string;
+  callback: (response: GoogleCredentialResponse) => void;
+  auto_select?: boolean;
+  cancel_on_tap_outside?: boolean;
+  context?: 'signin' | 'signup' | 'use';
+  ux_mode?: 'popup' | 'redirect';
+  itp_support?: boolean;
+}
+
+export interface GoogleRenderButtonOptions {
+  type?: 'standard' | 'icon';
+  theme?: 'outline' | 'filled_blue' | 'filled_black';
+  size?: 'large' | 'medium' | 'small';
+  text?: 'signin_with' | 'signup_with' | 'continue_with' | 'signin';
+  shape?: 'rectangular' | 'pill' | 'circle' | 'square';
+  logo_alignment?: 'left' | 'center';
+  width?: number | string;
+  locale?: string;
+}
+
+export interface GoogleAccountsIdApi {
+  initialize: (config: GoogleIdConfiguration) => void;
+  renderButton: (parent: HTMLElement, options: GoogleRenderButtonOptions) => void;
+  prompt: (momentListener?: (notification: unknown) => void) => void;
+  disableAutoSelect: () => void;
+  cancel: () => void;
+  revoke: (hint: string, callback?: (done: { successful: boolean; error?: string }) => void) => void;
+}
+
+declare global {
+  interface Window {
+    google?: {
+      accounts?: {
+        id?: GoogleAccountsIdApi;
+      };
+    };
+  }
+}
+
+export interface GoogleAuthUser {
+  sub: string;
+  email: string;
+  name: string;
+  givenName?: string;
+  familyName?: string;
+  picture?: string;
+  emailVerified: boolean;
+  hd?: string;
+  authMode: 'google_verified' | 'google_local_jwt' | 'demo';
+  signedInAt: string;
+}
+
+interface BackendVerifyResponse {
+  verified?: boolean;
+  offline?: boolean;
+  error?: string;
+  user?: {
+    sub: string;
+    email: string;
+    name: string;
+    givenName?: string;
+    familyName?: string;
+    picture?: string;
+    emailVerified?: boolean;
+    hd?: string;
+  };
+}
+
+export function getEnvGoogleClientId(): string {
+  const val = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) || '';
+  return val.trim();
+}
+
+export function getStoredGoogleClientId(): string {
+  try {
+    return (localStorage.getItem(GOOGLE_CLIENT_ID_STORAGE_KEY) || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+export function getEffectiveGoogleClientId(): string {
+  return getEnvGoogleClientId() || getStoredGoogleClientId();
+}
+
+export function saveRuntimeGoogleClientId(clientId: string): string {
+  const cleaned = clientId.trim();
+  try {
+    if (cleaned) {
+      localStorage.setItem(GOOGLE_CLIENT_ID_STORAGE_KEY, cleaned);
+    } else {
+      localStorage.removeItem(GOOGLE_CLIENT_ID_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return cleaned;
+}
+
+export function clearRuntimeGoogleClientId(): void {
+  try {
+    localStorage.removeItem(GOOGLE_CLIENT_ID_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function isStrictGoogleSsoRequired(): boolean {
+  const raw = String(import.meta.env.VITE_REQUIRE_GOOGLE_SSO ?? '').trim().toLowerCase();
+  return raw === 'true' || raw === '1';
+}
+
+export function isLikelyGoogleClientId(value: string): boolean {
+  const trimmed = value.trim();
+  return trimmed.length >= 20 && trimmed.endsWith('.apps.googleusercontent.com');
+}
+
+export function getStoredAuthUser(): GoogleAuthUser | null {
+  try {
+    const raw = localStorage.getItem(AUTH_USER_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<GoogleAuthUser>;
+    if (!parsed || typeof parsed !== 'object' || !parsed.email || !parsed.sub) {
+      return null;
+    }
+    if (isStrictGoogleSsoRequired() && parsed.authMode === 'demo') {
+      return null;
+    }
+    return {
+      sub: String(parsed.sub),
+      email: String(parsed.email),
+      name: String(parsed.name || parsed.email),
+      givenName: parsed.givenName ? String(parsed.givenName) : undefined,
+      familyName: parsed.familyName ? String(parsed.familyName) : undefined,
+      picture: parsed.picture ? String(parsed.picture) : undefined,
+      emailVerified: Boolean(parsed.emailVerified),
+      hd: parsed.hd ? String(parsed.hd) : undefined,
+      authMode:
+        parsed.authMode === 'google_verified' ||
+        parsed.authMode === 'google_local_jwt' ||
+        parsed.authMode === 'demo'
+          ? parsed.authMode
+          : 'google_local_jwt',
+      signedInAt: String(parsed.signedInAt || new Date().toISOString()),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveStoredAuthUser(user: GoogleAuthUser): void {
+  try {
+    localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(user));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function clearStoredAuthUser(): void {
+  try {
+    localStorage.removeItem(AUTH_USER_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function createDemoAuthUser(): GoogleAuthUser {
+  const demoUser: GoogleAuthUser = {
+    sub: 'whyline-local-demo',
+    email: 'demo@whyline.ai',
+    name: 'Executive Demo',
+    givenName: 'Demo',
+    emailVerified: true,
+    authMode: 'demo',
+    signedInAt: new Date().toISOString(),
+  };
+  saveStoredAuthUser(demoUser);
+  return demoUser;
+}
+
+export function getUserInitials(user: GoogleAuthUser): string {
+  const source = (user.name || user.email || 'WL').trim();
+  const words = source
+    .replace(/@.*$/, '')
+    .split(/[\s._-]+/)
+    .filter(Boolean);
+  if (words.length >= 2) {
+    return `${words[0][0]}${words[1][0]}`.toUpperCase();
+  }
+  return source.slice(0, 2).toUpperCase();
+}
+
+export function getUserDisplayFirstName(user: GoogleAuthUser): string {
+  if (user.givenName && user.givenName.trim()) {
+    return user.givenName.trim();
+  }
+  const trimmedName = (user.name || '').trim();
+  if (trimmedName) {
+    return trimmedName.split(/\s+/)[0];
+  }
+  return user.email.split('@')[0] || 'Account';
+}
+
+/**
+ * Safely decodes the middle JWT payload segment (UTF-8 aware base64url).
+ */
+export function decodeGoogleJwtPayload(credential: string): Record<string, unknown> | null {
+  try {
+    const parts = credential.split('.');
+    if (parts.length !== 3) return null;
+    let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const pad = base64.length % 4;
+    if (pad) {
+      base64 += '='.repeat(4 - pad);
+    }
+    const binary = window.atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    const jsonText = new TextDecoder('utf-8').decode(bytes);
+    const parsed = JSON.parse(jsonText);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+function buildLocalJwtUser(credential: string): GoogleAuthUser {
+  const payload = decodeGoogleJwtPayload(credential);
+  if (!payload) {
+    throw new Error('Unable to decode Google sign-in credential.');
+  }
+
+  const exp = typeof payload.exp === 'number' ? payload.exp : Number(payload.exp);
+  if (!Number.isNaN(exp) && exp > 0 && exp * 1000 <= Date.now()) {
+    throw new Error('Google sign-in credential has expired. Please try again.');
+  }
+
+  const sub = String(payload.sub || '').trim();
+  const email = String(payload.email || '').trim();
+  if (!sub || !email) {
+    throw new Error('Google sign-in credential is missing email or account identifier.');
+  }
+
+  return {
+    sub,
+    email,
+    name: String(payload.name || payload.given_name || email).trim(),
+    givenName: payload.given_name ? String(payload.given_name).trim() : undefined,
+    familyName: payload.family_name ? String(payload.family_name).trim() : undefined,
+    picture: payload.picture ? String(payload.picture).trim() : undefined,
+    emailVerified:
+      payload.email_verified === true ||
+      String(payload.email_verified || '').toLowerCase() === 'true',
+    hd: payload.hd ? String(payload.hd).trim() : undefined,
+    authMode: 'google_local_jwt',
+    signedInAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * Verifies a Google GIS ID token against `/api/whyline/auth/google`.
+ * Gracefully falls back to client-side JWT payload decode when offline or
+ * running without a live backend connection to oauth2.googleapis.com.
+ */
+export async function verifyGoogleCredential(
+  credential: string,
+  clientId?: string
+): Promise<GoogleAuthUser> {
+  const token = credential.trim();
+  if (!token) {
+    throw new Error('Google did not return a sign-in credential.');
+  }
+
+  let shouldFallbackToLocalJwt = false;
+
+  try {
+    const res = await fetch('/api/whyline/auth/google', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        credential: token,
+        clientId: clientId || getEffectiveGoogleClientId() || undefined,
+      }),
+    });
+
+    const data = (await res.json().catch(() => ({}))) as BackendVerifyResponse;
+
+    if (res.ok && data.verified && data.user) {
+      const verifiedUser: GoogleAuthUser = {
+        sub: data.user.sub,
+        email: data.user.email,
+        name: data.user.name || data.user.email,
+        givenName: data.user.givenName,
+        familyName: data.user.familyName,
+        picture: data.user.picture,
+        emailVerified: Boolean(data.user.emailVerified),
+        hd: data.user.hd,
+        authMode: 'google_verified',
+        signedInAt: new Date().toISOString(),
+      };
+      saveStoredAuthUser(verifiedUser);
+      return verifiedUser;
+    }
+
+    // Explicit invalid/expired/audience-mismatch rejection from backend must NOT be bypassed
+    if (res.status === 400 || res.status === 401) {
+      throw new Error(data.error || 'Google sign-in token verification failed.');
+    }
+
+    // 503 (offline/unreachable oauth2.googleapis.com), 404 (static host), or 5xx -> graceful fallback
+    shouldFallbackToLocalJwt = true;
+  } catch (err) {
+    // Re-throw explicit validation errors from above
+    if (
+      err instanceof Error &&
+      !err.message.toLowerCase().includes('fetch') &&
+      !err.message.toLowerCase().includes('network') &&
+      !shouldFallbackToLocalJwt
+    ) {
+      throw err;
+    }
+    shouldFallbackToLocalJwt = true;
+  }
+
+  if (shouldFallbackToLocalJwt) {
+    const fallbackUser = buildLocalJwtUser(token);
+    saveStoredAuthUser(fallbackUser);
+    return fallbackUser;
+  }
+
+  throw new Error('Unable to complete Google sign-in.');
+}
+
+/**
+ * Waits for Google Identity Services (`window.google.accounts.id`) to finish loading.
+ */
+export function waitForGoogleIdentityScript(timeoutMs = 8000): Promise<boolean> {
+  if (typeof window === 'undefined') return Promise.resolve(false);
+  if (window.google?.accounts?.id) return Promise.resolve(true);
+
+  return new Promise((resolve) => {
+    const existingScript = document.querySelector<HTMLScriptElement>(
+      'script[src*="accounts.google.com/gsi/client"]'
+    );
+
+    if (!existingScript) {
+      const script = document.createElement('script');
+      script.src = 'https://accounts.google.com/gsi/client';
+      script.async = true;
+      script.defer = true;
+      document.head.appendChild(script);
+    }
+
+    const started = Date.now();
+    const interval = window.setInterval(() => {
+      if (window.google?.accounts?.id) {
+        window.clearInterval(interval);
+        resolve(true);
+        return;
+      }
+      if (Date.now() - started >= timeoutMs) {
+        window.clearInterval(interval);
+        resolve(false);
+      }
+    }, 100);
+  });
+}
+
+/**
+ * Signs out the active user, disables GIS auto-select, and clears local session storage.
+ */
+export function signOutGoogleUser(): void {
+  try {
+    window.google?.accounts?.id?.disableAutoSelect();
+    window.google?.accounts?.id?.cancel();
+  } catch {
+    // GIS script might not be loaded (e.g., offline or demo session)
+  }
+  clearStoredAuthUser();
+}

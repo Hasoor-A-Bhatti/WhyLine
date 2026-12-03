@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Handshake,
   LineChart,
+  LogOut,
   Monitor,
   PanelRight,
   PhoneCall,
@@ -55,6 +56,14 @@ import { AeUpdateCrmStep } from './components/ae/AeUpdateCrmStep';
 import { SdrWorkspace } from './components/sdr/SdrWorkspace';
 import { LeaderWorkspace } from './components/leader/LeaderWorkspace';
 import { PartnerWorkspace } from './components/partner/PartnerWorkspace';
+import { GoogleSignInPage } from './components/auth/GoogleSignInPage';
+import {
+  getStoredAuthUser,
+  getUserDisplayFirstName,
+  getUserInitials,
+  GoogleAuthUser,
+  signOutGoogleUser,
+} from './services/googleAuth';
 import { computeDealProgress, DealStageNumber } from './utils/dealProgress';
 
 const STORAGE_VERSION = 'v3';
@@ -151,6 +160,10 @@ const DEAL_WORKFLOW_STAGES: Array<{
 ];
 
 export function App() {
+  // Google SSO Authentication Session (gates workspace behind GoogleSignInPage when null)
+  const [authUser, setAuthUser] = useState<GoogleAuthUser | null>(() => getStoredAuthUser());
+  const [avatarFailed, setAvatarFailed] = useState(false);
+
   // Core Deal Intelligence State (Account-first, persisted locally)
   const [accounts, setAccounts] = useState<AccountRecord[]>(() =>
     loadJson(LS_KEYS.accounts, initialAccounts)
@@ -327,7 +340,7 @@ export function App() {
       scroller.removeEventListener('scroll', onScroll);
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [phonePreview, activeMode, inSetup, role, openedDealId, aeStage]);
+  }, [authUser, phonePreview, activeMode, inSetup, role, openedDealId, aeStage]);
 
   const exaApiKey = connections.exaApiKey;
   const liveServicesCount = countConnectedServices(connections);
@@ -523,6 +536,16 @@ export function App() {
     setOutreachProspects(initialOutreachProspects);
     setCreditLedger(initialCreditLedger);
     Object.values(LS_KEYS).forEach((k) => localStorage.removeItem(k));
+  };
+
+  const handleSignOut = () => {
+    signOutGoogleUser();
+    setAuthUser(null);
+    setAvatarFailed(false);
+    setOpenedDealId(null);
+    setInSetup(false);
+    setConnectionsModalOpen(false);
+    setConfirmReset(false);
   };
 
   const handleNextNonAe = () => {
@@ -794,6 +817,59 @@ export function App() {
             <RotateCcw className="h-3.5 w-3.5 shrink-0" />
             {confirmReset && <span>Reset?</span>}
           </button>
+
+          {authUser && (
+            <div
+              className={`compact-pill inline-flex items-center rounded-lg border border-[#C9A45C]/35 bg-white/85 shadow-[inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-md ${
+                compactPhone
+                  ? 'h-7 gap-1 pl-1 pr-1'
+                  : 'h-7 gap-1.5 pl-1 pr-1.5 sm:h-8 sm:pl-1.5 sm:pr-2'
+              }`}
+              title={`${authUser.name} · ${authUser.email}${
+                authUser.authMode === 'demo' ? ' (Local Demo)' : ''
+              }`}
+            >
+              {authUser.picture && !avatarFailed ? (
+                <img
+                  src={authUser.picture}
+                  alt={authUser.name}
+                  referrerPolicy="no-referrer"
+                  onError={() => setAvatarFailed(true)}
+                  className="h-5 w-5 shrink-0 rounded-full object-cover ring-1 ring-[#C9A45C]/45"
+                />
+              ) : (
+                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[#C9A45C]/45 bg-[#111114] text-[9.5px] font-bold tracking-tight text-[#E6CA8A]">
+                  {getUserInitials(authUser)}
+                </span>
+              )}
+
+              {!compactPhone && (
+                <span className="hidden max-w-[92px] truncate text-[11.5px] font-semibold text-[#111114] xl:inline">
+                  {getUserDisplayFirstName(authUser)}
+                </span>
+              )}
+
+              <span
+                aria-hidden="true"
+                className={`h-3.5 w-px bg-[#C9A45C]/30 ${compactPhone ? 'hidden' : 'hidden sm:inline-block'}`}
+              />
+
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className={`compact-pill inline-flex items-center justify-center gap-1 rounded-md text-[#5C5750] transition hover:bg-[#FAF3E1] hover:text-[#111114] cursor-pointer active:scale-95 ${
+                  compactPhone ? 'h-5 w-5' : 'h-5 px-1 sm:h-6 sm:px-1.5'
+                }`}
+                title={`Sign out (${authUser.email})`}
+                aria-label="Sign out"
+              >
+                <LogOut className="h-3.5 w-3.5 shrink-0" />
+                {!compactPhone && (
+                  <span className="hidden text-[11px] font-semibold 2xl:inline">Sign out</span>
+                )}
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -1595,6 +1671,17 @@ export function App() {
       )}
     </div>
   );
+
+  if (!authUser) {
+    return (
+      <GoogleSignInPage
+        onAuthenticated={(user) => {
+          setAvatarFailed(false);
+          setAuthUser(user);
+        }}
+      />
+    );
+  }
 
   return (
     <div
