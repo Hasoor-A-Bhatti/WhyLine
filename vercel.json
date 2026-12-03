@@ -25,6 +25,10 @@
   ],
   "rewrites": [
     {
+      "source": "/api/whyline/:path*",
+      "destination": "/api/whyline?__subpath=:path*"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }

@@ -1,7 +1,9 @@
 // ============================================================================
-// Vercel Serverless Catch-All Function: /api/whyline/*
-// Mirrors server/viteApiPlugin.ts so all live HubSpot, Exa+LLM, STT, Recap,
-// Reply Parser, and Behaviour-13 Outreach routes work identically on Vercel.
+// Vercel Serverless Router Function: /api/whyline/*
+// Routed via vercel.json rewrite: /api/whyline/:path* -> /api/whyline?__subpath=:path*
+// Mirrors server/viteApiPlugin.ts so ALL 1-segment & multi-segment routes
+// (Exa+LLM, Brief, Research, Google SSO, GCS Workspace & Media, Outreach, etc.)
+// work identically in Vercel's ESM Node serverless runtime.
 // ============================================================================
 
 import {
@@ -10,7 +12,7 @@ import {
   handleHubspotTest,
   type RouteContext,
   type RouteResult,
-} from '../../server/routes/hubspot';
+} from '../server/routes/hubspot.js';
 import {
   handleDiscoverAccounts,
   handleGenerateBrief,
@@ -18,15 +20,15 @@ import {
   handleParseReply,
   handleResearchAccount,
   handleTranscribeDebrief,
-} from '../../server/routes/aiPipeline';
-import { handleOutreachReveal } from '../../server/routes/outreach';
-import { handleGoogleAuthVerify } from '../../server/routes/googleAuth';
+} from '../server/routes/aiPipeline.js';
+import { handleOutreachReveal } from '../server/routes/outreach.js';
+import { handleGoogleAuthVerify } from '../server/routes/googleAuth.js';
 import {
   handleMediaDownload,
   handleMediaUpload,
   handleWorkspaceLoad,
   handleWorkspaceSave,
-} from '../../server/routes/gcsStorage';
+} from '../server/routes/gcsStorage.js';
 
 interface VercelLikeRequest {
   url?: string;
@@ -115,12 +117,12 @@ async function parseBody(req: VercelLikeRequest): Promise<Record<string, unknown
 }
 
 function resolveSubpath(req: VercelLikeRequest): string {
-  const qPath = req.query?.path;
-  if (Array.isArray(qPath) && qPath.length > 0) {
-    return `/${qPath.join('/')}`.replace(/\/+$/, '');
+  const qSub = req.query?.__subpath ?? req.query?.path;
+  if (Array.isArray(qSub) && qSub.length > 0) {
+    return `/${qSub.join('/')}`.replace(/\/+/g, '/').replace(/\/+$/, '') || '/';
   }
-  if (typeof qPath === 'string' && qPath.trim()) {
-    return `/${qPath.replace(/^\/+|\/+$/g, '')}`;
+  if (typeof qSub === 'string' && qSub.trim()) {
+    return `/${qSub.replace(/^\/+|\/+$/g, '')}`;
   }
   const rawUrl = (req.url || '').split('?')[0];
   const stripped = rawUrl.replace(/^\/api\/whyline/i, '').replace(/\/+$/, '');
