@@ -47,6 +47,8 @@ import {
   parseBuyerReplyLive,
   transcribeAndExtractDebrief,
 } from '../../services/liveApiClient';
+import type { GoogleAuthUser } from '../../services/googleAuth';
+import { uploadMediaToCloud } from '../../services/cloudStorageClient';
 
 function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -65,6 +67,7 @@ interface AeAfterMeetingStepProps {
   account: AccountRecord;
   sellerProfile: SellerProfile;
   connections: ApiConnectionsConfig;
+  authUser?: GoogleAuthUser | null;
   initialSubTab?: 'debrief' | 'recap' | 'reply';
   onSubTabChange?: (tab: 'debrief' | 'recap' | 'reply') => void;
   onUpdateAccount: (updater: (acc: AccountRecord) => AccountRecord) => void;
@@ -83,6 +86,7 @@ export function AeAfterMeetingStep({
   account,
   sellerProfile,
   connections,
+  authUser,
   initialSubTab,
   onSubTabChange,
   onUpdateAccount,
@@ -317,12 +321,51 @@ export function AeAfterMeetingStep({
     audioMimeType?: string;
     photoBase64?: string;
     photoMimeType?: string;
+    fileName?: string;
     rawText?: string;
     extraRecord?: Partial<DebriefRecord>;
     fallbackTranscript: string;
   }) => {
     setProcessingDebrief(true);
     setDebriefModeBadge(null);
+
+    // Non-blocking GCS binary media archive for voice recordings & handwritten note photos
+    if (authUser && (params.audioBase64 || params.photoBase64)) {
+      const targetAccountId = account.id;
+      const isAudio = Boolean(params.audioBase64);
+      const base64Data = isAudio ? params.audioBase64! : params.photoBase64!;
+      const mimeType = isAudio
+        ? params.audioMimeType || 'audio/webm'
+        : params.photoMimeType || 'image/jpeg';
+
+      void uploadMediaToCloud(authUser, {
+        accountId: targetAccountId,
+        kind: isAudio ? 'audio' : 'photo',
+        base64Data,
+        mimeType,
+        fileName: params.fileName || params.extraRecord?.photoFileName,
+      })
+        .then((uploadRes) => {
+          if (uploadRes.uploaded && uploadRes.objectPath) {
+            onUpdateAccount((acc) =>
+              acc.id === targetAccountId
+                ? {
+                    ...acc,
+                    debrief: {
+                      ...acc.debrief,
+                      cloudMediaPath: uploadRes.objectPath,
+                      cloudMediaMimeType: uploadRes.mimeType || mimeType,
+                    },
+                  }
+                : acc
+            );
+          }
+        })
+        .catch(() => {
+          // Non-blocking: local debrief & transcription succeed even if cloud upload is offline
+        });
+    }
+
     try {
       const res = await transcribeAndExtractDebrief(connections, {
         account,
@@ -666,6 +709,18 @@ export function AeAfterMeetingStep({
     setReplyModeBadge(null);
     setAppliedPointIds({});
     setAppliedBanner(null);
+
+    if (authUser && replyShotBase64) {
+      void uploadMediaToCloud(authUser, {
+        accountId: account.id,
+        kind: 'photo',
+        base64Data: replyShotBase64,
+        mimeType: replyShotMimeType || 'image/png',
+        fileName: replyShotName || undefined,
+      }).catch(() => {
+        // Non-blocking screenshot archive
+      });
+    }
 
     try {
       const res = await parseBuyerReplyLive(connections, {
@@ -1048,6 +1103,7 @@ export function AeAfterMeetingStep({
                         durationSec: 75,
                         audioBase64: base64,
                         audioMimeType: f.type || 'audio/mpeg',
+                        fileName: f.name,
                         fallbackTranscript: fallback,
                       });
                     }
@@ -1149,6 +1205,7 @@ export function AeAfterMeetingStep({
                       durationSec: 0,
                       photoBase64: base64,
                       photoMimeType: file.type || 'image/jpeg',
+                      fileName: file.name,
                       extraRecord: { photoFileName: file.name },
                       fallbackTranscript: fallback,
                     });

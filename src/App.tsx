@@ -7,15 +7,13 @@ import {
   ChevronDown,
   ChevronRight,
   Handshake,
+  KeyRound,
   LineChart,
   LogOut,
-  Monitor,
   PanelRight,
   PhoneCall,
   RotateCcw,
-  ShieldCheck,
   SlidersHorizontal,
-  Smartphone,
   Wifi,
 } from 'lucide-react';
 import {
@@ -45,6 +43,7 @@ import {
   CatalogueBadge,
   ClaimBadge,
   DoNotMentionBadge,
+  GlassModal,
   TimingBadge,
 } from './components/shared/UiPrimitives';
 import { SetupWizard } from './components/setup/SetupWizard';
@@ -64,6 +63,11 @@ import {
   GoogleAuthUser,
   signOutGoogleUser,
 } from './services/googleAuth';
+import {
+  CloudSyncState,
+  loadWorkspaceFromCloud,
+  saveWorkspaceToCloud,
+} from './services/cloudStorageClient';
 import { computeDealProgress, DealStageNumber } from './utils/dealProgress';
 
 const STORAGE_VERSION = 'v3';
@@ -198,10 +202,10 @@ export function App() {
     partner: 1,
   });
 
-  // Live API Connections, Optional Portfolio Deal Panel, Reset Confirmation & iPhone 16 Pro Max (430x932) Preview Mode
+  // Live API Connections, Optional Portfolio Deal Panel, Profile Menu & Reset Confirmation
   const [connections, setConnections] = useState<ApiConnectionsConfig>(() => getStoredConnections());
   const [connectionsModalOpen, setConnectionsModalOpen] = useState(false);
-  const [phonePreview, setPhonePreview] = useState(false);
+  const [phonePreview] = useState(false);
   const [showPortfolioPanel, setShowPortfolioPanel] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem('whyline_deal_panel_v1');
@@ -210,9 +214,15 @@ export function App() {
       return false;
     }
   });
-  const [howItWorksOpen, setHowItWorksOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [cloudSyncState, setCloudSyncState] = useState<CloudSyncState>('idle');
+  const [cloudStorageEnabled, setCloudStorageEnabled] = useState(false);
 
+  const cloudHydratedRef = useRef(false);
+  const cloudEnabledRef = useRef(false);
+  const skipNextCloudSaveRef = useRef(false);
+  const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const mainScrollRef = useRef<HTMLDivElement | null>(null);
   const shellRef = useRef<HTMLDivElement | null>(null);
   const skylineStageRef = useRef<HTMLDivElement | null>(null);
@@ -374,7 +384,7 @@ export function App() {
   const currentNonAeStep = stepByMode[nonAeMode];
   const nonAeStepsList = ROLE_STEPS[nonAeMode];
 
-  // Persist live workspace state
+  // Persist live workspace state to instant localStorage cache
   useEffect(() => {
     try {
       localStorage.setItem(LS_KEYS.accounts, JSON.stringify(accounts));
@@ -385,6 +395,124 @@ export function App() {
       // ignore storage quota errors
     }
   }, [accounts, profile, outreachProspects, creditLedger]);
+
+  // Hydrate workspace from Google Cloud Storage when signed in
+  useEffect(() => {
+    if (!authUser) {
+      cloudHydratedRef.current = false;
+      cloudEnabledRef.current = false;
+      skipNextCloudSaveRef.current = false;
+      setCloudStorageEnabled(false);
+      setCloudSyncState('idle');
+      return;
+    }
+
+    let cancelled = false;
+    cloudHydratedRef.current = false;
+    cloudEnabledRef.current = false;
+    skipNextCloudSaveRef.current = false;
+    setCloudSyncState('loading');
+
+    void (async () => {
+      const res = await loadWorkspaceFromCloud(authUser);
+      if (cancelled) return;
+
+      if (res.offline) {
+        cloudEnabledRef.current = false;
+        cloudHydratedRef.current = false;
+        setCloudStorageEnabled(false);
+        setCloudSyncState('offline');
+        return;
+      }
+
+      if (!res.enabled) {
+        cloudEnabledRef.current = false;
+        cloudHydratedRef.current = true;
+        setCloudStorageEnabled(false);
+        setCloudSyncState('idle');
+        return;
+      }
+
+      cloudEnabledRef.current = true;
+      setCloudStorageEnabled(true);
+
+      if (res.hasCloudData) {
+        let hydratedAny = false;
+        if (res.profile && typeof res.profile === 'object') {
+          hydratedAny = true;
+          setProfile({
+            ...initialSellerProfile,
+            ...res.profile,
+          });
+        }
+        if (Array.isArray(res.accounts) && res.accounts.length > 0) {
+          hydratedAny = true;
+          const cloudAccounts = res.accounts;
+          setAccounts(cloudAccounts);
+          setSelectedAccountId((prev) =>
+            cloudAccounts.some((a) => a.id === prev) ? prev : cloudAccounts[0].id
+          );
+        }
+        if (Array.isArray(res.outreachProspects)) {
+          hydratedAny = true;
+          setOutreachProspects(res.outreachProspects);
+        }
+        if (Array.isArray(res.creditLedger)) {
+          hydratedAny = true;
+          setCreditLedger(res.creditLedger);
+        }
+        if (hydratedAny) {
+          skipNextCloudSaveRef.current = true;
+        }
+      }
+
+      cloudHydratedRef.current = true;
+      setCloudSyncState('synced');
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser?.sub, authUser?.email]);
+
+  // Debounced (~1200ms) automatic cloud persistence to GCS after initial hydration
+  useEffect(() => {
+    if (!authUser || !cloudHydratedRef.current || !cloudEnabledRef.current) {
+      return;
+    }
+    if (skipNextCloudSaveRef.current) {
+      skipNextCloudSaveRef.current = false;
+      return;
+    }
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      setCloudSyncState('saving');
+      void saveWorkspaceToCloud(authUser, {
+        profile,
+        accounts,
+        outreachProspects,
+        creditLedger,
+      }).then((res) => {
+        if (cancelled) return;
+        if (res.enabled && res.saved) {
+          setCloudSyncState('synced');
+        } else if (!res.enabled && !res.offline) {
+          cloudEnabledRef.current = false;
+          setCloudStorageEnabled(false);
+          setCloudSyncState('idle');
+        } else {
+          setCloudSyncState('offline');
+        }
+      });
+    }, 1200);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [authUser, accounts, profile, outreachProspects, creditLedger]);
 
   useEffect(() => {
     try {
@@ -401,12 +529,26 @@ export function App() {
     }
   }, [activeMode, currentNonAeStep, openedDealId, aeStage, aeAfterMeetingTab]);
 
-  // Auto-clear 2-tap Reset Demo confirmation after 3.5s
+  // Close profile settings dropdown on outside click or Escape key
   useEffect(() => {
-    if (!confirmReset) return;
-    const t = window.setTimeout(() => setConfirmReset(false), 3500);
-    return () => window.clearTimeout(t);
-  }, [confirmReset]);
+    if (!profileMenuOpen) return;
+    const handleMouseDown = (e: MouseEvent) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target as Node)) {
+        setProfileMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setProfileMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [profileMenuOpen]);
 
   const setNonAeStep = (n: number) => {
     setStepByMode((prev) => ({ ...prev, [nonAeMode]: n }));
@@ -540,8 +682,14 @@ export function App() {
 
   const handleSignOut = () => {
     signOutGoogleUser();
+    cloudHydratedRef.current = false;
+    cloudEnabledRef.current = false;
+    skipNextCloudSaveRef.current = false;
+    setCloudStorageEnabled(false);
+    setCloudSyncState('idle');
     setAuthUser(null);
     setAvatarFailed(false);
+    setProfileMenuOpen(false);
     setOpenedDealId(null);
     setInSetup(false);
     setConnectionsModalOpen(false);
@@ -618,7 +766,7 @@ export function App() {
   ============================================================================ */
   const renderTopNavBar = (compactPhone: boolean) => (
     <header
-      className={`no-print sticky top-0 z-30 border-b border-[#C9A45C]/25 bg-[#FAF8F4]/78 backdrop-blur-2xl shadow-[0_1px_16px_-6px_rgba(17,17,20,0.09)] ${
+      className={`no-print sticky top-0 z-40 border-b border-[#C9A45C]/25 bg-[#FAF8F4]/78 backdrop-blur-2xl shadow-[0_1px_16px_-6px_rgba(17,17,20,0.09)] ${
         compactPhone ? 'px-3 py-2' : 'px-3 py-2 sm:px-6 sm:py-2.5'
       }`}
     >
@@ -693,7 +841,7 @@ export function App() {
           </nav>
         )}
 
-        {/* Right: APIs Status + Deal Panel (AE Portfolio only) + Phone Preview + Set up + Reset */}
+        {/* Right: APIs Status + Deal Panel (AE Portfolio only) + Profile Settings Dropdown */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <button
             type="button"
@@ -750,124 +898,194 @@ export function App() {
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => setPhonePreview((v) => !v)}
-            className={`compact-pill items-center rounded-lg font-semibold transition cursor-pointer active:scale-95 whitespace-nowrap ${
-              phonePreview
-                ? 'inline-flex h-7 gap-1 px-2 text-[11px] btn-claret'
-                : 'hidden lg:inline-flex h-8 gap-1.5 px-2.5 text-xs btn-parchment text-[#111114]'
-            }`}
-            title={
-              phonePreview
-                ? 'Return to full Desktop workspace'
-                : 'iPhone 16 Pro Max (430 × 932) preview'
-            }
-          >
-            {phonePreview ? (
-              <Monitor className="h-3 w-3 shrink-0" />
-            ) : (
-              <Smartphone className="h-3.5 w-3.5 shrink-0 text-[#5C5750]" />
-            )}
-            <span>{phonePreview ? 'Desktop' : 'Phone'}</span>
-          </button>
-
-          {!compactPhone && (
-            <button
-              type="button"
-              onClick={() => setInSetup((s) => !s)}
-              className={`compact-pill hidden lg:inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition cursor-pointer active:scale-95 whitespace-nowrap ${
-                inSetup
-                  ? 'btn-claret'
-                  : 'btn-parchment text-[#5C5750] hover:text-[#111114]'
-              }`}
-              title="Workspace Set up"
-              aria-label="Workspace Set up"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
-              <span>Set up</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => {
-              if (confirmReset) {
-                handleResetDemo();
-              } else {
-                setConfirmReset(true);
-              }
-            }}
-            className={`compact-pill inline-flex items-center justify-center gap-1 rounded-lg font-semibold transition cursor-pointer active:scale-95 whitespace-nowrap ${
-              confirmReset
-                ? 'border border-[#C9A45C]/65 bg-[#111114] px-2.5 text-[11px] text-[#E6CA8A] shadow-xs hover:bg-[#1E1D22]'
-                : 'btn-parchment text-[#5C5750] hover:text-[#111114]'
-            } ${
-              confirmReset
-                ? compactPhone
-                  ? 'h-7'
-                  : 'h-7 sm:h-8'
-                : compactPhone
-                  ? 'h-7 w-7'
-                  : 'h-7 w-7 sm:h-8 sm:w-8'
-            }`}
-            title={confirmReset ? 'Click again to reset demo data' : 'Reset Demo Data'}
-            aria-label={confirmReset ? 'Confirm Reset Demo Data' : 'Reset Demo Data'}
-          >
-            <RotateCcw className="h-3.5 w-3.5 shrink-0" />
-            {confirmReset && <span>Reset?</span>}
-          </button>
-
           {authUser && (
-            <div
-              className={`compact-pill inline-flex items-center rounded-lg border border-[#C9A45C]/35 bg-white/85 shadow-[inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-md ${
-                compactPhone
-                  ? 'h-7 gap-1 pl-1 pr-1'
-                  : 'h-7 gap-1.5 pl-1 pr-1.5 sm:h-8 sm:pl-1.5 sm:pr-2'
-              }`}
-              title={`${authUser.name} · ${authUser.email}${
-                authUser.authMode === 'demo' ? ' (Local Demo)' : ''
-              }`}
-            >
-              {authUser.picture && !avatarFailed ? (
-                <img
-                  src={authUser.picture}
-                  alt={authUser.name}
-                  referrerPolicy="no-referrer"
-                  onError={() => setAvatarFailed(true)}
-                  className="h-5 w-5 shrink-0 rounded-full object-cover ring-1 ring-[#C9A45C]/45"
-                />
-              ) : (
-                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[#C9A45C]/45 bg-[#111114] text-[9.5px] font-bold tracking-tight text-[#E6CA8A]">
-                  {getUserInitials(authUser)}
-                </span>
-              )}
-
-              {!compactPhone && (
-                <span className="hidden max-w-[92px] truncate text-[11.5px] font-semibold text-[#111114] xl:inline">
-                  {getUserDisplayFirstName(authUser)}
-                </span>
-              )}
-
-              <span
-                aria-hidden="true"
-                className={`h-3.5 w-px bg-[#C9A45C]/30 ${compactPhone ? 'hidden' : 'hidden sm:inline-block'}`}
-              />
-
+            <div ref={profileMenuRef} className="relative">
               <button
                 type="button"
-                onClick={handleSignOut}
-                className={`compact-pill inline-flex items-center justify-center gap-1 rounded-md text-[#5C5750] transition hover:bg-[#FAF3E1] hover:text-[#111114] cursor-pointer active:scale-95 ${
-                  compactPhone ? 'h-5 w-5' : 'h-5 px-1 sm:h-6 sm:px-1.5'
+                onClick={() => setProfileMenuOpen((v) => !v)}
+                aria-expanded={profileMenuOpen}
+                aria-haspopup="menu"
+                aria-label="Account and workspace settings"
+                title={`${authUser.name} · ${authUser.email}`}
+                className={`compact-pill inline-flex items-center rounded-lg border bg-white/85 shadow-[inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-md transition hover:border-[#C9A45C]/60 hover:bg-white cursor-pointer active:scale-[0.98] ${
+                  profileMenuOpen
+                    ? 'border-[#C9A45C]/65 bg-white shadow-[0_6px_18px_-8px_rgba(14,14,16,0.16)]'
+                    : 'border-[#C9A45C]/35'
+                } ${
+                  compactPhone
+                    ? 'h-7 gap-1 pl-1 pr-1.5'
+                    : 'h-7 gap-1.5 pl-1 pr-1.5 sm:h-8 sm:pl-1.5 sm:pr-2.5'
                 }`}
-                title={`Sign out (${authUser.email})`}
-                aria-label="Sign out"
               >
-                <LogOut className="h-3.5 w-3.5 shrink-0" />
-                {!compactPhone && (
-                  <span className="hidden text-[11px] font-semibold 2xl:inline">Sign out</span>
+                {authUser.picture && !avatarFailed ? (
+                  <img
+                    src={authUser.picture}
+                    alt={authUser.name}
+                    referrerPolicy="no-referrer"
+                    onError={() => setAvatarFailed(true)}
+                    className="h-5 w-5 shrink-0 rounded-full object-cover ring-1 ring-[#C9A45C]/45"
+                  />
+                ) : (
+                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[#C9A45C]/45 bg-[#111114] text-[9.5px] font-bold tracking-tight text-[#E6CA8A]">
+                    {getUserInitials(authUser)}
+                  </span>
                 )}
+
+                {!compactPhone && (
+                  <span className="hidden max-w-[104px] truncate text-xs font-semibold text-[#111114] sm:inline">
+                    {getUserDisplayFirstName(authUser)}
+                  </span>
+                )}
+
+                <ChevronDown
+                  className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${
+                    profileMenuOpen ? 'rotate-180 text-[#9A742B]' : 'text-[#5C5750]'
+                  }`}
+                />
               </button>
+
+              {profileMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label="Workspace settings menu"
+                  className={`glass-surface animate-glass-in absolute right-0 top-full z-50 mt-2 origin-top-right rounded-2xl p-1.5 text-[#111114] ${
+                    compactPhone ? 'w-60' : 'w-64 sm:w-72'
+                  }`}
+                >
+                  {/* Signed-in user header */}
+                  <div className="flex items-center gap-2.5 border-b border-[#C9A45C]/20 px-2.5 pb-2.5 pt-2">
+                    {authUser.picture && !avatarFailed ? (
+                      <img
+                        src={authUser.picture}
+                        alt={authUser.name}
+                        referrerPolicy="no-referrer"
+                        onError={() => setAvatarFailed(true)}
+                        className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-[#C9A45C]/50"
+                      />
+                    ) : (
+                      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#C9A45C]/50 bg-[#111114] text-xs font-bold tracking-tight text-[#E6CA8A]">
+                        {getUserInitials(authUser)}
+                      </span>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-xs font-semibold leading-tight text-[#111114]">
+                        {authUser.name}
+                      </div>
+                      <div className="mt-0.5 truncate text-[11px] leading-tight text-[#736C63]">
+                        {authUser.email}
+                      </div>
+                      <div className="mt-1 flex items-center gap-1.5 text-[10.5px] font-medium leading-tight">
+                        <span
+                          className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                            cloudSyncState === 'loading' || cloudSyncState === 'saving'
+                              ? 'animate-pulse bg-[#C9A45C]'
+                              : cloudSyncState === 'synced' && cloudStorageEnabled
+                                ? 'bg-[#14533C]'
+                                : cloudSyncState === 'offline'
+                                  ? 'bg-[#A16207]'
+                                  : 'bg-[#A8A095]'
+                          }`}
+                        />
+                        <span
+                          className={`truncate ${
+                            cloudSyncState === 'synced' && cloudStorageEnabled
+                              ? 'text-[#14533C]'
+                              : cloudSyncState === 'loading' || cloudSyncState === 'saving'
+                                ? 'text-[#8A6520]'
+                                : 'text-[#787168]'
+                          }`}
+                        >
+                          {cloudSyncState === 'loading' || cloudSyncState === 'saving'
+                            ? 'Syncing to Google Cloud…'
+                            : cloudSyncState === 'synced' && cloudStorageEnabled
+                              ? 'Cloud Storage synced'
+                              : cloudSyncState === 'offline'
+                                ? 'Local cache (cloud offline)'
+                                : 'Local cache'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Settings actions */}
+                  <div className="space-y-0.5 py-1">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setInSetup(true);
+                        setProfileMenuOpen(false);
+                      }}
+                      className={`group flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition cursor-pointer ${
+                        inSetup
+                          ? 'bg-[#FBF5E8]/90 text-[#111114] ring-1 ring-[#C9A45C]/35'
+                          : 'text-[#111114] hover:bg-white/80'
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-[#9A742B]" />
+                        <span className="truncate">Company &amp; ICP Setup</span>
+                      </span>
+                      {inSetup && (
+                        <span className="shrink-0 rounded-md border border-[#C9A45C]/45 bg-white/90 px-1.5 py-0.5 text-[10px] font-semibold text-[#7D5E22]">
+                          Active
+                        </span>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setConnectionsModalOpen(true);
+                        setProfileMenuOpen(false);
+                      }}
+                      className="group flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-[#111114] transition hover:bg-white/80 cursor-pointer"
+                    >
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <KeyRound className="h-3.5 w-3.5 shrink-0 text-[#9A742B]" />
+                        <span className="truncate">API Connections</span>
+                      </span>
+                      <span
+                        className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                          liveServicesCount > 0
+                            ? 'border-[#14533C]/25 bg-[#EAF4EF]/90 text-[#14533C]'
+                            : 'border-[#C9A45C]/35 bg-[#FBF5E8]/90 text-[#7D5E22]'
+                        }`}
+                      >
+                        {liveServicesCount > 0 ? liveServicesLabel : 'Preview'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setConfirmReset(true);
+                        setProfileMenuOpen(false);
+                      }}
+                      className="group flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-[#111114] transition hover:bg-white/80 cursor-pointer"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5 shrink-0 text-[#787168] transition group-hover:text-[#111114]" />
+                      <span className="truncate">Reset Workspace</span>
+                    </button>
+                  </div>
+
+                  {/* Divider */}
+                  <div className="my-1 border-t border-[#C9A45C]/20" />
+
+                  {/* Sign out */}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleSignOut}
+                    className="group flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-[#7A4420] transition hover:bg-[#F5ECE4]/80 cursor-pointer"
+                  >
+                    <LogOut className="h-3.5 w-3.5 shrink-0 text-[#7A4420]" />
+                    <span>Sign out</span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1133,11 +1351,8 @@ export function App() {
               </div>
             )}
 
-            {/* Eyebrow */}
-            <span className="eyebrow-rule">DEAL FLOW</span>
-
             {/* Company Identity */}
-            <div className="mt-3 flex items-start gap-3">
+            <div className="flex items-start gap-3">
               <div
                 className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl font-display text-sm font-semibold tracking-tight ${
                   isParked
@@ -1289,38 +1504,6 @@ export function App() {
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             )}
-
-            {/* Collapsible HOW WHYLINE WORKS Trust Footer (keeps Deal Flow rail airy) */}
-            <div className="mt-4 border-t border-[#C9A45C]/25 pt-3">
-              <button
-                type="button"
-                aria-expanded={howItWorksOpen}
-                onClick={() => setHowItWorksOpen((v) => !v)}
-                className="compact-pill flex w-full items-center justify-between gap-2 text-left text-[11px] font-semibold text-[#5C5750] transition hover:text-[#111114] cursor-pointer"
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#9A742B]" />
-                  <span>Agents draft. You decide.</span>
-                </span>
-                <ChevronDown
-                  className={`h-3.5 w-3.5 shrink-0 transition-transform ${
-                    howItWorksOpen ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-              {howItWorksOpen && (
-                <div className="animate-accordion mt-2.5 space-y-1.5">
-                  <p className="font-display text-[13px] font-semibold leading-snug text-[#111114]">
-                    Agents draft. You decide. The buyer confirms.
-                  </p>
-                  <ul className="space-y-1 text-[11px] leading-relaxed text-[#5C5750]">
-                    <li>Every brief cites dated public sources.</li>
-                    <li>Nothing sends or syncs without your click.</li>
-                    <li>Silence never counts as confirmation.</li>
-                  </ul>
-                </div>
-              )}
-            </div>
           </div>
         </div>
       </aside>
@@ -1593,6 +1776,7 @@ export function App() {
                   account={openedAccount}
                   sellerProfile={profile}
                   connections={connections}
+                  authUser={authUser}
                   initialSubTab={aeAfterMeetingTab}
                   onSubTabChange={setAeAfterMeetingTab}
                   onUpdateAccount={handleUpdateOpenedAccount}
@@ -1816,6 +2000,39 @@ export function App() {
         config={connections}
         onSaveConfig={handleSaveConnections}
       />
+
+      {/* Reset Workspace Confirmation Modal */}
+      <GlassModal
+        open={confirmReset}
+        onClose={() => setConfirmReset(false)}
+        title="Reset Workspace"
+        subtitle="Restore seeded demo accounts, seller ICP profile, and outreach ledger."
+      >
+        <div className="space-y-4">
+          <p className="text-xs leading-relaxed text-[#4A4640]">
+            This clears local edits, custom accounts, qualification updates, and meeting notes in
+            this browser and reloads the default workspace data. Your saved API connections remain
+            intact.
+          </p>
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setConfirmReset(false)}
+              className="btn-parchment rounded-xl px-4 py-2 text-xs font-semibold text-[#111114] cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleResetDemo}
+              className="btn-claret inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold cursor-pointer"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset Workspace
+            </button>
+          </div>
+        </div>
+      </GlassModal>
     </div>
   );
 }

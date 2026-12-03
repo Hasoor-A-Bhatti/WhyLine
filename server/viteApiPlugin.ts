@@ -22,6 +22,12 @@ import {
 } from './routes/aiPipeline';
 import { handleOutreachReveal } from './routes/outreach';
 import { handleGoogleAuthVerify } from './routes/googleAuth';
+import {
+  handleMediaDownload,
+  handleMediaUpload,
+  handleWorkspaceLoad,
+  handleWorkspaceSave,
+} from './routes/gcsStorage';
 
 const MAX_BODY_BYTES = 15 * 1024 * 1024; // 15 MB for audio/photo base64
 
@@ -106,10 +112,10 @@ function createWhylineMiddleware(): Connect.NextHandleFunction {
 
     if (method === 'OPTIONS') {
       res.statusCode = 204;
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
       res.setHeader(
         'Access-Control-Allow-Headers',
-        'Content-Type, x-exa-key, x-llm-provider, x-llm-key, x-stt-provider, x-stt-key, x-hubspot-token, x-enrichment-provider, x-enrichment-key'
+        'Content-Type, x-exa-key, x-llm-provider, x-llm-key, x-stt-provider, x-stt-key, x-hubspot-token, x-enrichment-provider, x-enrichment-key, x-whyline-user-sub, x-whyline-user-email'
       );
       res.end();
       return;
@@ -121,6 +127,36 @@ function createWhylineMiddleware(): Connect.NextHandleFunction {
         service: 'whyline-api',
         timestamp: new Date().toISOString(),
       });
+      return;
+    }
+
+    if (method === 'GET' && pathname === '/workspace') {
+      try {
+        const result = await handleWorkspaceLoad({
+          headers: req.headers,
+          body: {},
+        });
+        sendJson(res, result.status, result.data);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Internal server error';
+        sendJson(res, 500, { error: msg });
+      }
+      return;
+    }
+
+    if (method === 'PUT' && pathname === '/workspace') {
+      try {
+        const body = await readJsonBody(req);
+        const result = await handleWorkspaceSave({
+          headers: req.headers,
+          body,
+        });
+        sendJson(res, result.status, result.data);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Internal server error';
+        const status = msg.includes('15MB') ? 413 : msg.includes('Invalid JSON') ? 400 : 500;
+        sendJson(res, status, { error: msg });
+      }
       return;
     }
 
@@ -141,6 +177,10 @@ function createWhylineMiddleware(): Connect.NextHandleFunction {
       '/parse-reply': handleParseReply,
       '/outreach/reveal': handleOutreachReveal,
       '/auth/google': handleGoogleAuthVerify,
+      '/workspace/load': handleWorkspaceLoad,
+      '/workspace/save': handleWorkspaceSave,
+      '/media/upload': handleMediaUpload,
+      '/media/download': handleMediaDownload,
     };
 
     const handler = routes[pathname];

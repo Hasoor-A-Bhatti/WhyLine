@@ -21,6 +21,12 @@ import {
 } from '../../server/routes/aiPipeline';
 import { handleOutreachReveal } from '../../server/routes/outreach';
 import { handleGoogleAuthVerify } from '../../server/routes/googleAuth';
+import {
+  handleMediaDownload,
+  handleMediaUpload,
+  handleWorkspaceLoad,
+  handleWorkspaceSave,
+} from '../../server/routes/gcsStorage';
 
 interface VercelLikeRequest {
   url?: string;
@@ -133,6 +139,10 @@ const ROUTES: Record<string, (ctx: RouteContext) => Promise<RouteResult>> = {
   '/parse-reply': handleParseReply,
   '/outreach/reveal': handleOutreachReveal,
   '/auth/google': handleGoogleAuthVerify,
+  '/workspace/load': handleWorkspaceLoad,
+  '/workspace/save': handleWorkspaceSave,
+  '/media/upload': handleMediaUpload,
+  '/media/download': handleMediaDownload,
 };
 
 export default async function handler(
@@ -144,10 +154,10 @@ export default async function handler(
 
   if (method === 'OPTIONS') {
     res.statusCode = 204;
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
     res.setHeader(
       'Access-Control-Allow-Headers',
-      'Content-Type, x-exa-key, x-llm-provider, x-llm-key, x-stt-provider, x-stt-key, x-hubspot-token, x-enrichment-provider, x-enrichment-key'
+      'Content-Type, x-exa-key, x-llm-provider, x-llm-key, x-stt-provider, x-stt-key, x-hubspot-token, x-enrichment-provider, x-enrichment-key, x-whyline-user-sub, x-whyline-user-email'
     );
     res.end();
     return;
@@ -159,6 +169,36 @@ export default async function handler(
       service: 'whyline-api-vercel',
       timestamp: new Date().toISOString(),
     });
+    return;
+  }
+
+  if (method === 'GET' && pathname === '/workspace') {
+    try {
+      const result = await handleWorkspaceLoad({
+        headers: req.headers,
+        body: {},
+      });
+      sendJson(res, result.status, result.data);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Internal server error';
+      sendJson(res, 500, { error: msg });
+    }
+    return;
+  }
+
+  if (method === 'PUT' && pathname === '/workspace') {
+    try {
+      const body = await parseBody(req);
+      const result = await handleWorkspaceSave({
+        headers: req.headers,
+        body,
+      });
+      sendJson(res, result.status, result.data);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Internal server error';
+      const status = msg.includes('15MB') ? 413 : msg.includes('Invalid JSON') ? 400 : 500;
+      sendJson(res, status, { error: msg });
+    }
     return;
   }
 

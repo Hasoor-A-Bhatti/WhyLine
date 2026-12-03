@@ -367,6 +367,8 @@ export interface DebriefRecord {
   };
   remoteTool?: string;
   photoFileName?: string;
+  cloudMediaPath?: string;
+  cloudMediaMimeType?: string;
   recordedAt: string;
   durationSec: number;
   languageDetected: string;

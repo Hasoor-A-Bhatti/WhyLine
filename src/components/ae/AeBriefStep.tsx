@@ -23,7 +23,6 @@ import {
   RefreshCw,
   SearchX,
   ShieldAlert,
-  ShieldCheck,
   Sparkles,
   Target,
   UserCheck,
@@ -996,37 +995,26 @@ export function AeBriefStep({
 
         {/* Row 1: Monogram + Identity + 4 Real PDF Executive Meta Tiles */}
         <div className="relative flex min-w-0 items-start gap-3.5">
-          <div className="flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl border border-[#C9A45C]/40 bg-[#18171B]/80 font-display text-base sm:text-lg font-bold tracking-wide text-[#E6CA8A] shadow-inner backdrop-blur-md">
+          <div className="mt-0.5 flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl border border-[#C9A45C]/40 bg-[#18171B]/80 font-display text-base sm:text-lg font-bold tracking-wide text-[#E6CA8A] shadow-inner backdrop-blur-md">
             {accountMonogram}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="eyebrow-rule !text-[#E6CA8A]">
-                Executive Pre-Call Brief · Prepared for {sellerProfile.companyName}
-              </span>
-              <span
-                title="Behaviour 13 enforced: Briefs and Qualification records use dated public primary sources only — never outreach contacts."
-                className="inline-flex items-center gap-1 rounded-md border border-[#48B485]/35 bg-[#14533C]/45 px-2 py-0.5 text-[10px] font-semibold text-[#EAF4EF] backdrop-blur-md"
-              >
-                <ShieldCheck className="h-3 w-3 shrink-0 text-[#6ED3A5]" />
-                Public primary sources only
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-2xl sm:text-[32px] font-bold leading-tight text-[#FAF8F4] break-words">
+                {account.name}.{' '}
+                <span className="font-medium text-[#E6CA8A]">Meeting {account.meetingPersona}.</span>
+              </h2>
               {exaModeBadge && (
-                <span className="inline-flex items-center gap-1 rounded-md border border-[#C9A45C]/50 bg-[#C9A45C]/20 px-2 py-0.5 text-[10px] font-semibold text-[#F6DFA2] backdrop-blur-md">
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#C9A45C]/50 bg-[#C9A45C]/20 px-2 py-0.5 text-[10px] font-semibold text-[#F6DFA2] backdrop-blur-md">
                   <Sparkles className="h-2.5 w-2.5" /> {exaModeBadge}
                 </span>
               )}
               {llmLive && !exaModeBadge && (
-                <span className="inline-flex items-center gap-1 rounded-md border border-[#C9A45C]/45 bg-[#C9A45C]/18 px-2 py-0.5 text-[10px] font-semibold text-[#E6CA8A] backdrop-blur-md">
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#C9A45C]/45 bg-[#C9A45C]/18 px-2 py-0.5 text-[10px] font-semibold text-[#E6CA8A] backdrop-blur-md">
                   <Sparkles className="h-2.5 w-2.5" /> Live AI
                 </span>
               )}
             </div>
-
-            <h2 className="font-display mt-1.5 text-2xl sm:text-[32px] font-bold leading-tight text-[#FAF8F4] break-words">
-              {account.name}.{' '}
-              <span className="font-medium text-[#E6CA8A]">Meeting {account.meetingPersona}.</span>
-            </h2>
 
             <p className="mt-1.5 text-xs sm:text-[13px] leading-relaxed text-[#C8C2B8]">
               Everything you need before the meeting. Every fact comes from a dated public source — click any numbered citation{' '}
