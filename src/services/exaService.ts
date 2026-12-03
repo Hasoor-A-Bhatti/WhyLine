@@ -96,7 +96,7 @@ async function callExaSearch(
 
   if (!res.ok) {
     const errText = await res.text().catch(() => res.statusText);
-    throw new Error(`Exa API (${res.status}): ${errText.slice(0, 180)}`);
+    throw new Error(`Deep Search API (${res.status}): ${errText.slice(0, 180)}`);
   }
 
   return (await res.json()) as ExaSearchResponse;
@@ -114,7 +114,7 @@ export async function searchPublicSignals(
   if (!apiKey) {
     return {
       mode: 'fallback',
-      note: 'No Exa API key set — generated structured public-source baseline. Add your Exa key in the top bar for live web signals.',
+      note: 'No Deep Search key configured — generated structured public-source baseline. Add your Deep Search key in the top bar for live public web signals.',
       signals: [
         {
           id: `sig-sim-${Date.now()}-1`,
@@ -176,7 +176,7 @@ export async function searchPublicSignals(
 
   return {
     mode: 'live_exa',
-    note: `Pulled ${signals.length} public primary sources via Exa.ai (social & contact directories excluded per Behaviour 13).`,
+    note: `Pulled ${signals.length} public primary sources via Live Deep Search (social & contact directories excluded per Behaviour 13).`,
     signals,
   };
 }
@@ -234,7 +234,7 @@ export async function suggestAccountsFromSellerDomain(
     suggestions: (data.results || []).map((r) => ({
       name: (r.title || hostnameFromUrl(r.url)).split(/[|\-–]/)[0].trim().slice(0, 48),
       domain: hostnameFromUrl(r.url),
-      reason: r.highlights?.[0] || `Matched against seller profile (${cleanDomain}) via Exa neural search.`,
+      reason: r.highlights?.[0] || `Matched against seller profile (${cleanDomain}) via Deep Search.`,
       url: r.url,
     })),
   };
@@ -265,7 +265,7 @@ export async function searchOutreachPeople(
           fullName: 'Tariq Al-Mansoori',
           title: 'Chief Information Security Officer (CISO)',
           decisionMakerRank: 'Primary Decision Maker',
-          source: 'Exa People Finder',
+          source: 'WhyLine People Finder',
           publicProfileUrl: `https://www.linkedin.com/search/results/all/?keywords=${encodeURIComponent(companyName + ' CISO')}`,
           publicSnippet: `Publicly listed security executive overseeing cloud risk & compliance at ${companyName}.`,
           pulledDate: today,
@@ -283,7 +283,7 @@ export async function searchOutreachPeople(
           fullName: 'Nadia Al-Harbi',
           title: 'VP Cloud Infrastructure & Architecture',
           decisionMakerRank: 'Technical Evaluator',
-          source: 'Exa People Finder',
+          source: 'WhyLine People Finder',
           publicProfileUrl: `https://www.linkedin.com/search/results/all/?keywords=${encodeURIComponent(companyName + ' VP Cloud')}`,
           publicSnippet: `Leads hybrid cloud modernization and platform vendor evaluations at ${companyName} (${slug}).`,
           pulledDate: today,
@@ -330,9 +330,9 @@ export async function searchOutreachPeople(
       fullName,
       title: roleTitle,
       decisionMakerRank: ranks[idx % ranks.length],
-      source: 'Exa People Finder',
+      source: 'WhyLine People Finder',
       publicProfileUrl: r.url,
-      publicSnippet: r.highlights?.[0] || `Public profile matched via Exa People Finder for ${companyName}.`,
+      publicSnippet: r.highlights?.[0] || `Public profile matched via WhyLine People Finder for ${companyName}.`,
       pulledDate: today,
       provider,
       maskedEmail: `${firstInitial}***@${domain}`,

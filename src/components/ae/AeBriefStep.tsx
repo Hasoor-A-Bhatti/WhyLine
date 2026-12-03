@@ -425,7 +425,7 @@ export function AeBriefStep({
       setExaNote(res.note);
     } catch (err) {
       setRefreshMode('fallback');
-      setExaNote(err instanceof Error ? err.message : 'Unable to refresh signals from Exa Deep Search + AI.');
+      setExaNote(err instanceof Error ? err.message : 'Unable to refresh signals from Deep Search + Deep Analysis.');
     } finally {
       setRefreshing(false);
     }
@@ -519,11 +519,11 @@ export function AeBriefStep({
 
   const exaModeBadge =
     brief.exaResearchMode === 'deep'
-      ? 'Exa Deep Search'
+      ? 'Deep Search'
       : brief.exaResearchMode === 'deep-lite'
-        ? 'Exa Deep-Lite'
+        ? 'Deep Search Lite'
         : brief.liveExaEnriched
-          ? 'Live Exa'
+          ? 'Deep Search'
           : null;
 
   // Editorial section header helper (matches PDF numbered `01`..`08` crisp gold hairline dividers)
@@ -1187,7 +1187,7 @@ export function AeBriefStep({
                     <div className="min-w-0 flex-1">
                       <div>Re-run Deep Brief Analysis</div>
                       <div className="text-[10.5px] font-normal text-[#787168]">
-                        2-stage Exa Deep Search + inline-cited brief
+                        2-stage Deep Search + inline-cited brief
                       </div>
                     </div>
                   </button>
@@ -1271,7 +1271,7 @@ export function AeBriefStep({
                 refreshMode === 'live' ? 'bg-[#14533C] text-[#FAF8F4]' : 'bg-[#18171B] text-[#E6CA8A]'
               }`}
             >
-              {refreshMode === 'live' ? 'Exa Deep Live' : 'Smart Local'}
+              {refreshMode === 'live' ? 'Deep Search Live' : 'Smart Local'}
             </span>
           )}
           <span className="flex-1">{exaNote}</span>
@@ -1994,7 +1994,7 @@ export function AeBriefStep({
                       <BriefHighlightText
                         text={
                           brief.personProfile.inTheirOwnWordsCoaching ||
-                          'No direct verbatim public quote was located in Exa primary sources — mirror ==their exact words== from the first 10 minutes instead of pitching slides.'
+                          'No direct verbatim public quote was located in public primary sources — mirror ==their exact words== from the first 10 minutes instead of pitching slides.'
                         }
                         multiline
                         sources={resolvedSources}

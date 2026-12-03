@@ -1539,7 +1539,7 @@ export function AeAccountsStep({
                       {hasDoNotMention && <DoNotMentionBadge />}
                       {acc.brief.liveExaEnriched && (
                         <span className="inline-flex items-center gap-1 rounded-md border border-[#14533C]/25 bg-[#EAF4EF]/85 px-2 py-0.5 text-[10px] font-bold text-[#14533C]">
-                          <Sparkles className="h-2.5 w-2.5" /> Live Exa
+                          <Sparkles className="h-2.5 w-2.5" /> Deep Search
                         </span>
                       )}
                     </div>
@@ -1691,7 +1691,7 @@ export function AeAccountsStep({
                       {hasDoNotMention && <DoNotMentionBadge />}
                       {acc.brief.liveExaEnriched && (
                         <span className="inline-flex items-center gap-1 rounded-md border border-[#14533C]/25 bg-[#EAF4EF] px-2 py-0.5 text-[10px] font-bold text-[#14533C]">
-                          <Sparkles className="h-2.5 w-2.5" /> Live Exa
+                          <Sparkles className="h-2.5 w-2.5" /> Deep Search
                         </span>
                       )}
                     </div>
@@ -1777,7 +1777,7 @@ export function AeAccountsStep({
         open={!!noteAccountId}
         onClose={closeFieldNoteModal}
         title="Add What You Already Know"
-        subtitle="Saved strictly as Seller says — never promoted to Known, and kept across Exa refreshes."
+        subtitle="Saved strictly as Seller says — never promoted to Known, and kept across Deep Search refreshes."
       >
         <form onSubmit={handleSaveSellerNote} className="space-y-4">
           <textarea
@@ -1920,7 +1920,7 @@ export function AeAccountsStep({
       <GlassModal
         open={modalOpen}
         onClose={resetResearchModal}
-        title="Research Account via Exa.ai"
+        title="Research Account via Deep Search"
         subtitle={
           intakeStep === 1
             ? 'Step 1 of 2 · Account basics (public primary sources only — Behaviour 13).'
@@ -2033,11 +2033,11 @@ export function AeAccountsStep({
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#C9A45C]/25 pt-3">
                 <span className="text-[11px] text-[#5C5750]">
                   {llmLive && exaApiKey
-                    ? 'Live Exa.ai + AI Brief synthesis enabled'
+                    ? 'Live Deep Search + Deep Analysis Brief synthesis enabled'
                     : llmLive
-                      ? 'Live AI Brief synthesis enabled'
+                      ? 'Live Deep Analysis Brief synthesis enabled'
                       : exaApiKey
-                        ? 'Live Exa.ai search enabled'
+                        ? 'Live Deep Search enabled'
                         : 'Smart local mode (connect Live APIs in top bar for live web + AI)'}
                 </span>
                 <div className="flex items-center gap-2">

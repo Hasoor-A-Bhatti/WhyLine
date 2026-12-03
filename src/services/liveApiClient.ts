@@ -336,7 +336,7 @@ function buildClientFallbackDiscoveredAccounts(
       hqCity,
       meetingPersona,
       timingVerdict: verdicts[idx % verdicts.length],
-      actByLine: 'Preview ICP account — connect Exa.ai + Gemini API keys for live public triggers',
+      actByLine: 'Preview ICP account — connect Deep Search + AI Analysis keys for live public triggers',
       whyTheyFit: `Sample ${industry} target in ${region} tailored to ${sellerName}'s offering (${services.slice(0, 100)}).`,
       installedBase: [],
       sourceUrls: [],
@@ -344,7 +344,7 @@ function buildClientFallbackDiscoveredAccounts(
         {
           id: `fb-client-disc-${Date.now()}-${idx}`,
           title: `Preview ICP fit hypothesis for ${name}`,
-          summary: 'Offline preview account. Add Gemini + Exa.ai keys in APIs to run live web discovery.',
+          summary: 'Offline preview account. Connect Deep Search + AI Analysis keys in APIs to run live web discovery.',
           label: 'Hypothesis',
           sourceName: 'WhyLine ICP Preview',
           sourceType: 'Industry data',
@@ -488,7 +488,7 @@ export async function generateLiveBriefV12(
     exaSourceCount: input.account.signals.filter((s) => s.origin === 'public_exa').length,
     signals: input.account.signals,
     brief: fallbackBrief,
-    note: 'Built deterministic Brief v12 from public signals (grounding OFF — connect Exa + LLM in Connections for live synthesis).',
+    note: 'Built deterministic Brief v12 from public web sources (connect Deep Search + AI Analysis Engine in Connections for live synthesis).',
   };
 }
 

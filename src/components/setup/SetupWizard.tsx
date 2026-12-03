@@ -455,12 +455,7 @@ export function SetupWizard({
 
   const hasExaKey = Boolean(connections.exaApiKey.trim());
   const hasLlmKey = Boolean(connections.llmApiKey.trim());
-  const llmProviderName =
-    connections.llmProvider === 'gemini'
-      ? 'Gemini'
-      : connections.llmProvider === 'anthropic'
-        ? 'Claude'
-        : 'OpenAI';
+  const llmProviderName = 'Deep Analysis';
 
   const updateSalesProcess = (
     dealType: DealProcessType,
@@ -546,7 +541,7 @@ export function SetupWizard({
       setSuggestionError(
         err instanceof Error
           ? err.message
-          : 'Unable to fetch Exa target account suggestions right now. Check your connection and try again.'
+          : 'Unable to fetch Deep Search target account suggestions right now. Check your connection and try again.'
       );
     } finally {
       setLoadingSuggestions(false);
@@ -575,7 +570,7 @@ export function SetupWizard({
         setGenState({
           status: 'discovering',
           phaseLabel: `Phase 1 of 2 · Preparing ${capped.length} Uploaded Target Account${capped.length === 1 ? '' : 's'}`,
-          currentStepDetail: 'Normalizing uploaded company domains & ICP context for Exa.ai deep research...',
+          currentStepDetail: 'Normalizing uploaded company domains & ICP context for Deep Search research...',
           completedCount: 0,
           totalCount: capped.length,
           completedAccounts: [],
@@ -602,12 +597,12 @@ export function SetupWizard({
             signals: [],
           };
         });
-        discoveryNote = `Prepared ${candidates.length} uploaded account${candidates.length === 1 ? '' : 's'} for Exa.ai + ${llmProviderName} (grounding OFF) Brief v12 research.`;
+        discoveryNote = `Prepared ${candidates.length} uploaded account${candidates.length === 1 ? '' : 's'} for Deep Search & ${llmProviderName} Brief v12 research.`;
       } else {
         setGenState({
           status: 'discovering',
           phaseLabel: 'Phase 1 of 2 · Discovering 10 Target Accounts',
-          currentStepDetail: `Phase 1: Discovering 10 companies for "${profile.companyName || 'your company'}" via ${llmProviderName} + Exa.ai (grounding OFF)...`,
+          currentStepDetail: `Phase 1: Discovering 10 companies for "${profile.companyName || 'your company'}" via ${llmProviderName} & Deep Search...`,
           completedCount: 0,
           totalCount: 10,
           completedAccounts: [],
@@ -623,12 +618,12 @@ export function SetupWizard({
         discoveryNote =
           discoveryRes.note ||
           (discoveryRes.exaResultsAnalyzed
-            ? `Analyzed ${discoveryRes.exaResultsAnalyzed} Exa.ai public sources (grounding OFF) and selected ${candidates.length} target companies.`
-            : `Discovered ${candidates.length} target accounts (grounding OFF — Exa.ai sources only).`);
+            ? `Analyzed ${discoveryRes.exaResultsAnalyzed} Deep Search public sources and selected ${candidates.length} target companies.`
+            : `Discovered ${candidates.length} target accounts from verified public sources.`);
 
         if (candidates.length === 0) {
           throw new Error(
-            'No target accounts were returned from discovery. Verify your Gemini & Exa.ai API keys or refine your services and regions.'
+            'No target accounts were returned from discovery. Verify your API keys or refine your services and regions.'
           );
         }
       }
@@ -644,8 +639,8 @@ export function SetupWizard({
 
       setGenState({
         status: 'briefing',
-        phaseLabel: `Phase 2 of 2 · Running Exa Deep Search & Full Briefs (0 of ${totalCount})`,
-        currentStepDetail: `Starting comprehensive Exa.ai Deep Search + ${llmProviderName} (grounding OFF) 60-Sec & Extended Full Brief synthesis in batches of 2...`,
+        phaseLabel: `Phase 2 of 2 · Running Deep Search & Full Briefs (0 of ${totalCount})`,
+        currentStepDetail: `Starting comprehensive Deep Search & ${llmProviderName} 60-Sec & Extended Full Brief synthesis in batches of 2...`,
         completedCount: 0,
         totalCount,
         completedAccounts: [],
@@ -661,7 +656,7 @@ export function SetupWizard({
         setGenState((prev) => ({
           ...prev,
           status: 'briefing',
-          phaseLabel: `Phase 2 of 2 · Running Exa Deep Search & Full Briefs (${completedSoFar} of ${totalCount})`,
+          phaseLabel: `Phase 2 of 2 · Running Deep Search & Full Briefs (${completedSoFar} of ${totalCount})`,
           currentStepDetail: `Phase 2: Deep-searching & generating 60-Sec + Full Brief ${Math.min(completedSoFar + 1, totalCount)}–${Math.min(start + batch.length, totalCount)} of ${totalCount}: ${batchNames}`,
         }));
 
@@ -704,7 +699,7 @@ export function SetupWizard({
             setGenState((prev) => ({
               ...prev,
               status: 'briefing',
-              phaseLabel: `Phase 2 of 2 · Running Exa Deep Search & Full Briefs (${snapCount} of ${totalCount})`,
+              phaseLabel: `Phase 2 of 2 · Running Deep Search & Full Briefs (${snapCount} of ${totalCount})`,
               currentStepDetail: `Completed Deep 60-Sec & Full Brief ${snapCount} of ${totalCount}: ${acc.name}`,
               completedCount: snapCount,
               completedAccounts: [
@@ -742,7 +737,7 @@ export function SetupWizard({
         errorMessage:
           err instanceof Error
             ? err.message
-            : 'Unable to complete live account discovery right now. Check your Gemini and Exa.ai keys and try again.',
+            : 'Unable to complete live account discovery right now. Check your API keys and try again.',
       }));
     }
   };
@@ -765,7 +760,7 @@ export function SetupWizard({
         ) : (
           <AlertTriangle className={`h-3.5 w-3.5 ${dark ? 'text-[#E6CA8A]' : 'text-[#9A742B]'}`} />
         )}
-        <span>{hasLlmKey ? `${llmProviderName} API · Ready` : 'Gemini API · Missing'}</span>
+        <span>{hasLlmKey ? `${llmProviderName} · Ready` : 'Deep Analysis · Missing'}</span>
         {!hasLlmKey && (
           <button
             type="button"
@@ -797,7 +792,7 @@ export function SetupWizard({
         ) : (
           <AlertTriangle className={`h-3.5 w-3.5 ${dark ? 'text-[#E6CA8A]' : 'text-[#9A742B]'}`} />
         )}
-        <span>{hasExaKey ? 'Exa.ai API · Ready' : 'Exa.ai API · Missing'}</span>
+        <span>{hasExaKey ? 'Deep Search · Ready' : 'Deep Search · Missing'}</span>
         {!hasExaKey && (
           <button
             type="button"
@@ -932,7 +927,7 @@ export function SetupWizard({
                 Your Company
               </h2>
               <p className="mt-1 text-xs sm:text-sm text-[#5C5750]">
-                Enter any company name and the services you sell — Gemini + Exa.ai will tailor every discovered account and sales brief to your exact offering.
+                Enter any company name and the services you sell — Deep Analysis will tailor every discovered account and sales brief to your exact offering.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -946,7 +941,7 @@ export function SetupWizard({
                 Start Blank
               </button>
               <span className="rounded-md border border-[#C9A45C]/40 bg-[#FBF5E8] px-3 py-1 text-xs font-semibold text-[#8A6520]">
-                Manual or Exa-assisted
+                Manual or Deep Search-assisted
               </span>
             </div>
           </div>
@@ -988,14 +983,14 @@ export function SetupWizard({
                   Services Provided
                 </label>
                 <span className="text-[11px] text-[#5C5750]">
-                  Core services or solutions your company sells (used by Gemini + Exa.ai to find buyers)
+                  Core services or solutions your company sells (used by Deep Analysis to find buyers)
                 </span>
               </div>
               <textarea
                 rows={2}
                 value={profile.servicesProvided}
                 onChange={(e) => setProfile((p) => ({ ...p, servicesProvided: e.target.value }))}
-                placeholder="Core services or solutions your company sells (used by Gemini + Exa.ai to find buyers)"
+                placeholder="Core services or solutions your company sells (used by Deep Analysis to find buyers)"
                 className={PARCHMENT_INPUT_CLASS}
               />
             </div>
@@ -1316,7 +1311,7 @@ export function SetupWizard({
                 Target ICP &amp; Accounts
               </h2>
               <p className="mt-1 text-xs sm:text-sm text-[#5C5750]">
-                Choose your ideal regions, sectors, and methodology — then upload a target list or let Gemini + Exa.ai discover 10 live accounts.
+                Choose your ideal regions, sectors, and methodology — then upload a target list or let Deep Analysis discover 10 live accounts.
               </p>
             </div>
             {aiDiscoverySelected ? (
@@ -1632,7 +1627,7 @@ export function SetupWizard({
                   }`}
                 >
                   <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#14533C]">
-                    Option 2 · Gemini + Exa.ai Live Discovery
+                    Option 2 · Deep Analysis Live Discovery
                   </span>
 
                   <label className="mt-2 flex cursor-pointer items-start gap-3 select-none">
@@ -1657,9 +1652,9 @@ export function SetupWizard({
                     <div className="glass-tint-sky mt-3 space-y-3 rounded-xl border border-[#14533C]/25 p-3.5">
                       <p className="text-xs leading-relaxed text-[#14533C]">
                         At the end of setup, WhyLine will use{' '}
-                        <strong>Gemini + Exa.ai</strong> (grounding OFF — Exa.ai public sources
+                        <strong>Deep Analysis</strong> (verified public primary sources
                         only) to identify <strong>10 real target companies</strong> that fit your
-                        services, research each via Exa.ai, and populate your Dashboard with 10
+                        services, research each via Deep Search, and populate your Dashboard with 10
                         live accounts and tailored sales briefs.
                       </p>
                       <div className="border-t border-[#14533C]/20 pt-2.5">
@@ -1676,7 +1671,7 @@ export function SetupWizard({
                       <strong className="text-[#111114]">
                         {profile.companyName || 'your company'}
                       </strong>{' '}
-                      using Gemini + Exa.ai (grounding OFF).
+                      using Deep Analysis &amp; Deep Search.
                     </p>
                   )}
                 </div>
@@ -1718,13 +1713,13 @@ export function SetupWizard({
                       <Sparkles className="h-3 w-3" /> Active Selection
                     </span>
                     <span className="text-xs font-bold text-[#14533C]">
-                      AI 10-Company Discovery Selected (Gemini + Exa.ai · Grounding OFF)
+                      AI 10-Company Discovery Selected (Deep Analysis · Primary Sources Only)
                     </span>
                   </div>
                   <p className="mt-1.5 text-xs leading-relaxed text-[#14533C]">
                     In Step 4, WhyLine will discover <strong>10 real target companies</strong> for{' '}
-                    <strong>{profile.companyName || 'your company'}</strong> strictly from Exa.ai
-                    public sources, synthesize 10 tailored Brief v12 records, and load them onto
+                    <strong>{profile.companyName || 'your company'}</strong> strictly from verified
+                    Deep Search public sources, synthesize 10 tailored Brief v12 records, and load them onto
                     your Dashboard. You can also discover additional target companies or configure
                     SDR outreach below.
                   </p>
@@ -1751,7 +1746,7 @@ export function SetupWizard({
                     </span>
                     <span className="text-xs font-bold text-[#111114]">
                       {uploadedAccounts.length} Uploaded Target Account
-                      {uploadedAccounts.length === 1 ? '' : 's'} Queued for Exa + Gemini Briefs
+                      {uploadedAccounts.length === 1 ? '' : 's'} Queued for Deep Analysis Briefs
                     </span>
                   </div>
                   <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -1803,7 +1798,7 @@ export function SetupWizard({
                   Account Discovery
                 </h2>
                 <p className="mt-1 text-xs sm:text-sm text-[#5C5750]">
-                  Find target companies via Exa.ai or connect your live API keys — every brief, debrief, and recap stays tied to one company record.
+                  Find target companies via Deep Search or connect your live API keys — every brief, debrief, and recap stays tied to one company record.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1825,7 +1820,7 @@ export function SetupWizard({
                 <div>
                   <h3 className="flex items-center gap-1.5 font-display text-base font-bold text-[#111114]">
                     <Sparkles className="h-4 w-4 text-[#9A742B]" />
-                    Find target companies via Exa.ai
+                    Find target companies via Deep Search
                   </h3>
                   <p className="mt-0.5 text-xs text-[#5C5750]">
                     Uses <span className="font-semibold text-[#111114]">{profile.website}</span> + GCC ICP regions to discover high-fit enterprise accounts.
@@ -1843,8 +1838,8 @@ export function SetupWizard({
                     <Sparkles className="h-3.5 w-3.5" />
                   )}
                   {exaApiKey
-                    ? 'Discover Target Accounts (Exa.ai)'
-                    : 'Suggest Target Accounts (Exa.ai)'}
+                    ? 'Discover Target Accounts (Deep Search)'
+                    : 'Suggest Target Accounts (Deep Search)'}
                 </button>
               </div>
 
@@ -1858,8 +1853,8 @@ export function SetupWizard({
                 <div className="mt-4 space-y-2.5">
                   <div className="text-[11px] font-semibold text-[#8A6520]">
                     {suggestionMode === 'live_exa'
-                      ? 'Live Exa.ai domain discovery results:'
-                      : 'Curated GCC suggestions (add Exa key in header for live web results):'}
+                      ? 'Live Deep Search domain discovery results:'
+                      : 'Curated GCC suggestions (add Deep Search API key in header for live web results):'}
                   </div>
                   <div className="grid gap-2.5 md:grid-cols-3">
                     {suggestions.map((s) => (
@@ -1937,7 +1932,7 @@ export function SetupWizard({
               <div className="glass-inset rounded-xl p-4">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <div className="text-sm font-bold text-[#111114]">Exa People Finder</div>
+                    <div className="text-sm font-bold text-[#111114]">People Discovery</div>
                     <div className="text-xs text-[#5C5750]">
                       Included · Finds likely decision makers via public profiles
                     </div>
@@ -2064,9 +2059,9 @@ export function SetupWizard({
           </h2>
           <p className="mt-1 text-xs sm:text-sm text-[#5C5750]">
             {aiDiscoverySelected
-              ? 'Generate 10 real target accounts & Exa-only Brief v12 packs for your company, or jump straight into any workspace below.'
+              ? 'Generate 10 real target accounts & Deep Search Brief v12 packs for your company, or jump straight into any workspace below.'
               : hasUploadedList
-                ? `Generate tailored Exa-only Brief v12 packs for your ${Math.min(uploadedAccounts.length, 10)} uploaded target accounts, or launch any role workspace below.`
+                ? `Generate tailored Deep Search Brief v12 packs for your ${Math.min(uploadedAccounts.length, 10)} uploaded target accounts, or launch any role workspace below.`
                 : 'Setup is complete. Launch any role workspace below or run AI 10-account discovery anytime.'}
           </p>
 
@@ -2095,7 +2090,7 @@ export function SetupWizard({
                           : 'Uploaded Account Brief Studio'}
                       </span>
                       <span className="rounded-md border border-[#52B788]/35 bg-[#19674B]/30 px-2 py-0.5 text-[10.5px] font-semibold text-[#A7E8C9]">
-                        Grounding OFF · Exa.ai Public Sources Only
+                        Verified Public Primary Sources Only
                       </span>
                     </div>
                     <h3 className="font-display mt-2.5 text-xl sm:text-2xl font-bold text-[#FAF8F4]">
@@ -2105,8 +2100,8 @@ export function SetupWizard({
                     </h3>
                     <p className="mt-1 text-xs leading-relaxed text-[#C8C2B8]">
                       {aiDiscoverySelected
-                        ? `Runs Exa.ai discovery + ${llmProviderName} (grounding OFF) to find 10 real companies matching your services, builds 10 tailored Brief v12 packs in parallel batches of 3, and replaces the sample accounts on your Dashboard.`
-                        : `Researches each uploaded company via Exa.ai + ${llmProviderName} (grounding OFF) in parallel batches of 3, then replaces the sample accounts on your Dashboard.`}
+                        ? `Runs Deep Search & ${llmProviderName} to find 10 real companies matching your services, builds 10 tailored Brief v12 packs in parallel batches of 3, and replaces the sample accounts on your Dashboard.`
+                        : `Researches each uploaded company via Deep Search & ${llmProviderName} in parallel batches of 3, then replaces the sample accounts on your Dashboard.`}
                     </p>
                   </div>
                   <div className="shrink-0">{renderApiReadinessPills(true)}</div>
@@ -2124,7 +2119,7 @@ export function SetupWizard({
                     >
                       <Sparkles className="h-4 w-4" />
                       {aiDiscoverySelected
-                        ? 'Generate 10 Target Accounts & Briefs (Gemini + Exa.ai)'
+                        ? 'Generate 10 Target Accounts & Briefs (Deep Analysis)'
                         : `Generate Briefs for ${Math.min(uploadedAccounts.length, 10)} Uploaded Accounts`}
                       <ArrowRight className="h-4 w-4" />
                     </button>
@@ -2146,13 +2141,13 @@ export function SetupWizard({
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-bold text-[#FAF8F4]">
                           {!hasExaKey && !hasLlmKey
-                            ? 'Gemini API key and Exa.ai API key are not configured yet.'
+                            ? 'Deep Analysis and Deep Search API keys are not configured yet.'
                             : !hasExaKey
-                              ? 'Exa.ai API key is required for live public-source discovery.'
+                              ? 'Deep Search API key is required for live public-source discovery.'
                               : `${llmProviderName} API key is required for live Brief v12 synthesis.`}
                         </p>
                         <p className="mt-1 text-xs text-[#C8C2B8]">
-                          Add your keys in one click to run live Exa.ai + Gemini discovery, or continue in Preview Mode to generate sample structured briefs right away.
+                          Add your keys in one click to run live Deep Analysis &amp; Deep Search discovery, or continue in Preview Mode to generate sample structured briefs right away.
                         </p>
                         <div className="mt-3 flex flex-wrap items-center gap-2">
                           <button
@@ -2236,7 +2231,7 @@ export function SetupWizard({
                               <CheckCircle2 className="h-3 w-3 shrink-0 text-[#6ED4A6]" />
                               <span>{acc.name}</span>
                               <span className="text-[10px] font-normal text-[#A7E8C9]">
-                                ({acc.mode === 'live' ? 'Live Exa' : 'Brief Ready'})
+                                ({acc.mode === 'live' ? 'Deep Search' : 'Brief Ready'})
                               </span>
                             </span>
                           ))}
@@ -2284,7 +2279,7 @@ export function SetupWizard({
             <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DFD8CC] bg-[#FAF8F4] px-4 py-3">
               <div className="text-xs text-[#5C5750]">
                 <strong className="text-[#111114]">Want 10 fresh target accounts?</strong> Enable
-                Gemini + Exa.ai 10-company discovery (grounding OFF) or upload a CSV in Step 2.
+                Deep Analysis 10-company discovery or upload a CSV in Step 2.
               </div>
               <button
                 type="button"
@@ -2352,7 +2347,7 @@ export function SetupWizard({
                     Account source:{' '}
                     <strong>
                       {aiDiscoverySelected
-                        ? 'AI 10-Company Discovery (Gemini + Exa.ai · Grounding OFF)'
+                        ? 'AI 10-Company Discovery (Deep Analysis · Primary Sources Only)'
                         : hasUploadedList
                           ? `${uploadedAccounts.length} Uploaded Target Accounts`
                           : `${accountCount} Workspace Accounts`}
@@ -2368,7 +2363,7 @@ export function SetupWizard({
                 <li className="flex items-center gap-2">
                   <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#19674B]" />
                   <span>
-                    Evidence policy: Exa.ai public primary sources only (grounding OFF)
+                    Evidence policy: Verified public primary sources only
                   </span>
                 </li>
                 <li className="flex items-center gap-2">

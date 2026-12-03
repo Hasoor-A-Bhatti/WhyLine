@@ -507,7 +507,7 @@ export interface OutreachProspect {
   fullName: string;
   title: string;
   decisionMakerRank: 'Primary Decision Maker' | 'Economic Buyer' | 'Technical Evaluator' | 'Champion';
-  source: 'Exa People Finder' | 'Manual';
+  source: 'People Discovery' | 'WhyLine People Finder' | 'Exa People Finder' | 'Manual';
   publicProfileUrl: string;
   publicSnippet: string;
   checkStillInRole?: boolean;

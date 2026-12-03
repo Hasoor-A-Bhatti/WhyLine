@@ -176,19 +176,52 @@ const PUBLISHER_AND_DIRECTORY_DOMAINS = new Set([
   'capgemini.com',
   'ameinfo.com',
   'consultancy-me.com',
+  'alarabiya.net',
+  'kanebridgenews.com',
+  'arabnews.pk',
+  'gulfbusiness.com',
+  'emirates247.com',
+  'khaleej.com',
+  'bloombergasharq.com',
+  'channelpostmea.com',
+  'cpimediagroup.com',
+  'cxoinsightme.com',
+  'cio.com',
+  'csoonline.com',
+  'infoworld.com',
+  'computerworld.com',
+  'zdnet.com',
+  'venturebeat.com',
+  'theverge.com',
+  'wired.com',
+  'fastcompany.com',
+  'hbr.org',
+  'evalueserve.com',
+  'decision.co.za',
+  'decisioninc.com',
+  'bilytica.com',
+  'datarobot.com',
 ]);
 
 // Known same-category peer clusters so direct rival vendors are blocked even if the user
 // did not list every single competitor in Setup Step 1 (e.g. Snowflake -> Cloudera/Teradata/Databricks).
 const SAME_CATEGORY_VENDOR_CLUSTERS: Array<{ triggers: string[]; vendors: string[] }> = [
   {
-    triggers: ['snowflake', 'databricks', 'bigquery', 'redshift', 'fabric', 'data cloud', 'data warehouse', 'lakehouse', 'iceberg', 'analytics platform'],
+    triggers: [
+      'snowflake', 'databricks', 'bigquery', 'redshift', 'fabric', 'data cloud', 'data warehouse',
+      'lakehouse', 'iceberg', 'analytics platform', 'ai platform', 'machine learning', 'generative ai',
+      'genai', 'mlops', 'data engineering', 'data analytics', 'business intelligence', 'bi platform',
+    ],
     vendors: [
       'snowflake', 'databricks', 'cloudera', 'teradata', 'dremio', 'starburst', 'clickhouse',
       'singlestore', 'firebolt', 'vertica', 'confluent', 'fivetran', 'dbtlabs', 'getdbt',
       'informatica', 'talend', 'palantir', 'oracle', 'bigquery', 'redshift', 'synapse',
       'microsoft fabric', 'aws', 'amazon web services', 'google cloud', 'microsoft azure',
       'sap', 'ibm', 'qlik', 'tableau', 'looker', 'domo', 'thoughtspot', 'alteryx', 'mongodb', 'couchbase',
+      'datarobot', 'h2o.ai', 'c3.ai', 'scale ai', 'domino data', 'huggingface', 'openai',
+      'anthropic', 'cohere', 'mistral', 'evalueserve', 'decision inc', 'bilytica', 'mu sigma',
+      'fractal analytics', 'tiger analytics', 'latentview', 'thoughtworks', 'epam', 'globant',
+      'cognizant', 'infosys', 'wipro', 'tcs', 'hcltech', 'tech mahindra', 'slalom', 'virtusa',
     ],
   },
   {
@@ -453,6 +486,56 @@ interface LlmCallOptions {
   audioMimeType?: string;
 }
 
+const discoveredGeminiModelsCache = new Map<string, string[]>();
+
+const EXCLUDED_GEMINI_MODEL_PATTERN = /(embedding|imagen|aqa|tts|audio|robotics|veo|gemma)/i;
+
+function scoreDiscoveredGeminiModel(modelId: string): number {
+  const id = modelId.toLowerCase();
+  let score = 0;
+  if (!/(^|[-_])exp($|[-_])/.test(id)) score += 100;
+  if (!/preview/i.test(id)) score += 10;
+  if (/3\./.test(id)) score += 45;
+  else if (/2\.5/.test(id)) score += 40;
+  else if (/2\.0/.test(id)) score += 25;
+  else if (/1\.5/.test(id)) score += 10;
+
+  if (/flash/.test(id) && !/lite/.test(id)) score += 30;
+  else if (/flash-lite/.test(id)) score += 25;
+  else if (/pro/.test(id)) score += 20;
+  return score;
+}
+
+async function discoverSupportedGeminiModels(apiKey: string): Promise<string[]> {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`;
+  const res = await fetch(url, {
+    method: 'GET',
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!res.ok) return [];
+
+  const json = (await res.json()) as {
+    models?: Array<{
+      name?: string;
+      supportedGenerationMethods?: string[];
+    }>;
+  };
+
+  const candidates = (json.models || [])
+    .filter(
+      (m) =>
+        Array.isArray(m.supportedGenerationMethods) &&
+        m.supportedGenerationMethods.includes('generateContent')
+    )
+    .map((m) => String(m.name || '').replace(/^models\//, '').trim())
+    .filter((id) => Boolean(id) && /^gemini/i.test(id) && !EXCLUDED_GEMINI_MODEL_PATTERN.test(id));
+
+  const uniqueSorted = Array.from(new Set(candidates)).sort(
+    (a, b) => scoreDiscoveredGeminiModel(b) - scoreDiscoveredGeminiModel(a)
+  );
+  return uniqueSorted.slice(0, 4);
+}
+
 async function callGemini(opts: LlmCallOptions): Promise<string> {
   const parts: Array<Record<string, unknown>> = [];
   if (opts.imageBase64) {
@@ -488,40 +571,69 @@ async function callGemini(opts: LlmCallOptions): Promise<string> {
     },
   };
 
+  const cacheKey = opts.apiKey.slice(-8);
   const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash-001', 'gemini-2.0-flash'];
+  const cachedModels = discoveredGeminiModelsCache.get(cacheKey) || [];
+  const initialCandidates = Array.from(new Set([...cachedModels, ...models]));
+
+  const tried = new Set<string>();
   const errors: string[] = [];
-  for (const model of models) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
-      opts.apiKey
-    )}`;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(52000),
-    });
 
-    if (res.status === 404) {
-      errors.push(`${model}: 404`);
-      continue;
-    }
-    if (!res.ok) {
-      const errText = await res.text().catch(() => res.statusText);
-      throw new Error(`Gemini API (${res.status} on ${model}): ${errText.slice(0, 220)}`);
-    }
+  const tryModels = async (modelList: string[]): Promise<string | null> => {
+    for (const model of modelList) {
+      if (tried.has(model)) continue;
+      tried.add(model);
 
-    const json = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const text = (json.candidates?.[0]?.content?.parts || [])
-      .map((p) => p.text || '')
-      .join('\n')
-      .trim();
-    if (!text) throw new Error('Gemini returned empty text.');
-    return text;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+        opts.apiKey
+      )}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(52000),
+      });
+
+      if (res.status === 404) {
+        errors.push(`model unavailable (404)`);
+        continue;
+      }
+      if (!res.ok) {
+        const errText = await res.text().catch(() => res.statusText);
+        throw new Error(`AI Analysis Engine (${res.status}): ${errText.slice(0, 220)}`);
+      }
+
+      const json = (await res.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      };
+      const text = (json.candidates?.[0]?.content?.parts || [])
+        .map((p) => p.text || '')
+        .join('\n')
+        .trim();
+      if (!text) throw new Error('AI Analysis Engine returned empty text.');
+      return text;
+    }
+    return null;
+  };
+
+  const initialResult = await tryModels(initialCandidates);
+  if (initialResult !== null) return initialResult;
+
+  // All initial models returned 404 — auto-discover live supported models for this key & retry
+  try {
+    const discovered = await discoverSupportedGeminiModels(opts.apiKey);
+    if (discovered.length > 0) {
+      discoveredGeminiModelsCache.set(cacheKey, discovered);
+      const retryResult = await tryModels(discovered);
+      if (retryResult !== null) return retryResult;
+    }
+  } catch {
+    // Fall through to structured error below
   }
 
-  throw new Error(`Gemini call failed (${errors.join(', ') || 'no supported model'})`);
+  throw new Error(
+    `AI Analysis Engine call failed (${errors.length > 0 ? `${errors.length} models unavailable` : 'no supported model'})`
+  );
 }
 
 async function callAnthropic(opts: LlmCallOptions): Promise<string> {
@@ -822,7 +934,7 @@ Strictly exclude contact-database directories and social-scraping sites (LinkedI
 
     if (!res.ok) {
       const errText = await res.text().catch(() => res.statusText);
-      throw new Error(`Exa ${mode} (${res.status}): ${errText.slice(0, 160)}`);
+      throw new Error(`Deep Search ${mode} (${res.status}): ${errText.slice(0, 160)}`);
     }
 
     const data = (await res.json()) as {
@@ -941,7 +1053,7 @@ Strictly exclude contact-database directories and social-scraping sites (LinkedI
     if (s.status === 'fulfilled') combined.push(...s.value);
   }
   if (combined.length === 0) {
-    throw new Error('Exa deep and fallback searches returned no public results.');
+    throw new Error('Deep Search returned no public web results.');
   }
 
   return {
@@ -974,7 +1086,7 @@ export async function handleResearchAccount(ctx: RouteContext): Promise<RouteRes
         signals: Array.isArray(account.signals) ? account.signals : [],
         synthesizedOverview: '',
         queriesUsed: [],
-        note: 'No Exa API key configured — skipped live Stage 1 Exa Deep Research.',
+        note: 'No Deep Search key configured — skipped live Stage 1 Deep Research.',
       },
     };
   }
@@ -1008,7 +1120,7 @@ export async function handleResearchAccount(ctx: RouteContext): Promise<RouteRes
         signals: exaRes.signals,
         synthesizedOverview: exaRes.synthesizedOverview || '',
         queriesUsed: exaRes.queriesUsed,
-        note: `Stage 1 complete: fetched ${exaRes.signals.length} primary public sources via Exa ${exaRes.researchMode}.`,
+        note: `Stage 1 complete: fetched ${exaRes.signals.length} primary public web sources via Live Deep Search (${exaRes.researchMode}).`,
       },
     };
   } catch (err) {
@@ -1020,7 +1132,7 @@ export async function handleResearchAccount(ctx: RouteContext): Promise<RouteRes
         signals: Array.isArray(account.signals) ? account.signals : [],
         synthesizedOverview: '',
         queriesUsed: [],
-        note: `Stage 1 Exa research warning (${err instanceof Error ? err.message : 'failed'}).`,
+        note: `Stage 1 Deep Search warning (${err instanceof Error ? err.message : 'failed'}).`,
       },
     };
   }
@@ -1199,7 +1311,7 @@ function buildCompetitorExclusions(sp: DiscoverySellerProfileInput): CompetitorE
   return {
     names: Array.from(rawNames),
     tokens: Array.from(tokens),
-    domains: Array.from(domains).slice(0, 35),
+    domains: Array.from(domains),
   };
 }
 
@@ -1242,16 +1354,91 @@ function isCompetitorOrSeller(
   return false;
 }
 
-function isNonCompanyEntity(candidateName: string, candidateDomain: string): boolean {
+const HEADLINE_START_PATTERN =
+  /^(what|how|why|when|where|who|which|inside|exploring|understanding|building|scaling|unlocking|navigating|accelerating|transforming|the future of|a guide to|state of)\b/i;
+
+const HEADLINE_LOWER_CLAUSE_PATTERN =
+  /\b(actually|reached|production|using|should|could|would|needs to|ways to|things to|here is|here's)\b/;
+
+const HEADLINE_UNAMBIGUOUS_CLAUSE_PATTERN =
+  /\b(actually|should|could|would|needs to|ways to|things to|here is|here's)\b/i;
+
+const MEDIA_DIRECTORY_NOUN_PATTERN =
+  /\b(news|times|gazette|herald|tribune|chronicle|magazine|journal|press|media|daily|post|tv|radio|podcast|blog|newsletter|directory)\b/i;
+
+const ALWAYS_BLOCKED_CONTENT_NOUN_PATTERN =
+  /\b(podcast|blog|newsletter|directory)\b/i;
+
+const CONSULTANCY_AGENCY_NOUN_PATTERN =
+  /\b(consulting|consultancy|advisory|staffing|recruiting|agency)\b/i;
+
+const VENDOR_CONSULTANCY_MARKETING_PATTERN =
+  /\b(digital transformation consultancy|it consulting|management consulting|analytics consultancy|data consulting|bi consulting|ai consulting|advisory firm|consulting firm|consultancy firm|it outsourcing|staff augmentation|offshore development|software development company|custom software development|app development company|managed it services provider|systems integrator|system integrator|implementation partner|enterprise ai platform|data analytics platform|cloud security platform|saas platform|book a demo|request a demo|schedule a demo|start free trial|we help enterprises|helping enterprises transform|helping organizations unlock)\b/i;
+
+function isLikelyArticleHeadline(text: string): boolean {
+  const clean = text.trim();
+  if (!clean) return true;
+  if (HEADLINE_START_PATTERN.test(clean)) return true;
+  if (HEADLINE_LOWER_CLAUSE_PATTERN.test(clean)) return true;
+  if (HEADLINE_UNAMBIGUOUS_CLAUSE_PATTERN.test(clean)) return true;
+  if (/\.{2,}|…|[?!]/.test(clean)) return true;
+
+  const words = clean.split(/\s+/).filter(Boolean);
+  if (words.length >= 4) {
+    const lowercaseStartCount = words.filter((w) => /^[a-z]/.test(w)).length;
+    if (lowercaseStartCount / words.length > 0.5) return true;
+  }
+  return false;
+}
+
+function isNonLatinDominant(text: string): boolean {
+  const clean = text.trim();
+  if (!clean) return false;
+  const latinCount = (clean.match(/[A-Za-z]/g) || []).length;
+  const nonLatinCount = (clean.match(/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\u4E00-\u9FFF\u0400-\u04FF]/g) || []).length;
+  return nonLatinCount > 0 && nonLatinCount >= latinCount;
+}
+
+function isVendorOrConsultancyMarketingPage(
+  r: ExaDiscoveryResult,
+  icpIndustries: string[] = []
+): boolean {
+  const icpText = icpIndustries.join(' ').toLowerCase();
+  if (
+    /\b(consulting|consultancy|advisory|it services|outsourcing|system integrator|software vendor|saas|agency|staffing)\b/i.test(
+      icpText
+    )
+  ) {
+    return false;
+  }
+  const haystack = `${r.title} ${r.snippet}`;
+  return VENDOR_CONSULTANCY_MARKETING_PATTERN.test(haystack);
+}
+
+function isNonCompanyEntity(
+  candidateName: string,
+  candidateDomain: string,
+  icpIndustries: string[] = []
+): boolean {
   const name = candidateName.trim();
   if (!name || name.length < 2 || name.length > 72) return true;
   if (NON_COMPANY_NAME_PATTERN.test(name)) return true;
   if (GENERIC_PAGE_TITLE_PATTERN.test(name)) return true;
+  if (isLikelyArticleHeadline(name)) return true;
   // Reject sentence-like titles or generic plural categories ("Top 10 Banks in UAE", "Enterprise Data Platforms")
   if (name.split(/\s+/).length > 7) return true;
   if (/\b(top \d+|best \d+|market size|forecast|trends|statistics|comparison|vs\.?|alternatives|pricing|review|reviews)\b/i.test(name)) {
     return true;
   }
+
+  // Reject news/media/consultancy/directory nouns unless the user's ICP explicitly targets Media or Consulting
+  const icpText = icpIndustries.join(' ').toLowerCase();
+  const icpIncludesMedia = /\b(media|news|publishing|broadcast|entertainment)\b/i.test(icpText);
+  const icpIncludesConsulting = /\b(consulting|consultancy|advisory|professional services|staffing|agency)\b/i.test(icpText);
+  if (ALWAYS_BLOCKED_CONTENT_NOUN_PATTERN.test(name)) return true;
+  if (!icpIncludesMedia && MEDIA_DIRECTORY_NOUN_PATTERN.test(name)) return true;
+  if (!icpIncludesConsulting && CONSULTANCY_AGENCY_NOUN_PATTERN.test(name)) return true;
+
   const host = candidateDomain.trim().toLowerCase().replace(/^www\./, '');
   if (!host || !host.includes('.')) return true;
   if (isPublisherDomain(host)) return true;
@@ -1301,17 +1488,23 @@ function toStringList(val: unknown): string[] {
 }
 
 function buildDefaultDiscoveryQueries(sp: DiscoverySellerProfileInput): string[] {
-  const regions = toStringList(sp.icpRegions).slice(0, 3).join(' OR ') || 'UAE Saudi Arabia GCC';
-  const industries = toStringList(sp.icpIndustries).slice(0, 4).join(' OR ') || 'bank energy telecom aviation logistics';
+  const regionsList = toStringList(sp.icpRegions).slice(0, 3);
+  const industriesList = toStringList(sp.icpIndustries).slice(0, 4);
+  const regionsReadable = regionsList.join(', ') || 'UAE, Saudi Arabia, GCC';
+  const industriesReadable = industriesList.join(', ') || 'Banking, Energy, Telecom, Aviation, Logistics';
+  const regionsBoolean = regionsList.join(' OR ') || 'UAE Saudi Arabia GCC';
+  const industriesBoolean = industriesList.join(' OR ') || 'bank energy telecom aviation logistics';
   const primaryService =
-    String(sp.servicesProvided || sp.productSpec || 'enterprise technology').trim().slice(0, 80);
+    String(sp.servicesProvided || sp.productSpec || 'digital AI cloud modernization').trim().slice(0, 80);
   const extraService =
-    String(sp.additionalServices || sp.servicesProvided || 'digital transformation').trim().slice(0, 75);
+    String(sp.additionalServices || sp.servicesProvided || 'enterprise transformation').trim().slice(0, 75);
 
   return [
-    `${regions} (${industries}) enterprise customer deploys OR modernizes ${primaryService} 2025 2026`,
-    `${regions} (${industries}) company announces AI OR cloud OR data transformation program RFP tender`,
-    `${regions} (${industries}) group CIO OR CISO OR Chief AI Officer strategic roadmap ${extraService}`,
+    // Queries 1 & 2 run with Exa category: 'company' to return real operating enterprise buyer profiles
+    `Leading ${industriesReadable} enterprise company headquartered in ${regionsReadable} deploying ${primaryService}`,
+    `Major ${industriesReadable} operating enterprise in ${regionsReadable} investing in ${extraService} digital AI cloud modernization`,
+    // Query 3 runs with type: 'auto' (general web/news) to capture timely buyer tenders, RFPs & active programmes
+    `${regionsBoolean} (${industriesBoolean}) enterprise announces AI OR cloud OR data transformation program RFP tender 2025 2026`,
   ];
 }
 
@@ -1327,56 +1520,76 @@ async function searchExaForDiscovery(
       ...(sellerDomain ? [sellerDomain] : []),
       ...competitorDomains,
     ])
-  );
+  ).slice(0, 50);
 
-  const settled = await Promise.allSettled(
-    queries.slice(0, 3).map(async (query) => {
-      const res = await fetch('https://api.exa.ai/search', {
+  type RawDiscoveryItem = {
+    title?: string;
+    url?: string;
+    publishedDate?: string;
+    text?: string;
+    highlights?: string[];
+  };
+
+  const runSingleDiscoveryQuery = async (
+    query: string,
+    useCompanyCategory: boolean
+  ): Promise<RawDiscoveryItem[]> => {
+    const buildPayload = (withCategory: boolean) => ({
+      query,
+      type: 'auto',
+      ...(withCategory ? { category: 'company' } : {}),
+      numResults: 10,
+      excludeDomains,
+      contents: {
+        highlights: {
+          numSentences: 2,
+          highlightsPerUrl: 2,
+        },
+      },
+    });
+
+    let res = await fetch('https://api.exa.ai/search', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': exaKey,
+      },
+      body: JSON.stringify(buildPayload(useCompanyCategory)),
+      signal: AbortSignal.timeout(22000),
+    });
+
+    // Gracefully retry without `category: 'company'` if Exa returns non-2xx for that category call
+    if (!res.ok && useCompanyCategory) {
+      res = await fetch('https://api.exa.ai/search', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'x-api-key': exaKey,
         },
-        body: JSON.stringify({
-          query,
-          type: 'auto',
-          numResults: 10,
-          excludeDomains,
-          contents: {
-            highlights: {
-              numSentences: 2,
-              highlightsPerUrl: 2,
-            },
-          },
-        }),
+        body: JSON.stringify(buildPayload(false)),
         signal: AbortSignal.timeout(22000),
       });
+    }
 
-      if (!res.ok) {
-        const errText = await res.text().catch(() => res.statusText);
-        throw new Error(`Exa search failed (${res.status}): ${errText.slice(0, 150)}`);
-      }
+    if (!res.ok) {
+      const errText = await res.text().catch(() => res.statusText);
+      throw new Error(`Deep Search failed (${res.status}): ${errText.slice(0, 150)}`);
+    }
 
-      const data = (await res.json()) as {
-        results?: Array<{
-          title?: string;
-          url?: string;
-          publishedDate?: string;
-          text?: string;
-          highlights?: string[];
-        }>;
-      };
-      return data.results || [];
-    })
+    const data = (await res.json()) as { results?: RawDiscoveryItem[] };
+    return data.results || [];
+  };
+
+  const settled = await Promise.allSettled(
+    queries.slice(0, 3).map((query, idx) => runSingleDiscoveryQuery(query, idx < 2))
   );
 
   const fulfilled = settled.filter(
-    (r): r is PromiseFulfilledResult<Array<{ title?: string; url?: string; publishedDate?: string; text?: string; highlights?: string[] }>> =>
-      r.status === 'fulfilled'
+    (r): r is PromiseFulfilledResult<RawDiscoveryItem[]> => r.status === 'fulfilled'
   );
   if (fulfilled.length === 0) {
     const firstErr = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected');
-    throw new Error(firstErr?.reason instanceof Error ? firstErr.reason.message : 'All Exa discovery searches failed.');
+    throw new Error(firstErr?.reason instanceof Error ? firstErr.reason.message : 'All Deep Search discovery queries failed.');
   }
 
   const today = new Date().toISOString().slice(0, 10);
@@ -1475,16 +1688,45 @@ function inferCompanyNameFromExaResult(r: ExaDiscoveryResult): { name: string; d
       seg.length >= 3 &&
       seg.length <= 38 &&
       seg.split(/\s+/).length <= 5 &&
+      !isNonLatinDominant(seg) &&
+      !isLikelyArticleHeadline(seg) &&
+      !NON_COMPANY_NAME_PATTERN.test(seg) &&
       !GENERIC_PAGE_TITLE_PATTERN.test(seg) &&
       !/\b(is here|in middle east|report \d{4}|how to|what is|why )\b/i.test(seg);
 
     // Prefer trailing brand segment if page title has "Article / Page | Company Name"
-    const name = isCleanOrgSegment(tail)
+    let name = isCleanOrgSegment(tail)
       ? tail
       : isCleanOrgSegment(head)
         ? head
-        : prettyHost;
-    if (!name || name.length < 3 || GENERIC_PAGE_TITLE_PATTERN.test(name)) return null;
+        : segments.find((seg) => isCleanOrgSegment(seg)) || prettyHost;
+
+    // Handle non-Latin/Arabic page titles cleanly (e.g. km.qa / kahramaa.qa):
+    // never return a truncated "...سسة" fragment; prefer clean English brand or domain root
+    if (!name || isNonLatinDominant(name) || /\.{2,}|…/.test(name)) {
+      if (prettyHost && prettyHost.length >= 3) {
+        name = prettyHost;
+      } else {
+        const englishBrandMatch = /\b([A-Z][A-Za-z0-9&]{2,}(?:\s+[A-Z][A-Za-z0-9&]{2,}){0,2})\b/.exec(
+          `${r.title} ${r.snippet}`
+        );
+        const extractedEnglish = englishBrandMatch?.[1]?.trim() || '';
+        if (extractedEnglish && isCleanOrgSegment(extractedEnglish)) {
+          name = extractedEnglish;
+        } else {
+          return null;
+        }
+      }
+    }
+
+    if (
+      !name ||
+      name.length < 3 ||
+      GENERIC_PAGE_TITLE_PATTERN.test(name) ||
+      isLikelyArticleHeadline(name)
+    ) {
+      return null;
+    }
     return { name, domain: r.hostname };
   }
 
@@ -1497,7 +1739,9 @@ function inferCompanyNameFromExaResult(r: ExaDiscoveryResult): { name: string; d
     if (
       candidateName.length >= 3 &&
       candidateName.length <= 48 &&
-      !GENERIC_PAGE_TITLE_PATTERN.test(candidateName)
+      !GENERIC_PAGE_TITLE_PATTERN.test(candidateName) &&
+      !NON_COMPANY_NAME_PATTERN.test(candidateName) &&
+      !isLikelyArticleHeadline(candidateName)
     ) {
       return { name: candidateName, domain: cleanHostname('', candidateName) };
     }
@@ -1512,8 +1756,9 @@ function extractExaOnlyAccounts(
   excludeNames = new Set<string>(),
   excludeDomains = new Set<string>()
 ): DiscoveredAccountOutput[] {
+  const icpIndustries = toStringList(sp.icpIndustries);
   const defaultRegion = toStringList(sp.icpRegions)[0] || 'UAE / GCC';
-  const defaultIndustry = toStringList(sp.icpIndustries)[0] || 'Enterprise';
+  const defaultIndustry = icpIndustries[0] || 'Enterprise';
   const defaultPersona = toStringList(sp.icpRoles)[0] || 'Chief Information Officer';
   const servicesLabel =
     String(sp.servicesProvided || sp.productSpec || 'your core services').trim().slice(0, 100);
@@ -1533,6 +1778,8 @@ function extractExaOnlyAccounts(
 
   for (let i = 0; i < ordered.length && accounts.length < count; i += 1) {
     const r = ordered[i];
+    if (isVendorOrConsultancyMarketingPage(r, icpIndustries)) continue;
+
     const inferred = inferCompanyNameFromExaResult(r);
     if (!inferred) continue;
 
@@ -1541,7 +1788,7 @@ function extractExaOnlyAccounts(
     if (
       (sellerNameLower && normName.includes(sellerNameLower)) ||
       (sellerDomain && normDomain === sellerDomain) ||
-      isNonCompanyEntity(inferred.name, inferred.domain) ||
+      isNonCompanyEntity(inferred.name, inferred.domain, icpIndustries) ||
       isCompetitorOrSeller(inferred.name, inferred.domain, exclusions) ||
       seenNames.has(normName) ||
       seenDomains.has(normDomain)
@@ -1568,7 +1815,7 @@ function extractExaOnlyAccounts(
         ? 'Approach now: tender open'
         : 'Approach now: sit alongside',
       actByLine: safeActBy,
-      whyTheyFit: `Matched via Exa.ai public result ("${r.title.slice(0, 80)}") indicating active initiatives aligned with ${servicesLabel}.`,
+      whyTheyFit: `Matched via live public web source ("${r.title.slice(0, 80)}") indicating active initiatives aligned with ${servicesLabel}.`,
       installedBase: [],
       sourceUrls: [r.url],
       signals: [signal],
@@ -1651,9 +1898,9 @@ function deterministicFallbackAccountsFromSellerProfile(
     const previewSignal: PublicSignal = {
       id: `fallback-disc-${Date.now()}-${idx}`,
       title: `Preview ICP fit hypothesis for ${name} (${industry}, ${region})`,
-      summary: `Sample preview account generated for ${sellerName}. Connect Exa.ai + Gemini API keys to replace with live public-web discovery.`,
+      summary: `Sample preview account generated for ${sellerName}. Connect Deep Search + AI Analysis keys to replace with live public-web discovery.`,
       label: validateClaimLabel('Hypothesis', '', 'Industry data'),
-      sourceName: 'WhyLine ICP Preview (Connect Exa.ai for live evidence)',
+      sourceName: 'WhyLine ICP Preview (Connect Deep Search for live evidence)',
       sourceType: 'Industry data',
       sourceUrl: '',
       publishedDate: today,
@@ -1670,7 +1917,7 @@ function deterministicFallbackAccountsFromSellerProfile(
       meetingPersona: persona,
       timingVerdict: tpl.verdict,
       actByLine: tpl.urgency,
-      whyTheyFit: `Sample ${industry} target in ${region} aligned with ${sellerName}'s offering (${fitFocus}). Connect Exa.ai + Gemini to fetch real public-web signals.`,
+      whyTheyFit: `Sample ${industry} target in ${region} aligned with ${sellerName}'s offering (${fitFocus}). Connect Deep Search + AI Analysis to fetch real public web sources.`,
       installedBase: [],
       sourceUrls: [],
       signals: [previewSignal],
@@ -1699,7 +1946,7 @@ export async function handleDiscoverAccounts(ctx: RouteContext): Promise<RouteRe
         groundingDisabled: true,
         exaResultsAnalyzed: 0,
         queriesUsed: [],
-        note: 'Add both your Gemini API key and Exa.ai API key in APIs to run live 10-company discovery.',
+        note: 'Connect your Deep Search and AI Analysis Engine keys in APIs to run live 10-company discovery.',
         accounts: deterministicFallbackAccountsFromSellerProfile(sellerProfile, count),
       },
     };
@@ -1722,7 +1969,7 @@ export async function handleDiscoverAccounts(ctx: RouteContext): Promise<RouteRe
           groundingDisabled: true,
           exaResultsAnalyzed: uniqueExaResults.length,
           queriesUsed: defaultQueries,
-          note: 'Add your Gemini API key for AI company selection & brief synthesis.',
+          note: 'Add your AI Analysis Engine key for intelligent company selection & brief synthesis.',
           accounts,
         },
       };
@@ -1734,7 +1981,7 @@ export async function handleDiscoverAccounts(ctx: RouteContext): Promise<RouteRe
           groundingDisabled: true,
           exaResultsAnalyzed: 0,
           queriesUsed: defaultQueries,
-          note: `Exa.ai discovery error (${err instanceof Error ? err.message : 'failed'}) — returned tailored preview accounts.`,
+          note: `Deep Search discovery error (${err instanceof Error ? err.message : 'failed'}) — returned tailored preview accounts.`,
           accounts: deterministicFallbackAccountsFromSellerProfile(sellerProfile, count),
         },
       };
@@ -1752,10 +1999,11 @@ export async function handleDiscoverAccounts(ctx: RouteContext): Promise<RouteRe
 ${ZERO_GROUNDING_INSTRUCTION}
 Craft exactly 3 concise, high-signal Exa.ai web search queries to discover REAL OPERATING END-BUYER COMPANIES (potential clients) in the seller's ICP regions and industries that would BUY the seller's offering.
 STRICT RULES:
-1. Target actual enterprise BUYERS in the ICP verticals (e.g. banks, energy companies, telecom operators, airlines, logistics groups, hospitals, insurers, retailers) launching expansions, AI/cloud/digital programs, tenders, or RFPs.
-2. NEVER write queries that pull in rival software/service vendors, direct competitors (${declaredCompetitors.join(', ') || 'same-category vendors'}), product comparison pages, analyst reports, software directories, or generic blog listicles.
-3. Keep each query concise (under 140 characters).
-4. Return strictly valid JSON: { "queries": ["query 1", "query 2", "query 3"] }.`,
+1. Queries 1 and 2 run against Exa's native company-profile index (category: "company"). Write them as clean natural-language company profile descriptions (e.g. "Leading banking and energy enterprise company headquartered in UAE and Saudi Arabia deploying cloud and AI modernization") — NOT boolean article/blog queries.
+2. Query 3 runs as a general web/news search (type: "auto") to capture timely enterprise buyer news, RFPs, tenders, or active transformation programs in the ICP verticals.
+3. Target actual operating end-buyer enterprises (e.g. banks, energy companies, telecom operators, airlines, logistics groups, hospitals, insurers, retailers). NEVER write queries that pull in rival software/AI vendors, IT consultancies, direct competitors (${declaredCompetitors.join(', ') || 'same-category vendors'}), news publications, product comparison pages, analyst reports, software directories, or generic blog listicles.
+4. Keep each query concise (under 140 characters).
+5. Return strictly valid JSON: { "queries": ["query 1", "query 2", "query 3"] }.`,
       userPrompt: `Seller Profile (the company SEEKING CLIENTS):
 ${JSON.stringify(
   {
@@ -1808,7 +2056,7 @@ Return JSON with 3 concise Exa.ai search queries targeting real enterprise buyer
         groundingDisabled: true,
         exaResultsAnalyzed: 0,
         queriesUsed,
-        note: `Exa.ai search error (${err instanceof Error ? err.message : 'failed'}) — returned tailored preview accounts.`,
+        note: `Deep Search error (${err instanceof Error ? err.message : 'failed'}) — returned tailored preview accounts.`,
         accounts: deterministicFallbackAccountsFromSellerProfile(sellerProfile, count),
       },
     };
@@ -1822,7 +2070,7 @@ Return JSON with 3 concise Exa.ai search queries targeting real enterprise buyer
         groundingDisabled: true,
         exaResultsAnalyzed: 0,
         queriesUsed,
-        note: 'Exa.ai returned 0 matching public results for these queries. Try broadening your services or ICP regions.',
+        note: 'Deep Search returned 0 matching public web sources for these queries. Try broadening your services or ICP regions.',
         accounts: [],
       },
     };
@@ -1836,16 +2084,17 @@ Return JSON with 3 concise Exa.ai search queries targeting real enterprise buyer
       systemPrompt: `You are WhyLine's Target Account Discovery engine for "${sellerCompanyName || 'the Seller'}", which is actively SEEKING ENTERPRISE CLIENTS (BUYERS).
 ${ZERO_GROUNDING_INSTRUCTION}
 NON-NEGOTIABLE SELECTION RULES:
-1. ACTUAL OPERATING COMPANIES ONLY: Every selected account MUST be a real, legally operating commercial enterprise (e.g. a real bank, airline, energy company, telco, insurer, logistics group, hospital, or conglomerate) with its own real corporate domain — strictly evidenced in the provided Exa.ai results. NEVER select news outlets, media publishers, PR wires, research/analyst firms, conferences/events (e.g. GITEX, LEAP), software directories (G2, Capterra, Crunchbase), blogs, countries/regions, or generic topics as accounts.
+1. ACTUAL OPERATING COMPANIES ONLY: Every selected account MUST be a real, legally operating commercial enterprise (e.g. a real bank, airline, energy company, telco, insurer, logistics group, hospital, or conglomerate) with its own real corporate domain — strictly evidenced in the provided Exa.ai results. NEVER select news outlets, media publishers, PR wires, article headlines, consultancies/IT-outsourcing firms, research/analyst firms, conferences/events (e.g. GITEX, LEAP), software directories (G2, Capterra, Crunchbase), blogs, countries/regions, or generic topics as accounts.
 2. PROSPECTIVE CLIENTS ONLY — ZERO DIRECT COMPETITORS OR SAME-CATEGORY VENDORS: "${sellerCompanyName || 'The Seller'}" is looking for BUYERS to sell to, NOT rivals. NEVER select:
    - The seller itself ("${sellerCompanyName || 'Seller'}" / "${sellerDomain || 'N/A'}") or its subsidiaries.
    - ANY declared competitor: ${declaredCompetitors.length > 0 ? declaredCompetitors.join(', ') : '(check seller offering below)'}.
-   - ANY other direct or adjacent competing vendor that builds or sells a competing product/platform in the same category (for example, if Snowflake is seeking clients, NEVER select Databricks, Cloudera, Teradata, Microsoft Fabric, Oracle, Google BigQuery, Amazon Redshift, Starburst, ClickHouse, Confluent, or other data-cloud/lakehouse vendors — ONLY select end-user enterprise buyers!).
+   - ANY other direct or adjacent competing vendor, AI/ML/analytics software vendor, or data/IT consultancy that builds or sells a competing product/service in the same category (for example, if Snowflake is seeking clients, NEVER select Databricks, Cloudera, Teradata, Microsoft Fabric, Oracle, Google BigQuery, Amazon Redshift, DataRobot, H2O.ai, C3.ai, Evalueserve, Decision Inc, Bilytica, Infosys, Wipro, TCS, Cognizant, EPAM, or other data/AI vendors or consultancies — ONLY select end-user enterprise buyers!).
 3. VERBATIM EVIDENCE ONLY: Every item's "sourceUrls" array MUST contain ONLY exact verbatim URLs copied from the provided Exa.ai results list that directly evidence that buyer company.
 4. "installedBase" MUST list ONLY tools/platforms/systems explicitly mentioned in those Exa.ai results — return [] if none are mentioned.
 5. BEHAVIOUR 12: Never mention breaches, fines, layoffs, sanctions, or lawsuits in "actByLine".
 6. "timingVerdict" MUST be one of: "Approach now: sit alongside", "Approach now: replace", "Approach now: tender open", "Watch".
-7. Output strictly valid JSON matching the requested schema.`,
+7. CLEAN COPY: Never mention "Exa", "Exa.ai", "Gemini", or "LLM" in any generated JSON text field (like actByLine or whyTheyFit); refer to "public web sources" or "public filings/updates".
+8. Output strictly valid JSON matching the requested schema.`,
       userPrompt: `SELLER OFFERING & ICP (the company SEEKING CLIENTS):
 ${JSON.stringify(
   {
@@ -1900,8 +2149,9 @@ Return exactly ${count} distinct real operating target companies (or as many dis
     const sellerNameLower = sellerCompanyName.toLowerCase();
     const seenNames = new Set<string>();
     const seenDomains = new Set<string>();
+    const icpIndustries = toStringList(sellerProfile.icpIndustries);
     const defaultRegion = toStringList(sellerProfile.icpRegions)[0] || 'UAE / GCC';
-    const defaultIndustry = toStringList(sellerProfile.icpIndustries)[0] || 'Enterprise';
+    const defaultIndustry = icpIndustries[0] || 'Enterprise';
     const defaultPersona = toStringList(sellerProfile.icpRoles)[0] || 'Chief Information Officer';
     const servicesSummary = combineSellerServices(sellerProfile).slice(0, 110) || 'your services';
 
@@ -1920,7 +2170,7 @@ Return exactly ${count} distinct real operating target companies (or as many dis
       const domain = cleanHostname(String(obj.domain || ''), name);
       if (
         isExcludedDiscoveryDomain(domain, sellerDomain, competitorExclusions.domains) ||
-        isNonCompanyEntity(name, domain) ||
+        isNonCompanyEntity(name, domain, icpIndustries) ||
         isCompetitorOrSeller(name, domain, competitorExclusions) ||
         seenNames.has(normName) ||
         seenDomains.has(domain)
@@ -2010,7 +2260,7 @@ Return exactly ${count} distinct real operating target companies (or as many dis
         exaResultsAnalyzed: uniqueExaResults.length,
         queriesUsed,
         accounts: validatedAccounts,
-        note: `Discovered ${validatedAccounts.length} Exa-grounded target companies from ${uniqueExaResults.length} public results via ${creds.llmProvider.toUpperCase()} (Gemini grounding strictly OFF).`,
+        note: `Discovered ${validatedAccounts.length} verified target companies from ${uniqueExaResults.length} public web sources via WhyLine Deep Analysis.`,
       },
     };
   } catch (err) {
@@ -2024,7 +2274,7 @@ Return exactly ${count} distinct real operating target companies (or as many dis
         exaResultsAnalyzed: uniqueExaResults.length,
         queriesUsed,
         accounts: exaOnlyAccounts,
-        note: `LLM selection error (${err instanceof Error ? err.message : 'failed'}) — extracted ${exaOnlyAccounts.length} accounts directly from Exa.ai results.`,
+        note: `AI Analysis Engine selection warning (${err instanceof Error ? err.message : 'failed'}) — extracted ${exaOnlyAccounts.length} accounts directly from Live Deep Search results.`,
       },
     };
   }
@@ -2318,7 +2568,7 @@ function buildDeterministicBrief(
     })),
     proofPoint: {
       template: `[Similar ${industry} customer you helped] was modernising [core platform] and struggled with ==[specific bottleneck]==. With ${sellerName}, they moved [target workflow] into a clean standard layer, ==cut manual effort by [X%]==, and went live in ==[N weeks]==.`,
-      permissionNote: `No verified public ${sellerName} case study for an identical ${region} ${industry} peer was found in Exa results, so this brief does not invent one. Use a customer name only with permission.`,
+      permissionNote: `No verified public ${sellerName} case study for an identical ${region} ${industry} peer was found in public web sources, so this brief does not invent one. Use a customer name only with permission.`,
       label: 'Seller says' as ClaimLabel,
     },
     objections: [
@@ -2409,7 +2659,7 @@ function buildDeterministicBrief(
       },
       {
         question: '2. How healthy is it?',
-        answer: `Run live ==Exa Deep Search== to pull latest annual/half-year revenue, operating profit, and margin gap from primary filings.`,
+        answer: `Run ==Live Deep Search== to pull latest annual/half-year revenue, operating profit, and margin gap from primary filings.`,
         implication: 'Efficiency and margin-expansion mandates are what get operational programmes funded.',
         label: 'Gap' as ClaimLabel,
       },
@@ -2723,7 +2973,7 @@ function buildDeterministicBrief(
           }),
           makeClaim({
             id: 'c5-2',
-            text: `Exact margin gap, IT capex envelope, and ERP/core renewal window require ==live Exa Deep Search== or buyer verification.`,
+            text: `Exact margin gap, IT capex envelope, and ERP/core renewal window require ==Live Deep Search== or buyer verification.`,
             label: 'Gap',
           }),
         ],
@@ -2834,8 +3084,8 @@ export async function handleGenerateBrief(ctx: RouteContext): Promise<RouteResul
     liveSignals = preFetchedSignals;
     exaResearchMode = preFetchedMode || 'deep';
     exaSynthesizedOverview = preFetchedOverview;
-    exaNote = `Using ${liveSignals.length} Stage-1 Exa.ai ${
-      exaResearchMode === 'deep' ? 'Deep Search' : exaResearchMode === 'deep-lite' ? 'Deep-Lite' : 'public'
+    exaNote = `Using ${liveSignals.length} Stage-1 ${
+      exaResearchMode === 'deep' ? 'Deep Search' : exaResearchMode === 'deep-lite' ? 'Deep-Lite Search' : 'public web'
     } sources (2-stage pipeline · Behaviour 13 enforced).`;
   } else if (creds.exaKey) {
     try {
@@ -2854,7 +3104,7 @@ export async function handleGenerateBrief(ctx: RouteContext): Promise<RouteResul
       liveSignals = exaRes.signals;
       exaResearchMode = exaRes.researchMode;
       exaSynthesizedOverview = exaRes.synthesizedOverview || '';
-      exaNote = `Fetched ${liveSignals.length} dated public primary sources via Exa.ai ${
+      exaNote = `Fetched ${liveSignals.length} dated public primary sources via Live ${
         exaResearchMode === 'deep'
           ? 'Deep Search'
           : exaResearchMode === 'deep-lite'
@@ -2862,7 +3112,7 @@ export async function handleGenerateBrief(ctx: RouteContext): Promise<RouteResul
             : 'Multi-Facet Search'
       } (social & contact directories excluded per Behaviour 13).`;
     } catch (err) {
-      exaNote = `Exa fetch warning: ${err instanceof Error ? err.message : 'failed'}. Used existing public signals.`;
+      exaNote = `Deep Search fetch warning: ${err instanceof Error ? err.message : 'failed'}. Used existing public web sources.`;
     }
   }
 
@@ -2938,8 +3188,8 @@ export async function handleGenerateBrief(ctx: RouteContext): Promise<RouteResul
         brief: { ...fallbackBrief, sourcesDirectory: publicSourcesDirectory },
         note:
           liveSignals.length > 0
-            ? `${exaNote} No LLM key configured — assembled structured executive brief deterministically (E5 validated, grounding OFF).`
-            : 'No LLM or Exa API key configured — generated deterministic Brief v12 baseline (E5 validated, grounding OFF). Add API keys in Connections for live Exa Deep Search synthesis.',
+            ? `${exaNote} No AI Analysis Engine key configured — assembled structured executive brief deterministically (E5 validated).`
+            : 'No AI Analysis Engine or Deep Search key configured — generated deterministic Brief v12 baseline (E5 validated). Add API keys in Connections for Live Deep Search synthesis.',
       },
     };
   }
@@ -2977,7 +3227,8 @@ EDITORIAL STANDARD & CRAFT (THIS BRIEF IS OUR FLAGSHIP PRODUCT):
 9. BEHAVIOUR 13 (PUBLIC PRIMARY SOURCES ONLY): Never cite LinkedIn scrapers, Lusha, Apollo, or ZoomInfo.
 10. E2 REP CONTEXT OVERRIDE: If account.repIntake.repKnownContext is provided, treat it as "Known" (Rep context) and let it override conflicting web results. Respect account.repIntake.avoidTopics in doNotRaise & doNots.
 11. BUYER-VS-COMPETITOR CLARITY: "${companyName}" is a real operating PROSPECTIVE CLIENT that "${sellerProfile.companyName || 'the Seller'}" is seeking to win. If any direct competitor of "${sellerProfile.companyName || 'the Seller'}" (${Array.isArray(sellerProfile.competitors) && sellerProfile.competitors.length > 0 ? sellerProfile.competitors.join(', ') : 'incumbent vendors'}) appears in the Exa sources, treat it STRICTLY as an incumbent tool inside "${companyName}"'s tech estate (Section 05/06) or a competitive alternative (Section 07) — NEVER treat a competitor as the target buyer itself.
-12. Output strictly valid JSON matching the exact requested schema.`;
+12. CLEAN COPY: NEVER mention "Exa", "Exa.ai", "Gemini", or "LLM" anywhere inside the generated JSON text values — always refer to "public web sources" or "public sources".
+13. Output strictly valid JSON matching the exact requested schema.`;
 
   const userPrompt = `Synthesize WhyLine's flagship Executive Pre-Call Brief JSON for "${companyName}" using ONLY the numbered Exa.ai Deep Search sources and seller profile below.
 
@@ -3918,17 +4169,17 @@ STRICT DEPTH TARGETS (delivering a rich, scannable ~5–6 page executive brief a
         exaResearchMode,
         signals: mergedSignals,
         brief,
-        note: `Synthesized flagship Executive Brief via ${creds.llmProvider.toUpperCase()}${
+        note: `Synthesized flagship Executive Brief via WhyLine Deep Analysis${
           liveSignals.length > 0
-            ? ` + ${liveSignals.length} Exa ${
+            ? ` + ${liveSignals.length} ${
                 exaResearchMode === 'deep'
                   ? 'Deep Search'
                   : exaResearchMode === 'deep-lite'
-                    ? 'Deep-Lite'
-                    : 'public'
+                    ? 'Deep-Lite Search'
+                    : 'public web'
               } sources`
             : ''
-        } (2-stage pipeline · Gemini grounding OFF · Inline [1..${publicSourcesDirectory.length}] citations & E5 enforced).`,
+        } (2-stage pipeline · Verified public web sources · Inline [1..${publicSourcesDirectory.length}] citations & E5 enforced).`,
       },
     };
   } catch (err) {
@@ -3941,7 +4192,7 @@ STRICT DEPTH TARGETS (delivering a rich, scannable ~5–6 page executive brief a
         exaResearchMode,
         signals: mergedSignals,
         brief: { ...fallbackBrief, sourcesDirectory: publicSourcesDirectory },
-        note: `LLM synthesis error (${err instanceof Error ? err.message : 'error'}) — fell back to deterministic Executive Brief (grounding OFF).`,
+        note: `Deep Analysis synthesis error (${err instanceof Error ? err.message : 'error'}) — fell back to deterministic Executive Brief.`,
       },
     };
   }
@@ -4058,7 +4309,7 @@ async function transcribeAudio(
     return {
       transcript: text.trim(),
       languageDetected: /[\u0600-\u06FF]/.test(text) ? 'Gulf Arabic + English (Mixed)' : 'English',
-      providerUsed: 'Gemini Audio',
+      providerUsed: 'WhyLine Audio Analysis',
     };
   }
 
@@ -4159,7 +4410,7 @@ export async function handleTranscribeDebrief(ctx: RouteContext): Promise<RouteR
           ? 'Handwritten Notes (AR/EN Mixed)'
           : 'Handwritten Notes (English)';
         usedLiveCapture = true;
-        notes.push(`Extracted handwriting via ${creds.llmProvider.toUpperCase()} Vision`);
+        notes.push('Extracted handwriting via WhyLine Vision Analysis');
       } catch (err) {
         notes.push(`Photo OCR error: ${err instanceof Error ? err.message : 'failed'}`);
       }
@@ -4224,7 +4475,7 @@ Return JSON with this exact schema:
       const toList = (v: unknown): string[] =>
         Array.isArray(v) ? v.map((s) => String(s).trim()).filter(Boolean) : [];
 
-      notes.push(`Structured debrief extracted via ${creds.llmProvider.toUpperCase()}`);
+      notes.push('Structured debrief extracted via WhyLine Deep Analysis');
 
       return {
         status: 200,
@@ -4457,7 +4708,7 @@ Return JSON:
           points: finalPoints,
           nativeSpeakerReviewed: false,
         },
-        note: `Generated bilingual EN/AR recap + independent Spec 09 Arabic→English back-translation via ${creds.llmProvider.toUpperCase()} (2-pass verification).`,
+        note: 'Generated bilingual EN/AR recap + independent Spec 09 Arabic→English back-translation via WhyLine Deep Analysis (2-pass verification).',
       },
     };
   } catch (err) {
@@ -4663,7 +4914,7 @@ Return JSON:
       data: {
         mode: 'live',
         parsedPoints: normalized,
-        note: `Parsed buyer reply via ${creds.llmProvider.toUpperCase()}${
+        note: `Parsed buyer reply via WhyLine Deep Analysis${
           screenshotBase64 ? ' Vision' : ''
         } (Behaviour 6 & existing-status preservation enforced).`,
       },

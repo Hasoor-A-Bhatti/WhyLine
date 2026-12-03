@@ -178,13 +178,13 @@ export function SdrWorkspace({
         ...prev,
         [selectedAccount.id]:
           res.mode === 'live_exa'
-            ? `Found ${res.prospects.length} public executive profiles via Exa (outreach contacts only — never added to briefs).`
-            : `Loaded ${res.prospects.length} decision-maker candidates (add an Exa key in APIs for live people search).`,
+            ? `Found ${res.prospects.length} public executive profiles via People Discovery (outreach contacts only — never added to briefs).`
+            : `Loaded ${res.prospects.length} decision-maker candidates (connect Deep Search in APIs for live people discovery).`,
       }));
     } catch (err) {
       setFinderStatusByAccount((prev) => ({
         ...prev,
-        [selectedAccount.id]: err instanceof Error ? err.message : 'Exa People Finder error.',
+        [selectedAccount.id]: err instanceof Error ? err.message : 'People Discovery error.',
       }));
     } finally {
       setFindingPeople(false);
@@ -960,7 +960,7 @@ export function SdrWorkspace({
                     ) : (
                       <Sparkles className="h-3 w-3 text-[#E6CA8A]" />
                     )}
-                    {exaApiKey ? 'Find via Exa' : 'Find people'}
+                    {exaApiKey ? 'Find via Deep Search' : 'Find people'}
                   </button>
                 </div>
 
@@ -981,7 +981,7 @@ export function SdrWorkspace({
                     <div className="glass-inset rounded-xl p-3.5 text-xs text-[#5C5750]">
                       <div className="font-bold text-[#111114]">{selectedAccount.meetingPersona}</div>
                       <p className="mt-0.5 text-[11px] text-[#5C5750]">
-                        No contacts loaded yet. Click <strong>Find people</strong> to search public profiles via Exa.
+                        No contacts loaded yet. Click <strong>{exaApiKey ? 'Find via Deep Search' : 'Find people'}</strong> to search public executive profiles.
                       </p>
                     </div>
                   ) : (

@@ -707,7 +707,7 @@ export function App() {
                 ? 'border-[#14533C]/25 bg-[#EAF4EF]/85 text-[#14533C] shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] hover:bg-[#DCEEE5]/90'
                 : 'border-[#C9A45C]/40 bg-[#FBF5E8]/85 text-[#7D5E22] shadow-[inset_0_1px_0_rgba(255,255,255,0.75)] hover:bg-[#F5E9CE]/90'
             }`}
-            title="Configure Live APIs (Exa, Gemini/Claude/OpenAI, STT, Enrichment)"
+            title="Configure Live APIs (Deep Search, Deep Analysis, Voice & Enrichment)"
           >
             {liveServicesCount > 0 ? (
               <span className="luxury-pulse h-2 w-2 shrink-0 rounded-full bg-[#14533C]" />
