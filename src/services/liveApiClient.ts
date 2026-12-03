@@ -144,6 +144,54 @@ function buildApiHeaders(cfg: ApiConnectionsConfig): Record<string, string> {
   return headers;
 }
 
+const API_DIAGNOSTICS_STORAGE_KEY = 'whyline_api_diagnostics_v1';
+
+export interface ApiDiagnosticEntry {
+  id: string;
+  endpoint: string;
+  message: string;
+  timestamp: string;
+}
+
+export function loadApiDiagnostics(): ApiDiagnosticEntry[] {
+  try {
+    const raw = localStorage.getItem(API_DIAGNOSTICS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as ApiDiagnosticEntry[];
+    return Array.isArray(parsed) ? parsed.slice(0, 8) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function recordApiDiagnostic(endpoint: string, message: string): void {
+  const clean = message.trim();
+  if (!clean) return;
+  try {
+    const existing = loadApiDiagnostics();
+    const next: ApiDiagnosticEntry[] = [
+      {
+        id: `diag-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        endpoint,
+        message: clean.slice(0, 260),
+        timestamp: new Date().toISOString(),
+      },
+      ...existing.filter((e) => e.message !== clean.slice(0, 260)),
+    ].slice(0, 6);
+    localStorage.setItem(API_DIAGNOSTICS_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function clearApiDiagnostics(): void {
+  try {
+    localStorage.removeItem(API_DIAGNOSTICS_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 async function postWhylineApi<T>(
   path: string,
   cfg: ApiConnectionsConfig,
@@ -157,10 +205,16 @@ async function postWhylineApi<T>(
 
   if (!res.ok) {
     const errText = await res.text().catch(() => res.statusText);
-    throw new Error(`WhyLine API ${path} (${res.status}): ${errText.slice(0, 180)}`);
+    const diagMsg = `API ${path} (${res.status}): ${errText.slice(0, 180)}`;
+    recordApiDiagnostic(path, diagMsg);
+    throw new Error('Unable to complete request right now. Please try again.');
   }
 
-  return (await res.json()) as T;
+  const data = (await res.json()) as T & { apiDiagnostic?: string };
+  if (data && typeof data.apiDiagnostic === 'string' && data.apiDiagnostic.trim()) {
+    recordApiDiagnostic(path, data.apiDiagnostic);
+  }
+  return data;
 }
 
 // ============================================================================

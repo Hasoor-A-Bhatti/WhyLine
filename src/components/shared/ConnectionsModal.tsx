@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   Eye,
   EyeOff,
   Mic,
@@ -8,9 +9,12 @@ import {
 } from 'lucide-react';
 import {
   ApiConnectionsConfig,
+  ApiDiagnosticEntry,
+  clearApiDiagnostics,
   countConnectedServices,
   hasLiveLlm,
   hasLiveStt,
+  loadApiDiagnostics,
 } from '../../services/liveApiClient';
 import { Behaviour13Badge, GlassModal } from './UiPrimitives';
 
@@ -78,10 +82,12 @@ function SecretInput({
 export function ConnectionsModal({ open, onClose, config, onSaveConfig }: ConnectionsModalProps) {
   const [tab, setTab] = useState<ConnectionsTab>('search_ai');
   const [draft, setDraft] = useState<ApiConnectionsConfig>(config);
+  const [diagnostics, setDiagnostics] = useState<ApiDiagnosticEntry[]>([]);
 
   useEffect(() => {
     if (open) {
       setDraft(config);
+      setDiagnostics(loadApiDiagnostics());
     }
   }, [open, config]);
 
@@ -164,6 +170,38 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
             );
           })}
         </div>
+
+        {/* Admin-Only API Quota / Provider Diagnostics (Hidden from client screens) */}
+        {diagnostics.length > 0 && (
+          <div className="rounded-xl border border-[#8A5634]/35 bg-[#FDF4EE]/95 px-3.5 py-2.5 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#6E3B1D]">
+                <AlertTriangle className="h-3.5 w-3.5 text-[#8A5634]" />
+                Recent API Diagnostics ({diagnostics.length})
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  clearApiDiagnostics();
+                  setDiagnostics([]);
+                }}
+                className="text-[10.5px] font-semibold text-[#8A5634] underline underline-offset-2 hover:text-[#111114] cursor-pointer"
+              >
+                Clear
+              </button>
+            </div>
+            <div className="max-h-24 space-y-1 overflow-y-auto pr-1">
+              {diagnostics.slice(0, 3).map((d) => (
+                <div key={d.id} className="text-[11px] leading-snug text-[#6E3B1D]">
+                  <span className="font-mono text-[10px] font-semibold text-[#8A5634]">
+                    {d.endpoint}
+                  </span>{' '}
+                  — {d.message}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* 1-Line "What this unlocks" Note for the Active Tab */}
         <div className="glass-tint-violet flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-xs text-[#5C4415]">

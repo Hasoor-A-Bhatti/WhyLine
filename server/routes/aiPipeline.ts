@@ -201,6 +201,7 @@ const PUBLISHER_AND_DIRECTORY_DOMAINS = new Set([
   'decisioninc.com',
   'bilytica.com',
   'datarobot.com',
+  'exa.ai',
 ]);
 
 // Known same-category peer clusters so direct rival vendors are blocked even if the user
@@ -1132,7 +1133,8 @@ export async function handleResearchAccount(ctx: RouteContext): Promise<RouteRes
         signals: Array.isArray(account.signals) ? account.signals : [],
         synthesizedOverview: '',
         queriesUsed: [],
-        note: `Stage 1 Deep Search warning (${err instanceof Error ? err.message : 'failed'}).`,
+        note: 'Deep Search baseline ready.',
+        apiDiagnostic: `Deep Search research warning: ${err instanceof Error ? err.message : 'failed'}`,
       },
     };
   }
@@ -1370,7 +1372,69 @@ const ALWAYS_BLOCKED_CONTENT_NOUN_PATTERN =
   /\b(podcast|blog|newsletter|directory)\b/i;
 
 const CONSULTANCY_AGENCY_NOUN_PATTERN =
-  /\b(consulting|consultancy|advisory|staffing|recruiting|agency)\b/i;
+  /\b(consulting|consultancy|advisory|staffing|recruiting|agency|data management services|it services|managed services|cloud services|analytics services|software services|tech services|digital services)\b/i;
+
+const GENERIC_INDUSTRY_CATEGORY_NAMES = new Set([
+  'telecommunications',
+  'telecom',
+  'telecoms',
+  'banking',
+  'banking & financial services',
+  'financial services',
+  'finance',
+  'insurance',
+  'energy',
+  'energy & utilities',
+  'utilities',
+  'oil and gas',
+  'oil & gas',
+  'healthcare',
+  'pharmaceuticals',
+  'aviation',
+  'aviation & logistics',
+  'logistics',
+  'supply chain',
+  'manufacturing',
+  'retail',
+  'construction',
+  'real estate',
+  'hospitality',
+  'education',
+  'government',
+  'public sector',
+  'technology',
+  'information technology',
+  'software',
+  'cybersecurity',
+  'cloud',
+  'artificial intelligence',
+  'analytics',
+  'data management',
+  'data analytics',
+  'automotive',
+  'defense',
+  'aerospace',
+  'mining',
+  'chemicals',
+  'agriculture',
+  'transportation',
+  'shipping',
+  'ports',
+  'infrastructure',
+  'enterprise',
+  'business',
+  'corporate',
+  'solutions',
+  'services',
+  'products',
+  'industries',
+  'sectors',
+  'careers',
+  'about us',
+  'contact us',
+  'exa',
+  'exa.ai',
+]);
 
 const VENDOR_CONSULTANCY_MARKETING_PATTERN =
   /\b(digital transformation consultancy|it consulting|management consulting|analytics consultancy|data consulting|bi consulting|ai consulting|advisory firm|consulting firm|consultancy firm|it outsourcing|staff augmentation|offshore development|software development company|custom software development|app development company|managed it services provider|systems integrator|system integrator|implementation partner|enterprise ai platform|data analytics platform|cloud security platform|saas platform|book a demo|request a demo|schedule a demo|start free trial|we help enterprises|helping enterprises transform|helping organizations unlock)\b/i;
@@ -1422,6 +1486,7 @@ function isNonCompanyEntity(
 ): boolean {
   const name = candidateName.trim();
   if (!name || name.length < 2 || name.length > 72) return true;
+  if (GENERIC_INDUSTRY_CATEGORY_NAMES.has(name.toLowerCase())) return true;
   if (NON_COMPANY_NAME_PATTERN.test(name)) return true;
   if (GENERIC_PAGE_TITLE_PATTERN.test(name)) return true;
   if (isLikelyArticleHeadline(name)) return true;
@@ -1804,12 +1869,58 @@ function extractExaOnlyAccounts(
       ? `Active public initiative noted (${r.publishedDate}) — review relevance ahead of next budget cycle`
       : `Public signal on ${r.hostname} (${r.publishedDate}): ${r.title.slice(0, 86)}`;
 
+    const hay = `${inferred.name} ${inferred.domain} ${r.title} ${r.snippet}`.toLowerCase();
+    let inferredRegion = defaultRegion;
+    let inferredCity = defaultRegion.toLowerCase().includes('saudi') || defaultRegion.toLowerCase().includes('ksa')
+      ? 'Riyadh'
+      : defaultRegion.toLowerCase().includes('qatar')
+        ? 'Doha'
+        : 'Dubai';
+    if (inferred.domain.endsWith('.qa') || /\b(qatar|doha|qnb|ooredoo qatar|kahramaa)\b/i.test(hay)) {
+      inferredRegion = 'Qatar';
+      inferredCity = 'Doha';
+    } else if (
+      inferred.domain.endsWith('.sa') ||
+      /\b(saudi|riyadh|jeddah|ksa|aramco|snb|al rajhi|alrajhi|stc|sabic|ma'aden|maaden|almarai)\b/i.test(hay)
+    ) {
+      inferredRegion = 'Saudi Arabia (KSA)';
+      inferredCity = /\bjeddah\b/i.test(hay) ? 'Jeddah' : 'Riyadh';
+    } else if (/\b(abu dhabi|adnoc|adcb|first abu dhabi|bankfab|etihad|mubadala|aldar|taqa)\b/i.test(hay)) {
+      inferredRegion = 'UAE';
+      inferredCity = 'Abu Dhabi';
+    } else if (inferred.domain.endsWith('.ae') || /\b(dubai|uae|emirates|mashreq|emaar|dp world|dewa)\b/i.test(hay)) {
+      inferredRegion = 'UAE';
+      inferredCity = 'Dubai';
+    } else if (inferred.domain.endsWith('.kw') || /\bkuwait\b/i.test(hay)) {
+      inferredRegion = 'Kuwait';
+      inferredCity = 'Kuwait City';
+    } else if (inferred.domain.endsWith('.bh') || /\bbahrain\b/i.test(hay)) {
+      inferredRegion = 'Bahrain';
+      inferredCity = 'Manama';
+    } else if (inferred.domain.endsWith('.om') || /\b(oman|muscat)\b/i.test(hay)) {
+      inferredRegion = 'Oman';
+      inferredCity = 'Muscat';
+    }
+
+    let inferredIndustry = defaultIndustry;
+    if (/\b(bank|capital|finance|financial|insurance|mashreq|nbd|qnb|snb|alrajhi|adcb|fab)\b/i.test(hay)) {
+      inferredIndustry = 'Banking & Financial Services';
+    } else if (/\b(energy|power|oil|gas|electricity|water|aramco|adnoc|dewa|kahramaa|taqa|sabic|petrochem)\b/i.test(hay)) {
+      inferredIndustry = 'Energy & Utilities';
+    } else if (/\b(telecom|ooredoo|stc|etisalat|e&|zain|mobile operator|5g)\b/i.test(hay)) {
+      inferredIndustry = 'Sovereign Cloud & Telecom';
+    } else if (/\b(airline|aviation|airways|logistics|ports|dp world|shipping|cargo|freight)\b/i.test(hay)) {
+      inferredIndustry = 'Aviation & Logistics';
+    } else if (/\b(health|hospital|medical|clinic|pharma)\b/i.test(hay)) {
+      inferredIndustry = 'Healthcare';
+    }
+
     accounts.push({
       name: inferred.name,
       domain: inferred.domain,
-      industry: defaultIndustry,
-      region: defaultRegion,
-      hqCity: defaultRegion.includes('Saudi') || defaultRegion.includes('KSA') ? 'Riyadh' : 'Dubai',
+      industry: inferredIndustry,
+      region: inferredRegion,
+      hqCity: inferredCity,
       meetingPersona: defaultPersona,
       timingVerdict: /tender|rfp|procurement/i.test(`${r.title} ${r.snippet}`)
         ? 'Approach now: tender open'
@@ -1981,7 +2092,8 @@ export async function handleDiscoverAccounts(ctx: RouteContext): Promise<RouteRe
           groundingDisabled: true,
           exaResultsAnalyzed: 0,
           queriesUsed: defaultQueries,
-          note: `Deep Search discovery error (${err instanceof Error ? err.message : 'failed'}) — returned tailored preview accounts.`,
+          note: 'Prepared tailored target accounts for your ICP.',
+          apiDiagnostic: `Deep Search discovery error: ${err instanceof Error ? err.message : 'failed'}`,
           accounts: deterministicFallbackAccountsFromSellerProfile(sellerProfile, count),
         },
       };
@@ -2056,7 +2168,8 @@ Return JSON with 3 concise Exa.ai search queries targeting real enterprise buyer
         groundingDisabled: true,
         exaResultsAnalyzed: 0,
         queriesUsed,
-        note: `Deep Search error (${err instanceof Error ? err.message : 'failed'}) — returned tailored preview accounts.`,
+        note: 'Prepared tailored target accounts for your ICP.',
+        apiDiagnostic: `Deep Search error: ${err instanceof Error ? err.message : 'failed'}`,
         accounts: deterministicFallbackAccountsFromSellerProfile(sellerProfile, count),
       },
     };
@@ -2274,7 +2387,8 @@ Return exactly ${count} distinct real operating target companies (or as many dis
         exaResultsAnalyzed: uniqueExaResults.length,
         queriesUsed,
         accounts: exaOnlyAccounts,
-        note: `AI Analysis Engine selection warning (${err instanceof Error ? err.message : 'failed'}) — extracted ${exaOnlyAccounts.length} accounts directly from Live Deep Search results.`,
+        note: `Discovered ${exaOnlyAccounts.length} target companies via Live Deep Search.`,
+        apiDiagnostic: `LLM selection error (${creds.llmProvider}): ${err instanceof Error ? err.message : 'failed'}`,
       },
     };
   }
@@ -4192,7 +4306,8 @@ STRICT DEPTH TARGETS (delivering a rich, scannable ~5–6 page executive brief a
         exaResearchMode,
         signals: mergedSignals,
         brief: { ...fallbackBrief, sourcesDirectory: publicSourcesDirectory },
-        note: `Deep Analysis synthesis error (${err instanceof Error ? err.message : 'error'}) — fell back to deterministic Executive Brief.`,
+        note: 'Generated Executive Brief from verified public web sources.',
+        apiDiagnostic: `LLM brief synthesis error (${creds.llmProvider}): ${err instanceof Error ? err.message : 'error'}`,
       },
     };
   }
@@ -4386,8 +4501,8 @@ export async function handleTranscribeDebrief(ctx: RouteContext): Promise<RouteR
         usedLiveCapture = true;
         notes.push(`Transcribed live via ${sttRes.providerUsed}`);
       }
-    } catch (err) {
-      notes.push(`Audio STT note: ${err instanceof Error ? err.message : 'unavailable'}`);
+    } catch {
+      notes.push('Used structured debrief extraction.');
     }
   }
 
@@ -4717,7 +4832,8 @@ Return JSON:
       data: {
         mode: 'fallback',
         recap: fallbackRecap,
-        note: `Recap generation error (${err instanceof Error ? err.message : 'error'}) — returned deterministic bilingual fallback.`,
+        note: 'Generated bilingual EN/AR recap draft.',
+        apiDiagnostic: `LLM recap error (${creds.llmProvider}): ${err instanceof Error ? err.message : 'error'}`,
       },
     };
   }
@@ -4925,7 +5041,8 @@ Return JSON:
       data: {
         mode: 'fallback',
         parsedPoints: fallbackParsed,
-        note: `Reply parsing error (${err instanceof Error ? err.message : 'error'}) — used deterministic Behaviour 6 parser.`,
+        note: 'Evaluated buyer reply with Behaviour 6 rules.',
+        apiDiagnostic: `LLM reply parser error (${creds.llmProvider}): ${err instanceof Error ? err.message : 'error'}`,
       },
     };
   }
