@@ -324,9 +324,29 @@ export function AeBriefStep({
     account.repIntake?.attendees ||
     brief.personaDoAndDoNot.personaTitle;
 
+  const isRoleTitleFallback = (() => {
+    const clean = (personDisplayName || '').trim().toLowerCase();
+    if (!clean) return true;
+    if (clean === (account.meetingPersona || '').trim().toLowerCase()) return true;
+    return /^(group\s+)?(chief\s+|c[ietfo]o\b|ciso\b|cdo\b|cio\b|cto\b|cfo\b|ceo\b|vp\b|svp\b|evp\b|vice\s+president\b|head\s+of\b|director\s+of\b|senior\s+|executive\s+|target\s+|unconfirmed\b|unknown\b)/i.test(
+      clean
+    );
+  })();
+
+  const personMatchType: 'confirmed' | 'suggested' | 'role_fallback' = isRoleTitleFallback
+    ? 'role_fallback'
+    : brief.personProfile?.matchType === 'suggested' ||
+        (!brief.personProfile?.matchType && !account.repIntake?.attendees?.trim())
+      ? 'suggested'
+      : 'confirmed';
+
   const personFirstName =
-    (brief.personProfile?.name || account.repIntake?.attendees || '').trim().split(/\s+/)[0] ||
-    account.meetingPersona;
+    personMatchType === 'role_fallback'
+      ? /^the\s+/i.test(personDisplayName)
+        ? personDisplayName
+        : `the ${personDisplayName}`
+      : (brief.personProfile?.name || account.repIntake?.attendees || '').trim().split(/\s+/)[0] ||
+        account.meetingPersona;
 
   const personRoleSubtitle =
     brief.personProfile?.roleSubtitle ||
@@ -1840,19 +1860,39 @@ export function AeBriefStep({
               {renderSectionHeader(
                 '03',
                 'The person you are meeting',
-                `Who ${personFirstName} is, where they have come from, and how they will likely want to be treated.`
+                personMatchType === 'role_fallback'
+                  ? `Target persona profile (${personDisplayName}) — no named individual was specified in Step 2 or confirmed in public sources.`
+                  : personMatchType === 'suggested'
+                    ? `Suggested contact from public sources — who ${personFirstName} is, where they have come from, and how they will likely want to be treated.`
+                    : `Who ${personFirstName} is, where they have come from, and how they will likely want to be treated.`
               )}
 
               {/* Identity Header Card (PDF Page 5: Monogram + Name + Role Subtitle + Summary + Title Discrepancy) */}
               <div className="print-avoid-break rounded-2xl border border-[#E5DEC9] bg-[#FAF8F4] p-5 flex items-start gap-4">
                 <div className="flex h-12 w-12 sm:h-14 sm:w-14 shrink-0 items-center justify-center rounded-full border border-[#C9A45C]/55 bg-[#111114] font-display text-base sm:text-lg font-bold text-[#E6CA8A] shadow-sm">
-                  {personMonogram}
+                  {personMatchType === 'role_fallback' ? (
+                    <Users className="h-5 w-5 sm:h-6 sm:w-6 text-[#E6CA8A]" />
+                  ) : (
+                    personMonogram
+                  )}
                 </div>
                 <div className="min-w-0 flex-1 space-y-2.5">
                   <div>
-                    <div className="font-display flex items-center gap-2 text-lg sm:text-xl font-bold text-[#111114]">
+                    <div className="font-display flex flex-wrap items-center gap-2 text-lg sm:text-xl font-bold text-[#111114]">
                       <span>{personDisplayName}</span>
-                      <UserCheck className="h-4 w-4 text-[#8A6520] shrink-0" />
+                      {personMatchType === 'confirmed' ? (
+                        <UserCheck className="h-4 w-4 text-[#8A6520] shrink-0" />
+                      ) : personMatchType === 'suggested' ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[#C9A45C]/45 bg-[#FBF5E8] px-2.5 py-0.5 font-sans text-[11px] font-semibold text-[#7A5716]">
+                          <Sparkles className="h-3 w-3 text-[#9A742B]" />
+                          Suggested contact · confirm attendee
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[#D8C59B] bg-[#FBF5E8] px-2.5 py-0.5 font-sans text-[11px] font-semibold text-[#7A5716]">
+                          <AlertCircle className="h-3 w-3 text-[#9A742B]" />
+                          Target role · name to confirm
+                        </span>
+                      )}
                     </div>
                     <div className="mt-0.5 text-[13px] font-medium text-[#6B5A3E]">
                       {personRoleSubtitle}

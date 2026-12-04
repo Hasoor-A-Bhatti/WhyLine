@@ -292,6 +292,8 @@ export interface BriefV12 {
   personProfile?: {
     /** Named individual in the meeting (e.g. "Phil Scully" or "Tariq Al-Mazrouei") */
     name?: string;
+    /** Whether contact was confirmed by rep intake, suggested from public sources, or a generic role fallback */
+    matchType?: 'confirmed' | 'suggested' | 'role_fallback';
     /** Role / office / location line under the name */
     roleSubtitle?: string;
     summary: string;
