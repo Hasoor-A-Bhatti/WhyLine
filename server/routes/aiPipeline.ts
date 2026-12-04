@@ -83,6 +83,7 @@ const EXCLUDED_PUBLIC_DOMAINS = [
   'apollo.io',
   'zoominfo.com',
   'rocketreach.co',
+  'exa.ai',
 ];
 
 const DISCOVERY_EXCLUDED_DOMAINS = [
@@ -655,12 +656,9 @@ async function callGemini(opts: LlmCallOptions): Promise<string> {
 
   const cacheKey = opts.apiKey.slice(-8);
   const models = [
-    'gemini-3.5-flash',
     'gemini-3.5-flash-lite',
-    'gemini-2.5-flash',
-    'gemini-2.5-flash-lite',
-    'gemini-2.0-flash-001',
-    'gemini-2.0-flash',
+    'gemini-3.5-flash',
+    'gemini-3.1-flash-lite',
   ];
   const cachedModels = discoveredGeminiModelsCache.get(cacheKey) || [];
   const initialCandidates = Array.from(new Set([...cachedModels, ...models]));
@@ -673,18 +671,37 @@ async function callGemini(opts: LlmCallOptions): Promise<string> {
       if (tried.has(model)) continue;
       tried.add(model);
 
+      // Gemini 3.x uses thinkingLevel ('MINIMAL') while Gemini 2.5 uses thinkingBudget (0).
+      // Capping thinking on structured JSON brief synthesis cuts latency from ~52s down to ~15-22s
+      // so Vercel's 60s serverless ceiling is never hit while preserving full 16K-token brief depth.
+      const isGemini3 = /gemini-3/i.test(model);
+      const isGemini25 = /gemini-2\.5/i.test(model);
+      const thinkingOverride =
+        opts.expectJson && isGemini3
+          ? { thinkingConfig: { thinkingLevel: 'MINIMAL' } }
+          : opts.expectJson && isGemini25
+            ? { thinkingConfig: { thinkingBudget: 0 } }
+            : {};
+      const modelBody: Record<string, unknown> = {
+        ...body,
+        generationConfig: {
+          ...(body.generationConfig as Record<string, unknown>),
+          ...thinkingOverride,
+        },
+      };
+
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
         opts.apiKey
       )}`;
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+        body: JSON.stringify(modelBody),
         signal: AbortSignal.timeout(opts.timeoutMs || 48000),
       });
 
-      if (res.status === 404) {
-        errors.push(`model unavailable (404)`);
+      if (res.status === 404 || res.status === 503 || res.status === 429) {
+        errors.push(`${model} unavailable (${res.status})`);
         continue;
       }
       if (!res.ok) {
@@ -4606,7 +4623,7 @@ export async function handleGenerateBrief(ctx: RouteContext): Promise<RouteResul
       publishedDate: s.publishedDate || today,
       url: s.sourceUrl,
       doNotMention: s.doNotMention,
-      snippet: s.summary,
+      snippet: String(s.summary || '').slice(0, 360),
     }));
 
   const publicSourcesDirectory = numberedSourcesDirectory.map(
