@@ -29,7 +29,9 @@ import {
   TimingBadge,
 } from '../shared/UiPrimitives';
 import { OutreachMessageModal } from '../shared/OutreachMessageModal';
+import { SignalScoreBadge, SignalScoreModal } from '../shared/SignalScoreBadge';
 import { isApproachNowVerdict } from '../../services/frameworkMapper';
+import { computeAccountSignalScore } from '../../utils/signalScoring';
 import { searchPublicSignals } from '../../services/exaService';
 import {
   applyLiveBriefToAccount,
@@ -63,7 +65,8 @@ interface AeAccountsStepProps {
   onOpenDeal: (
     accountId: string,
     stage?: DealStageNumber,
-    subTab?: 'debrief' | 'recap' | 'reply'
+    subTab?: 'debrief' | 'recap' | 'reply',
+    briefTab?: 'light' | 'full' | 'signals'
   ) => void;
   onAddAccount: (acc: AccountRecord) => void;
   onUpdateAccountById: (id: string, updater: (acc: AccountRecord) => AccountRecord) => void;
@@ -158,6 +161,7 @@ export function AeAccountsStep({
   const [modalOpen, setModalOpen] = useState(false);
   const [intakeStep, setIntakeStep] = useState<1 | 2>(1);
   const [timingAccountId, setTimingAccountId] = useState<string | null>(null);
+  const [signalModalAccountId, setSignalModalAccountId] = useState<string | null>(null);
   const [outreachAccountId, setOutreachAccountId] = useState<string | null>(null);
   const [noteAccountId, setNoteAccountId] = useState<string | null>(null);
   const [sellerNoteText, setSellerNoteText] = useState('');
@@ -214,13 +218,26 @@ export function AeAccountsStep({
   );
 
   const enrichedAccounts = useMemo(() => {
-    return [...accounts]
-      .sort(
-        (a, b) =>
-          (VERDICT_SORT_ORDER[a.timingVerdict] ?? 3) - (VERDICT_SORT_ORDER[b.timingVerdict] ?? 3)
-      )
-      .map((acc) => ({ acc, progress: computeDealProgress(acc) }));
-  }, [accounts]);
+    return accounts
+      .map((acc) => ({
+        acc,
+        progress: computeDealProgress(acc),
+        signalScore: computeAccountSignalScore(acc, sellerProfile),
+      }))
+      .sort((a, b) => {
+        const verdictDiff =
+          (VERDICT_SORT_ORDER[a.acc.timingVerdict] ?? 3) -
+          (VERDICT_SORT_ORDER[b.acc.timingVerdict] ?? 3);
+        if (verdictDiff !== 0) return verdictDiff;
+        // Within the same timing tier, rank highest multi-signal convergence first
+        return b.signalScore.score - a.signalScore.score;
+      });
+  }, [accounts, sellerProfile]);
+
+  const signalModalEntry = useMemo(
+    () => enrichedAccounts.find((e) => e.acc.id === signalModalAccountId) || null,
+    [enrichedAccounts, signalModalAccountId]
+  );
 
   const focusCounts = useMemo(() => {
     const meetings = enrichedAccounts.filter(
@@ -977,7 +994,7 @@ export function AeAccountsStep({
           </div>
         ) : (
           <div className="divide-y divide-[#EAE2D2]/90">
-            {visibleAccounts.map(({ acc, progress }) => {
+            {visibleAccounts.map(({ acc, progress, signalScore }) => {
               const isParked = acc.timingVerdict === 'Leave until';
               const isApproach = isApproachNowVerdict(acc.timingVerdict);
               const isExpanded = Boolean(expandedCardIds[acc.id]);
@@ -1070,7 +1087,7 @@ export function AeAccountsStep({
                       </div>
                     </div>
 
-                    {/* Col 2: Timing Posture + Concise 1-Line Why Now */}
+                    {/* Col 2: Timing Posture + Multi-Signal Score Pill + Concise 1-Line Why Now */}
                     <div className="flex min-w-0 flex-col justify-center gap-1 px-4 py-3.5">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <TimingBadge
@@ -1080,6 +1097,13 @@ export function AeAccountsStep({
                           onClick={(e) => {
                             e.stopPropagation();
                             setTimingAccountId(acc.id);
+                          }}
+                        />
+                        <SignalScoreBadge
+                          signalScore={signalScore}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSignalModalAccountId(acc.id);
                           }}
                         />
                       </div>
@@ -1272,6 +1296,13 @@ export function AeAccountsStep({
                           setTimingAccountId(acc.id);
                         }}
                       />
+                      <SignalScoreBadge
+                        signalScore={signalScore}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSignalModalAccountId(acc.id);
+                        }}
+                      />
                     </div>
 
                     <div className="flex items-center gap-2">
@@ -1313,6 +1344,24 @@ export function AeAccountsStep({
           </div>
         )}
       </section>
+
+      {/* ============================================================
+          MULTI-SIGNAL CONVERGENCE BREAKDOWN MODAL
+      ============================================================ */}
+      <SignalScoreModal
+        open={Boolean(signalModalEntry)}
+        onClose={() => setSignalModalAccountId(null)}
+        account={signalModalEntry?.acc || null}
+        signalScore={signalModalEntry?.signalScore || null}
+        onOpenSignalsView={(accountId) => {
+          onSelectAccount?.(accountId);
+          onOpenDeal(accountId, 1, undefined, 'signals');
+        }}
+        onActNow={(accountId) => {
+          onSelectAccount?.(accountId);
+          setOutreachAccountId(accountId);
+        }}
+      />
 
       {/* ============================================================
           ACT NOW · OUTREACH MESSAGE GENERATOR MODAL

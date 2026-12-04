@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   AlertCircle,
   ArrowRight,
   BookOpen,
@@ -48,7 +49,10 @@ import {
   TimingBadge,
 } from '../shared/UiPrimitives';
 import { OutreachMessageModal } from '../shared/OutreachMessageModal';
+import { SignalScoreBadge } from '../shared/SignalScoreBadge';
+import { AeSignalsPanel } from './AeSignalsPanel';
 import { BriefHighlightText, stripHighlightMarkup } from './BriefHighlightText';
+import { computeAccountSignalScore } from '../../utils/signalScoring';
 import { FRAMEWORK_LABELS, mapQualificationToFramework } from '../../services/frameworkMapper';
 import { searchPublicSignals } from '../../services/exaService';
 import {
@@ -71,8 +75,8 @@ interface AeBriefStepProps {
   customFrameworkName?: string;
   exaApiKey: string;
   connections: ApiConnectionsConfig;
-  viewMode?: 'light' | 'full';
-  onChangeViewMode?: (mode: 'light' | 'full') => void;
+  viewMode?: 'light' | 'full' | 'signals';
+  onChangeViewMode?: (mode: 'light' | 'full' | 'signals') => void;
   onUpdateAccount: (updater: (acc: AccountRecord) => AccountRecord) => void;
   onNextStep: () => void;
 }
@@ -115,12 +119,16 @@ export function AeBriefStep({
   onNextStep,
 }: AeBriefStepProps) {
   // Behaviour 1: Always opens in 60-Sec Brief (Light) view first
-  const [localViewMode, setLocalViewMode] = useState<'light' | 'full'>('light');
+  const [localViewMode, setLocalViewMode] = useState<'light' | 'full' | 'signals'>('light');
   const viewMode = controlledViewMode ?? localViewMode;
-  const setViewMode = (mode: 'light' | 'full') => {
+  const setViewMode = (mode: 'light' | 'full' | 'signals') => {
     setLocalViewMode(mode);
     onChangeViewMode?.(mode);
   };
+  const signalScore = useMemo(
+    () => computeAccountSignalScore(account, sellerProfile),
+    [account, sellerProfile]
+  );
   const [expandedClaims, setExpandedClaims] = useState<Record<string, boolean>>({});
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
@@ -1088,6 +1096,11 @@ export function AeBriefStep({
                 leaveLabel={account.leaveUntilLabel}
                 dark
               />
+              <SignalScoreBadge
+                signalScore={signalScore}
+                dark
+                onClick={() => setViewMode('signals')}
+              />
               {flaggedSignals.length > 0 && (
                 <DoNotMentionBadge
                   reason={flaggedSignals[0]?.doNotMentionReason}
@@ -1103,7 +1116,7 @@ export function AeBriefStep({
 
         {/* Row 2: View Switch · Actions (Re-run Deep Brief Analysis) · Primary 18K Gold CTA */}
         <div className="claret-refracted-bar relative mt-4 flex flex-col gap-2.5 rounded-xl px-3 py-2.5 lg:flex-row lg:items-center lg:justify-between">
-          <div className="grid grid-cols-2 keep-2-col gap-1 rounded-xl border border-[#C9A45C]/25 bg-[#111114]/55 p-1 backdrop-blur-md lg:inline-flex">
+          <div className="grid grid-cols-3 gap-1 rounded-xl border border-[#C9A45C]/25 bg-[#111114]/55 p-1 backdrop-blur-md lg:inline-flex">
             <button
               type="button"
               onClick={() => setViewMode('light')}
@@ -1127,6 +1140,27 @@ export function AeBriefStep({
             >
               <BookOpen className="h-3.5 w-3.5 shrink-0" />
               <span>Full Brief</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('signals')}
+              className={`compact-pill inline-flex items-center justify-center gap-1.5 rounded-[9px] px-3 py-1.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                viewMode === 'signals'
+                  ? 'bg-[#FAF8F4] text-[#111114] shadow-sm'
+                  : 'text-[#C8C2B8] hover:text-[#FAF8F4]'
+              }`}
+            >
+              <Activity className="h-3.5 w-3.5 shrink-0" />
+              <span>Buying Signals</span>
+              <span
+                className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                  viewMode === 'signals'
+                    ? 'bg-[#14533C] text-white'
+                    : 'bg-white/12 text-[#E6CA8A]'
+                }`}
+              >
+                {signalScore.score}
+              </span>
             </button>
           </div>
 
@@ -1294,6 +1328,17 @@ export function AeBriefStep({
             </p>
           ))}
         </div>
+      )}
+
+      {/* ============================================================
+          BUYING SIGNALS VIEW — MULTI-SIGNAL WEIGHTED BREAKDOWN
+      ============================================================ */}
+      {viewMode === 'signals' && (
+        <AeSignalsPanel
+          account={account}
+          sellerProfile={sellerProfile}
+          onOpenOutreach={() => setOutreachOpen(true)}
+        />
       )}
 
       {/* ============================================================

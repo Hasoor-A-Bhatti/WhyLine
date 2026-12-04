@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   ArrowLeft,
   ArrowRight,
   Briefcase,
@@ -82,6 +83,7 @@ import {
   saveWorkspaceToCloud,
 } from './services/cloudStorageClient';
 import { computeDealProgress, DealStageNumber } from './utils/dealProgress';
+import { computeAccountSignalScore } from './utils/signalScoring';
 
 const STORAGE_VERSION = 'v3';
 const LS_KEYS = {
@@ -196,7 +198,7 @@ export function App() {
   const [inSetup, setInSetup] = useState(false);
   const [openedDealId, setOpenedDealId] = useState<string | null>(null);
   const [aeStage, setAeStage] = useState<DealStageNumber>(1);
-  const [aeBriefViewMode, setAeBriefViewMode] = useState<'light' | 'full'>('light');
+  const [aeBriefViewMode, setAeBriefViewMode] = useState<'light' | 'full' | 'signals'>('light');
   const [aeAfterMeetingTab, setAeAfterMeetingTab] = useState<'debrief' | 'recap' | 'reply'>('debrief');
   const [aePortfolioTab, setAePortfolioTab] = useState<AePortfolioTab>('all');
   const [sdrTab, setSdrTab] = useState<SdrProspectTab>('ready');
@@ -418,7 +420,8 @@ export function App() {
   const handleOpenDeal = (
     accountId: string,
     stage: DealStageNumber = 1,
-    subTab?: 'debrief' | 'recap' | 'reply'
+    subTab?: 'debrief' | 'recap' | 'reply',
+    briefTab?: 'light' | 'full' | 'signals'
   ) => {
     setInSetup(false);
     setRole('ae');
@@ -426,7 +429,7 @@ export function App() {
     setOpenedDealId(accountId);
     setAeStage(stage);
     if (stage === 1) {
-      setAeBriefViewMode('light');
+      setAeBriefViewMode(briefTab || 'light');
     }
     setAeAfterMeetingTab(subTab || 'debrief');
   };
@@ -1291,6 +1294,8 @@ export function App() {
           )
         : 0;
 
+    const openedSignalScore = computeAccountSignalScore(openedAccount, profile);
+
     type DealMenuItem = {
       id: string;
       label: string;
@@ -1328,6 +1333,23 @@ export function App() {
             onClick: () => {
               setAeStage(1);
               setAeBriefViewMode('full');
+            },
+          },
+          {
+            id: 'brief-signals',
+            label: 'Buying Signals',
+            icon: Activity,
+            active: aeStage === 1 && aeBriefViewMode === 'signals',
+            statusLabel: `${openedSignalScore.score}/100`,
+            statusTone:
+              openedSignalScore.tier === 'high_convergence'
+                ? 'done'
+                : openedSignalScore.tier === 'emerging'
+                  ? 'attention'
+                  : 'neutral',
+            onClick: () => {
+              setAeStage(1);
+              setAeBriefViewMode('signals');
             },
           },
         ],
