@@ -2,39 +2,50 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  Calendar,
   Check,
   ChevronDown,
-  ChevronRight,
   ChevronUp,
+  Clock,
   ExternalLink,
   Layers,
   Loader2,
   MessageSquarePlus,
   Plus,
+  Search,
+  Send,
   Sparkles,
   ThumbsDown,
   ThumbsUp,
   User,
-  X,
 } from 'lucide-react';
 import { AccountRecord, RepContextIntake, SellerProfile } from '../../types/whyline';
 import {
+  AccountLogo,
   CatalogueBadge,
   ClaimBadge,
   GlassModal,
   SourceTypeBadge,
   TimingBadge,
 } from '../shared/UiPrimitives';
+import { OutreachMessageModal } from '../shared/OutreachMessageModal';
 import { isApproachNowVerdict } from '../../services/frameworkMapper';
 import { searchPublicSignals } from '../../services/exaService';
-import { createNewAccountFromExa } from '../../services/dealIntelligence/briefBuilder';
+import {
+  applyLiveBriefToAccount,
+  createNewAccountFromExa,
+} from '../../services/dealIntelligence/briefBuilder';
 import {
   ApiConnectionsConfig,
   generateLiveBriefV12,
   hasLiveExa,
   hasLiveLlm,
+  hasLiveSalesmotion,
 } from '../../services/liveApiClient';
 import { computeDealProgress, DealProgress, DealStageNumber } from '../../utils/dealProgress';
+import { stripHighlightMarkup } from './BriefHighlightText';
+
+export type AePortfolioTab = 'all' | 'approach_now' | 'meetings' | 'debriefs' | 'pending_crm';
 
 interface AeAccountsStepProps {
   accounts: AccountRecord[];
@@ -45,6 +56,10 @@ interface AeAccountsStepProps {
   exaApiKey: string;
   isCompactPhone?: boolean;
   calmMode?: boolean;
+  activeTab?: AePortfolioTab;
+  onChangeTab?: (tab: AePortfolioTab) => void;
+  externalSearchQuery?: string;
+  onChangeSearchQuery?: (query: string) => void;
   onOpenDeal: (
     accountId: string,
     stage?: DealStageNumber,
@@ -55,8 +70,18 @@ interface AeAccountsStepProps {
   onOpenConnections?: () => void;
 }
 
-type PortfolioTab = 'all' | 'approach_now' | 'pending_crm';
-type KpiFocusFilter = 'none' | 'meetings' | 'debriefs' | 'waiting';
+function formatCompactUsd(amount: number): string {
+  if (!Number.isFinite(amount) || amount <= 0) return '$0';
+  if (amount >= 1_000_000) {
+    const m = amount / 1_000_000;
+    return `$${m >= 10 ? Math.round(m) : m.toFixed(1).replace(/\.0$/, '')}M`;
+  }
+  if (amount >= 1_000) {
+    const k = amount / 1_000;
+    return `$${k >= 100 ? Math.round(k) : k.toFixed(1).replace(/\.0$/, '')}k`;
+  }
+  return `$${Math.round(amount)}`;
+}
 
 const VERDICT_SORT_ORDER: Record<AccountRecord['timingVerdict'], number> = {
   'Approach now: sit alongside': 0,
@@ -78,21 +103,7 @@ const DEAL_TYPE_OPTIONS: Array<{ value: RepContextIntake['dealType']; label: str
   { value: 'renewal', label: 'Renewal' },
 ];
 
-function getCompanyInitials(name: string): string {
-  const words = name
-    .replace(/[^a-zA-Z0-9\s-]/g, ' ')
-    .split(/[\s-]+/)
-    .filter((w) => w.length > 0 && !['the', 'of', 'and', 'for'].includes(w.toLowerCase()));
-  if (words.length >= 2) {
-    return `${words[0][0]}${words[1][0]}`.toUpperCase();
-  }
-  return name.slice(0, 2).toUpperCase();
-}
-
 interface ParsedMeeting {
-  eyebrowDay: string;
-  heroTime: string;
-  heroMeta: string;
   dateTimeLine: string;
   venueLine: string;
 }
@@ -102,48 +113,11 @@ function parseMeetingDate(meetingDate?: string): ParsedMeeting | null {
   const venueMatch = meetingDate.match(/\(([^)]+)\)/);
   const venueLine = venueMatch ? venueMatch[1].trim() : '';
   const dateTimeLine = meetingDate.replace(/\s*\([^)]*\)\s*/, '').trim();
-
-  const dotParts = dateTimeLine.split('·').map((s) => s.trim());
-  const dayPart = dotParts[0] || 'TODAY';
-  const timeAndTz = dotParts[1] || '';
-  const timeMatch = timeAndTz.match(/(\d{1,2}:\d{2})/);
-  const heroTime = timeMatch ? timeMatch[1] : '14:30';
-  const tzPart = timeAndTz.replace(/\d{1,2}:\d{2}/, '').trim();
-
-  const heroMetaParts = [tzPart, venueLine].filter(Boolean);
   return {
-    eyebrowDay: dayPart.toUpperCase(),
-    heroTime,
-    heroMeta: heroMetaParts.join(' · ') || dateTimeLine,
     dateTimeLine,
     venueLine,
   };
 }
-
-const DEAL_FLOW_GUIDE_STEPS = [
-  {
-    num: 1,
-    title: 'Prepare Brief',
-    hint: '60-sec research',
-  },
-  {
-    num: 2,
-    title: 'After Meeting',
-    hint: 'voice debrief, recap & reply check',
-  },
-  {
-    num: 3,
-    title: 'Qualify Deal',
-    hint: 'visual evidence wheel',
-  },
-  {
-    num: 4,
-    title: 'Sync CRM',
-    hint: 'safe approval gate',
-  },
-] as const;
-
-const FLOW_GUIDE_STORAGE_KEY = 'whyline_flow_guide_dismissed_v1';
 
 function getCtaVariantClass(progress: DealProgress, isParked: boolean): string {
   if (progress.nextAction.label === 'View Deal') return 'btn-sage';
@@ -159,32 +133,58 @@ export function AeAccountsStep({
   connections,
   exaApiKey,
   isCompactPhone = false,
-  calmMode = true,
+  activeTab: controlledTab,
+  onChangeTab,
+  externalSearchQuery,
+  onChangeSearchQuery,
   onOpenDeal,
   onAddAccount,
   onUpdateAccountById,
 }: AeAccountsStepProps) {
-  const [activeTab, setActiveTab] = useState<PortfolioTab>('all');
-  const [kpiFilter, setKpiFilter] = useState<KpiFocusFilter>('none');
-  const [flowGuideDismissed, setFlowGuideDismissed] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(FLOW_GUIDE_STORAGE_KEY) === 'true';
-    } catch {
-      return false;
-    }
-  });
-  const [heroDetailsOpen, setHeroDetailsOpen] = useState(false);
+  const [localTab, setLocalTab] = useState<AePortfolioTab>('all');
+  const [localSearch, setLocalSearch] = useState('');
+  const [selectedRegionFilter, setSelectedRegionFilter] = useState<string>('all');
+  const activeTab = controlledTab ?? localTab;
+  const setActiveTab = (tab: AePortfolioTab) => {
+    setLocalTab(tab);
+    onChangeTab?.(tab);
+  };
+  const searchQuery = externalSearchQuery ?? localSearch;
+  const setSearchQuery = (q: string) => {
+    setLocalSearch(q);
+    onChangeSearchQuery?.(q);
+  };
   const [expandedCardIds, setExpandedCardIds] = useState<Record<string, boolean>>({});
   const [modalOpen, setModalOpen] = useState(false);
   const [intakeStep, setIntakeStep] = useState<1 | 2>(1);
   const [timingAccountId, setTimingAccountId] = useState<string | null>(null);
+  const [outreachAccountId, setOutreachAccountId] = useState<string | null>(null);
   const [noteAccountId, setNoteAccountId] = useState<string | null>(null);
   const [sellerNoteText, setSellerNoteText] = useState('');
+  const defaultIndustry = sellerProfile.icpIndustries[0] || 'Banking & Financial Services';
+  const defaultRegion = sellerProfile.icpRegions[0] || 'UAE';
+  const defaultPersona = sellerProfile.icpRoles[0] || 'Group CISO';
+  const regionOptions = useMemo(() => {
+    const base = [
+      'UAE',
+      'Saudi Arabia (KSA)',
+      'Qatar',
+      'Bahrain',
+      'Kuwait',
+      'Oman',
+      'United Kingdom',
+      'Europe',
+      'United States',
+      'Global',
+    ];
+    return Array.from(new Set([...sellerProfile.icpRegions, ...base]));
+  }, [sellerProfile.icpRegions]);
+
   const [companyName, setCompanyName] = useState('');
   const [domain, setDomain] = useState('');
-  const [industry, setIndustry] = useState('Banking & Financial Services');
-  const [region, setRegion] = useState('UAE');
-  const [persona, setPersona] = useState('Group CISO');
+  const [industry, setIndustry] = useState(defaultIndustry);
+  const [region, setRegion] = useState(defaultRegion);
+  const [persona, setPersona] = useState(defaultPersona);
 
   // E2 Pre-Research Rep Context Intake (Step 2 — 6 fast skippable fields)
   const [intakeAttendees, setIntakeAttendees] = useState('');
@@ -197,6 +197,8 @@ export function AeAccountsStep({
   const [intakeAvoidTopics, setIntakeAvoidTopics] = useState('');
 
   const [loading, setLoading] = useState(false);
+  const [researchStage, setResearchStage] = useState<'research' | 'synthesis' | null>(null);
+  const [researchProgressText, setResearchProgressText] = useState<string>('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   const llmLive = hasLiveLlm(connections);
@@ -204,6 +206,11 @@ export function AeAccountsStep({
   const timingAccount = useMemo(
     () => accounts.find((a) => a.id === timingAccountId) || null,
     [accounts, timingAccountId]
+  );
+
+  const outreachAccount = useMemo(
+    () => accounts.find((a) => a.id === outreachAccountId) || null,
+    [accounts, outreachAccountId]
   );
 
   const enrichedAccounts = useMemo(() => {
@@ -215,15 +222,6 @@ export function AeAccountsStep({
       .map((acc) => ({ acc, progress: computeDealProgress(acc) }));
   }, [accounts]);
 
-  // Flagship dark claret hero account: next upcoming priority meeting
-  const heroEntry = useMemo(() => {
-    return (
-      enrichedAccounts.find(
-        ({ acc }) => Boolean(acc.meetingDate) && acc.timingVerdict !== 'Leave until'
-      ) || enrichedAccounts[0]
-    );
-  }, [enrichedAccounts]);
-
   const focusCounts = useMemo(() => {
     const meetings = enrichedAccounts.filter(
       ({ acc }) => Boolean(acc.meetingDate) && acc.timingVerdict !== 'Leave until'
@@ -231,59 +229,113 @@ export function AeAccountsStep({
     const debriefs = enrichedAccounts.filter(
       ({ acc, progress }) => !progress.debriefDone && acc.timingVerdict !== 'Leave until'
     ).length;
-    const waiting = enrichedAccounts.filter(
-      ({ acc, progress }) =>
-        acc.timingVerdict !== 'Leave until' &&
-        ((progress.debriefDone && !progress.replyVerified) || progress.crmPendingCount > 0)
-    ).length;
     const approachNow = enrichedAccounts.filter(({ acc }) =>
       isApproachNowVerdict(acc.timingVerdict)
     ).length;
     const pendingCrmAccounts = enrichedAccounts.filter(
       ({ progress }) => progress.crmPendingCount > 0
     ).length;
-    return { meetings, debriefs, waiting, approachNow, pendingCrmAccounts };
+    return { meetings, debriefs, approachNow, pendingCrmAccounts };
   }, [enrichedAccounts]);
 
-  const hideHeroFromList = Boolean(heroEntry) && activeTab === 'all' && kpiFilter === 'none';
+  const availableRegionFilters = useMemo(() => {
+    const regions = Array.from(new Set(accounts.map((a) => a.region).filter(Boolean)));
+    return regions.sort();
+  }, [accounts]);
+
+  const portfolioRollup = useMemo(() => {
+    let totalPipelineUsd = 0;
+    let actNowValueUsd = 0;
+    let meetingsValueUsd = 0;
+    let debriefsValueUsd = 0;
+    let totalConfirmedLetters = 0;
+    let totalPossibleLetters = 0;
+    let totalPendingCrm = 0;
+
+    for (const { acc, progress } of enrichedAccounts) {
+      const value = acc.qualification?.dealValueUsd || 0;
+      totalPipelineUsd += value;
+      totalConfirmedLetters += progress.confirmedLettersCount;
+      totalPossibleLetters += progress.totalLettersCount;
+      totalPendingCrm += progress.crmPendingCount;
+
+      if (isApproachNowVerdict(acc.timingVerdict)) {
+        actNowValueUsd += value;
+      }
+      if (Boolean(acc.meetingDate) && acc.timingVerdict !== 'Leave until') {
+        meetingsValueUsd += value;
+      }
+      if (!progress.debriefDone && acc.timingVerdict !== 'Leave until') {
+        debriefsValueUsd += value;
+      }
+    }
+
+    const qualificationPct =
+      totalPossibleLetters > 0
+        ? Math.round((totalConfirmedLetters / totalPossibleLetters) * 100)
+        : 0;
+
+    return {
+      totalPipelineUsd,
+      actNowValueUsd,
+      meetingsValueUsd,
+      debriefsValueUsd,
+      totalConfirmedLetters,
+      totalPossibleLetters,
+      qualificationPct,
+      totalPendingCrm,
+    };
+  }, [enrichedAccounts]);
 
   const visibleAccounts = useMemo(() => {
     let list = enrichedAccounts;
 
     if (activeTab === 'approach_now') {
       list = list.filter(({ acc }) => isApproachNowVerdict(acc.timingVerdict));
+    } else if (activeTab === 'meetings') {
+      list = list.filter(({ acc }) => Boolean(acc.meetingDate) && acc.timingVerdict !== 'Leave until');
+    } else if (activeTab === 'debriefs') {
+      list = list.filter(({ acc, progress }) => !progress.debriefDone && acc.timingVerdict !== 'Leave until');
     } else if (activeTab === 'pending_crm') {
       list = list.filter(({ progress }) => progress.crmPendingCount > 0);
     }
 
-    if (kpiFilter === 'meetings') {
-      list = list.filter(({ acc }) => Boolean(acc.meetingDate) && acc.timingVerdict !== 'Leave until');
-    } else if (kpiFilter === 'debriefs') {
-      list = list.filter(({ acc, progress }) => !progress.debriefDone && acc.timingVerdict !== 'Leave until');
-    } else if (kpiFilter === 'waiting') {
+    if (selectedRegionFilter !== 'all') {
+      list = list.filter(({ acc }) => acc.region === selectedRegionFilter);
+    }
+
+    const q = searchQuery.trim().toLowerCase();
+    if (q) {
       list = list.filter(
-        ({ acc, progress }) =>
-          acc.timingVerdict !== 'Leave until' &&
-          ((progress.debriefDone && !progress.replyVerified) || progress.crmPendingCount > 0)
+        ({ acc }) =>
+          acc.name.toLowerCase().includes(q) ||
+          acc.domain.toLowerCase().includes(q) ||
+          acc.industry.toLowerCase().includes(q) ||
+          acc.region.toLowerCase().includes(q) ||
+          acc.hqCity.toLowerCase().includes(q)
       );
     }
 
-    // Eliminate Hero / Row #1 duplication on default unfiltered load
-    if (hideHeroFromList && heroEntry) {
-      list = list.filter(({ acc }) => acc.id !== heroEntry.acc.id);
-    }
-
     return list;
-  }, [enrichedAccounts, activeTab, kpiFilter, hideHeroFromList, heroEntry]);
+  }, [enrichedAccounts, activeTab, selectedRegionFilter, searchQuery]);
 
-  const handleDismissFlowGuide = () => {
-    setFlowGuideDismissed(true);
-    try {
-      localStorage.setItem(FLOW_GUIDE_STORAGE_KEY, 'true');
-    } catch {
-      // ignore storage errors
+  const visibleRollup = useMemo(() => {
+    let pipelineUsd = 0;
+    let actNowCount = 0;
+    let confirmed = 0;
+    let possible = 0;
+    for (const { acc, progress } of visibleAccounts) {
+      pipelineUsd += acc.qualification?.dealValueUsd || 0;
+      if (isApproachNowVerdict(acc.timingVerdict)) actNowCount += 1;
+      confirmed += progress.confirmedLettersCount;
+      possible += progress.totalLettersCount;
     }
-  };
+    return {
+      pipelineUsd,
+      actNowCount,
+      qualPct: possible > 0 ? Math.round((confirmed / possible) * 100) : 0,
+    };
+  }, [visibleAccounts]);
 
   const handleSaveSellerNote = (e: React.FormEvent) => {
     e.preventDefault();
@@ -318,11 +370,24 @@ export function AeAccountsStep({
     setSellerNoteText('');
   };
 
+  const openResearchModal = () => {
+    setIndustry(defaultIndustry);
+    setRegion(defaultRegion);
+    setPersona(defaultPersona);
+    setStatusMsg(null);
+    setResearchStage(null);
+    setResearchProgressText('');
+    setModalOpen(true);
+  };
+
   const resetResearchModal = () => {
     setModalOpen(false);
     setIntakeStep(1);
     setCompanyName('');
     setDomain('');
+    setIndustry(defaultIndustry);
+    setRegion(defaultRegion);
+    setPersona(defaultPersona);
     setIntakeAttendees('');
     setIntakeBuyerStage('new_entrant');
     setIntakeDealType('new_business');
@@ -331,6 +396,8 @@ export function AeAccountsStep({
     setIntakeRepKnown('');
     setIntakeMeetingGoal('');
     setIntakeAvoidTopics('');
+    setResearchStage(null);
+    setResearchProgressText('');
     setStatusMsg(null);
   };
 
@@ -338,6 +405,10 @@ export function AeAccountsStep({
     if (!companyName.trim() || !domain.trim()) return;
     setLoading(true);
     setStatusMsg(null);
+    setResearchStage('research');
+    setResearchProgressText(
+      `Phase 1 of 2 · Running Deep Search on ${companyName.trim()} (filings, news, leadership & tech estate)...`
+    );
 
     const skippedFields: string[] = [];
     if (skipIntake) {
@@ -365,52 +436,52 @@ export function AeAccountsStep({
     };
 
     try {
-      const cleanDomain = domain.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
-      const res = await searchPublicSignals(companyName.trim(), cleanDomain, exaApiKey);
-      let newAcc = createNewAccountFromExa(
-        companyName.trim(),
-        cleanDomain,
-        industry,
-        region,
-        persona,
-        res.signals,
-        res.mode === 'live_exa',
-        repIntake
-      );
+      const cleanDomain = domain
+        .trim()
+        .toLowerCase()
+        .replace(/^https?:\/\//, '')
+        .replace(/^www\./, '')
+        .replace(/\/.*$/, '');
 
       const effectiveConnections: ApiConnectionsConfig =
         !connections.exaApiKey.trim() && exaApiKey.trim()
           ? { ...connections, exaApiKey: exaApiKey.trim() }
           : connections;
 
-      // Immediately run the full 2-stage Deep Search + Full Brief pipeline whenever Deep Search OR LLM is active (browser or server-managed)
-      if (exaApiKey.trim() || hasLiveExa(effectiveConnections) || llmLive) {
-        try {
-          const liveBriefRes = await generateLiveBriefV12(effectiveConnections, {
-            account: newAcc,
-            sellerProfile,
-            researchDepth: 'deep',
-          });
-          if (liveBriefRes?.brief) {
-            newAcc = {
-              ...newAcc,
-              signals:
-                liveBriefRes.signals && liveBriefRes.signals.length > 0
-                  ? liveBriefRes.signals
-                  : newAcc.signals,
-              brief: {
-                ...liveBriefRes.brief,
-                intakeGaps:
-                  liveBriefRes.brief.intakeGaps && liveBriefRes.brief.intakeGaps.length > 0
-                    ? liveBriefRes.brief.intakeGaps
-                    : newAcc.brief.intakeGaps,
-              },
-            };
-          }
-        } catch {
-          // Keep Exa / deterministic baseline brief if LLM call fails
-        }
-      }
+      // Always run the full 2-stage Deep Pipeline (Exa + SalesMotion + Gemini) so manual
+      // Research Account NEVER silently produces a short deterministic baseline brief.
+      const seedBase = createNewAccountFromExa(
+        companyName.trim(),
+        cleanDomain,
+        industry,
+        region,
+        persona,
+        [],
+        true,
+        repIntake
+      );
+      let newAcc: AccountRecord = {
+        ...seedBase,
+        installedBase: [],
+      };
+
+      const liveBriefRes = await generateLiveBriefV12(effectiveConnections, {
+        account: newAcc,
+        sellerProfile,
+        researchDepth: 'deep',
+        requireFullDeep: true,
+        onProgress: (stage, detail) => {
+          setResearchStage(stage);
+          setResearchProgressText(detail);
+        },
+      });
+
+      newAcc = applyLiveBriefToAccount(
+        newAcc,
+        liveBriefRes.brief,
+        liveBriefRes.signals,
+        sellerProfile.companyName
+      );
 
       onAddAccount(newAcc);
       resetResearchModal();
@@ -419,6 +490,8 @@ export function AeAccountsStep({
       setStatusMsg(err instanceof Error ? err.message : 'Account research failed.');
     } finally {
       setLoading(false);
+      setResearchStage(null);
+      setResearchProgressText('');
     }
   };
 
@@ -558,764 +631,367 @@ export function AeAccountsStep({
     );
   };
 
-  const heroParsedMeeting = heroEntry ? parseMeetingDate(heroEntry.acc.meetingDate) : null;
-  const heroPrimarySignal = heroEntry
-    ? heroEntry.acc.signals.find((s) => !s.doNotMention) || null
-    : null;
+  const pipelineTabs: Array<{ id: AePortfolioTab; label: string; count: number }> = [
+    { id: 'all', label: 'All Accounts', count: accounts.length },
+    { id: 'approach_now', label: 'Act Now', count: focusCounts.approachNow },
+    { id: 'meetings', label: 'Meetings', count: focusCounts.meetings },
+    { id: 'debriefs', label: 'Debriefs Due', count: focusCounts.debriefs },
+    { id: 'pending_crm', label: 'Pending CRM', count: focusCounts.pendingCrmAccounts },
+  ];
+
+  const workspaceInitials = useMemo(() => {
+    const words = (sellerProfile.companyName || 'WL').trim().split(/\s+/);
+    if (words.length >= 2) return `${words[0][0]}${words[1][0]}`.toUpperCase();
+    return (sellerProfile.companyName || 'WL').slice(0, 2).toUpperCase();
+  }, [sellerProfile.companyName]);
+
+  const hasUrgentActions = focusCounts.debriefs > 0 || portfolioRollup.totalPendingCrm > 0;
 
   return (
-    <div
-      className={
-        isCompactPhone
-          ? 'space-y-3.5'
-          : calmMode
-            ? 'space-y-5 md:space-y-7'
-            : 'space-y-4 md:space-y-5'
-      }
-    >
+    <div className={isCompactPhone ? 'space-y-3.5' : 'space-y-4'}>
       {/* ============================================================
-          EDITORIAL HEADER BLOCK (Clean Left/Right Baseline Alignment)
+          GONG-INSPIRED FROSTED SECONDARY SUB-HEADER BAR
+          Row 1: Clean Underline Sub-Tabs | Row 2: Scope, Filter & Reminder Pill
       ============================================================ */}
-      <section>
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-6">
-          <div className="min-w-0">
-            <h1 className="font-display text-[28px] md:text-[40px] font-bold tracking-tight text-[#111114] leading-[1.08] drop-shadow-[0_1px_14px_rgba(255,250,242,0.72)]">
-              Your Deal Portfolio
-            </h1>
-          </div>
-
-          {/* Desktop Right Control (Flagship Research New Account CTA) */}
-          <div className="desktop-only-view flex shrink-0 flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setModalOpen(true)}
-              className="btn-claret inline-flex h-10 items-center gap-1.5 rounded-[10px] px-4.5 text-xs font-semibold cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5 text-[#E6CA8A]" />
-              Research New Account
-            </button>
-          </div>
-
-          {/* Phone Flagship Action Row */}
-          <div className="mobile-only-view">
-            <button
-              type="button"
-              onClick={() => setModalOpen(true)}
-              className="btn-claret inline-flex w-full items-center justify-center gap-1.5 rounded-[10px] px-3 py-2.5 text-xs font-semibold whitespace-nowrap cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5 shrink-0 text-[#E6CA8A]" />
-              <span>Research New Account</span>
-            </button>
-          </div>
-        </div>
-        <hr className="luxury-divider mt-4 hidden md:block" />
-      </section>
-
-      {/* ============================================================
-          DISMISSIBLE 1-ROW "HOW EVERY DEAL FLOWS" GUIDE STRIP
-      ============================================================ */}
-      {!flowGuideDismissed && (
-        <section aria-label="How every deal flows">
-          <div className="glass-card relative rounded-2xl px-3.5 py-2.5 md:px-4 md:py-3">
-            {/* Desktop 1-Row Connected Flow Strip */}
-            <div className="desktop-only-view flex items-center justify-between gap-3">
-              <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                <span className="shrink-0 rounded-md border border-[#C9A45C]/35 bg-[#FBF5E8]/90 px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.13em] text-[#9A742B]">
-                  How every deal flows
-                </span>
-                <div className="flex min-w-0 flex-1 items-center justify-between gap-1.5">
-                  {DEAL_FLOW_GUIDE_STEPS.map((step, idx) => (
-                    <React.Fragment key={step.num}>
-                      {idx > 0 && (
-                        <ChevronRight
-                          className="h-3.5 w-3.5 shrink-0 text-[#C9A45C]/70"
-                          aria-hidden="true"
-                        />
-                      )}
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className="btn-claret inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[10px] font-bold text-[#E6CA8A]">
-                          {step.num}
-                        </span>
-                        <div className="min-w-0 leading-tight">
-                          <div className="truncate text-[11.5px] font-bold text-[#111114]">
-                            {step.title}
-                          </div>
-                          <div className="truncate text-[10.5px] text-[#5C5750]">
-                            {step.hint}
-                          </div>
-                        </div>
-                      </div>
-                    </React.Fragment>
-                  ))}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={handleDismissFlowGuide}
-                title="Dismiss workflow guide"
-                aria-label="Dismiss workflow guide"
-                className="compact-pill inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-transparent text-[#787168] transition hover:border-[#C9A45C]/35 hover:bg-white/80 hover:text-[#111114] cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-
-            {/* Compact Phone 2x2 Flow Strip (Zero Overflow on 430px) */}
-            <div className="mobile-only-view space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[9.5px] font-bold uppercase tracking-[0.13em] text-[#9A742B]">
-                  How every deal flows
-                </span>
-                <button
-                  type="button"
-                  onClick={handleDismissFlowGuide}
-                  title="Dismiss workflow guide"
-                  aria-label="Dismiss workflow guide"
-                  className="compact-pill inline-flex h-5 w-5 items-center justify-center rounded-md text-[#787168] hover:bg-white/80 hover:text-[#111114] cursor-pointer"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-              <div className="grid grid-cols-2 keep-2-col gap-1.5">
-                {DEAL_FLOW_GUIDE_STEPS.map((step) => (
-                  <div
-                    key={step.num}
-                    className="glass-inset flex min-w-0 items-start gap-1.5 rounded-xl px-2 py-1.5"
-                  >
-                    <span className="btn-claret mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] text-[9px] font-bold text-[#E6CA8A]">
-                      {step.num}
-                    </span>
-                    <div className="min-w-0 leading-tight">
-                      <div className="truncate text-[10.5px] font-bold text-[#111114]">
-                        {step.title}
-                      </div>
-                      <div className="truncate text-[9.5px] text-[#5C5750]">
-                        {step.hint}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* ============================================================
-          SIGNATURE FLAGSHIP PIANO-LACQUER OBSIDIAN "UP NEXT · TODAY" CHRONOMETER HERO
-      ============================================================ */}
-      {heroEntry && (
-        <section className="luxury-stagger-item" style={{ '--stagger-idx': 0 } as React.CSSProperties}>
+      <section className="gong-subbar overflow-hidden rounded-2xl border border-[#C9A45C]/25">
+        {/* Top Row: Underline Tabs + Mobile/Tablet Search */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E6DEC9]/80 px-3 sm:px-5">
           <div
-            onMouseEnter={() => onSelectAccount?.(heroEntry.acc.id)}
-            onMouseMove={(e) => {
-              const rect = e.currentTarget.getBoundingClientRect();
-              const xPct = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 100;
-              const yPct = ((e.clientY - rect.top) / Math.max(rect.height, 1)) * 100;
-              e.currentTarget.style.setProperty('--hero-x', `${xPct.toFixed(1)}%`);
-              e.currentTarget.style.setProperty('--hero-y', `${yPct.toFixed(1)}%`);
-            }}
-            onClick={() => {
-              onSelectAccount?.(heroEntry.acc.id);
-              onOpenDeal(heroEntry.acc.id, 1);
-            }}
-            className="claret-velvet-hero group/hero relative overflow-hidden rounded-[22px] p-5 sm:p-6 text-[#FAF8F4] cursor-pointer hover:-translate-y-[3px]"
+            role="tablist"
+            aria-label="Account views"
+            className="flex items-center gap-1 overflow-x-auto no-scrollbar"
           >
-            {/* Orbiting Molten 18K Gold Conic Bezel Ring */}
-            <div aria-hidden="true" className="hero-orbit-ring" />
-
-            {/* Rolls-Royce Starlight Headliner Floating 18K Gold Motes */}
-            {[
-              { top: '16%', left: '14%', size: 3.5, dur: '6.8s', delay: '0s' },
-              { top: '28%', left: '46%', size: 2.5, dur: '8.4s', delay: '1.2s' },
-              { top: '14%', left: '74%', size: 3, dur: '7.5s', delay: '2.4s' },
-              { top: '52%', left: '24%', size: 2.5, dur: '9.2s', delay: '0.8s' },
-              { top: '44%', left: '86%', size: 3.5, dur: '6.5s', delay: '3.1s' },
-              { top: '66%', left: '60%', size: 2, dur: '8.8s', delay: '1.7s' },
-              { top: '22%', left: '92%', size: 2.5, dur: '7.1s', delay: '2.9s' },
-            ].map((mote, mIdx) => (
-              <span
-                key={mIdx}
-                aria-hidden="true"
-                className="luxury-starlight-mote"
-                style={
-                  {
-                    top: mote.top,
-                    left: mote.left,
-                    width: `${mote.size}px`,
-                    height: `${mote.size}px`,
-                    '--mote-dur': mote.dur,
-                    '--mote-delay': mote.delay,
-                  } as React.CSSProperties
-                }
-              />
-            ))}
-
-            {/* Ultra-Refined Dark Architectural Glass Depth & Drifting 18K Gold / Sovereign Emerald Refraction */}
-            <div
-              aria-hidden="true"
-              className="luxury-orb-float pointer-events-none absolute -bottom-10 left-[26%] sm:left-[30%] h-40 w-48 rounded-full bg-[#C9A45C]/24 blur-xl"
-            />
-            <div
-              aria-hidden="true"
-              className="luxury-orb-float-slow pointer-events-none absolute -bottom-10 right-2 h-44 w-56 rounded-full bg-[#19674B]/30 blur-xl"
-            />
-            <div
-              aria-hidden="true"
-              className="luxury-orb-float pointer-events-none absolute -top-24 -left-24 h-64 w-64 rounded-full bg-[#C9A45C]/12 blur-3xl"
-            />
-
-            {/* Desktop Top 2-Column Content Row */}
-            <div className="desktop-only-view relative z-10 flex flex-row items-stretch justify-between gap-6 lg:gap-8">
-              {/* Left: Meaningful Priority Focus · Why Now Public Signal Spotlight */}
-              <div className="flex w-[42%] shrink-0 flex-col justify-between">
-                <span className="eyebrow-rule !text-[#E6CA8A]">
-                  <span className="luxury-pulse inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-[#E6CA8A]" />
-                  PRIORITY FOCUS · WHY NOW
-                </span>
-                <div className="mt-2.5 flex-1 rounded-xl border border-[#C9A45C]/28 bg-white/[0.045] p-3.5 backdrop-blur-md">
-                  <p className="line-clamp-2 text-[14px] font-medium leading-snug text-[#FAF8F4]">
-                    {heroPrimarySignal?.title || heroEntry.acc.brief.sixtySecondCard.whyNow}
-                  </p>
-                  <p className="mt-2 line-clamp-1 text-[11px] font-semibold text-[#E6CA8A]">
-                    {heroEntry.acc.actByLine}
-                  </p>
-                  <div className="mt-2 flex items-center justify-between gap-2 border-t border-white/10 pt-2 text-[10.5px] text-[#C7BEB0]">
-                    <span className="truncate">
-                      {heroPrimarySignal?.sourceName || 'Public Signal'}
-                      {heroPrimarySignal?.publishedDate ? ` · ${heroPrimarySignal.publishedDate}` : ''}
-                    </span>
-                    <span className="shrink-0 font-medium text-[#E6CA8A]/90">
-                      {heroEntry.acc.meetingPersona}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Right: Account Name + Badges + Readiness + 18K Champagne Gold CTA + Details Toggle */}
-              <div className="flex min-w-0 flex-1 flex-col justify-between">
-                <div>
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <h2 className="font-display text-[25px] lg:text-[27px] font-medium leading-tight text-[#FAF8F4]">
-                        {heroEntry.acc.name}
-                      </h2>
-                      <p className="mt-1 text-xs text-[#C7BEB0]">
-                        {heroEntry.acc.hqCity}, {heroEntry.acc.region} · {heroEntry.acc.industry}
-                      </p>
-                    </div>
-                    <span className="shrink-0 rounded-lg border border-[#C9A45C]/35 bg-[#C9A45C]/12 px-2.5 py-1 text-[11px] font-semibold text-[#E6CA8A] tabular-nums">
-                      {heroEntry.progress.confirmedLettersCount}/{heroEntry.progress.totalLettersCount} Verified
-                    </span>
-                  </div>
-
-                  <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                    <TimingBadge
-                      verdict={heroEntry.acc.timingVerdict}
-                      leaveLabel={heroEntry.acc.leaveUntilLabel}
-                      hasSource={Boolean(heroEntry.acc.installedBaseTiming)}
-                      dark
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setTimingAccountId(heroEntry.acc.id);
-                      }}
-                    />
-                  </div>
-                </div>
-
-                <div className="mt-4 flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onSelectAccount?.(heroEntry.acc.id);
-                      onOpenDeal(
-                        heroEntry.acc.id,
-                        heroEntry.progress.nextAction.stage,
-                        heroEntry.progress.nextAction.subTab
-                      );
-                    }}
-                    className="btn-champagne inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-bold cursor-pointer"
-                  >
-                    {heroEntry.progress.nextAction.label}
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </button>
-
-                  <button
-                    type="button"
-                    aria-expanded={heroDetailsOpen}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setHeroDetailsOpen((v) => !v);
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-[10px] border border-[#C9A45C]/30 bg-white/10 px-3.5 py-2 text-xs font-semibold text-[#FAF8F4] backdrop-blur-md transition hover:border-[#C9A45C]/55 hover:bg-white/18 cursor-pointer"
-                  >
-                    Details
-                    {heroDetailsOpen ? (
-                      <ChevronUp className="h-3.5 w-3.5" />
-                    ) : (
-                      <ChevronDown className="h-3.5 w-3.5" />
-                    )}
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Phone Compact Hero Top Band (Meaningful Why-Now Spotlight, Zero Clock Clutter) */}
-            <div className="mobile-only-view relative z-10">
-              <div className="flex items-start justify-between gap-2.5">
-                <div className="min-w-0 flex-1">
-                  <span className="eyebrow-rule !text-[9.5px] !text-[#E6CA8A]">
-                    <span className="luxury-pulse inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-[#E6CA8A]" />
-                    PRIORITY FOCUS · WHY NOW
-                  </span>
-                  <h2 className="font-display mt-1 text-[19px] font-medium leading-tight text-[#FAF8F4]">
-                    {heroEntry.acc.name}
-                  </h2>
-                  <p className="mt-0.5 truncate text-[11px] text-[#C7BEB0]">
-                    {heroEntry.acc.hqCity}, {heroEntry.acc.region} · {heroEntry.acc.industry}
-                  </p>
-                </div>
-
-                <span className="shrink-0 rounded-lg border border-[#C9A45C]/35 bg-[#C9A45C]/12 px-2 py-1 text-[10px] font-semibold text-[#E6CA8A] tabular-nums">
-                  {heroEntry.progress.confirmedLettersCount}/{heroEntry.progress.totalLettersCount} Verified
-                </span>
-              </div>
-
-              <div className="mt-2 rounded-xl border border-[#C9A45C]/25 bg-white/[0.045] px-2.5 py-2">
-                <p className="line-clamp-2 text-[11.5px] font-medium leading-snug text-[#FAF8F4]">
-                  {heroPrimarySignal?.title || heroEntry.acc.brief.sixtySecondCard.whyNow}
-                </p>
-                <p className="mt-1 truncate text-[10px] font-semibold text-[#E6CA8A]">
-                  {heroEntry.acc.actByLine}
-                </p>
-              </div>
-
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                <TimingBadge
-                  verdict={heroEntry.acc.timingVerdict}
-                  leaveLabel={heroEntry.acc.leaveUntilLabel}
-                  hasSource={Boolean(heroEntry.acc.installedBaseTiming)}
-                  dark
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setTimingAccountId(heroEntry.acc.id);
-                  }}
-                />
-              </div>
-
-              <div className="mt-2.5 grid grid-cols-2 keep-2-col gap-2">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onSelectAccount?.(heroEntry.acc.id);
-                    onOpenDeal(
-                      heroEntry.acc.id,
-                      heroEntry.progress.nextAction.stage,
-                      heroEntry.progress.nextAction.subTab
-                    );
-                  }}
-                  className="btn-champagne inline-flex items-center justify-center gap-1 rounded-[10px] px-2.5 py-2 text-[11px] font-bold whitespace-nowrap cursor-pointer"
-                >
-                  <span className="truncate">{heroEntry.progress.nextAction.label}</span>
-                  <ArrowRight className="h-3 w-3 shrink-0" />
-                </button>
-
-                <button
-                  type="button"
-                  aria-expanded={heroDetailsOpen}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setHeroDetailsOpen((v) => !v);
-                  }}
-                  className="inline-flex items-center justify-center gap-1 rounded-[10px] border border-[#C9A45C]/30 bg-white/10 px-2.5 py-2 text-[11px] font-semibold text-[#FAF8F4] backdrop-blur-md transition hover:border-[#C9A45C]/55 hover:bg-white/18 cursor-pointer"
-                >
-                  Details
-                  {heroDetailsOpen ? (
-                    <ChevronUp className="h-3.5 w-3.5" />
-                  ) : (
-                    <ChevronDown className="h-3.5 w-3.5" />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {/* Bottom Refracted Frosted Dark-Obsidian 5-Step Progress Bar */}
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className={
-                isCompactPhone
-                  ? 'claret-refracted-bar relative z-10 mt-3 rounded-2xl px-2 py-2.5'
-                  : 'claret-refracted-bar relative z-10 mt-4 md:mt-5 rounded-2xl px-2 py-2.5 sm:px-5 sm:py-3.5'
-              }
-            >
-              <div className="relative grid grid-cols-5 keep-5-col items-start gap-0.5">
-                {/* Connecting dashed horizontal rail + flowing molten 18K gold pulse beam */}
-                <div
-                  aria-hidden="true"
-                  className={`pointer-events-none absolute left-[10%] right-[10%] z-0 border-t border-dashed border-[#E6CA8A]/30 ${
-                    isCompactPhone ? 'top-[9px]' : 'top-[9px] sm:top-[10px]'
-                  }`}
-                />
-                <div
-                  aria-hidden="true"
-                  className={`hero-rail-pulse ${
-                    isCompactPhone ? 'top-[8.5px]' : 'top-[8.5px] sm:top-[9.5px]'
-                  }`}
-                />
-
-                {[
-                  {
-                    key: 'brief',
-                    label: 'Brief',
-                    sub: '',
-                    state: heroEntry.progress.briefReady ? 'done' : 'attention',
-                    onClick: () => onOpenDeal(heroEntry.acc.id, 1),
-                  },
-                  {
-                    key: 'debrief',
-                    label: 'Debrief',
-                    sub: heroEntry.progress.debriefDone ? '' : 'Pending',
-                    state: heroEntry.progress.debriefDone ? 'done' : 'attention',
-                    onClick: () => onOpenDeal(heroEntry.acc.id, 2, 'debrief'),
-                  },
-                  {
-                    key: 'recap',
-                    label: 'Recap',
-                    sub: heroEntry.progress.replyVerified
-                      ? 'Verified'
-                      : heroEntry.progress.debriefDone
-                        ? 'Reply due'
-                        : 'Not sent',
-                    state: heroEntry.progress.replyVerified
-                      ? 'done'
-                      : heroEntry.progress.debriefDone
-                        ? 'attention'
-                        : 'idle',
-                    onClick: () =>
-                      onOpenDeal(
-                        heroEntry.acc.id,
-                        2,
-                        heroEntry.progress.debriefDone && !heroEntry.progress.replyVerified
-                          ? 'reply'
-                          : 'recap'
-                      ),
-                  },
-                  {
-                    key: 'wheel',
-                    label: 'Wheel',
-                    sub: `${heroEntry.progress.confirmedLettersCount}/${heroEntry.progress.totalLettersCount}`,
-                    state:
-                      heroEntry.progress.confirmedLettersCount >= 4
-                        ? 'done'
-                        : heroEntry.progress.confirmedLettersCount > 0
-                          ? 'active'
-                          : 'idle',
-                    onClick: () => onOpenDeal(heroEntry.acc.id, 3),
-                  },
-                  {
-                    key: 'crm',
-                    label: 'CRM',
-                    sub: heroEntry.progress.crmSynced
-                      ? 'Synced'
-                      : heroEntry.progress.crmPendingCount > 0
-                        ? `${heroEntry.progress.crmPendingCount} pending`
-                        : 'No fields',
-                    state: heroEntry.progress.crmSynced
-                      ? 'done'
-                      : heroEntry.progress.crmPendingCount > 0
-                        ? 'attention'
-                        : 'idle',
-                    onClick: () => onOpenDeal(heroEntry.acc.id, 4),
-                  },
-                ].map((step) => (
-                  <button
-                    key={step.key}
-                    type="button"
-                    onClick={step.onClick}
-                    className="compact-pill group relative z-10 flex min-w-0 flex-col items-center text-center transition hover:opacity-100 cursor-pointer"
-                  >
-                    <span
-                      className={`relative z-10 inline-flex items-center justify-center rounded-[5px] transition group-hover:scale-105 ${
-                        isCompactPhone ? 'h-[18px] w-[18px]' : 'h-[18px] w-[18px] sm:h-5 sm:w-5'
-                      } ${
-                        step.state === 'done'
-                          ? 'bg-[#1C7C58] text-white shadow-xs ring-1 ring-[#C9A45C]/30'
-                          : step.state === 'attention'
-                            ? 'border-[1.5px] border-[#E6CA8A] bg-[#1E1A12]/90 text-[#E6CA8A]'
-                            : step.state === 'active'
-                              ? 'border-[1.5px] border-[#E6CA8A]/80 bg-[#18171B] text-[#FAF8F4]'
-                              : 'border border-white/30 bg-[#18171B]/80 text-white/55'
-                      }`}
-                    >
-                      {step.state === 'done' ? (
-                        <Check className="h-2.5 w-2.5 sm:h-3 sm:w-3 stroke-[2.8]" />
-                      ) : step.state === 'attention' ? (
-                        <span className="h-1.5 w-1.5 rounded-[1.5px] bg-[#E6CA8A]" />
-                      ) : step.state === 'active' ? (
-                        <span className="h-1.5 w-1.5 rounded-[1.5px] bg-[#E6CA8A]" />
-                      ) : (
-                        <span className="h-1 w-1 rounded-[1px] bg-white/40" />
-                      )}
-                    </span>
-                    <span
-                      className={`mt-1.5 font-semibold leading-tight tracking-tight text-[#FAF8F4] whitespace-nowrap ${
-                        isCompactPhone ? 'text-[10px]' : 'text-[10px] sm:text-[11px]'
-                      }`}
-                    >
-                      {step.label}
-                    </span>
-                    {step.sub && (
-                      <span
-                        className={`max-w-full truncate font-medium leading-tight text-[#D8CFC0]/90 ${
-                          isCompactPhone ? 'text-[9px]' : 'text-[9px] sm:text-[10px]'
-                        }`}
-                      >
-                        {step.sub}
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Collapsible Hero Details Drawer */}
-          {heroDetailsOpen && (
-            <div className="glass-card animate-accordion mt-2.5 rounded-2xl px-4 pb-4 pt-1">
-              {renderExpandedDetails(heroEntry.acc)}
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* ============================================================
-          3. EXECUTIVE KPI FOCUS STRIP (FROSTED GLASS OVER SKYLINE)
-      ============================================================ */}
-      <section aria-label="Today's portfolio focus">
-        <div className="glass-card rounded-2xl p-2 md:p-3">
-          <div className="grid grid-cols-3 keep-3-col divide-x divide-[#C9A45C]/25">
-            {[
-              {
-                id: 'meetings' as const,
-                eyebrow: 'MEETINGS UPCOMING',
-                shortEyebrow: 'MEETINGS',
-                count: focusCounts.meetings,
-                sub: 'Review 60-sec Brief',
-                numColor: 'text-[#111114]',
-              },
-              {
-                id: 'debriefs' as const,
-                eyebrow: 'DEBRIEFS NEEDED',
-                shortEyebrow: 'DEBRIEFS',
-                count: focusCounts.debriefs,
-                sub: 'Voice note or photo',
-                numColor: 'text-[#8F6B29]',
-              },
-              {
-                id: 'waiting' as const,
-                eyebrow: 'REPLIES / CRM WAITING',
-                shortEyebrow: 'WAITING',
-                count: focusCounts.waiting,
-                sub: 'Verify or approve sync',
-                numColor: 'text-[#14533C]',
-              },
-            ].map((kpi) => {
-              const active = kpiFilter === kpi.id;
-              return (
-                <button
-                  key={kpi.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setKpiFilter((f) => (f === kpi.id ? 'none' : kpi.id))}
-                  title={
-                    active
-                      ? `Showing ${kpi.eyebrow.toLowerCase()} — click to clear filter`
-                      : `Click to filter accounts by ${kpi.eyebrow.toLowerCase()}`
-                  }
-                  className={`kpi-gold-tile group flex min-w-0 flex-col items-start text-left transition cursor-pointer ${
-                    isCompactPhone ? 'px-2 py-1.5' : 'px-2.5 py-1.5 md:px-5 md:py-2'
-                  } ${
-                    active
-                      ? 'rounded-xl bg-[#FBF5E8]/90 ring-1 ring-[#C9A45C]/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]'
-                      : 'rounded-xl hover:bg-white/60'
-                  }`}
-                >
-                  <div className="flex w-full items-center justify-between gap-1.5">
-                    <span className="desktop-only-view truncate text-[10px] font-bold uppercase tracking-[0.13em] text-[#5C5750]">
-                      {kpi.eyebrow}
-                    </span>
-                    <span className="mobile-only-view truncate text-[9.5px] font-bold uppercase tracking-[0.1em] text-[#5C5750]">
-                      {kpi.shortEyebrow}
-                    </span>
-                    {active ? (
-                      <>
-                        <span className="desktop-only-view shrink-0 rounded-md border border-[#C9A45C]/40 bg-[#111114] px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-[#E6CA8A]">
-                          Showing filtered · Clear
-                        </span>
-                        <span
-                          aria-label="Filtered"
-                          className="mobile-only-view h-1.5 w-1.5 shrink-0 rounded-full bg-[#9A742B]"
-                        />
-                      </>
-                    ) : (
-                      <span className="desktop-only-view shrink-0 text-[10px] font-semibold text-[#787168] opacity-0 transition group-hover:opacity-100 group-hover:text-[#9A742B]">
-                        Click to filter
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-1 md:mt-1.5 flex items-baseline gap-2.5">
-                    <span
-                      className={`kpi-numeral font-display inline-block text-2xl sm:text-[34px] font-semibold leading-none tabular-nums transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:scale-105 ${kpi.numColor}`}
-                    >
-                      {kpi.count}
-                    </span>
-                    <span className="desktop-only-view truncate text-xs font-medium text-[#5C5750] group-hover:text-[#111114]">
-                      {kpi.sub}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* ============================================================
-          4. PORTFOLIO ACCOUNT VAULT (FROSTED GLASS OVER SKYLINE)
-      ============================================================ */}
-      <section
-        className={`portfolio-compartment rounded-[24px] ${
-          isCompactPhone ? 'p-3 space-y-3' : 'p-3.5 sm:p-5 md:p-6 space-y-3.5'
-        }`}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#C9A45C]/30 pb-3">
-          <div className="flex items-center gap-2.5">
-            <span className="inline-block h-4 w-1 rounded-full bg-[#111114] ring-1 ring-[#C9A45C]/60" />
-            <h2 className="font-display text-base md:text-lg font-semibold tracking-tight text-[#111114]">
-              {hideHeroFromList ? 'Other Accounts in Portfolio' : 'Matching Accounts'}
-            </h2>
-            <span className="inline-flex items-center rounded-full border border-[#C9A45C]/45 bg-[#111114] px-2.5 py-0.5 text-[11px] font-semibold text-[#E6CA8A] tabular-nums shadow-2xs">
-              {hideHeroFromList
-                ? `${accounts.length} total`
-                : `${visibleAccounts.length} of ${accounts.length}`}
-            </span>
-          </div>
-
-          {kpiFilter !== 'none' && (
-            <button
-              type="button"
-              onClick={() => setKpiFilter('none')}
-              className="btn-parchment compact-pill inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[#9A742B] cursor-pointer"
-            >
-              <X className="h-3 w-3" />
-              Clear filter
-            </button>
-          )}
-        </div>
-
-        <div className="flex min-h-[40px] flex-wrap items-center justify-between gap-2">
-          {/* Segmented Frosted Glass Filter Tabs — Single-Row Scrollable on Phone */}
-          <div className="glass-pill flex max-w-full items-center gap-1 overflow-x-auto no-scrollbar whitespace-nowrap rounded-xl p-1">
-            {[
-              {
-                id: 'all' as const,
-                label: 'All Accounts',
-                shortLabel: 'All Accounts',
-                count: accounts.length,
-              },
-              {
-                id: 'approach_now' as const,
-                label: 'Approach now',
-                shortLabel: 'Approach now',
-                count: focusCounts.approachNow,
-              },
-              {
-                id: 'pending_crm' as const,
-                label: 'Pending CRM',
-                shortLabel: 'Pending CRM',
-                count: focusCounts.pendingCrmAccounts,
-              },
-            ].map((tab) => {
+            {pipelineTabs.map((tab) => {
               const isActive = activeTab === tab.id;
               return (
                 <button
                   key={tab.id}
                   type="button"
+                  role="tab"
+                  aria-selected={isActive}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`compact-pill inline-flex shrink-0 items-center gap-1.5 rounded-lg whitespace-nowrap transition cursor-pointer ${
-                    isCompactPhone
-                      ? 'h-7 px-2.5 text-[11px]'
-                      : 'h-7 px-2.5 text-[11px] sm:h-8 sm:px-3 sm:text-xs'
-                  } ${
+                  className={`compact-pill relative inline-flex shrink-0 items-center gap-2 px-3 py-3 text-xs transition cursor-pointer whitespace-nowrap ${
                     isActive
-                      ? 'bg-white/95 font-semibold text-[#111114] shadow-xs ring-1 ring-[#C9A45C]/25'
+                      ? 'font-semibold text-[#111114]'
                       : 'font-medium text-[#5C5750] hover:text-[#111114]'
                   }`}
                 >
-                  <span className="desktop-only-view">{tab.label}</span>
-                  <span className="mobile-only-view">{tab.shortLabel}</span>
+                  <span>{tab.label}</span>
                   <span
-                    className={`inline-flex min-w-[18px] items-center justify-center rounded px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums ${
+                    className={`inline-flex min-w-[20px] items-center justify-center rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums ${
                       isActive
                         ? 'bg-[#111114] text-[#E6CA8A]'
-                        : 'bg-white/75 text-[#5C5750]'
+                        : 'bg-[#ECE6DA]/90 text-[#5C5750]'
                     }`}
                   >
                     {tab.count}
                   </span>
+                  {isActive && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-x-2 bottom-0 h-[2.5px] rounded-t-full bg-[#C9A45C]"
+                    />
+                  )}
                 </button>
               );
             })}
           </div>
 
-          <span className="desktop-only-view text-[11px] font-medium text-[#5C5750]">
-            Click a row for its Brief · Use button for next step
-          </span>
-        </div>
-
-        {/* Desktop Column Headers */}
-        <div
-          className={`desktop-only-view hidden md:grid items-center px-5 pt-1.5 pb-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#787168] ${
-            calmMode
-              ? 'md:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)_auto] gap-5'
-              : 'md:grid-cols-[minmax(0,1.45fr)_minmax(0,1.1fr)_minmax(0,0.85fr)_auto] gap-4'
-          }`}
-        >
-          <div>ACCOUNT</div>
-          <div>POSTURE</div>
-          {!calmMode && <div>NEXT MEETING</div>}
-          <div className="text-right pr-1">{calmMode ? 'NEXT STEP' : 'BRIEF → CRM'}</div>
-        </div>
-
-        {/* Account Cards */}
-        <div className={isCompactPhone ? 'space-y-2.5' : calmMode ? 'space-y-2.5 md:space-y-3' : 'space-y-2.5 md:space-y-2.5'}>
-          {visibleAccounts.length === 0 ? (
-            <div className="glass-card rounded-2xl p-8 text-center">
-              <p className="text-sm font-semibold text-[#18171B]">
-                No accounts match this filter right now.
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('all');
-                  setKpiFilter('none');
-                }}
-                className="btn-claret mt-3 rounded-[10px] px-4 py-2 text-xs font-semibold cursor-pointer"
-              >
-                Show All Accounts
-              </button>
+          <div className="flex items-center gap-2 py-2 md:hidden w-full sm:w-auto">
+            <div className="relative flex-1 sm:w-52">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#787168]" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search accounts..."
+                className="h-8 w-full rounded-lg border border-[#DFD8CC] bg-white/85 pl-8 pr-2.5 text-xs text-[#111114] placeholder:text-[#787168] outline-none focus:border-[#C9A45C]"
+              />
             </div>
-          ) : (
-            visibleAccounts.map(({ acc, progress }, idx) => {
+          </div>
+        </div>
+
+        {/* Bottom Action Toolbar: Scope + Region Filter Pill + Actionable Reminder Pill + Research CTA */}
+        <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 sm:px-5">
+          <div className="flex flex-wrap items-center gap-2.5 text-xs">
+            <span className="font-semibold text-[#111114]">
+              {sellerProfile.companyName}
+            </span>
+            <span className="text-[#C5BBA9]" aria-hidden="true">/</span>
+            <label className="inline-flex items-center gap-1.5 text-[#5C5750]">
+              <span>Territory</span>
+              <select
+                aria-label="Filter accounts by region"
+                value={selectedRegionFilter}
+                onChange={(e) => setSelectedRegionFilter(e.target.value)}
+                className="rounded-lg border border-[#D8CEBC] bg-[#FAF8F4]/90 px-2.5 py-1 text-xs font-semibold text-[#111114] outline-none transition hover:border-[#C9A45C] focus:border-[#C9A45C] cursor-pointer"
+              >
+                <option value="all">All Regions ({accounts.length})</option>
+                {availableRegionFilters.map((reg) => (
+                  <option key={reg} value={reg}>
+                    {reg}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {/* Gong-Style Actionable Reminder Pill (Live Debriefs & CRM Queue) */}
+            <button
+              type="button"
+              onClick={() =>
+                setActiveTab(
+                  portfolioRollup.totalPendingCrm > 0
+                    ? 'pending_crm'
+                    : focusCounts.debriefs > 0
+                      ? 'debriefs'
+                      : 'approach_now'
+                )
+              }
+              className={`compact-pill inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11.5px] font-medium transition cursor-pointer ${
+                hasUrgentActions
+                  ? 'border-[#C9A45C]/45 bg-[#FCF5E6]/90 text-[#6F521B] hover:border-[#C9A45C]'
+                  : 'border-[#14533C]/25 bg-[#EAF4EF]/90 text-[#14533C] hover:border-[#14533C]/45'
+              }`}
+            >
+              <Clock className={`h-3.5 w-3.5 shrink-0 ${hasUrgentActions ? 'text-[#9A742B]' : 'text-[#14533C]'}`} />
+              <span>
+                {hasUrgentActions ? (
+                  <>
+                    <strong className="font-semibold text-[#111114]">{focusCounts.debriefs}</strong>{' '}
+                    {focusCounts.debriefs === 1 ? 'debrief' : 'debriefs'} &amp;{' '}
+                    <strong className="font-semibold text-[#111114]">{portfolioRollup.totalPendingCrm}</strong>{' '}
+                    CRM {portfolioRollup.totalPendingCrm === 1 ? 'approval' : 'approvals'} awaiting review
+                  </>
+                ) : (
+                  <>
+                    Pipeline up to date · <strong className="font-semibold">{focusCounts.approachNow}</strong> ready to act on
+                  </>
+                )}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={openResearchModal}
+              className="btn-claret inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="h-3.5 w-3.5 text-[#E6CA8A]" />
+              Research Account
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* ============================================================
+          GONG-STYLE TOP COMPARTMENTALIZED ROLLUP SUMMARY CARD
+          6 Divided Live Pipeline & Qualification Compartments
+      ============================================================ */}
+      <section
+        aria-label="Pipeline rollup summary"
+        className="gong-glass-sheet overflow-hidden rounded-2xl"
+      >
+        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 divide-y md:divide-y-0 divide-x divide-[#E7DEC9]/80">
+          {/* 1. Workspace / Active Pipeline Owner */}
+          <div className="flex items-center gap-3 px-4 py-3.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#C9A45C]/45 bg-[#141317] text-xs font-bold tracking-wider text-[#E6CA8A] shadow-xs">
+              {workspaceInitials}
+            </div>
+            <div className="min-w-0">
+              <div className="truncate text-xs font-semibold text-[#111114]">
+                {sellerProfile.companyName}
+              </div>
+              <div className="mt-0.5 truncate text-[11px] text-[#5C5750] tabular-nums">
+                {accounts.length} deals · {formatCompactUsd(portfolioRollup.totalPipelineUsd)}
+              </div>
+            </div>
+          </div>
+
+          {/* 2. Qualification Attainment Progress Bar (Gong Target Attainment Style) */}
+          <div className="flex flex-col justify-center px-4 py-3.5">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-[11px] font-semibold text-[#5C5750]">Qualification</span>
+              <span className="text-[10.5px] font-medium text-[#787168] tabular-nums">
+                {portfolioRollup.totalPossibleLetters} criteria
+              </span>
+            </div>
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#E9E2D4]">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#C9A45C] to-[#14533C] transition-all duration-300"
+                style={{ width: `${Math.min(100, Math.max(4, portfolioRollup.qualificationPct))}%` }}
+              />
+            </div>
+            <div className="mt-1.5 flex items-baseline gap-1.5 text-[11px] tabular-nums">
+              <span className="font-semibold text-[#111114]">
+                {portfolioRollup.totalConfirmedLetters} verified
+              </span>
+              <span className="font-semibold text-[#14533C]">
+                ({portfolioRollup.qualificationPct}%)
+              </span>
+            </div>
+          </div>
+
+          {/* 3. Act Now Value & Count */}
+          <button
+            type="button"
+            onClick={() => setActiveTab(activeTab === 'approach_now' ? 'all' : 'approach_now')}
+            className={`flex flex-col justify-center px-4 py-3.5 text-left transition cursor-pointer ${
+              activeTab === 'approach_now' ? 'bg-[#FBF5E8]/80' : 'hover:bg-white/55'
+            }`}
+          >
+            <span className="text-[11px] font-semibold text-[#5C5750]">Act Now</span>
+            <span className="mt-1 text-lg font-semibold leading-none tracking-tight text-[#111114] tabular-nums">
+              {formatCompactUsd(portfolioRollup.actNowValueUsd)}
+            </span>
+            <span className="mt-1 text-[11px] text-[#14533C] font-medium tabular-nums">
+              {focusCounts.approachNow} of {accounts.length} ready
+            </span>
+          </button>
+
+          {/* 4. Upcoming Meetings */}
+          <button
+            type="button"
+            onClick={() => setActiveTab(activeTab === 'meetings' ? 'all' : 'meetings')}
+            className={`flex flex-col justify-center px-4 py-3.5 text-left transition cursor-pointer ${
+              activeTab === 'meetings' ? 'bg-[#FBF5E8]/80' : 'hover:bg-white/55'
+            }`}
+          >
+            <span className="text-[11px] font-semibold text-[#5C5750]">Meetings Booked</span>
+            <span className="mt-1 text-lg font-semibold leading-none tracking-tight text-[#111114] tabular-nums">
+              {formatCompactUsd(portfolioRollup.meetingsValueUsd)}
+            </span>
+            <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-[#5C5750] tabular-nums">
+              <Calendar className="h-3 w-3 text-[#9A742B]" />
+              {focusCounts.meetings} scheduled
+            </span>
+          </button>
+
+          {/* 5. Debriefs Due */}
+          <button
+            type="button"
+            onClick={() => setActiveTab(activeTab === 'debriefs' ? 'all' : 'debriefs')}
+            className={`flex flex-col justify-center px-4 py-3.5 text-left transition cursor-pointer ${
+              activeTab === 'debriefs' ? 'bg-[#FBF5E8]/80' : 'hover:bg-white/55'
+            } ${focusCounts.debriefs > 0 ? 'gong-cell-flag-gold' : ''}`}
+          >
+            <span className="text-[11px] font-semibold text-[#5C5750]">Debriefs Due</span>
+            <span className="mt-1 text-lg font-semibold leading-none tracking-tight text-[#111114] tabular-nums">
+              {focusCounts.debriefs}
+            </span>
+            <span className="mt-1 text-[11px] text-[#787168] tabular-nums">
+              {focusCounts.debriefs > 0
+                ? `${formatCompactUsd(portfolioRollup.debriefsValueUsd)} open`
+                : 'All captured'}
+            </span>
+          </button>
+
+          {/* 6. CRM Approvals Queue */}
+          <button
+            type="button"
+            onClick={() => setActiveTab(activeTab === 'pending_crm' ? 'all' : 'pending_crm')}
+            className={`flex flex-col justify-center px-4 py-3.5 text-left transition cursor-pointer ${
+              activeTab === 'pending_crm' ? 'bg-[#FBF5E8]/80' : 'hover:bg-white/55'
+            } ${portfolioRollup.totalPendingCrm > 0 ? 'gong-cell-flag-gold' : 'gong-cell-flag-emerald'}`}
+          >
+            <span className="text-[11px] font-semibold text-[#5C5750]">CRM Queue</span>
+            <span className="mt-1 text-lg font-semibold leading-none tracking-tight text-[#111114] tabular-nums">
+              {portfolioRollup.totalPendingCrm}
+            </span>
+            <span className="mt-1 text-[11px] text-[#787168] tabular-nums">
+              {focusCounts.pendingCrmAccounts} {focusCounts.pendingCrmAccounts === 1 ? 'account' : 'accounts'} pending
+            </span>
+          </button>
+        </div>
+      </section>
+
+      {/* ============================================================
+          GONG-STYLE STRUCTURED FROSTED GLASS ACCOUNTS GRID
+          Tinted Rollup Header Strip + Column-Divided Rows
+      ============================================================ */}
+      <section className="gong-glass-sheet overflow-hidden rounded-2xl">
+        {/* Desktop Tinted Rollup Column Header */}
+        <div className="desktop-only-view hidden md:grid grid-cols-[minmax(0,1.25fr)_minmax(0,1.05fr)_168px_108px_280px] items-stretch border-b border-[#E5DCC9] divide-x divide-[#E8DFCE]/85">
+          <div className="flex items-center justify-between bg-white/25 px-5 py-2.5">
+            <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#5C5750]">
+              Account
+            </span>
+            <span className="text-[10.5px] font-medium text-[#787168] tabular-nums">
+              {visibleAccounts.length} shown
+            </span>
+          </div>
+          <div className="flex items-center justify-between bg-white/25 px-4 py-2.5">
+            <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#5C5750]">
+              Timing &amp; Why Now
+            </span>
+            <span className="text-[10.5px] font-medium text-[#14533C] tabular-nums">
+              {visibleRollup.actNowCount} act now
+            </span>
+          </div>
+          <div className="gong-rollup-header flex flex-col items-center justify-center px-3 py-2 text-center">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#7D5E22]">
+              Qualification
+            </span>
+            <span className="text-[11px] font-semibold text-[#111114] tabular-nums">
+              {visibleRollup.qualPct}% avg
+            </span>
+          </div>
+          <div className="gong-rollup-header flex flex-col items-center justify-center px-2.5 py-2 text-center">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#7D5E22]">
+              Pipeline
+            </span>
+            <span className="text-[11px] font-semibold text-[#111114] tabular-nums">
+              {formatCompactUsd(visibleRollup.pipelineUsd)}
+            </span>
+          </div>
+          <div className="gong-rollup-header flex flex-col items-center justify-center px-3 py-2 text-center">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#7D5E22]">
+              Actions
+            </span>
+            <span className="text-[10.5px] font-medium text-[#5C5750]">
+              Outreach · Deal View
+            </span>
+          </div>
+        </div>
+
+        {/* Account Rows */}
+        {visibleAccounts.length === 0 ? (
+          <div className="px-6 py-12 text-center">
+            <p className="text-sm font-semibold text-[#18171B]">
+              No accounts match this view.
+            </p>
+            <p className="mt-1 text-xs text-[#736C63]">
+              Try switching tabs, changing the territory filter, or clearing your search query.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('all');
+                setSelectedRegionFilter('all');
+                setSearchQuery('');
+              }}
+              className="btn-parchment mt-3.5 rounded-xl px-4 py-2 text-xs font-semibold text-[#111114] cursor-pointer"
+            >
+              Show All Accounts
+            </button>
+          </div>
+        ) : (
+          <div className="divide-y divide-[#EAE2D2]/90">
+            {visibleAccounts.map(({ acc, progress }) => {
               const isParked = acc.timingVerdict === 'Leave until';
-              const isAlternateTone = idx % 2 === 1;
+              const isApproach = isApproachNowVerdict(acc.timingVerdict);
               const isExpanded = Boolean(expandedCardIds[acc.id]);
               const isSelected = selectedAccountId === acc.id;
-              const initials = getCompanyInitials(acc.name);
               const parsedMeeting = parseMeetingDate(acc.meetingDate);
+              const primarySignal = acc.signals.find((s) => !s.doNotMention) || null;
               const ctaClass = getCtaVariantClass(progress, isParked);
+              const qualPct =
+                progress.totalLettersCount > 0
+                  ? Math.round((progress.confirmedLettersCount / progress.totalLettersCount) * 100)
+                  : 0;
+              const needsAttentionFlag =
+                progress.crmPendingCount > 0 || (!progress.debriefDone && Boolean(acc.meetingDate));
+              const dealValueUsd = acc.qualification?.dealValueUsd || 0;
 
               const stepperNodes: Array<{
                 key: string;
@@ -1325,34 +1001,19 @@ export function AeAccountsStep({
               }> = [
                 {
                   key: 'brief',
-                  title: progress.briefReady ? 'Brief · Complete' : 'Brief · Draft',
+                  title: progress.briefReady ? 'Brief · Ready' : 'Brief · Draft',
                   state: progress.briefReady ? 'done' : 'attention',
                   onClick: () => onOpenDeal(acc.id, 1),
                 },
                 {
                   key: 'debrief',
-                  title: progress.debriefDone ? 'Debrief · Complete' : 'Debrief · Pending',
+                  title: progress.debriefDone ? 'Debrief · Done' : 'Debrief · Pending',
                   state: progress.debriefDone ? 'done' : acc.meetingDate ? 'attention' : 'idle',
                   onClick: () => onOpenDeal(acc.id, 2, 'debrief'),
                 },
                 {
-                  key: 'recap',
-                  title: progress.replyVerified
-                    ? 'Recap · Verified'
-                    : progress.debriefDone
-                      ? 'Recap · Reply due'
-                      : 'Recap · Not sent',
-                  state: progress.replyVerified
-                    ? 'done'
-                    : progress.debriefDone
-                      ? 'attention'
-                      : 'idle',
-                  onClick: () =>
-                    onOpenDeal(acc.id, 2, progress.debriefDone && !progress.replyVerified ? 'reply' : 'recap'),
-                },
-                {
                   key: 'wheel',
-                  title: `Wheel · ${progress.confirmedLettersCount}/${progress.totalLettersCount}`,
+                  title: `Qualification · ${progress.confirmedLettersCount}/${progress.totalLettersCount}`,
                   state:
                     progress.confirmedLettersCount >= 4
                       ? 'done'
@@ -1364,10 +1025,10 @@ export function AeAccountsStep({
                 {
                   key: 'crm',
                   title: progress.crmSynced
-                    ? 'CRM Sync · Synced'
+                    ? 'CRM · Synced'
                     : progress.crmPendingCount > 0
-                      ? `CRM Sync · ${progress.crmPendingCount} pending`
-                      : 'CRM Sync · No fields',
+                      ? `CRM · ${progress.crmPendingCount} pending`
+                      : 'CRM · Idle',
                   state: progress.crmSynced
                     ? 'done'
                     : progress.crmPendingCount > 0
@@ -1377,59 +1038,40 @@ export function AeAccountsStep({
                 },
               ];
 
-              const compactMeetingSummary = parsedMeeting
-                ? `${acc.hqCity} · ${parsedMeeting.dateTimeLine.replace(/\s*·\s*/, ' ')}`
-                : `${acc.hqCity}, ${acc.region}`;
-
               return (
                 <div
                   key={acc.id}
-                  style={{ '--stagger-idx': Math.min(idx + 1, 10) } as React.CSSProperties}
                   onMouseEnter={() => onSelectAccount?.(acc.id)}
                   onClick={() => {
                     onSelectAccount?.(acc.id);
                     onOpenDeal(acc.id, 1);
                   }}
-                  className={`luxury-stagger-item ${
-                    isAlternateTone ? 'glass-card-travertine' : 'glass-card'
-                  } group cursor-pointer rounded-2xl ${
-                    isCompactPhone ? 'p-3.5' : 'px-4 py-3.5 md:px-5 md:py-4'
-                  } ${
-                    isParked
-                      ? 'opacity-85 hover:opacity-100'
-                      : ''
-                  } ${
-                    !calmMode && isSelected
-                      ? 'border-[#C9A45C]/50 ring-1 ring-[#C9A45C]/25'
-                      : ''
-                  }`}
+                  className={`group cursor-pointer transition-colors ${
+                    isSelected ? 'bg-[#FCF8EE]/60' : 'bg-white/20 hover:bg-white/50'
+                  } ${isParked ? 'opacity-75 hover:opacity-100' : ''}`}
                 >
-                  {/* Desktop Row — Centered 3-Column OR Side-by-Side 4-Column when Deal Panel is open */}
-                  {calmMode ? (
-                    <div className="desktop-only-view grid grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)_auto] items-center gap-5">
-                      {/* Column 1: ACCOUNT + Next Meeting on one calm sub-line */}
-                      <div className="flex min-w-0 items-center gap-3.5">
-                        <div
-                          className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-display text-sm font-semibold tracking-tight transition-all duration-300 group-hover:-rotate-3 group-hover:scale-110 ${
-                            isParked
-                              ? 'border border-[#D8D0C4] bg-[#ECE8E0] text-[#787168]'
-                              : 'border border-[#C9A45C]/45 bg-[#111114] text-[#E6CA8A] shadow-sm group-hover:border-[#E6CA8A]/85 group-hover:shadow-[0_10px_22px_-6px_rgba(201,164,92,0.52)]'
-                          }`}
-                        >
-                          {initials}
-                        </div>
-                        <div className="min-w-0">
-                          <h3 className="font-display truncate text-[17px] font-semibold leading-snug text-[#111114] transition-colors group-hover:text-[#9A742B]">
-                            {acc.name}
-                          </h3>
-                          <p className="mt-0.5 truncate text-xs text-[#5C5750]">
-                            {acc.hqCity}, {acc.region}
-                            {parsedMeeting ? ` · ${parsedMeeting.dateTimeLine}` : ''}
-                          </p>
-                        </div>
+                  {/* Desktop Column-Divided Frosted Row */}
+                  <div className="desktop-only-view grid grid-cols-[minmax(0,1.25fr)_minmax(0,1.05fr)_168px_108px_280px] items-stretch divide-x divide-[#ECE4D4]/85">
+                    {/* Col 1: Account Logo + Name + Region/Industry */}
+                    <div className="flex min-w-0 items-center gap-3 px-5 py-3.5">
+                      <AccountLogo
+                        name={acc.name}
+                        domain={acc.domain}
+                        size="md"
+                        muted={isParked}
+                      />
+                      <div className="min-w-0">
+                        <h3 className="font-display truncate text-[15px] font-semibold leading-snug text-[#111114] group-hover:text-[#8F6B29] transition-colors">
+                          {acc.name}
+                        </h3>
+                        <p className="mt-0.5 truncate text-[11.5px] text-[#5C5750]">
+                          {acc.hqCity}, {acc.region} · {acc.industry}
+                        </p>
                       </div>
+                    </div>
 
-                      {/* Column 2: POSTURE */}
+                    {/* Col 2: Timing Posture + Concise 1-Line Why Now */}
+                    <div className="flex min-w-0 flex-col justify-center gap-1 px-4 py-3.5">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <TimingBadge
                           verdict={acc.timingVerdict}
@@ -1441,142 +1083,57 @@ export function AeAccountsStep({
                           }}
                         />
                       </div>
-
-                      {/* Column 3: Concise Progress + Primary Next Step CTA + Details Toggle */}
-                      <div className="flex items-center justify-end gap-2">
-                        <span className="hidden xl:inline-block text-[11px] font-medium text-[#787168] tabular-nums whitespace-nowrap">
-                          {progress.confirmedLettersCount}/{progress.totalLettersCount} wheel
-                          {progress.crmPendingCount > 0 ? ` · ${progress.crmPendingCount} CRM` : ''}
-                        </span>
-                        <button
-                          type="button"
-                          title={progress.nextAction.subHint}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onSelectAccount?.(acc.id);
-                            onOpenDeal(acc.id, progress.nextAction.stage, progress.nextAction.subTab);
-                          }}
-                          className={`${ctaClass} group/cta inline-flex h-8 items-center gap-1.5 rounded-[10px] px-3.5 text-xs font-semibold cursor-pointer whitespace-nowrap`}
-                        >
-                          {progress.nextAction.label}
-                          <ArrowRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover/cta:translate-x-1" />
-                        </button>
-                        <button
-                          type="button"
-                          title={isExpanded ? 'Hide inline details' : 'Expand signal & notes preview'}
-                          aria-expanded={isExpanded}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleCardExpanded(acc.id);
-                          }}
-                          className={`compact-pill inline-flex h-8 items-center gap-1 rounded-[10px] border px-2.5 text-[11px] font-semibold transition cursor-pointer whitespace-nowrap ${
-                            isExpanded
-                              ? 'border-[#C9A45C]/45 bg-[#FBF5E8]/90 text-[#7D5E22]'
-                              : 'btn-parchment text-[#5C5750] hover:text-[#111114]'
-                          }`}
-                        >
-                          <span>Details</span>
-                          {isExpanded ? (
-                            <ChevronUp className="h-3.5 w-3.5" />
-                          ) : (
-                            <ChevronDown className="h-3.5 w-3.5" />
-                          )}
-                        </button>
-                      </div>
+                      <p className="truncate text-[11.5px] text-[#5C5750]">
+                        {stripHighlightMarkup(primarySignal?.title || acc.brief.sixtySecondCard.whyNow)}
+                      </p>
                     </div>
-                  ) : (
-                  <div className="desktop-only-view grid grid-cols-[minmax(0,1.45fr)_minmax(0,1.1fr)_minmax(0,0.85fr)_auto] items-center gap-4">
-                    {/* Column 1: ACCOUNT (Monogram + Name + Subtitle + CTA) */}
-                    <div className="min-w-0 space-y-2.5">
-                      <div className="flex items-start gap-3">
-                        <div
-                          className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-display text-sm font-semibold tracking-tight transition-all duration-300 group-hover:-rotate-3 group-hover:scale-110 ${
-                            isParked
-                              ? 'border border-[#D8D0C4] bg-[#ECE8E0] text-[#787168]'
-                              : 'border border-[#C9A45C]/45 bg-[#111114] text-[#E6CA8A] shadow-sm group-hover:border-[#E6CA8A]/85 group-hover:shadow-[0_10px_22px_-6px_rgba(201,164,92,0.52)]'
-                          }`}
-                        >
-                          {initials}
+
+                    {/* Col 3: Gong-Style Progress Bar + Centered 4-Stage Markers + Corner Flag */}
+                    <div
+                      className={`flex flex-col items-center justify-center gap-1.5 px-3.5 py-3 text-center ${
+                        needsAttentionFlag
+                          ? 'gong-cell-flag-gold'
+                          : progress.confirmedLettersCount >= 4
+                            ? 'gong-cell-flag-emerald'
+                            : ''
+                      }`}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {/* Slim Progress Bar */}
+                      <div className="w-full max-w-[132px]">
+                        <div className="mb-1 flex items-center justify-between text-[10px] font-semibold tabular-nums">
+                          <span className="text-[#111114]">
+                            {progress.confirmedLettersCount}/{progress.totalLettersCount}
+                          </span>
+                          <span className={qualPct >= 50 ? 'text-[#14533C]' : 'text-[#787168]'}>
+                            {qualPct}%
+                          </span>
                         </div>
-                        <div className="min-w-0">
-                          <h3 className="font-display truncate text-[16.5px] font-semibold leading-snug text-[#111114] transition-colors group-hover:text-[#9A742B]">
-                            {acc.name}
-                          </h3>
-                          <p className="mt-0.5 truncate text-[11px] leading-snug text-[#5C5750]">
-                            {acc.hqCity}, {acc.region} · {acc.industry}
-                          </p>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E8E0D1]">
+                          <div
+                            className={`h-full rounded-full transition-all duration-300 ${
+                              qualPct >= 50
+                                ? 'bg-[#14533C]'
+                                : qualPct > 0
+                                  ? 'bg-[#C9A45C]'
+                                  : 'bg-[#D6CCB9]'
+                            }`}
+                            style={{ width: `${Math.max(qualPct > 0 ? 10 : 0, qualPct)}%` }}
+                          />
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          title={progress.nextAction.subHint}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onSelectAccount?.(acc.id);
-                            onOpenDeal(acc.id, progress.nextAction.stage, progress.nextAction.subTab);
-                          }}
-                          className={`${ctaClass} group/cta inline-flex h-8 items-center gap-1.5 rounded-[10px] px-3.5 text-xs font-semibold cursor-pointer`}
-                        >
-                          {progress.nextAction.label}
-                          <ArrowRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover/cta:translate-x-1" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Column 2: POSTURE */}
-                    <div className="flex flex-col items-start gap-1.5">
-                      <TimingBadge
-                        verdict={acc.timingVerdict}
-                        leaveLabel={acc.leaveUntilLabel}
-                        hasSource={Boolean(acc.installedBaseTiming)}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setTimingAccountId(acc.id);
-                        }}
-                      />
-                      {acc.brief.liveExaEnriched && (
-                        <span className="inline-flex items-center gap-1 rounded-md border border-[#14533C]/25 bg-[#EAF4EF]/85 px-2 py-0.5 text-[10px] font-bold text-[#14533C]">
-                          <Sparkles className="h-2.5 w-2.5" /> Deep Search
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Column 3: NEXT MEETING */}
-                    <div className="min-w-0">
-                      {parsedMeeting ? (
-                        <>
-                          <div className="text-xs font-bold leading-snug text-[#111114]">
-                            {parsedMeeting.dateTimeLine}
-                          </div>
-                          {parsedMeeting.venueLine && (
-                            <div className="mt-0.5 truncate text-[11px] text-[#5C5750]">
-                              {parsedMeeting.venueLine}
-                            </div>
-                          )}
-                        </>
-                      ) : (
-                        <span className="text-xs font-medium text-[#787168]">No meeting</span>
-                      )}
-                    </div>
-
-                    {/* Column 4: BRIEF -> CRM 5-Node Inline Rounded-Square Stepper + Details Toggle */}
-                    <div className="flex items-center justify-end gap-2.5">
-                      <div
-                        className="inline-flex items-center"
-                        onClick={(e) => e.stopPropagation()}
-                        aria-label="Deal stages progress"
-                      >
+                      {/* Centered 4-Stage Markers & Connecting Line */}
+                      <div className="inline-flex items-center justify-center" aria-label="Deal stages progress">
                         {stepperNodes.map((node, nIdx) => (
                           <React.Fragment key={node.key}>
                             {nIdx > 0 && (
                               <span
                                 aria-hidden="true"
-                                className={`h-[1.5px] w-2.5 ${
+                                className={`h-[1.5px] w-3.5 ${
                                   stepperNodes[nIdx - 1].state === 'done' && node.state === 'done'
                                     ? 'bg-[#14533C]'
-                                    : 'bg-[#D8D0C4]'
+                                    : 'bg-[#DDD5C7]'
                                 }`}
                               />
                             )}
@@ -1584,7 +1141,7 @@ export function AeAccountsStep({
                               type="button"
                               title={node.title}
                               onClick={node.onClick}
-                              className={`compact-pill inline-flex h-3.5 w-3.5 items-center justify-center rounded-[3.5px] transition hover:scale-125 cursor-pointer ${
+                              className={`compact-pill inline-flex h-3.5 w-3.5 items-center justify-center rounded-[4px] transition hover:scale-110 cursor-pointer ${
                                 node.state === 'done'
                                   ? 'border border-[#14533C] bg-[#14533C]'
                                   : node.state === 'attention'
@@ -1604,22 +1161,67 @@ export function AeAccountsStep({
                           </React.Fragment>
                         ))}
                       </div>
+                    </div>
+
+                    {/* Col 4: Deal Value + Target Quarter / Meeting Date */}
+                    <div className="flex flex-col items-center justify-center px-2.5 py-3.5 text-center">
+                      <span className="text-[14px] font-semibold text-[#111114] tabular-nums">
+                        {formatCompactUsd(dealValueUsd)}
+                      </span>
+                      <span className="mt-0.5 max-w-full truncate text-[10.5px] text-[#787168]">
+                        {parsedMeeting
+                          ? parsedMeeting.dateTimeLine
+                          : acc.qualification?.targetCloseQuarter || 'Open'}
+                      </span>
+                    </div>
+
+                    {/* Col 5: Uniform Fixed-Width Centered Actions */}
+                    <div className="flex items-center justify-center gap-1.5 px-3 py-3.5">
+                      <button
+                        type="button"
+                        title="Generate a tailored outreach message for this account"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectAccount?.(acc.id);
+                          setOutreachAccountId(acc.id);
+                        }}
+                        className={`compact-pill inline-flex h-8 w-[90px] shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                          isApproach ? 'btn-champagne' : 'btn-parchment text-[#111114]'
+                        }`}
+                      >
+                        <Send className="h-3 w-3 shrink-0" />
+                        <span>Act Now</span>
+                      </button>
 
                       <button
                         type="button"
-                        title={isExpanded ? 'Hide inline details' : 'Expand signal & notes preview'}
+                        title={progress.nextAction.subHint}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectAccount?.(acc.id);
+                          onOpenDeal(acc.id, progress.nextAction.stage, progress.nextAction.subTab);
+                        }}
+                        className={`${ctaClass} compact-pill inline-flex h-8 w-[138px] shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-xs font-semibold cursor-pointer whitespace-nowrap`}
+                      >
+                        <span className="truncate">{progress.nextAction.label}</span>
+                        <ArrowRight className="h-3 w-3 shrink-0" />
+                      </button>
+
+                      <button
+                        type="button"
+                        title={isExpanded ? 'Hide preview' : 'Show signal & notes preview'}
                         aria-expanded={isExpanded}
+                        aria-label={isExpanded ? `Hide ${acc.name} details` : `Show ${acc.name} details`}
                         onClick={(e) => {
                           e.stopPropagation();
                           toggleCardExpanded(acc.id);
                         }}
-                        className={`compact-pill inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[11px] font-semibold transition cursor-pointer whitespace-nowrap ${
+                        className={`compact-pill inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition cursor-pointer ${
                           isExpanded
-                            ? 'border-[#C9A45C]/45 bg-[#FBF5E8]/90 text-[#7D5E22]'
-                            : 'btn-parchment text-[#5C5750] hover:text-[#111114]'
+                            ? 'border-[#C9A45C]/50 bg-[#FBF5E8] text-[#7D5E22]'
+                            : 'border-[#DFD8CC] bg-white/80 text-[#5C5750] hover:border-[#C9A45C]/45 hover:text-[#111114]'
                         }`}
                       >
-                        <span>Details</span>
                         {isExpanded ? (
                           <ChevronUp className="h-3.5 w-3.5" />
                         ) : (
@@ -1628,55 +1230,38 @@ export function AeAccountsStep({
                       </button>
                     </div>
                   </div>
-                  )}
 
-                  {/* Phone Compact Account Card (Card Body Opens Brief; Action Button Jumps to Pending Step; Details Expands Inline) */}
-                  <div className="mobile-only-view space-y-2">
-                    {/* Row 1: Monogram + Company Name + Location/Meeting + Details Button */}
+                  {/* Mobile Compact Row */}
+                  <div className="mobile-only-view space-y-2.5 px-3.5 py-3">
                     <div className="flex items-center gap-2.5">
-                      <div
-                        className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] font-display text-xs font-semibold tracking-tight ${
-                          isParked
-                            ? 'border border-[#D8D0C4] bg-[#ECE8E0] text-[#787168]'
-                            : 'border border-[#C9A45C]/45 bg-[#111114] text-[#E6CA8A] shadow-sm'
-                        }`}
-                      >
-                        {initials}
-                      </div>
-
+                      <AccountLogo
+                        name={acc.name}
+                        domain={acc.domain}
+                        size="sm"
+                        muted={isParked}
+                      />
                       <div className="min-w-0 flex-1">
                         <h3 className="font-display truncate text-[15px] font-semibold leading-tight text-[#111114]">
                           {acc.name}
                         </h3>
-                        <p className="mt-0.5 truncate text-[11px] leading-tight text-[#5C5750]">
-                          {compactMeetingSummary}
+                        <p className="mt-0.5 truncate text-[11px] text-[#5C5750]">
+                          {acc.hqCity}, {acc.region}
+                          {parsedMeeting ? ` · ${parsedMeeting.dateTimeLine}` : ''}
                         </p>
                       </div>
-
                       <button
                         type="button"
-                        title={isExpanded ? 'Hide inline details' : 'Expand signal & notes preview'}
                         aria-expanded={isExpanded}
                         onClick={(e) => {
                           e.stopPropagation();
                           toggleCardExpanded(acc.id);
                         }}
-                        className={`compact-pill inline-flex h-7 shrink-0 items-center gap-0.5 rounded-lg border px-2 text-[10.5px] font-semibold transition cursor-pointer ${
-                          isExpanded
-                            ? 'border-[#C9A45C]/45 bg-[#FBF5E8]/90 text-[#7D5E22]'
-                            : 'btn-parchment text-[#5C5750]'
-                        }`}
+                        className="compact-pill inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#DFD8CC] bg-white text-[#5C5750] cursor-pointer"
                       >
-                        <span>Details</span>
-                        {isExpanded ? (
-                          <ChevronUp className="h-3 w-3" />
-                        ) : (
-                          <ChevronDown className="h-3 w-3" />
-                        )}
+                        {isExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                       </button>
                     </div>
 
-                    {/* Row 2: Compact Posture Badges */}
                     <div className="flex flex-wrap items-center gap-1.5">
                       <TimingBadge
                         verdict={acc.timingVerdict}
@@ -1687,86 +1272,57 @@ export function AeAccountsStep({
                           setTimingAccountId(acc.id);
                         }}
                       />
-                      {acc.brief.liveExaEnriched && (
-                        <span className="inline-flex items-center gap-1 rounded-md border border-[#14533C]/25 bg-[#EAF4EF] px-2 py-0.5 text-[10px] font-bold text-[#14533C]">
-                          <Sparkles className="h-2.5 w-2.5" /> Deep Search
-                        </span>
-                      )}
                     </div>
 
-                    {/* Row 3: Left Primary CTA + Right 5-Square Mini Stepper */}
-                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        title={progress.nextAction.subHint}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectAccount?.(acc.id);
+                          setOutreachAccountId(acc.id);
+                        }}
+                        className={`compact-pill inline-flex flex-1 items-center justify-center gap-1 rounded-lg px-3 py-1.5 text-[11px] font-semibold cursor-pointer ${
+                          isApproach ? 'btn-champagne' : 'btn-parchment text-[#111114]'
+                        }`}
+                      >
+                        <Send className="h-3 w-3" /> Act Now
+                      </button>
+                      <button
+                        type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           onSelectAccount?.(acc.id);
                           onOpenDeal(acc.id, progress.nextAction.stage, progress.nextAction.subTab);
                         }}
-                        className={`${ctaClass} compact-pill inline-flex items-center gap-1 rounded-[9px] px-3 py-1.5 text-[11px] font-semibold whitespace-nowrap cursor-pointer`}
+                        className={`${ctaClass} compact-pill inline-flex flex-1 items-center justify-center gap-1 rounded-lg px-3 py-1.5 text-[11px] font-semibold cursor-pointer`}
                       >
                         {progress.nextAction.label}
-                        <ArrowRight className="h-3 w-3 shrink-0" />
+                        <ArrowRight className="h-3 w-3" />
                       </button>
-
-                      <div
-                        className="inline-flex shrink-0 items-center"
-                        onClick={(e) => e.stopPropagation()}
-                        aria-label="Deal stages progress"
-                      >
-                        {stepperNodes.map((node, nIdx) => (
-                          <React.Fragment key={node.key}>
-                            {nIdx > 0 && (
-                              <span
-                                aria-hidden="true"
-                                className={`h-[1.5px] w-1.5 ${
-                                  stepperNodes[nIdx - 1].state === 'done' && node.state === 'done'
-                                    ? 'bg-[#14533C]'
-                                    : 'bg-[#D8D0C4]'
-                                }`}
-                              />
-                            )}
-                            <button
-                              type="button"
-                              title={node.title}
-                              aria-label={node.title}
-                              onClick={node.onClick}
-                              className="compact-pill inline-flex items-center justify-center p-1 -m-0.5 transition active:scale-110 cursor-pointer"
-                            >
-                              <span
-                                className={`inline-flex h-3.5 w-3.5 items-center justify-center rounded-[3.5px] ${
-                                  node.state === 'done'
-                                    ? 'border border-[#14533C] bg-[#14533C]'
-                                    : node.state === 'attention'
-                                      ? 'border-[1.5px] border-[#C9A45C] bg-[#FBF5E8]'
-                                      : node.state === 'active'
-                                        ? 'border-[1.5px] border-[#111114] bg-[#FBF5E8]'
-                                        : 'border border-[#D8D0C4] bg-white'
-                                }`}
-                              >
-                                {node.state === 'attention' && (
-                                  <span className="h-1 w-1 rounded-[1px] bg-[#9A742B]" />
-                                )}
-                                {node.state === 'active' && (
-                                  <span className="h-1 w-1 rounded-[1px] bg-[#111114]" />
-                                )}
-                              </span>
-                            </button>
-                          </React.Fragment>
-                        ))}
-                      </div>
                     </div>
                   </div>
 
-                  {/* Expanded Executive Details Drawer */}
-                  {isExpanded && renderExpandedDetails(acc)}
+                  {/* Optional Inline Expanded Signal & Notes Drawer */}
+                  {isExpanded && (
+                    <div className="px-4 pb-4 md:px-5">{renderExpandedDetails(acc)}</div>
+                  )}
                 </div>
               );
-            })
-          )}
-        </div>
+            })}
+          </div>
+        )}
       </section>
+
+      {/* ============================================================
+          ACT NOW · OUTREACH MESSAGE GENERATOR MODAL
+      ============================================================ */}
+      <OutreachMessageModal
+        open={Boolean(outreachAccount)}
+        onClose={() => setOutreachAccountId(null)}
+        account={outreachAccount}
+        sellerProfile={sellerProfile}
+      />
 
       {/* ============================================================
           O1 "ADD WHAT YOU KNOW" SELLER SAYS MODAL
@@ -1917,7 +1473,9 @@ export function AeAccountsStep({
       ============================================================ */}
       <GlassModal
         open={modalOpen}
-        onClose={resetResearchModal}
+        onClose={() => {
+          if (!loading) resetResearchModal();
+        }}
         title="Research Account via Deep Search"
         subtitle={
           intakeStep === 1
@@ -1971,6 +1529,34 @@ export function AeAccountsStep({
             </div>
           )}
 
+          {loading && (
+            <div className="rounded-xl border border-[#C9A45C]/40 bg-[#18171B] p-4 text-[#FAF8F4] space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-bold">
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#E6CA8A]" />
+                  <span>
+                    {researchStage === 'synthesis'
+                      ? 'Phase 2 of 2 · Deep Analysis & Full Brief Synthesis'
+                      : 'Phase 1 of 2 · Deep Search Public Primary Sources'}
+                  </span>
+                </div>
+                <span className="rounded-md border border-[#E6CA8A]/40 bg-[#C9A45C]/20 px-2 py-0.5 text-[10.5px] font-bold text-[#E6CA8A] tabular-nums">
+                  {researchStage === 'synthesis' ? '70%' : '35%'}
+                </span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
+                <div
+                  className="h-full rounded-full animate-pulse bg-gradient-to-r from-[#C9A45C] via-[#E6CA8A] to-[#278A64] transition-all duration-500"
+                  style={{ width: researchStage === 'synthesis' ? '72%' : '36%' }}
+                />
+              </div>
+              <p className="text-[11.5px] leading-relaxed text-[#C8C2B8]">
+                {researchProgressText ||
+                  `Running full Deep Search & Deep Analysis for ${companyName.trim()}...`}
+              </p>
+            </div>
+          )}
+
           {intakeStep === 1 ? (
             <>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -2012,10 +1598,11 @@ export function AeAccountsStep({
                     onChange={(e) => setRegion(e.target.value)}
                     className="w-full rounded-xl border border-[#D8D0C4] bg-[#FAF8F4] px-3 py-2 text-xs text-[#111114] outline-none focus:border-[#C9A45C]/70"
                   >
-                    <option value="UAE">UAE</option>
-                    <option value="Saudi Arabia (KSA)">Saudi Arabia (KSA)</option>
-                    <option value="Qatar">Qatar</option>
-                    <option value="Bahrain">Bahrain</option>
+                    {regionOptions.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div>
@@ -2044,7 +1631,11 @@ export function AeAccountsStep({
                     className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-3.5 py-2 text-xs font-semibold text-[#18171B] cursor-pointer disabled:opacity-45"
                   >
                     {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#9A742B]" />}
-                    {loading ? 'Generating...' : 'Skip & Generate Brief'}
+                    {loading
+                      ? researchStage === 'synthesis'
+                        ? 'Analyzing Brief...'
+                        : 'Deep Searching...'
+                      : 'Skip & Generate Brief'}
                   </button>
                   <button
                     type="submit"
@@ -2178,9 +1769,10 @@ export function AeAccountsStep({
                     type="button"
                     disabled={loading}
                     onClick={() => runAccountResearch(true)}
-                    className="btn-sage rounded-[10px] px-4 py-2 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                    className="btn-sage inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-semibold cursor-pointer disabled:opacity-50"
                   >
-                    Skip &amp; Generate Brief
+                    {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    {loading ? 'Running Deep Brief...' : 'Skip & Generate Brief'}
                   </button>
                   <button
                     type="submit"
@@ -2188,7 +1780,11 @@ export function AeAccountsStep({
                     className="btn-claret inline-flex items-center gap-1.5 rounded-[10px] px-5 py-2 text-xs font-semibold cursor-pointer disabled:opacity-50"
                   >
                     {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5 text-[#E6CA8A]" />}
-                    Generate v12 Brief
+                    {loading
+                      ? researchStage === 'synthesis'
+                        ? 'Analyzing Full Brief...'
+                        : 'Running Deep Search...'
+                      : 'Generate Full Brief'}
                   </button>
                 </div>
               </div>

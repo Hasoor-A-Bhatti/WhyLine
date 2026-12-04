@@ -33,7 +33,10 @@ import {
 import { FRAMEWORK_LABELS } from '../../services/frameworkMapper';
 import { Behaviour13Badge } from '../shared/UiPrimitives';
 import { suggestAccountsFromSellerDomain } from '../../services/exaService';
-import { createNewAccountFromExa } from '../../services/dealIntelligence/briefBuilder';
+import {
+  applyLiveBriefToAccount,
+  createNewAccountFromExa,
+} from '../../services/dealIntelligence/briefBuilder';
 import {
   ApiConnectionsConfig,
   DiscoveredAccountCandidate,
@@ -42,7 +45,6 @@ import {
   hasLiveExa,
   hasLiveLlm,
 } from '../../services/liveApiClient';
-import { stripHighlightMarkup } from '../ae/BriefHighlightText';
 
 interface SetupWizardProps {
   step: number;
@@ -661,8 +663,9 @@ export function SetupWizard({
         discoveryNote,
       });
 
-      // Phase 2: Run full Exa Deep Search comprehensive 60-sec + extended brief in batches of 2
+      // Phase 2: Run full Deep Pipeline (Exa + SalesMotion + Gemini) in batches of 2
       const BATCH_SIZE = 2;
+      const fallbackIndices: number[] = [];
       for (let start = 0; start < seedAccounts.length; start += BATCH_SIZE) {
         const batch = seedAccounts.slice(start, start + BATCH_SIZE);
         const batchNames = batch.map((a) => a.name).join(' · ');
@@ -685,27 +688,18 @@ export function SetupWizard({
                 researchDepth: 'deep',
               });
               briefMode = res.mode;
-              const mergedSignals =
-                Array.isArray(res.signals) && res.signals.length > 0 ? res.signals : acc.signals;
-              const mergedBrief = {
-                ...res.brief,
-                accountId: acc.id,
-              };
-              const updatedCrmFields = acc.crmFields.map((field) =>
-                field.ruleKey === 'brief_summary'
-                  ? { ...field, value: stripHighlightMarkup(mergedBrief.sixtySecondCard.whyNow) }
-                  : field
+              finalAccounts[globalIdx] = applyLiveBriefToAccount(
+                acc,
+                res.brief,
+                res.signals,
+                profile.companyName
               );
-
-              finalAccounts[globalIdx] = {
-                ...acc,
-                signals: mergedSignals,
-                brief: mergedBrief,
-                crmFields: updatedCrmFields,
-              };
             } catch {
-              // Preserve deterministic seed brief for this single account if transient failure
               briefMode = 'fallback';
+            }
+
+            if (briefMode !== 'live') {
+              fallbackIndices.push(globalIdx);
             }
 
             completedSoFar += 1;
@@ -728,6 +722,40 @@ export function SetupWizard({
             }));
           })
         );
+      }
+
+      // Sequential recovery pass: if any account hit a transient rate-limit/timeout during batching,
+      // re-run its full Exa + SalesMotion + Gemini deep pipeline sequentially so zero short briefs slip through.
+      for (const retryIdx of fallbackIndices) {
+        const acc = seedAccounts[retryIdx];
+        setGenState((prev) => ({
+          ...prev,
+          status: 'briefing',
+          currentStepDetail: `Completing full Deep Analysis brief for ${acc.name}...`,
+        }));
+        try {
+          const retryRes = await generateLiveBriefV12(connections, {
+            account: acc,
+            sellerProfile: profile,
+            researchDepth: 'deep',
+          });
+          if (retryRes?.brief && retryRes.mode === 'live') {
+            finalAccounts[retryIdx] = applyLiveBriefToAccount(
+              acc,
+              retryRes.brief,
+              retryRes.signals,
+              profile.companyName
+            );
+            setGenState((prev) => ({
+              ...prev,
+              completedAccounts: prev.completedAccounts.map((ca) =>
+                ca.id === acc.id ? { ...ca, mode: 'live' } : ca
+              ),
+            }));
+          }
+        } catch {
+          // Keep best available brief if provider remains unreachable after retry
+        }
       }
 
       onReplaceWorkspaceAccounts(finalAccounts);

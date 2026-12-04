@@ -22,6 +22,7 @@ import { buildBriefFromPublicSignals } from './dealIntelligence/briefBuilder';
 
 export interface ApiConnectionsConfig {
   exaApiKey: string;
+  salesmotionApiKey?: string;
   llmProvider: 'gemini' | 'anthropic' | 'openai';
   llmApiKey: string;
   sttProvider: 'elevenlabs' | 'openai' | 'gemini';
@@ -35,6 +36,7 @@ const CONNECTIONS_STORAGE_KEY = 'whyline_api_connections_v1';
 
 export interface ServerKeyStatus {
   exa: boolean;
+  salesmotion: boolean;
   llm: boolean;
   stt: boolean;
   loaded: boolean;
@@ -42,6 +44,7 @@ export interface ServerKeyStatus {
 
 let cachedServerKeys: ServerKeyStatus = {
   exa: true,
+  salesmotion: true,
   llm: true,
   stt: true,
   loaded: false,
@@ -59,11 +62,12 @@ export async function fetchServerKeyStatus(): Promise<ServerKeyStatus> {
     });
     if (res.ok) {
       const json = (await res.json()) as {
-        serverKeys?: { exa?: boolean; llm?: boolean; stt?: boolean };
+        serverKeys?: { exa?: boolean; salesmotion?: boolean; llm?: boolean; stt?: boolean };
       };
       if (json?.serverKeys) {
         cachedServerKeys = {
           exa: Boolean(json.serverKeys.exa),
+          salesmotion: Boolean(json.serverKeys.salesmotion),
           llm: Boolean(json.serverKeys.llm),
           stt: Boolean(json.serverKeys.stt),
           loaded: true,
@@ -79,6 +83,7 @@ export async function fetchServerKeyStatus(): Promise<ServerKeyStatus> {
 
 const DEFAULT_CONFIG: ApiConnectionsConfig = {
   exaApiKey: '',
+  salesmotionApiKey: '',
   llmProvider: 'gemini',
   llmApiKey: '',
   sttProvider: 'gemini',
@@ -121,6 +126,7 @@ export function getStoredConnections(): ApiConnectionsConfig {
 
   return {
     exaApiKey: syncedExaKey,
+    salesmotionApiKey: (stored.salesmotionApiKey || '').trim(),
     llmProvider,
     llmApiKey: (stored.llmApiKey || '').trim(),
     sttProvider,
@@ -134,6 +140,7 @@ export function getStoredConnections(): ApiConnectionsConfig {
 export function saveStoredConnections(cfg: ApiConnectionsConfig): void {
   const clean: ApiConnectionsConfig = {
     exaApiKey: cfg.exaApiKey.trim(),
+    salesmotionApiKey: (cfg.salesmotionApiKey || '').trim(),
     llmProvider: cfg.llmProvider,
     llmApiKey: cfg.llmApiKey.trim(),
     sttProvider: cfg.sttProvider,
@@ -154,6 +161,10 @@ export function saveStoredConnections(cfg: ApiConnectionsConfig): void {
 
 export function hasLiveExa(cfg: ApiConnectionsConfig): boolean {
   return Boolean(cfg.exaApiKey.trim()) || cachedServerKeys.exa;
+}
+
+export function hasLiveSalesmotion(cfg: ApiConnectionsConfig): boolean {
+  return Boolean((cfg.salesmotionApiKey || '').trim()) || cachedServerKeys.salesmotion;
 }
 
 export function hasLiveLlm(cfg: ApiConnectionsConfig): boolean {
@@ -188,6 +199,9 @@ function buildApiHeaders(cfg: ApiConnectionsConfig): Record<string, string> {
     'x-enrichment-provider': cfg.enrichmentProvider,
   };
   if (cfg.exaApiKey.trim()) headers['x-exa-key'] = cfg.exaApiKey.trim();
+  if ((cfg.salesmotionApiKey || '').trim()) {
+    headers['x-salesmotion-key'] = (cfg.salesmotionApiKey || '').trim();
+  }
   if (cfg.llmApiKey.trim()) headers['x-llm-key'] = cfg.llmApiKey.trim();
   if (cfg.sttApiKey.trim()) headers['x-stt-key'] = cfg.sttApiKey.trim();
   if (cfg.hubspotToken.trim()) headers['x-hubspot-token'] = cfg.hubspotToken.trim();
@@ -509,6 +523,8 @@ export async function generateLiveBriefV12(
     account: AccountRecord;
     sellerProfile: SellerProfile;
     researchDepth?: 'deep' | 'deep-lite';
+    requireFullDeep?: boolean;
+    onProgress?: (stage: 'research' | 'synthesis', detail: string) => void;
   }
 ): Promise<{
   mode: 'live' | 'fallback';
@@ -519,65 +535,135 @@ export async function generateLiveBriefV12(
   brief: BriefV12;
   note: string;
 }> {
+  const { onProgress, requireFullDeep = false, ...rawPayload } = input;
+  const requestPayload = {
+    ...rawPayload,
+    researchDepth: rawPayload.researchDepth || 'deep',
+  };
+  let preFetchedSignals: SignalItem[] | undefined;
+
   try {
     // 2-Stage Pipeline (eliminates Vercel 60s timeout trap!):
-    // Stage 1: Dedicated Exa.ai Deep Research call (its own 60s serverless budget)
-    let preFetchedSignals: SignalItem[] | undefined;
+    // Stage 1: ALWAYS call /research so server-side EXA_API_KEY + SALESMOTION_API_KEY both run in parallel
     let preFetchedOverview: string | undefined;
+    let preFetchedAccountDossier: string | undefined;
+    let preFetchedAdjacentRoles: string[] | undefined;
     let preFetchedResearchMode: 'deep' | 'deep-lite' | 'auto' | 'fallback' | undefined;
     let preFetchedStructuredBrief: Record<string, string> | undefined;
     let preFetchedGrounding: unknown;
 
-    if (hasLiveExa(cfg)) {
+    onProgress?.(
+      'research',
+      `Phase 1 of 2 · Running Deep Search & Account Signal Intelligence on ${input.account.name} (financials, leadership, hiring, news & tech estate)...`
+    );
+
+    const runStage1 = async () =>
+      postWhylineApi<{
+        mode: 'live' | 'fallback';
+        researchMode?: 'deep' | 'deep-lite' | 'auto' | 'fallback';
+        signals?: SignalItem[];
+        synthesizedOverview?: string;
+        accountIntelligenceDossier?: string;
+        adjacentRolesFromHiring?: string[];
+        structuredBriefOutput?: Record<string, string>;
+        outputGrounding?: unknown;
+      }>('/research', cfg, requestPayload as unknown as Record<string, unknown>);
+
+    let researchRes: Awaited<ReturnType<typeof runStage1>> | null = null;
+    try {
+      researchRes = await runStage1();
+    } catch {
+      // Automatic 1-time retry on transient network / serverless cold-start failure
       try {
-        const researchRes = await postWhylineApi<{
-          mode: 'live' | 'fallback';
-          researchMode?: 'deep' | 'deep-lite' | 'auto' | 'fallback';
-          signals?: SignalItem[];
-          synthesizedOverview?: string;
-          structuredBriefOutput?: Record<string, string>;
-          outputGrounding?: unknown;
-        }>('/research', cfg, input as unknown as Record<string, unknown>);
-        if (researchRes) {
-          if (Array.isArray(researchRes.signals) && researchRes.signals.length > 0) {
-            preFetchedSignals = researchRes.signals;
-          }
-          if (researchRes.synthesizedOverview) {
-            preFetchedOverview = researchRes.synthesizedOverview;
-          }
-          if (researchRes.researchMode) {
-            preFetchedResearchMode = researchRes.researchMode;
-          }
-          if (researchRes.structuredBriefOutput) {
-            preFetchedStructuredBrief = researchRes.structuredBriefOutput;
-          }
-          if (researchRes.outputGrounding !== undefined) {
-            preFetchedGrounding = researchRes.outputGrounding;
-          }
-        }
+        researchRes = await runStage1();
       } catch {
-        // Proceed to Stage 2 — /brief will gracefully retry or use existing account signals
+        researchRes = null;
       }
     }
 
-    // Stage 2: Dedicated Flagship Brief Synthesis call (its own 60s budget)
-    const res = await postWhylineApi<{
-      mode: 'live' | 'fallback';
-      groundingDisabled?: boolean;
-      exaSourceCount?: number;
-      exaResearchMode?: 'deep' | 'deep-lite' | 'auto' | 'fallback';
-      signals: SignalItem[];
-      brief: BriefV12;
-      note: string;
-    }>('/brief', cfg, {
-      ...input,
+    if (researchRes) {
+      if (Array.isArray(researchRes.signals) && researchRes.signals.length > 0) {
+        preFetchedSignals = researchRes.signals;
+      }
+      if (researchRes.synthesizedOverview) {
+        preFetchedOverview = researchRes.synthesizedOverview;
+      }
+      if (researchRes.accountIntelligenceDossier) {
+        preFetchedAccountDossier = researchRes.accountIntelligenceDossier;
+      }
+      if (Array.isArray(researchRes.adjacentRolesFromHiring) && researchRes.adjacentRolesFromHiring.length > 0) {
+        preFetchedAdjacentRoles = researchRes.adjacentRolesFromHiring;
+      }
+      if (researchRes.researchMode) {
+        preFetchedResearchMode = researchRes.researchMode;
+      }
+      if (researchRes.structuredBriefOutput) {
+        preFetchedStructuredBrief = researchRes.structuredBriefOutput;
+      }
+      if (researchRes.outputGrounding !== undefined) {
+        preFetchedGrounding = researchRes.outputGrounding;
+      }
+    }
+
+    onProgress?.(
+      'synthesis',
+      preFetchedSignals && preFetchedSignals.length > 0
+        ? `Phase 2 of 2 · Running Deep Analysis across ${preFetchedSignals.length} verified sources & account signals to build 60-Sec & Comprehensive Full Brief...`
+        : `Phase 2 of 2 · Running Deep Analysis & synthesizing 60-Sec Overview & Full Executive Brief for ${input.account.name}...`
+    );
+
+    const stage2Body = {
+      ...requestPayload,
       ...(preFetchedSignals ? { preFetchedSignals } : {}),
       ...(preFetchedOverview ? { preFetchedOverview } : {}),
+      ...(preFetchedAccountDossier ? { preFetchedAccountDossier } : {}),
+      ...(preFetchedAdjacentRoles ? { preFetchedAdjacentRoles } : {}),
       ...(preFetchedResearchMode ? { preFetchedResearchMode } : {}),
       ...(preFetchedStructuredBrief ? { preFetchedStructuredBrief } : {}),
       ...(preFetchedGrounding !== undefined ? { preFetchedGrounding } : {}),
-    } as unknown as Record<string, unknown>);
+    } as unknown as Record<string, unknown>;
+
+    const runStage2 = async () =>
+      postWhylineApi<{
+        mode: 'live' | 'fallback';
+        groundingDisabled?: boolean;
+        exaSourceCount?: number;
+        exaResearchMode?: 'deep' | 'deep-lite' | 'auto' | 'fallback';
+        signals: SignalItem[];
+        brief: BriefV12;
+        note: string;
+        apiDiagnostic?: string;
+      }>('/brief', cfg, stage2Body);
+
+    // Stage 2: Dedicated Flagship Brief Synthesis call (with automatic 1-time retry if transient failure or fallback)
+    let res: Awaited<ReturnType<typeof runStage2>> | null = null;
+    try {
+      res = await runStage2();
+      if (res && res.mode !== 'live' && (hasLiveLlm(cfg) || hasLiveExa(cfg) || hasLiveSalesmotion(cfg))) {
+        onProgress?.(
+          'synthesis',
+          `Retrying Deep Analysis synthesis for ${input.account.name} to ensure a complete Full Executive Brief...`
+        );
+        const retryRes = await runStage2();
+        if (retryRes && retryRes.brief && retryRes.mode === 'live') {
+          res = retryRes;
+        }
+      }
+    } catch {
+      onProgress?.(
+        'synthesis',
+        `Retrying Deep Analysis synthesis for ${input.account.name}...`
+      );
+      res = await runStage2();
+    }
+
     if (res && res.brief) {
+      if (requireFullDeep && res.mode !== 'live') {
+        throw new Error(
+          res.apiDiagnostic ||
+            'Full Deep Brief synthesis could not complete right now. Verify EXA_API_KEY, SALESMOTION_API_KEY, and GEMINI_API_KEY are configured and retry.'
+        );
+      }
       return {
         mode: res.mode,
         groundingDisabled: res.groundingDisabled ?? true,
@@ -591,25 +677,33 @@ export async function generateLiveBriefV12(
         note: res.note,
       };
     }
-  } catch {
-    // fall through to clean deterministic client builder
+  } catch (err) {
+    if (requireFullDeep) {
+      throw err instanceof Error
+        ? err
+        : new Error('Full Deep Brief synthesis failed. Please try again.');
+    }
+    // fall through to clean deterministic client builder when requireFullDeep is false
   }
 
+  const resolvedSignals =
+    preFetchedSignals && preFetchedSignals.length > 0 ? preFetchedSignals : input.account.signals;
   const fallbackBrief = buildBriefFromPublicSignals(
     input.account.id,
     input.account.name,
     input.account.domain,
     input.account.meetingPersona,
-    input.account.signals,
-    input.account.brief.liveExaEnriched,
-    input.account.brief
+    resolvedSignals,
+    Boolean(preFetchedSignals && preFetchedSignals.length > 0) || input.account.brief.liveExaEnriched,
+    input.account.brief,
+    input.account.repIntake
   );
 
   return {
     mode: 'fallback',
     groundingDisabled: true,
-    exaSourceCount: input.account.signals.filter((s) => s.origin === 'public_exa').length,
-    signals: input.account.signals,
+    exaSourceCount: resolvedSignals.filter((s) => s.origin === 'public_exa').length,
+    signals: resolvedSignals,
     brief: fallbackBrief,
     note: 'Built deterministic Brief v12 from public web sources (connect Deep Search in Connections for live synthesis).',
   };

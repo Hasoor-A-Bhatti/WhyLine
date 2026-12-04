@@ -3,17 +3,30 @@ import {
   ArrowLeft,
   ArrowRight,
   Briefcase,
+  CalendarClock,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Database,
+  FileText,
   Handshake,
+  LayoutGrid,
   LineChart,
   LogOut,
-  PanelRight,
+  Mail,
+  MessageSquare,
+  Mic,
   PhoneCall,
   RotateCcw,
+  Search,
+  Send,
+  ShieldCheck,
   SlidersHorizontal,
+  Target,
+  Users,
   Wifi,
+  Zap,
 } from 'lucide-react';
 import {
   AccountRecord,
@@ -30,25 +43,29 @@ import {
   initialSellerProfile,
 } from './data/seedData';
 import { searchPublicSignals } from './services/exaService';
-import { createNewAccountFromExa } from './services/dealIntelligence/briefBuilder';
+import {
+  applyLiveBriefToAccount,
+  createNewAccountFromExa,
+} from './services/dealIntelligence/briefBuilder';
 import {
   ApiConnectionsConfig,
   fetchServerKeyStatus,
+  generateLiveBriefV12,
   getStoredConnections,
+  hasLiveExa,
+  hasLiveLlm,
 } from './services/liveApiClient';
 import {
-  CatalogueBadge,
-  ClaimBadge,
+  AccountLogo,
   GlassModal,
-  TimingBadge,
 } from './components/shared/UiPrimitives';
 import { SetupWizard } from './components/setup/SetupWizard';
-import { AeAccountsStep } from './components/ae/AeAccountsStep';
+import { AeAccountsStep, type AePortfolioTab } from './components/ae/AeAccountsStep';
 import { AeBriefStep } from './components/ae/AeBriefStep';
 import { AeAfterMeetingStep } from './components/ae/AeAfterMeetingStep';
 import { AeQualificationStep } from './components/ae/AeQualificationStep';
 import { AeUpdateCrmStep } from './components/ae/AeUpdateCrmStep';
-import { SdrWorkspace } from './components/sdr/SdrWorkspace';
+import { SdrWorkspace, type SdrProspectTab } from './components/sdr/SdrWorkspace';
 import { LeaderWorkspace } from './components/leader/LeaderWorkspace';
 import { PartnerWorkspace } from './components/partner/PartnerWorkspace';
 import { GoogleSignInPage } from './components/auth/GoogleSignInPage';
@@ -84,17 +101,6 @@ function loadJson<T>(key: string, fallback: T): T {
   }
 }
 
-function getCompanyInitials(name: string): string {
-  const words = name
-    .replace(/[^a-zA-Z0-9\s-]/g, ' ')
-    .split(/[\s-]+/)
-    .filter((w) => w.length > 0 && !['the', 'of', 'and', 'for'].includes(w.toLowerCase()));
-  if (words.length >= 2) {
-    return `${words[0][0]}${words[1][0]}`.toUpperCase();
-  }
-  return name.slice(0, 2).toUpperCase();
-}
-
 const ROLE_STEPS: Record<Exclude<UserRole, 'ae'> | 'setup', Array<{ num: number; label: string; short: string }>> = {
   setup: [
     { num: 1, label: '1. Company', short: 'Company' },
@@ -121,10 +127,10 @@ const ROLE_TABS: Array<{
   short: string;
   icon: typeof Briefcase;
 }> = [
-  { id: 'ae', label: 'AE / BD', navLabel: 'AE / BD', short: 'AE', icon: Briefcase },
-  { id: 'sdr', label: 'SDR', navLabel: 'SDR', short: 'SDR', icon: PhoneCall },
-  { id: 'leader', label: 'Sales leader', navLabel: 'Leader', short: 'Leader', icon: LineChart },
-  { id: 'partner', label: 'Partner manager', navLabel: 'Partners', short: 'Partner', icon: Handshake },
+  { id: 'ae', label: 'Deals · AE / BD', navLabel: 'Deals', short: 'Deals', icon: Briefcase },
+  { id: 'sdr', label: 'Prospecting · SDR', navLabel: 'Prospecting', short: 'SDR', icon: PhoneCall },
+  { id: 'leader', label: 'Team & Forecast · Leader', navLabel: 'Team', short: 'Team', icon: LineChart },
+  { id: 'partner', label: 'Partners · Co-Sell', navLabel: 'Partners', short: 'Partners', icon: Handshake },
 ];
 
 const DEAL_WORKFLOW_STAGES: Array<{
@@ -190,7 +196,11 @@ export function App() {
   const [inSetup, setInSetup] = useState(false);
   const [openedDealId, setOpenedDealId] = useState<string | null>(null);
   const [aeStage, setAeStage] = useState<DealStageNumber>(1);
+  const [aeBriefViewMode, setAeBriefViewMode] = useState<'light' | 'full'>('light');
   const [aeAfterMeetingTab, setAeAfterMeetingTab] = useState<'debrief' | 'recap' | 'reply'>('debrief');
+  const [aePortfolioTab, setAePortfolioTab] = useState<AePortfolioTab>('all');
+  const [sdrTab, setSdrTab] = useState<SdrProspectTab>('ready');
+  const [globalSearch, setGlobalSearch] = useState('');
   const [stepByMode, setStepByMode] = useState<Record<Exclude<UserRole, 'ae'> | 'setup', number>>({
     setup: 1,
     sdr: 1,
@@ -198,7 +208,7 @@ export function App() {
     partner: 1,
   });
 
-  // Live API Connections (server-managed env vars), Optional Portfolio Deal Panel, Profile Menu & Reset Confirmation
+  // Live API Connections (server-managed env vars), Profile Menu & Reset Confirmation
   const [connections] = useState<ApiConnectionsConfig>(() => getStoredConnections());
   const [, setServerKeysReady] = useState(true);
 
@@ -208,14 +218,6 @@ export function App() {
     });
   }, []);
   const [phonePreview] = useState(false);
-  const [showPortfolioPanel, setShowPortfolioPanel] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem('whyline_deal_panel_v1');
-      return saved === 'true';
-    } catch {
-      return false;
-    }
-  });
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [cloudSyncState, setCloudSyncState] = useState<CloudSyncState>('idle');
@@ -227,132 +229,8 @@ export function App() {
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const mainScrollRef = useRef<HTMLDivElement | null>(null);
   const shellRef = useRef<HTMLDivElement | null>(null);
-  const skylineStageRef = useRef<HTMLDivElement | null>(null);
-  const skylineBlurRef = useRef<HTMLDivElement | null>(null);
-  const mobileSkylineStageRef = useRef<HTMLDivElement | null>(null);
-  const mobileSkylineBlurRef = useRef<HTMLDivElement | null>(null);
-  const cursorAuraRef = useRef<HTMLDivElement | null>(null);
-
-  // Silky-smooth 60-120fps 3D cursor-parallax & 18K gold specular spotlight (leaf-only DOM writes:
-  // NEVER mutates inherited CSS variables on shellRef, so 0 Brief/Portfolio nodes ever recalc styles)
-  useEffect(() => {
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) return;
-
-    let targetPx = 0;
-    let targetPy = 0;
-    let curPx = 0;
-    let curPy = 0;
-    let targetGx = 50;
-    let targetGy = 28;
-    let curGx = 50;
-    let curGy = 28;
-    let rafId = 0;
-
-    const tick = () => {
-      curPx += (targetPx - curPx) * 0.08;
-      curPy += (targetPy - curPy) * 0.08;
-      curGx += (targetGx - curGx) * 0.14;
-      curGy += (targetGy - curGy) * 0.14;
-
-      const stageTransform = `translate3d(${curPx.toFixed(2)}px, ${curPy.toFixed(2)}px, 0)`;
-      if (skylineStageRef.current) {
-        skylineStageRef.current.style.transform = stageTransform;
-      }
-      if (mobileSkylineStageRef.current) {
-        mobileSkylineStageRef.current.style.transform = stageTransform;
-      }
-      if (cursorAuraRef.current) {
-        cursorAuraRef.current.style.setProperty('--gx', `${curGx.toFixed(2)}%`);
-        cursorAuraRef.current.style.setProperty('--gy', `${curGy.toFixed(2)}%`);
-      }
-
-      if (
-        Math.abs(targetPx - curPx) > 0.04 ||
-        Math.abs(targetPy - curPy) > 0.04 ||
-        Math.abs(targetGx - curGx) > 0.04 ||
-        Math.abs(targetGy - curGy) > 0.04
-      ) {
-        rafId = window.requestAnimationFrame(tick);
-      } else {
-        rafId = 0;
-      }
-    };
-
-    const scheduleTick = () => {
-      if (!rafId) rafId = window.requestAnimationFrame(tick);
-    };
-
-    const handlePointerMove = (e: PointerEvent) => {
-      const vw = window.innerWidth || 1;
-      const vh = window.innerHeight || 1;
-      const nx = e.clientX / vw - 0.5;
-      const ny = e.clientY / vh - 0.5;
-      // Subtle inverted parallax gives authentic 3D architectural window depth
-      targetPx = -nx * 24;
-      targetPy = -ny * 16;
-      targetGx = (e.clientX / vw) * 100;
-      targetGy = (e.clientY / vh) * 100;
-      scheduleTick();
-    };
-
-    const handlePointerLeave = () => {
-      targetPx = 0;
-      targetPy = 0;
-      scheduleTick();
-    };
-
-    window.addEventListener('pointermove', handlePointerMove, { passive: true });
-    document.addEventListener('mouseleave', handlePointerLeave);
-    return () => {
-      window.removeEventListener('pointermove', handlePointerMove);
-      document.removeEventListener('mouseleave', handlePointerLeave);
-      if (rafId) window.cancelAnimationFrame(rafId);
-    };
-  }, []);
 
   const activeMode: UserRole | 'setup' = inSetup ? 'setup' : role;
-
-  // Rolls-Royce Dubai scroll-curtain blur/unblur engine (120fps, zero style recalc, zero flicker):
-  // Cross-fades ONLY `opacity` (0 -> 1) on the pre-blurred GPU-cached backdrop layer when inside
-  // an opened Deal View. Portfolio dashboard stays crisp & unblurred (opacity 0).
-  useEffect(() => {
-    const scroller = mainScrollRef.current;
-    const setBlurOpacity = (val: string) => {
-      if (skylineBlurRef.current) skylineBlurRef.current.style.opacity = val;
-      if (mobileSkylineBlurRef.current) mobileSkylineBlurRef.current.style.opacity = val;
-    };
-
-    const dealViewActive = !inSetup && role === 'ae' && Boolean(openedDealId);
-    if (!scroller || !dealViewActive) {
-      setBlurOpacity('0');
-      return;
-    }
-
-    let rafId = 0;
-    let lastApplied = -1;
-    const updateScrollOpacity = () => {
-      rafId = 0;
-      const top = scroller.scrollTop || 0;
-      const progress = Math.min(1, Math.max(0, top / 220));
-      // Skip redundant DOM writes once clamped at 0 or 1 during deep brief scrolling
-      const quantized = Math.round(progress * 100) / 100;
-      if (quantized === lastApplied) return;
-      lastApplied = quantized;
-      setBlurOpacity(quantized.toFixed(2));
-    };
-
-    const onScroll = () => {
-      if (!rafId) rafId = window.requestAnimationFrame(updateScrollOpacity);
-    };
-
-    updateScrollOpacity();
-    scroller.addEventListener('scroll', onScroll, { passive: true });
-    return () => {
-      scroller.removeEventListener('scroll', onScroll);
-      if (rafId) window.cancelAnimationFrame(rafId);
-    };
-  }, [authUser, phonePreview, activeMode, inSetup, role, openedDealId, aeStage]);
 
   const exaApiKey = connections.exaApiKey;
 
@@ -365,14 +243,6 @@ export function App() {
     [openedAccount]
   );
 
-  // Floating Right Rail always reflects openedAccount (in deal view) or selectedAccount (in portfolio)
-  const railAccount = openedAccount || selectedAccount;
-  const railProgress = useMemo(
-    () => (railAccount ? computeDealProgress(railAccount) : null),
-    [railAccount]
-  );
-
-  const isAePortfolioView = !inSetup && role === 'ae' && !openedAccount;
   const isAeDealView = !inSetup && role === 'ae' && Boolean(openedAccount);
 
   const nonAeMode: Exclude<UserRole, 'ae'> | 'setup' = inSetup
@@ -513,14 +383,6 @@ export function App() {
     };
   }, [authUser, accounts, profile, outreachProspects, creditLedger]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem('whyline_deal_panel_v1', String(showPortfolioPanel));
-    } catch {
-      // ignore storage errors
-    }
-  }, [showPortfolioPanel]);
-
   // Smooth scroll to top on view/stage changes (not on mere portfolio row preview selection)
   useEffect(() => {
     if (mainScrollRef.current) {
@@ -563,6 +425,9 @@ export function App() {
     setSelectedAccountId(accountId);
     setOpenedDealId(accountId);
     setAeStage(stage);
+    if (stage === 1) {
+      setAeBriefViewMode('light');
+    }
     setAeAfterMeetingTab(subTab || 'debrief');
   };
 
@@ -593,16 +458,37 @@ export function App() {
   };
 
   const handleAddSuggestedAccount = async (name: string, domain: string) => {
-    const res = await searchPublicSignals(name, domain, exaApiKey);
-    const created = createNewAccountFromExa(
-      name,
-      domain,
+    const cleanDomain = domain
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .replace(/^www\./, '')
+      .replace(/\/.*$/, '');
+
+    // Always run the full 2-stage Deep Pipeline (Exa + SalesMotion + Gemini) so no short baseline briefs are created
+    const seedBase = createNewAccountFromExa(
+      name.trim(),
+      cleanDomain,
       profile.icpIndustries[0] || 'Enterprise',
       profile.icpRegions[0] || 'UAE',
       profile.icpRoles[0] || 'CISO',
-      res.signals,
-      res.mode === 'live_exa'
+      [],
+      true
     );
+    let created: AccountRecord = { ...seedBase, installedBase: [] };
+    const liveRes = await generateLiveBriefV12(connections, {
+      account: created,
+      sellerProfile: profile,
+      researchDepth: 'deep',
+      requireFullDeep: true,
+    });
+    created = applyLiveBriefToAccount(
+      created,
+      liveRes.brief,
+      liveRes.signals,
+      profile.companyName
+    );
+
     handleAddAccount(created);
     setSelectedAccountId(created.id);
   };
@@ -748,105 +634,102 @@ export function App() {
   );
 
   /* ============================================================================
-     SINGLE-ROW FROSTED GLOSSY GLASS TOP NAVIGATION BAR
+     GONG-INSPIRED DARK FROSTED OBSIDIAN TOP NAVIGATION BAR
   ============================================================================ */
   const renderTopNavBar = (compactPhone: boolean) => (
     <header
-      className={`no-print sticky top-0 z-40 border-b border-[#C9A45C]/25 bg-[#FAF8F4]/78 backdrop-blur-2xl shadow-[0_1px_16px_-6px_rgba(17,17,20,0.09)] ${
-        compactPhone ? 'px-3 py-2' : 'px-3 py-2 sm:px-6 sm:py-2.5'
+      className={`no-print gong-topbar sticky top-0 z-40 text-[#FAF8F4] ${
+        compactPhone ? 'px-3 py-2' : 'px-4 sm:px-5'
       }`}
     >
       <div
-        className={`mx-auto flex items-center justify-between ${
-          compactPhone ? 'w-full gap-1.5' : 'max-w-[1380px] gap-2 sm:gap-2.5'
+        className={`flex items-center justify-between ${
+          compactPhone ? 'w-full gap-2' : 'h-14 w-full gap-4'
         }`}
       >
-        {/* Left: Bespoke Obsidian & 18K Gold WL Monogram + WHYLINE */}
-        <button
-          type="button"
-          onClick={() => {
-            setInSetup(false);
-            setRole('ae');
-            setOpenedDealId(null);
-          }}
-          className={`compact-pill flex shrink-0 items-center text-left group cursor-pointer ${
-            compactPhone ? 'gap-2' : 'gap-2 sm:gap-2.5'
-          }`}
-        >
-          <div
-            className={`wl-monogram-plaque flex items-center justify-center border border-[#C9A45C]/45 bg-[#111114] text-[#E6CA8A] shadow-sm transition group-hover:border-[#E6CA8A]/85 group-hover:brightness-110 ${
-              compactPhone
-                ? 'h-7 w-7 rounded-[8px]'
-                : 'h-7 w-7 rounded-[8px] sm:h-9 sm:w-9 sm:rounded-[10px]'
-            }`}
+        {/* Left: Brand Mark + Gong-Style Uppercase Nav Links with Champagne Gold Underline */}
+        <div className="flex min-w-0 items-center gap-6">
+          <button
+            type="button"
+            onClick={() => {
+              setInSetup(false);
+              setRole('ae');
+              setOpenedDealId(null);
+            }}
+            className="compact-pill flex shrink-0 items-center gap-2.5 text-left cursor-pointer"
           >
+            <div
+              className={`wl-monogram-plaque flex items-center justify-center border border-[#E6CA8A]/55 bg-[#1B1A1F] text-[#E6CA8A] ${
+                compactPhone ? 'h-7 w-7 rounded-[8px]' : 'h-8 w-8 rounded-[9px]'
+              }`}
+            >
+              <span
+                className={`font-display font-semibold leading-none tracking-tight ${
+                  compactPhone ? 'text-[11px]' : 'text-[12px]'
+                }`}
+              >
+                WL
+              </span>
+            </div>
             <span
-              className={`font-display font-semibold leading-none tracking-tight ${
-                compactPhone ? 'text-[11px]' : 'text-[11px] sm:text-[13px]'
+              className={`font-display font-semibold uppercase tracking-[0.16em] text-[#FAF8F4] leading-none ${
+                compactPhone ? 'text-[14px]' : 'text-[15px]'
               }`}
             >
-              WL
+              WHYLINE
             </span>
-          </div>
-          <span
-            className={`font-display font-semibold uppercase tracking-[0.14em] text-[#111114] leading-none ${
-              compactPhone ? 'text-[14px]' : 'text-[15px] sm:text-[17px]'
-            }`}
-          >
-            WHYLINE
-          </span>
-        </button>
+          </button>
 
-        {/* Center: 4-Role Segmented Frosted Glass Pill Tray (Desktop) */}
-        {!compactPhone && (
-          <nav
-            aria-label="Role navigation"
-            className="glass-pill hidden lg:inline-flex items-center gap-1.5 rounded-2xl p-1.5"
-          >
-            {ROLE_TABS.map(({ id, label, navLabel }) => {
-              const active = !inSetup && role === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  title={label}
-                  onClick={() => {
-                    setInSetup(false);
-                    setRole(id);
-                  }}
-                  className={`compact-pill min-w-[92px] rounded-xl px-5 xl:px-6 py-2 text-center text-xs transition cursor-pointer ${
-                    active
-                      ? 'border border-[#C9A45C]/50 bg-gradient-to-b from-[#242327] via-[#121215] to-[#09090B] font-semibold text-[#FAF8F4] shadow-[inset_0_1px_0_rgba(246,234,202,0.28),0_8px_18px_-6px_rgba(7,7,9,0.5)]'
-                      : 'border border-transparent font-medium text-[#5C5750] hover:bg-white/60 hover:text-[#111114]'
-                  }`}
-                >
-                  {navLabel}
-                </button>
-              );
-            })}
-          </nav>
-        )}
-
-        {/* Right: Deal Panel (AE Portfolio only) + Profile Settings Dropdown */}
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          {!compactPhone && isAePortfolioView && (
-            <button
-              type="button"
-              onClick={() => setShowPortfolioPanel((v) => !v)}
-              className={`compact-pill hidden lg:inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold backdrop-blur-md transition cursor-pointer active:scale-95 whitespace-nowrap ${
-                showPortfolioPanel
-                  ? 'border-[#C9A45C]/45 bg-[#FBF5E8]/90 text-[#111114] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] hover:bg-[#F5E9CE]/90'
-                  : 'btn-parchment text-[#5C5750] hover:text-[#111114]'
-              }`}
-              title={
-                showPortfolioPanel
-                  ? 'Hide the right-hand Deal Panel on Portfolio'
-                  : 'Show the right-hand Deal Panel alongside your Portfolio'
-              }
+          {!compactPhone && (
+            <nav
+              aria-label="Primary navigation"
+              className="hidden lg:flex h-14 items-stretch gap-1"
             >
-              <PanelRight className="h-3.5 w-3.5 shrink-0 text-[#9A742B]" />
-              <span>{showPortfolioPanel ? 'Hide Panel' : 'Deal Panel'}</span>
-            </button>
+              {ROLE_TABS.map(({ id, label, navLabel }) => {
+                const active = !inSetup && role === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    title={label}
+                    onClick={() => {
+                      setInSetup(false);
+                      setRole(id);
+                      if (id !== 'ae') setOpenedDealId(null);
+                    }}
+                    className={`compact-pill relative inline-flex items-center px-3.5 text-[11.5px] uppercase tracking-[0.12em] transition cursor-pointer ${
+                      active
+                        ? 'font-semibold text-[#FAF8F4]'
+                        : 'font-medium text-[#B8B0A4] hover:text-[#FAF8F4]'
+                    }`}
+                  >
+                    <span>{navLabel}</span>
+                    {active && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-2 bottom-0 h-[3px] rounded-t-full bg-[#E6CA8A]"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+          )}
+        </div>
+
+        {/* Right: Gong-Style Dark Frosted Global Search + User Dropdown + Setup */}
+        <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+          {!compactPhone && (
+            <div className="relative hidden md:block w-52 xl:w-68">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A8A095]" />
+              <input
+                type="search"
+                value={globalSearch}
+                onChange={(e) => setGlobalSearch(e.target.value)}
+                placeholder="Search Accounts"
+                className="h-8 w-full rounded-full border border-white/14 bg-white/[0.08] pl-8.5 pr-3 text-xs text-[#FAF8F4] placeholder:text-[#9E968B] backdrop-blur-md outline-none transition focus:border-[#E6CA8A]/65 focus:bg-white/[0.12]"
+              />
+            </div>
           )}
 
           {authUser && (
@@ -858,14 +741,12 @@ export function App() {
                 aria-haspopup="menu"
                 aria-label="Account and workspace settings"
                 title={`${authUser.name} · ${authUser.email}`}
-                className={`compact-pill inline-flex items-center rounded-lg border bg-white/85 shadow-[inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-md transition hover:border-[#C9A45C]/60 hover:bg-white cursor-pointer active:scale-[0.98] ${
-                  profileMenuOpen
-                    ? 'border-[#C9A45C]/65 bg-white shadow-[0_6px_18px_-8px_rgba(14,14,16,0.16)]'
-                    : 'border-[#C9A45C]/35'
+                className={`compact-pill inline-flex items-center rounded-full border bg-white/[0.07] text-[#FAF8F4] backdrop-blur-md transition hover:border-[#E6CA8A]/50 hover:bg-white/[0.12] cursor-pointer ${
+                  profileMenuOpen ? 'border-[#E6CA8A]/65 bg-white/[0.14]' : 'border-white/14'
                 } ${
                   compactPhone
                     ? 'h-7 gap-1 pl-1 pr-1.5'
-                    : 'h-7 gap-1.5 pl-1 pr-1.5 sm:h-8 sm:pl-1.5 sm:pr-2.5'
+                    : 'h-8 gap-1.5 pl-1.5 pr-2.5'
                 }`}
               >
                 {authUser.picture && !avatarFailed ? (
@@ -874,23 +755,23 @@ export function App() {
                     alt={authUser.name}
                     referrerPolicy="no-referrer"
                     onError={() => setAvatarFailed(true)}
-                    className="h-5 w-5 shrink-0 rounded-full object-cover ring-1 ring-[#C9A45C]/45"
+                    className="h-5 w-5 shrink-0 rounded-full object-cover ring-1 ring-[#E6CA8A]/55"
                   />
                 ) : (
-                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[#C9A45C]/45 bg-[#111114] text-[9.5px] font-bold tracking-tight text-[#E6CA8A]">
+                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[#E6CA8A]/50 bg-[#242327] text-[9.5px] font-bold tracking-tight text-[#E6CA8A]">
                     {getUserInitials(authUser)}
                   </span>
                 )}
 
                 {!compactPhone && (
-                  <span className="hidden max-w-[104px] truncate text-xs font-semibold text-[#111114] sm:inline">
+                  <span className="hidden max-w-[104px] truncate text-xs font-medium text-[#FAF8F4] sm:inline">
                     {getUserDisplayFirstName(authUser)}
                   </span>
                 )}
 
                 <ChevronDown
                   className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${
-                    profileMenuOpen ? 'rotate-180 text-[#9A742B]' : 'text-[#5C5750]'
+                    profileMenuOpen ? 'rotate-180 text-[#E6CA8A]' : 'text-[#B8B0A4]'
                   }`}
                 />
               </button>
@@ -1015,6 +896,22 @@ export function App() {
               )}
             </div>
           )}
+
+          {/* Far-Right Setup Pill (Gong "? Help" slot) */}
+          {!compactPhone && (
+            <button
+              type="button"
+              onClick={() => setInSetup((v) => !v)}
+              className={`compact-pill hidden sm:inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[11.5px] font-semibold transition cursor-pointer ${
+                inSetup
+                  ? 'border-[#E6CA8A]/70 bg-[#E6CA8A] text-[#111114]'
+                  : 'border-white/18 bg-white/[0.08] text-[#FAF8F4] hover:border-[#E6CA8A]/45 hover:bg-white/[0.14]'
+              }`}
+            >
+              <SlidersHorizontal className="h-3 w-3 shrink-0" />
+              <span>Setup</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -1089,8 +986,8 @@ export function App() {
         </div>
       )}
 
-      {/* Mobile / iPhone Non-AE Step Strip (suppressed in Setup since SetupWizard renders its own 4-step header) */}
-      {!inSetup && role !== 'ae' && (
+      {/* Mobile / iPhone Non-AE Step Strip (suppressed in Setup & simplified SDR Prospecting view) */}
+      {!inSetup && role !== 'ae' && role !== 'sdr' && (
         <div className={`mt-2 ${compactPhone ? 'block' : 'lg:hidden'}`}>
           <div className="glass-pill flex items-center gap-1 overflow-x-auto rounded-xl p-1 no-scrollbar">
             {nonAeStepsList.map((st) => {
@@ -1131,327 +1028,16 @@ export function App() {
   );
 
   /* ============================================================================
-     FLOATING RIGHT-HAND FROSTED GLASS "DEAL FLOW" RAIL (Desktop AE / BD)
-  ============================================================================ */
-  const renderDealFlowRail = () => {
-    if (!railAccount || !railProgress) return null;
-
-    const isParked = railAccount.timingVerdict === 'Leave until';
-    const initials = getCompanyInitials(railAccount.name);
-    const primarySignal = railAccount.signals.find((s) => !s.doNotMention);
-
-    const timelineStages: Array<{
-      key: string;
-      title: string;
-      statusText: string;
-      statusTone: 'done' | 'attention' | 'active' | 'idle';
-      isCurrent: boolean;
-      onClick: () => void;
-    }> = [
-      {
-        key: 'brief',
-        title: 'Brief',
-        statusText: railProgress.briefReady ? 'Complete' : 'Draft',
-        statusTone: railProgress.briefReady ? 'done' : 'attention',
-        isCurrent: isAeDealView && aeStage === 1,
-        onClick: () => handleOpenDeal(railAccount.id, 1),
-      },
-      {
-        key: 'debrief',
-        title: 'Debrief',
-        statusText: railProgress.debriefDone ? 'Complete' : 'Pending',
-        statusTone: railProgress.debriefDone ? 'done' : railAccount.meetingDate ? 'attention' : 'idle',
-        isCurrent: isAeDealView && aeStage === 2 && aeAfterMeetingTab === 'debrief',
-        onClick: () => handleOpenDeal(railAccount.id, 2, 'debrief'),
-      },
-      {
-        key: 'recap',
-        title: 'Recap',
-        statusText: railProgress.recapReady ? 'Draft ready' : 'Not drafted',
-        statusTone: railProgress.recapReady
-          ? 'done'
-          : railProgress.debriefDone
-            ? 'attention'
-            : 'idle',
-        isCurrent: isAeDealView && aeStage === 2 && aeAfterMeetingTab === 'recap',
-        onClick: () => handleOpenDeal(railAccount.id, 2, 'recap'),
-      },
-      {
-        key: 'reply',
-        title: 'Buyer Reply',
-        statusText: railProgress.replyVerified
-          ? 'Verified'
-          : railProgress.debriefDone
-            ? 'Reply due'
-            : 'Waiting',
-        statusTone: railProgress.replyVerified
-          ? 'done'
-          : railProgress.debriefDone
-            ? 'attention'
-            : 'idle',
-        isCurrent: isAeDealView && aeStage === 2 && aeAfterMeetingTab === 'reply',
-        onClick: () => handleOpenDeal(railAccount.id, 2, 'reply'),
-      },
-      {
-        key: 'wheel',
-        title: 'Qualification Wheel',
-        statusText: `${railProgress.confirmedLettersCount} of ${railProgress.totalLettersCount}`,
-        statusTone:
-          railProgress.confirmedLettersCount >= 4
-            ? 'done'
-            : railProgress.confirmedLettersCount > 0
-              ? 'active'
-              : 'idle',
-        isCurrent: isAeDealView && aeStage === 3,
-        onClick: () => handleOpenDeal(railAccount.id, 3),
-      },
-      {
-        key: 'crm',
-        title: 'CRM Sync',
-        statusText: railProgress.crmSynced
-          ? 'Synced'
-          : railProgress.crmPendingCount > 0
-            ? `${railProgress.crmPendingCount} pending`
-            : 'No fields',
-        statusTone: railProgress.crmSynced
-          ? 'done'
-          : railProgress.crmPendingCount > 0
-            ? 'attention'
-            : 'idle',
-        isCurrent: isAeDealView && aeStage === 4,
-        onClick: () => handleOpenDeal(railAccount.id, 4),
-      },
-    ];
-
-    const nextStageInDeal =
-      isAeDealView && aeStage < 4
-        ? openedDealProgress?.stages.find((s) => s.stage === aeStage + 1)
-        : null;
-
-    return (
-      <aside
-        aria-label="Deal Flow rail"
-        className="no-print relative z-30 hidden lg:block w-[296px] xl:w-[316px] shrink-0 sticky top-[78px] select-none"
-      >
-        <div className="glass-dock relative overflow-hidden rounded-[24px] p-5">
-          {/* Soft Ambient Champagne-Gold, Warm Ivory & Sovereign Emerald Refraction Glows */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-16 -right-16 h-44 w-44 rounded-full bg-[#DFC07C]/20 blur-3xl"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute top-28 -left-16 h-44 w-44 rounded-full bg-[#F5E6C4]/24 blur-3xl"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute bottom-32 -left-12 h-48 w-48 rounded-full bg-[#14533C]/10 blur-3xl"
-          />
-
-          <div className="relative z-10">
-            {/* Quick Return to Portfolio + Deal Switcher when inside a Deal Stage */}
-            {isAeDealView && openedAccount && (
-              <div className="mb-3.5 flex items-center justify-between gap-2 border-b border-[#C9A45C]/25 pb-3">
-                <button
-                  type="button"
-                  onClick={handleCloseDeal}
-                  className="btn-parchment compact-pill inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[#111114] cursor-pointer"
-                >
-                  <ArrowLeft className="h-3 w-3 text-[#9A742B]" /> Portfolio
-                </button>
-                <div className="relative min-w-0 flex-1">
-                  <select
-                    aria-label="Switch opened deal"
-                    value={openedAccount.id}
-                    onChange={(e) => handleOpenDeal(e.target.value, aeStage)}
-                    className="w-full appearance-none rounded-lg border border-[#C9A45C]/30 bg-white/85 py-1 pl-2 pr-6 text-[11px] font-semibold text-[#111114] outline-none focus:border-[#C9A45C]/65 cursor-pointer truncate"
-                  >
-                    {accounts.map((acc) => (
-                      <option key={acc.id} value={acc.id}>
-                        {acc.name}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 h-3 w-3 -translate-y-1/2 text-[#5C5750]" />
-                </div>
-              </div>
-            )}
-
-            {/* Company Identity */}
-            <div className="flex items-start gap-3">
-              <div
-                className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl font-display text-sm font-semibold tracking-tight ${
-                  isParked
-                    ? 'border border-[#D8D0C4] bg-[#ECE8E0] text-[#787168]'
-                    : 'border border-[#C9A45C]/45 bg-[#111114] text-[#E6CA8A] shadow-sm'
-                }`}
-              >
-                {initials}
-              </div>
-              <div className="min-w-0">
-                <h2 className="font-display text-lg font-semibold leading-snug text-[#111114]">
-                  {railAccount.name}
-                </h2>
-                <p className="mt-0.5 text-[11px] leading-snug text-[#5C5750]">
-                  {railAccount.hqCity}, {railAccount.region} · {railAccount.industry}
-                </p>
-              </div>
-            </div>
-
-            {/* Posture Badges */}
-            <div className="mt-3 flex flex-wrap items-center gap-1.5">
-              <TimingBadge
-                verdict={railAccount.timingVerdict}
-                leaveLabel={railAccount.leaveUntilLabel}
-              />
-            </div>
-
-            {/* Frosted Inner Vertical 5-Stage Timeline Card */}
-            <div className="glass-inset relative mt-4 rounded-2xl p-3">
-              {/* Thin vertical connecting line */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute left-[29px] top-6 bottom-6 w-px border-l border-dashed border-[#D8D0C4]"
-              />
-
-              <div className="relative z-10 space-y-1">
-                {timelineStages.map((st) => (
-                  <button
-                    key={st.key}
-                    type="button"
-                    onClick={st.onClick}
-                    className={`flex w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left transition cursor-pointer ${
-                      st.isCurrent
-                        ? 'bg-white/95 shadow-xs ring-1 ring-[#C9A45C]/45'
-                        : 'hover:bg-white/70'
-                    }`}
-                  >
-                    <span
-                      className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] ${
-                        st.statusTone === 'done'
-                          ? 'bg-[#14533C] text-white'
-                          : st.statusTone === 'attention'
-                            ? 'border-[1.5px] border-[#C9A45C] bg-[#FBF5E8]'
-                            : st.statusTone === 'active'
-                              ? 'border-[1.5px] border-[#111114] bg-[#FBF5E8]'
-                              : 'border border-[#D8D0C4] bg-white'
-                      }`}
-                    >
-                      {st.statusTone === 'done' ? (
-                        <Check className="h-3 w-3 stroke-[2.8]" />
-                      ) : st.statusTone === 'attention' ? (
-                        <span className="h-1.5 w-1.5 rounded-[1.5px] bg-[#C9A45C]" />
-                      ) : st.statusTone === 'active' ? (
-                        <span className="h-1.5 w-1.5 rounded-[1.5px] bg-[#111114]" />
-                      ) : (
-                        <span className="h-1 w-1 rounded-[1px] bg-[#C9C0B3]" />
-                      )}
-                    </span>
-
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-bold leading-tight text-[#111114]">
-                        {st.title}
-                      </div>
-                      <div
-                        className={`text-[11px] font-medium leading-tight mt-0.5 ${
-                          st.statusTone === 'done'
-                            ? 'text-[#14533C]'
-                            : st.statusTone === 'attention'
-                              ? 'text-[#9A742B]'
-                              : st.statusTone === 'active'
-                                ? 'text-[#18171B]'
-                                : 'text-[#787168]'
-                        }`}
-                      >
-                        {st.statusText}
-                      </div>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* LATEST SIGNAL Sovereign Emerald Frosted Band */}
-            {primarySignal && (
-              <div className="glass-tint-sky mt-4 rounded-xl p-3.5">
-                <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#14533C]">
-                  LATEST SIGNAL
-                </div>
-                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                  <CatalogueBadge catalogueId={primarySignal.catalogueId} />
-                  <ClaimBadge label={primarySignal.label} />
-                </div>
-                <p className="mt-1.5 line-clamp-2 text-xs font-medium leading-snug text-[#111114]">
-                  {primarySignal.title}
-                </p>
-              </div>
-            )}
-
-            {/* Full-Width Piano Obsidian Primary CTA */}
-            {isAeDealView ? (
-              nextStageInDeal ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (nextStageInDeal.stage === 2) {
-                      setAeAfterMeetingTab('debrief');
-                    }
-                    setAeStage(nextStageInDeal.stage);
-                  }}
-                  className="btn-claret mt-4 flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-semibold cursor-pointer"
-                >
-                  Next Stage: {nextStageInDeal.short}
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleCloseDeal}
-                  className="btn-sage mt-4 flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-semibold cursor-pointer"
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" />
-                  Done · Portfolio
-                </button>
-              )
-            ) : (
-              <button
-                type="button"
-                onClick={() =>
-                  handleOpenDeal(
-                    railAccount.id,
-                    railProgress.nextAction.stage,
-                    railProgress.nextAction.subTab
-                  )
-                }
-                className="btn-claret mt-4 flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-semibold cursor-pointer"
-              >
-                {railProgress.nextAction.label}
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-        </div>
-      </aside>
-    );
-  };
-
-  /* ============================================================================
-     DESKTOP NON-AE STEP BAR (Setup / SDR / Leader / Partners)
+     DESKTOP NON-AE STEP BAR (Leader / Partners — SDR uses a single clean prospect view)
   ============================================================================ */
   const renderDesktopNonAeStepBar = () => {
-    if (phonePreview || inSetup || role === 'ae') return null;
+    if (phonePreview || inSetup || role === 'ae' || role === 'sdr') return null;
     const nextStepObj = nonAeStepsList.find((s) => s.num === currentNonAeStep + 1);
     return (
       <div className="no-print mb-5 hidden lg:flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#C9A45C]/30 bg-[#FAF8F4]/85 px-4 py-2.5 backdrop-blur-xl">
         <div className="flex flex-wrap items-center gap-2">
           <span className="eyebrow-rule mr-1">
-            {inSetup
-              ? 'WORKSPACE SET UP'
-              : role === 'sdr'
-                ? 'SDR OUTBOUND'
-                : role === 'leader'
-                  ? 'SALES LEADER'
-                  : 'PARTNER ECOSYSTEM'}
+            {role === 'leader' ? 'SALES LEADER' : 'PARTNER ECOSYSTEM'}
           </span>
           <div className="glass-pill inline-flex items-center gap-1 rounded-xl p-1">
             {nonAeStepsList.map((st) => {
@@ -1489,24 +1075,6 @@ export function App() {
         </div>
 
         <div className="flex items-center gap-2.5">
-          {!inSetup && role === 'sdr' && (
-            <div className="relative">
-              <select
-                aria-label="Switch active account"
-                value={selectedAccount.id}
-                onChange={(e) => setSelectedAccountId(e.target.value)}
-                className="appearance-none rounded-lg border border-[#C9A45C]/30 bg-white py-1.5 pl-3 pr-8 text-xs font-semibold text-[#111114] outline-none focus:border-[#C9A45C]/65 cursor-pointer"
-              >
-                {accounts.map((acc) => (
-                  <option key={acc.id} value={acc.id}>
-                    {acc.name} ({acc.timingVerdict})
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#5C5750]" />
-            </div>
-          )}
-
           {nextStepObj && (
             <button
               type="button"
@@ -1530,113 +1098,25 @@ export function App() {
       key={activeMode}
       className="animate-glass-in min-w-0 flex-1"
     >
-      {/* Desktop Trackable 4-Stage Horizontal Workflow Bar Inside Every Opened Deal */}
+      {/* Mobile/Tablet compact deal back breadcrumb (on Desktop lg+, the Left Deal Navbar owns full deal navigation & progress) */}
       {!phonePreview && isAeDealView && openedAccount && openedDealProgress && (
-        <div className="glass-card no-print mb-5 hidden lg:block rounded-2xl p-3.5">
-          {/* Top Context Row: ← Portfolio | Company Name | Active Stage & Completion */}
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <button
-                type="button"
-                onClick={handleCloseDeal}
-                className="btn-parchment compact-pill inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[#111114] cursor-pointer"
-              >
-                <ArrowLeft className="h-3 w-3 text-[#9A742B]" /> Portfolio
-              </button>
-              <span className="text-[#C9C0B3]">/</span>
-              <span className="truncate font-display text-sm font-semibold text-[#111114]">
-                {openedAccount.name}
-              </span>
-            </div>
-            <div className="flex shrink-0 items-center gap-2.5 text-[11px]">
-              <span className="font-medium text-[#5C5750]">
-                {activeWorkflowStage.purpose}
-              </span>
-              <span aria-hidden="true" className="h-3 w-px bg-[#D8D0C4]" />
-              <span className="rounded-md border border-[#14533C]/25 bg-[#EAF4EF]/90 px-2 py-0.5 font-semibold text-[#14533C] tabular-nums">
-                {completedStagesCount} of 4 done
-              </span>
-            </div>
+        <div className="glass-card no-print mb-4 flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 lg:hidden">
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCloseDeal}
+              className="btn-parchment compact-pill inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[#111114] cursor-pointer"
+            >
+              <ArrowLeft className="h-3 w-3 text-[#9A742B]" /> Deals
+            </button>
+            <AccountLogo name={openedAccount.name} domain={openedAccount.domain} size="sm" />
+            <span className="truncate font-display text-sm font-semibold text-[#111114]">
+              {openedAccount.name}
+            </span>
           </div>
-
-          {/* 4-Stage Horizontal Stepper Bar */}
-          <div className="flex items-stretch gap-1.5">
-            {DEAL_WORKFLOW_STAGES.map((wf, idx) => {
-              const stageInfo = openedDealProgress.stages.find((s) => s.stage === wf.stage);
-              const active = aeStage === wf.stage;
-              const isDone = stageInfo?.status === 'done';
-              const isAttention = stageInfo?.status === 'attention';
-              return (
-                <React.Fragment key={wf.stage}>
-                  {idx > 0 && (
-                    <div className="flex shrink-0 items-center text-[#C9C0B3]" aria-hidden="true">
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (wf.stage === 2 && aeStage !== 2) {
-                        setAeAfterMeetingTab('debrief');
-                      }
-                      setAeStage(wf.stage);
-                    }}
-                    className={`group flex min-w-0 flex-1 items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition cursor-pointer active:scale-[0.99] ${
-                      active
-                        ? 'btn-claret'
-                        : isDone
-                          ? 'border-[#14533C]/25 bg-[#EAF4EF]/80 text-[#111114] hover:bg-[#DCEEE5]/90'
-                          : isAttention
-                            ? 'border-[#C9A45C]/40 bg-[#FBF5E8]/85 text-[#111114] hover:bg-[#F5E9CE]/90'
-                            : 'border-[#C9A45C]/20 bg-white/60 text-[#111114] hover:bg-white/90'
-                    }`}
-                  >
-                    <span
-                      className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold transition ${
-                        active
-                          ? 'bg-[#C9A45C]/20 text-[#E6CA8A] ring-1 ring-[#C9A45C]/40'
-                          : isDone
-                            ? 'bg-gradient-to-b from-[#19674B] to-[#14533C] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_2px_6px_-2px_rgba(20,83,60,0.45)]'
-                            : isAttention
-                              ? 'border border-[#C9A45C] bg-[#FBF5E8] text-[#9A742B]'
-                              : 'border border-[#D8D0C4] bg-white/90 text-[#5C5750]'
-                      }`}
-                    >
-                      {isDone && !active ? (
-                        <Check className="h-3.5 w-3.5 stroke-[2.8]" />
-                      ) : (
-                        wf.stage
-                      )}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div
-                        className={`truncate text-xs font-bold leading-tight ${
-                          active
-                            ? 'text-[#FAF8F4]'
-                            : isDone
-                              ? 'text-[#14533C]'
-                              : 'text-[#111114]'
-                        }`}
-                      >
-                        {wf.stage}. {wf.title}
-                      </div>
-                      <div
-                        className={`mt-0.5 truncate text-[10.5px] leading-tight ${
-                          active
-                            ? 'text-[#E6CA8A]/85'
-                            : isDone
-                              ? 'text-[#19674B]'
-                              : 'text-[#5C5750]'
-                        }`}
-                      >
-                        {wf.purpose}
-                      </div>
-                    </div>
-                  </button>
-                </React.Fragment>
-              );
-            })}
-          </div>
+          <span className="shrink-0 rounded-md border border-[#14533C]/25 bg-[#EAF4EF]/90 px-2 py-0.5 text-[11px] font-semibold text-[#14533C] tabular-nums">
+            {completedStagesCount}/4 done
+          </span>
         </div>
       )}
 
@@ -1669,7 +1149,11 @@ export function App() {
             connections={connections}
             exaApiKey={exaApiKey}
             isCompactPhone={phonePreview}
-            calmMode={!showPortfolioPanel}
+            calmMode={true}
+            activeTab={aePortfolioTab}
+            onChangeTab={setAePortfolioTab}
+            externalSearchQuery={globalSearch}
+            onChangeSearchQuery={setGlobalSearch}
             onOpenDeal={handleOpenDeal}
             onAddAccount={handleAddAccount}
             onUpdateAccountById={handleUpdateAccountById}
@@ -1685,6 +1169,8 @@ export function App() {
                 customFrameworkName={profile.customFrameworkName}
                 exaApiKey={exaApiKey}
                 connections={connections}
+                viewMode={aeBriefViewMode}
+                onChangeViewMode={setAeBriefViewMode}
                 onUpdateAccount={handleUpdateOpenedAccount}
                 onNextStep={() => {
                   setAeAfterMeetingTab('debrief');
@@ -1756,6 +1242,10 @@ export function App() {
           connections={connections}
           outreachProspects={outreachProspects}
           creditLedger={creditLedger}
+          activeTab={sdrTab}
+          onChangeTab={setSdrTab}
+          externalSearchQuery={globalSearch}
+          onChangeSearchQuery={setGlobalSearch}
           onRevealContact={handleRevealContact}
           onAddOutreachProspects={handleAddOutreachProspects}
         />
@@ -1778,6 +1268,333 @@ export function App() {
     </div>
   );
 
+  /* ============================================================================
+     CONTEXT-OPENED LEFT DEAL NAVBAR (Opens ONLY when an Account is clicked)
+     Shows Account Identity, Deal Progress, and 1-Click Menus for:
+     60-Sec Overview · Full Brief · Debrief · Recap · Buyer Reply · Qualify · CRM
+  ============================================================================ */
+  const renderDealLeftDrawer = () => {
+    if (!isAeDealView || !openedAccount || !openedDealProgress) return null;
+
+    const dealValueUsd = openedAccount.qualification?.dealValueUsd || 0;
+    const formattedValue =
+      dealValueUsd >= 1_000_000
+        ? `$${(dealValueUsd / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`
+        : dealValueUsd >= 1_000
+          ? `$${Math.round(dealValueUsd / 1_000)}k`
+          : `$${Math.round(dealValueUsd)}`;
+
+    const qualPct =
+      openedDealProgress.totalLettersCount > 0
+        ? Math.round(
+            (openedDealProgress.confirmedLettersCount / openedDealProgress.totalLettersCount) * 100
+          )
+        : 0;
+
+    type DealMenuItem = {
+      id: string;
+      label: string;
+      icon: typeof FileText;
+      active: boolean;
+      statusLabel?: string;
+      statusTone?: 'done' | 'attention' | 'neutral';
+      onClick: () => void;
+    };
+
+    const menuSections: Array<{ title: string; stageNum: number; items: DealMenuItem[] }> = [
+      {
+        title: 'Before Meeting',
+        stageNum: 1,
+        items: [
+          {
+            id: 'brief-overview',
+            label: '60-Sec Overview',
+            icon: Zap,
+            active: aeStage === 1 && aeBriefViewMode === 'light',
+            statusLabel: openedDealProgress.briefReady ? 'Ready' : 'Draft',
+            statusTone: openedDealProgress.briefReady ? 'done' : 'attention',
+            onClick: () => {
+              setAeStage(1);
+              setAeBriefViewMode('light');
+            },
+          },
+          {
+            id: 'brief-full',
+            label: 'Full Brief',
+            icon: FileText,
+            active: aeStage === 1 && aeBriefViewMode === 'full',
+            statusLabel: `${openedAccount.brief.sections.length} secs`,
+            statusTone: 'neutral',
+            onClick: () => {
+              setAeStage(1);
+              setAeBriefViewMode('full');
+            },
+          },
+        ],
+      },
+      {
+        title: 'After Meeting',
+        stageNum: 2,
+        items: [
+          {
+            id: 'after-debrief',
+            label: 'Meeting Debrief',
+            icon: Mic,
+            active: aeStage === 2 && aeAfterMeetingTab === 'debrief',
+            statusLabel: openedDealProgress.debriefDone ? 'Done' : 'Due',
+            statusTone: openedDealProgress.debriefDone ? 'done' : 'attention',
+            onClick: () => {
+              setAeStage(2);
+              setAeAfterMeetingTab('debrief');
+            },
+          },
+          {
+            id: 'after-recap',
+            label: 'Follow-Up Recap',
+            icon: Mail,
+            active: aeStage === 2 && aeAfterMeetingTab === 'recap',
+            statusLabel: openedDealProgress.recapReady ? 'Ready' : 'Draft',
+            statusTone: openedDealProgress.recapReady ? 'done' : 'neutral',
+            onClick: () => {
+              setAeStage(2);
+              setAeAfterMeetingTab('recap');
+            },
+          },
+          {
+            id: 'after-reply',
+            label: 'Buyer Reply',
+            icon: MessageSquare,
+            active: aeStage === 2 && aeAfterMeetingTab === 'reply',
+            statusLabel: openedDealProgress.replyVerified ? 'Verified' : 'Awaiting',
+            statusTone: openedDealProgress.replyVerified ? 'done' : 'neutral',
+            onClick: () => {
+              setAeStage(2);
+              setAeAfterMeetingTab('reply');
+            },
+          },
+        ],
+      },
+      {
+        title: 'Qualify & Sync',
+        stageNum: 3,
+        items: [
+          {
+            id: 'stage-qualify',
+            label: 'Qualification Wheel',
+            icon: ShieldCheck,
+            active: aeStage === 3,
+            statusLabel: `${openedDealProgress.confirmedLettersCount}/${openedDealProgress.totalLettersCount}`,
+            statusTone:
+              openedDealProgress.confirmedLettersCount >= 4
+                ? 'done'
+                : openedDealProgress.confirmedLettersCount > 0
+                  ? 'attention'
+                  : 'neutral',
+            onClick: () => setAeStage(3),
+          },
+          {
+            id: 'stage-crm',
+            label: 'Update CRM',
+            icon: Database,
+            active: aeStage === 4,
+            statusLabel: openedDealProgress.crmSynced
+              ? 'Synced'
+              : openedDealProgress.crmPendingCount > 0
+                ? `${openedDealProgress.crmPendingCount} pending`
+                : 'Idle',
+            statusTone: openedDealProgress.crmSynced
+              ? 'done'
+              : openedDealProgress.crmPendingCount > 0
+                ? 'attention'
+                : 'neutral',
+            onClick: () => setAeStage(4),
+          },
+        ],
+      },
+    ];
+
+    return (
+      <aside
+        aria-label="Deal navigation and progress"
+        className="no-print gong-deal-drawer hidden lg:flex w-[278px] shrink-0 flex-col justify-between overflow-y-auto px-3.5 py-4 text-[#FAF8F4] select-none"
+      >
+        <div className="space-y-4">
+          {/* Top Bar: Back to Deals + Quick Account Switcher */}
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={handleCloseDeal}
+              className="compact-pill inline-flex items-center gap-1.5 rounded-lg border border-white/14 bg-white/[0.07] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#EFEAE0] transition hover:border-[#E6CA8A]/45 hover:bg-white/[0.12] hover:text-white cursor-pointer"
+            >
+              <ArrowLeft className="h-3.5 w-3.5 text-[#E6CA8A]" />
+              <span>All Deals</span>
+            </button>
+
+            <select
+              aria-label="Switch opened account"
+              value={openedAccount.id}
+              onChange={(e) => handleOpenDeal(e.target.value, aeStage)}
+              className="max-w-[140px] truncate rounded-lg border border-white/12 bg-white/[0.06] px-2 py-1.5 text-[11px] font-medium text-[#D6CFC2] outline-none transition hover:border-[#E6CA8A]/40 focus:border-[#E6CA8A]/65 cursor-pointer"
+            >
+              {accounts.map((acc) => (
+                <option key={acc.id} value={acc.id} className="bg-[#18171B] text-[#FAF8F4]">
+                  {acc.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Frosted Account Identity & Deal Progress Card */}
+          <div className="gong-deal-glass-card rounded-2xl p-3.5 space-y-3">
+            <div className="flex items-center gap-2.5">
+              <AccountLogo
+                name={openedAccount.name}
+                domain={openedAccount.domain}
+                size="md"
+                dark
+              />
+              <div className="min-w-0 flex-1">
+                <div className="font-display truncate text-[15px] font-semibold leading-tight text-[#FAF8F4]">
+                  {openedAccount.name}
+                </div>
+                <div className="mt-0.5 truncate text-[11px] text-[#B8B0A4]">
+                  {openedAccount.hqCity}, {openedAccount.region}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-[11px]">
+              <span className="font-semibold text-[#E6CA8A] tabular-nums">
+                {formattedValue}
+                <span className="ml-1 font-normal text-[#A8A095]">
+                  · {openedAccount.qualification?.targetCloseQuarter || 'Open'}
+                </span>
+              </span>
+              <span className="rounded-md border border-[#19674B]/50 bg-[#14533C]/45 px-2 py-0.5 text-[10px] font-semibold text-[#B9E8D3] tabular-nums">
+                {completedStagesCount}/4 stages
+              </span>
+            </div>
+
+            {/* 4-Stage Visual Progress Track */}
+            <div className="space-y-1.5">
+              <div className="grid grid-cols-4 gap-1.5" aria-label="Deal stages progress">
+                {openedDealProgress.stages.map((st) => {
+                  const isCurrent = aeStage === st.stage;
+                  return (
+                    <button
+                      key={st.stage}
+                      type="button"
+                      title={`${st.stage}. ${st.label} (${st.status})`}
+                      onClick={() => setAeStage(st.stage)}
+                      className={`h-1.5 rounded-full transition cursor-pointer ${
+                        st.status === 'done'
+                          ? 'bg-[#29A377]'
+                          : isCurrent
+                            ? 'bg-[#E6CA8A]'
+                            : st.status === 'attention'
+                              ? 'bg-[#C9A45C]/75'
+                              : 'bg-white/18 hover:bg-white/30'
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center justify-between text-[10.5px] text-[#B8B0A4] tabular-nums">
+                <span>Qualification</span>
+                <span className="font-semibold text-[#FAF8F4]">
+                  {openedDealProgress.confirmedLettersCount}/{openedDealProgress.totalLettersCount} ({qualPct}%)
+                </span>
+              </div>
+              <div className="h-1 w-full overflow-hidden rounded-full bg-white/12">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-[#C9A45C] via-[#E6CA8A] to-[#29A377] transition-all duration-300"
+                  style={{ width: `${Math.max(qualPct > 0 ? 8 : 0, qualPct)}%` }}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Clickable Deal Navigation Menus */}
+          <nav aria-label="Deal workspace sections" className="space-y-3.5">
+            {menuSections.map((section) => (
+              <div key={section.title} className="space-y-1">
+                <div className="px-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#9E9589]">
+                  {section.title}
+                </div>
+                <div className="space-y-1">
+                  {section.items.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={item.onClick}
+                        className={`compact-pill flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition cursor-pointer ${
+                          item.active
+                            ? 'border border-[#E6CA8A]/50 bg-gradient-to-r from-[#C9A45C]/26 to-[#C9A45C]/12 font-semibold text-[#FAF8F4] shadow-[inset_0_1px_0_rgba(246,234,202,0.22)]'
+                            : 'border border-transparent font-medium text-[#C8C1B6] hover:bg-white/[0.07] hover:text-[#FAF8F4]'
+                        }`}
+                      >
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <Icon
+                            className={`h-3.5 w-3.5 shrink-0 ${
+                              item.active ? 'text-[#E6CA8A]' : 'text-[#9E9589]'
+                            }`}
+                          />
+                          <span className="truncate">{item.label}</span>
+                        </span>
+
+                        {item.statusLabel && (
+                          <span
+                            className={`inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                              item.statusTone === 'done'
+                                ? 'bg-[#14533C]/55 text-[#AEE6CD] border border-[#29A377]/30'
+                                : item.statusTone === 'attention'
+                                  ? 'bg-[#C9A45C]/24 text-[#E6CA8A] border border-[#E6CA8A]/35'
+                                  : 'bg-white/[0.07] text-[#A8A095]'
+                            }`}
+                          >
+                            {item.statusTone === 'done' && <Check className="h-2.5 w-2.5 stroke-[2.8]" />}
+                            {item.statusLabel}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </nav>
+        </div>
+
+        {/* Footer: Next Recommended Action CTA */}
+        <div className="mt-4 border-t border-white/10 pt-3.5">
+          <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#9E9589]">
+            Next Recommended Step
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              handleOpenDeal(
+                openedAccount.id,
+                openedDealProgress.nextAction.stage,
+                openedDealProgress.nextAction.subTab
+              )
+            }
+            className="btn-champagne compact-pill flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-semibold cursor-pointer"
+          >
+            <span className="truncate">{openedDealProgress.nextAction.label}</span>
+            <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+          </button>
+          <p className="mt-1.5 text-[10.5px] leading-snug text-[#9E9589]">
+            {openedDealProgress.nextAction.subHint}
+          </p>
+        </div>
+      </aside>
+    );
+  };
+
   if (!authUser) {
     return (
       <GoogleSignInPage
@@ -1794,27 +1611,7 @@ export function App() {
       ref={shellRef}
       className="parchment-canvas relative flex h-[100dvh] flex-col overflow-hidden text-[#111114]"
     >
-      {/* Living Golden-Hour Dubai Skyline Backdrop (GPU-Isolated 2-Layer Opacity Cross-Fade) */}
-      <div
-        className="pointer-events-none fixed inset-0 z-0 overflow-hidden no-print [contain:strict]"
-        aria-hidden="true"
-      >
-        <div ref={skylineStageRef} className="dubai-skyline-stage">
-          <div className="dubai-skyline-backdrop absolute inset-0" />
-          <div ref={skylineBlurRef} className="dubai-skyline-backdrop-blurred absolute inset-0" />
-        </div>
-        <div className="dubai-sunbeam-sweep" />
-        <div className="dubai-skyline-veil absolute inset-0" />
-      </div>
-
-      {/* Interactive 18K Champagne-Gold Specular Cursor Spotlight (Leaf-Only Ref) */}
-      <div
-        ref={cursorAuraRef}
-        className="cursor-gold-aura pointer-events-none fixed inset-0 z-[1] no-print [contain:strict]"
-        aria-hidden="true"
-      />
-
-      {/* Subtle Travertine Micro-Grain */}
+      {/* Geography-Neutral Subtle Editorial Grain */}
       <div className="pearl-grain pointer-events-none fixed inset-0 z-0 no-print [contain:strict]" aria-hidden="true" />
 
       {phonePreview ? (
@@ -1824,17 +1621,8 @@ export function App() {
         <div className="relative z-10 flex min-h-0 flex-1 items-center justify-center p-4">
           <div
             aria-label="iPhone 16 Pro Max preview"
-            className="iphone-preview-shell phone-preview-shell parchment-canvas animate-glass-in relative flex h-[min(92dvh,880px)] w-[430px] max-w-full flex-col overflow-hidden rounded-[52px] border-[8px] border-[#1A191D] shadow-[0_36px_92px_-16px_rgba(17,17,20,0.48),0_0_48px_-14px_rgba(201,164,92,0.34)] ring-1 ring-[#E6CA8A]/45 [transform:translateZ(0)]"
+            className="iphone-preview-shell phone-preview-shell parchment-canvas animate-glass-in relative flex h-[min(92dvh,880px)] w-[430px] max-w-full flex-col overflow-hidden rounded-[52px] border-[8px] border-[#1A191D] shadow-[0_28px_72px_-16px_rgba(17,17,20,0.38)] ring-1 ring-[#C9A45C]/30 [transform:translateZ(0)]"
           >
-            {/* Dedicated 9:16 Portrait Golden-Hour Dubai Skyline inside iPhone Preview */}
-            <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden [contain:strict]" aria-hidden="true">
-              <div ref={mobileSkylineStageRef} className="dubai-skyline-stage">
-                <div className="dubai-skyline-mobile-frame absolute inset-0" />
-                <div ref={mobileSkylineBlurRef} className="dubai-skyline-mobile-frame-blurred absolute inset-0" />
-              </div>
-              <div className="dubai-sunbeam-sweep" />
-              <div className="dubai-skyline-veil absolute inset-0" />
-            </div>
 
             {/* Compact iOS Dynamic Island Status Strip */}
             <div className="no-print relative z-40 flex h-11 shrink-0 items-center justify-between bg-[#FAF8F4]/75 px-7 backdrop-blur-2xl select-none">
@@ -1883,30 +1671,30 @@ export function App() {
         </div>
       ) : (
         /* ============================================================
-           DESKTOP & RESPONSIVE FULL-WIDTH PARCHMENT WORKSPACE
+           GONG-INSPIRED DESKTOP & RESPONSIVE GLASSED WORKSPACE SHELL
         ============================================================ */
         <>
           {renderTopNavBar(false)}
 
-          <div
-            ref={mainScrollRef}
-            className="relative z-10 min-h-0 flex-1 overflow-y-auto overflow-x-clip overscroll-contain [will-change:scroll-position] pb-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:pb-16"
-          >
-            <div
-              className={`mx-auto flex w-full items-start transition-all duration-200 ${
-                !showPortfolioPanel ? 'calm-space' : ''
-              } ${
-                !inSetup && role === 'ae'
-                  ? isAePortfolioView && !showPortfolioPanel
-                    ? 'max-w-[1140px] gap-8 px-4 py-4 sm:px-8 sm:py-7 lg:py-9'
-                    : 'max-w-[1460px] gap-7 xl:gap-9 px-4 py-4 sm:px-7 sm:py-6 lg:py-7'
-                  : 'max-w-[1200px] gap-8 px-4 py-4 sm:px-8 sm:py-7 lg:py-9'
-              }`}
-            >
-              {renderWorkspaceContent()}
+          <div className="relative z-10 flex min-h-0 flex-1 overflow-hidden">
+            {/* Context-Opened Left Deal Navigation & Progress Drawer (opens when an account is clicked) */}
+            {renderDealLeftDrawer()}
 
-              {/* Floating Right-Hand Frosted Glass DEAL FLOW Rail (Always visible inside an opened deal; optional on Portfolio via Deal Panel toggle) */}
-              {!inSetup && role === 'ae' && (isAeDealView || showPortfolioPanel) && renderDealFlowRail()}
+            <div
+              ref={mainScrollRef}
+              className="relative min-h-0 flex-1 overflow-y-auto overflow-x-clip overscroll-contain [will-change:scroll-position] pb-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:pb-14"
+            >
+              <div
+                className={`mx-auto flex w-full items-start transition-all duration-200 calm-space ${
+                  !inSetup && role === 'ae'
+                    ? isAeDealView
+                      ? 'max-w-[1160px] gap-6 px-4 py-4 sm:px-6 sm:py-5 lg:px-8 lg:py-6'
+                      : 'max-w-[1360px] gap-6 px-4 py-4 sm:px-6 sm:py-5 lg:px-8 lg:py-6'
+                    : 'max-w-[1280px] gap-6 px-4 py-4 sm:px-6 sm:py-5 lg:px-8 lg:py-6'
+                }`}
+              >
+                {renderWorkspaceContent()}
+              </div>
             </div>
           </div>
 

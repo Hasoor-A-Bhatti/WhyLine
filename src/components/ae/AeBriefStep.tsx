@@ -22,6 +22,7 @@ import {
   Printer,
   RefreshCw,
   SearchX,
+  Send,
   ShieldAlert,
   Sparkles,
   Target,
@@ -38,6 +39,7 @@ import {
   SourceType,
 } from '../../types/whyline';
 import {
+  AccountLogo,
   ClaimBadge,
   DoNotMentionBadge,
   GlassModal,
@@ -45,16 +47,21 @@ import {
   StatusPill,
   TimingBadge,
 } from '../shared/UiPrimitives';
+import { OutreachMessageModal } from '../shared/OutreachMessageModal';
 import { BriefHighlightText, stripHighlightMarkup } from './BriefHighlightText';
 import { FRAMEWORK_LABELS, mapQualificationToFramework } from '../../services/frameworkMapper';
 import { searchPublicSignals } from '../../services/exaService';
-import { buildBriefFromPublicSignals } from '../../services/dealIntelligence/briefBuilder';
+import {
+  applyLiveBriefToAccount,
+  buildBriefFromPublicSignals,
+} from '../../services/dealIntelligence/briefBuilder';
 import { upsertCrmField } from '../../utils/crmFields';
 import {
   ApiConnectionsConfig,
   generateLiveBriefV12,
   hasLiveExa,
   hasLiveLlm,
+  hasLiveSalesmotion,
 } from '../../services/liveApiClient';
 
 interface AeBriefStepProps {
@@ -64,6 +71,8 @@ interface AeBriefStepProps {
   customFrameworkName?: string;
   exaApiKey: string;
   connections: ApiConnectionsConfig;
+  viewMode?: 'light' | 'full';
+  onChangeViewMode?: (mode: 'light' | 'full') => void;
   onUpdateAccount: (updater: (acc: AccountRecord) => AccountRecord) => void;
   onNextStep: () => void;
 }
@@ -100,11 +109,18 @@ export function AeBriefStep({
   customFrameworkName,
   exaApiKey,
   connections,
+  viewMode: controlledViewMode,
+  onChangeViewMode,
   onUpdateAccount,
   onNextStep,
 }: AeBriefStepProps) {
   // Behaviour 1: Always opens in 60-Sec Brief (Light) view first
-  const [viewMode, setViewMode] = useState<'light' | 'full'>('light');
+  const [localViewMode, setLocalViewMode] = useState<'light' | 'full'>('light');
+  const viewMode = controlledViewMode ?? localViewMode;
+  const setViewMode = (mode: 'light' | 'full') => {
+    setLocalViewMode(mode);
+    onChangeViewMode?.(mode);
+  };
   const [expandedClaims, setExpandedClaims] = useState<Record<string, boolean>>({});
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
@@ -123,8 +139,10 @@ export function AeBriefStep({
   const [searchedNotFoundOpen, setSearchedNotFoundOpen] = useState(true);
   const [claimsEvidenceOpen, setClaimsEvidenceOpen] = useState(false);
   const [mappingOpen, setMappingOpen] = useState(false);
+  const [outreachOpen, setOutreachOpen] = useState(false);
   const [moreActionsOpen, setMoreActionsOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [refreshStageLabel, setRefreshStageLabel] = useState<string | null>(null);
   const [exaNote, setExaNote] = useState<string | null>(null);
   const [refreshMode, setRefreshMode] = useState<'live' | 'fallback' | null>(null);
 
@@ -353,52 +371,41 @@ export function AeBriefStep({
           ? { ...connections, exaApiKey: exaApiKey.trim() }
           : connections;
 
-      if (exaApiKey.trim() || hasLiveExa(effectiveConnections) || hasLiveLlm(effectiveConnections)) {
+      if (
+        exaApiKey.trim() ||
+        hasLiveExa(effectiveConnections) ||
+        hasLiveSalesmotion(effectiveConnections) ||
+        hasLiveLlm(effectiveConnections)
+      ) {
+        setRefreshStageLabel('Deep Search (1/2)...');
         const liveRes = await generateLiveBriefV12(effectiveConnections, {
           account,
           sellerProfile,
           researchDepth: 'deep',
+          onProgress: (stage) => {
+            setRefreshStageLabel(
+              stage === 'synthesis' ? 'Deep Analysis (2/2)...' : 'Deep Search (1/2)...'
+            );
+          },
         });
         if (liveRes?.brief) {
-          const mergedBrief = {
-            ...account.brief,
-            ...liveRes.brief,
-            companyCheck: liveRes.brief.companyCheck || account.brief.companyCheck,
-            factYouCouldNotHaveKnown:
-              liveRes.brief.factYouCouldNotHaveKnown || account.brief.factYouCouldNotHaveKnown,
-            youLeaveWith: liveRes.brief.youLeaveWith || account.brief.youLeaveWith,
-            meetingBridge: liveRes.brief.meetingBridge || account.brief.meetingBridge,
-            intakeGaps:
-              liveRes.brief.intakeGaps && liveRes.brief.intakeGaps.length > 0
-                ? liveRes.brief.intakeGaps
-                : account.brief.intakeGaps,
-            mappingRows:
-              liveRes.brief.mappingRows && liveRes.brief.mappingRows.length > 0
-                ? liveRes.brief.mappingRows
-                : account.brief.mappingRows,
-            alternatives:
-              liveRes.brief.alternatives && liveRes.brief.alternatives.length > 0
-                ? liveRes.brief.alternatives
-                : account.brief.alternatives,
-            searchedNotFound:
-              liveRes.brief.searchedNotFound && liveRes.brief.searchedNotFound.length > 0
-                ? liveRes.brief.searchedNotFound
-                : account.brief.searchedNotFound,
-          };
-          const mergedSignals =
-            liveRes.signals && liveRes.signals.length > 0 ? liveRes.signals : account.signals;
-
-          onUpdateAccount((acc) => ({
-            ...acc,
-            signals: mergedSignals,
-            brief: mergedBrief,
-            crmFields: upsertCrmField(
-              acc.crmFields,
-              acc.id,
-              'brief_summary',
-              stripHighlightMarkup(mergedBrief.sixtySecondCard.whyNow)
-            ),
-          }));
+          onUpdateAccount((acc) => {
+            const hydrated = applyLiveBriefToAccount(
+              acc,
+              liveRes.brief,
+              liveRes.signals,
+              sellerProfile.companyName
+            );
+            return {
+              ...hydrated,
+              crmFields: upsertCrmField(
+                hydrated.crmFields,
+                hydrated.id,
+                'brief_summary',
+                stripHighlightMarkup(hydrated.brief.sixtySecondCard.whyNow)
+              ),
+            };
+          });
           setRefreshMode(liveRes.mode === 'live' ? 'live' : 'fallback');
           setExaNote(liveRes.note);
           return;
@@ -435,6 +442,7 @@ export function AeBriefStep({
       setExaNote(err instanceof Error ? err.message : 'Unable to refresh signals from Deep Search.');
     } finally {
       setRefreshing(false);
+      setRefreshStageLabel(null);
     }
   };
 
@@ -507,14 +515,6 @@ export function AeBriefStep({
       window.print();
     }
   };
-
-  const accountMonogram =
-    account.name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((w) => w[0]?.toUpperCase() || '')
-      .join('') || 'WL';
 
   const personMonogram =
     personDisplayName
@@ -991,20 +991,13 @@ export function AeBriefStep({
       </div>
 
       {/* ============================================================
-          SCREEN PIANO-LACQUER OBSIDIAN EXECUTIVE HEADER
-          Floats cleanly over the crisp, unblurred 4K Dubai sunset!
+          EXECUTIVE BRIEF HEADER (Calm Dark Glass with Account Logo)
       ============================================================ */}
-      <div className="claret-velvet-hero no-print relative z-20 rounded-2xl p-5 sm:p-7 text-[#FAF8F4]">
-        <div aria-hidden="true" className="hero-orbit-ring" />
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl">
-          <div className="absolute -right-10 -top-10 h-44 w-44 rounded-full bg-[#14533C]/30 blur-3xl" />
-          <div className="absolute bottom-0 left-1/3 h-28 w-56 bg-[#C9A45C]/18 blur-3xl" />
-        </div>
-
-        {/* Row 1: Monogram + Identity + 4 Real PDF Executive Meta Tiles */}
+      <div className="claret-velvet-hero no-print relative z-20 rounded-2xl p-5 sm:p-6 text-[#FAF8F4]">
+        {/* Row 1: Account Logo + Identity + 4 Executive Meta Tiles */}
         <div className="relative flex min-w-0 items-start gap-3.5">
-          <div className="mt-0.5 flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl border border-[#C9A45C]/40 bg-[#18171B]/80 font-display text-base sm:text-lg font-bold tracking-wide text-[#E6CA8A] shadow-inner backdrop-blur-md">
-            {accountMonogram}
+          <div className="mt-0.5">
+            <AccountLogo name={account.name} domain={account.domain} size="lg" dark />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1121,7 +1114,7 @@ export function AeBriefStep({
               }`}
             >
               <Zap className="h-3.5 w-3.5 shrink-0" />
-              <span>60-Sec Brief</span>
+              <span>60-Sec Overview</span>
             </button>
             <button
               type="button"
@@ -1133,11 +1126,19 @@ export function AeBriefStep({
               }`}
             >
               <BookOpen className="h-3.5 w-3.5 shrink-0" />
-              <span>Extended Full Brief</span>
+              <span>Full Brief</span>
             </button>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setOutreachOpen(true)}
+              className="btn-sage compact-pill inline-flex items-center justify-center gap-1.5 rounded-[10px] px-3.5 py-2 text-xs font-semibold cursor-pointer shrink-0"
+            >
+              <Send className="h-3.5 w-3.5 shrink-0" />
+              <span>Act Now</span>
+            </button>
             <div ref={moreActionsRef} className="relative">
               <button
                 type="button"
@@ -1151,7 +1152,7 @@ export function AeBriefStep({
                 ) : (
                   <MoreHorizontal className="h-3.5 w-3.5 shrink-0 text-[#E6CA8A]" />
                 )}
-                <span>{refreshing ? 'Running Deep Brief...' : 'Actions'}</span>
+                <span>{refreshing ? (refreshStageLabel || 'Running Deep Brief...') : 'Actions'}</span>
                 <ChevronDown
                   className={`h-3.5 w-3.5 shrink-0 text-[#E6CA8A] transition-transform ${
                     moreActionsOpen ? 'rotate-180' : ''
@@ -2973,6 +2974,13 @@ export function AeBriefStep({
           ))}
         </div>
       </GlassModal>
+      {/* Act Now Outreach Message Generator Modal */}
+      <OutreachMessageModal
+        open={outreachOpen}
+        onClose={() => setOutreachOpen(false)}
+        account={account}
+        sellerProfile={sellerProfile}
+      />
     </div>
   );
 }

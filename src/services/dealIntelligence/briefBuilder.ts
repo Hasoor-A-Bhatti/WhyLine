@@ -656,3 +656,135 @@ export function createNewAccountFromExa(
     ],
   };
 }
+
+function stripBriefMarkup(raw: string): string {
+  return raw
+    .replace(/==([^=]+)==/g, '$1')
+    .replace(/\s*\[\d+\]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Hydrates an AccountRecord with the result of the 2-stage Deep Search + Deep Analysis brief pipeline,
+ * ensuring signals, full brief, observed tech stack, act-by timing, and CRM brief summary stay in sync.
+ */
+export function applyLiveBriefToAccount(
+  acc: AccountRecord,
+  liveBrief: BriefV12,
+  liveSignals?: SignalItem[],
+  sellerCompanyName?: string
+): AccountRecord {
+  const mergedSignals =
+    Array.isArray(liveSignals) && liveSignals.length > 0
+      ? liveSignals.map(validateSignalE5)
+      : acc.signals;
+
+  const mergedBrief: BriefV12 = {
+    ...liveBrief,
+    accountId: acc.id,
+    companyCheck: liveBrief.companyCheck || acc.brief.companyCheck,
+    factYouCouldNotHaveKnown:
+      liveBrief.factYouCouldNotHaveKnown || acc.brief.factYouCouldNotHaveKnown,
+    youLeaveWith: liveBrief.youLeaveWith || acc.brief.youLeaveWith,
+    meetingBridge: liveBrief.meetingBridge || acc.brief.meetingBridge,
+    intakeGaps:
+      liveBrief.intakeGaps && liveBrief.intakeGaps.length > 0
+        ? liveBrief.intakeGaps
+        : acc.brief.intakeGaps,
+    mappingRows:
+      liveBrief.mappingRows && liveBrief.mappingRows.length > 0
+        ? liveBrief.mappingRows
+        : acc.brief.mappingRows,
+    alternatives:
+      liveBrief.alternatives && liveBrief.alternatives.length > 0
+        ? liveBrief.alternatives
+        : acc.brief.alternatives,
+    searchedNotFound:
+      liveBrief.searchedNotFound && liveBrief.searchedNotFound.length > 0
+        ? liveBrief.searchedNotFound
+        : acc.brief.searchedNotFound,
+  };
+
+  const derivedStack = (mergedBrief.techEstate?.tiles || [])
+    .map((tile) => tile.category?.trim())
+    .filter((cat): cat is string => Boolean(cat))
+    .slice(0, 5);
+  const nextInstalledBase = derivedStack.length > 0 ? derivedStack : acc.installedBase;
+
+  const safePrimary = mergedSignals.find((s) => !s.doNotMention) || mergedSignals[0];
+  const cleanWhyNow = stripBriefMarkup(mergedBrief.sixtySecondCard?.whyNow || '');
+  const cleanActBy = stripBriefMarkup(mergedBrief.sixtySecondCard?.timingActBy || '');
+  const sellerLabel = sellerCompanyName?.trim();
+
+  const updatedCrmFields = acc.crmFields.map((field) =>
+    field.ruleKey === 'brief_summary' && cleanWhyNow
+      ? { ...field, value: cleanWhyNow }
+      : field
+  );
+
+  const nextInstalledBaseTiming = acc.installedBaseTiming
+    ? {
+        ...acc.installedBaseTiming,
+        currentTools:
+          nextInstalledBase.length > 0
+            ? nextInstalledBase.join(' + ')
+            : acc.installedBaseTiming.currentTools,
+        ...(mergedBrief.techEstate?.whatItMeansForYou
+          ? { rolloutStatus: stripBriefMarkup(mergedBrief.techEstate.whatItMeansForYou) }
+          : {}),
+        ...(safePrimary
+          ? {
+              basisLine: `${safePrimary.title} — ${safePrimary.summary.slice(0, 140)}`,
+              basisLabel: validateClaimLabel(
+                safePrimary.label,
+                safePrimary.sourceUrl,
+                safePrimary.sourceType
+              ),
+              basisSourceName: safePrimary.sourceName,
+              basisSourceType: safePrimary.sourceType || inferSourceType(safePrimary.sourceUrl, safePrimary.sourceName, safePrimary.origin),
+              basisSourceUrl: safePrimary.sourceUrl || acc.installedBaseTiming.basisSourceUrl,
+              basisDate: safePrimary.publishedDate || acc.installedBaseTiming.basisDate,
+            }
+          : {}),
+      }
+    : undefined;
+
+  const nextQualification =
+    acc.qualification.letters.I.lastUpdatedBy === 'System seed' && safePrimary
+      ? {
+          ...acc.qualification,
+          ...(sellerLabel ? { dealName: `${acc.name} — ${sellerLabel} Pilot` } : {}),
+          letters: {
+            ...acc.qualification.letters,
+            I: {
+              ...acc.qualification.letters.I,
+              evidence: safePrimary.summary,
+              evidenceSource: safePrimary.sourceName || acc.domain,
+            },
+          },
+        }
+      : sellerLabel && acc.qualification.dealName === `${acc.name} — Enterprise Pilot`
+        ? { ...acc.qualification, dealName: `${acc.name} — ${sellerLabel} Pilot` }
+        : acc.qualification;
+
+  const nextRecap =
+    sellerLabel && acc.recap.subjectEn === `${acc.name} × WhyLine — Priorities & Next Steps Recap`
+      ? {
+          ...acc.recap,
+          subjectEn: `${acc.name} × ${sellerLabel} — Priorities & Next Steps Recap`,
+        }
+      : acc.recap;
+
+  return {
+    ...acc,
+    signals: mergedSignals,
+    brief: mergedBrief,
+    installedBase: nextInstalledBase,
+    installedBaseTiming: nextInstalledBaseTiming,
+    actByLine: cleanActBy || acc.actByLine,
+    crmFields: updatedCrmFields,
+    qualification: nextQualification,
+    recap: nextRecap,
+  };
+}

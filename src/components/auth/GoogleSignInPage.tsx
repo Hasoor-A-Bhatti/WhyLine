@@ -145,43 +145,18 @@ export function GoogleSignInPage({ onAuthenticated }: GoogleSignInPageProps) {
 
   return (
     <div className="parchment-canvas relative flex min-h-[100dvh] w-full flex-col overflow-x-clip overflow-y-auto text-[#111114]">
-      {/* Living 4K Golden-Hour Dubai Skyline Backdrop */}
-      <div
-        className="pointer-events-none fixed inset-0 z-0 overflow-hidden [contain:strict]"
-        aria-hidden="true"
-      >
-        <div className="dubai-skyline-stage">
-          <div className="dubai-skyline-backdrop absolute inset-0" />
-        </div>
-        <div className="dubai-sunbeam-sweep" />
-        <div className="dubai-skyline-veil absolute inset-0" />
-      </div>
-
-      {/* Subtle Travertine Micro-Grain */}
+      {/* Subtle Geography-Neutral Editorial Grain */}
       <div
         className="pearl-grain pointer-events-none fixed inset-0 z-0 [contain:strict]"
         aria-hidden="true"
       />
 
-      {/* Centered Editorial Concierge Canvas */}
-      <main className="relative z-10 mx-auto flex w-full max-w-[980px] flex-1 flex-col items-center justify-center px-4 py-6 sm:px-6 sm:py-10">
-        <div className="glass-dock animate-glass-in w-full overflow-hidden rounded-[26px] shadow-[0_32px_84px_-22px_rgba(7,7,9,0.42)]">
+      {/* Centered Editorial Sign-In Card */}
+      <main className="relative z-10 mx-auto flex w-full max-w-[960px] flex-1 flex-col items-center justify-center px-4 py-6 sm:px-6 sm:py-10">
+        <div className="glass-dock animate-glass-in w-full overflow-hidden rounded-[22px] shadow-[0_24px_60px_-24px_rgba(14,14,16,0.22)]">
           <div className="grid grid-cols-1 lg:grid-cols-12">
-            {/* LEFT PANEL: Piano-Lacquer Obsidian Onyx Brand Showcase */}
-            <section className="claret-velvet-hero relative flex flex-col justify-between overflow-hidden rounded-none border-0 border-b border-[#C9A45C]/35 p-6 text-[#FAF8F4] sm:p-8 lg:col-span-5 lg:border-b-0 lg:border-r">
-              <div className="hero-orbit-ring pointer-events-none opacity-60" aria-hidden="true" />
-
-              {/* Subtle 18K Starlight Motes */}
-              <span
-                aria-hidden="true"
-                className="luxury-starlight-mote h-1.5 w-1.5"
-                style={{ top: '16%', right: '18%', ['--mote-dur' as string]: '7.5s' }}
-              />
-              <span
-                aria-hidden="true"
-                className="luxury-starlight-mote h-1 w-1"
-                style={{ bottom: '24%', left: '14%', ['--mote-dur' as string]: '9s' }}
-              />
+            {/* LEFT PANEL: Clean Executive Obsidian Brand Panel */}
+            <section className="claret-velvet-hero relative flex flex-col justify-between overflow-hidden rounded-none border-0 border-b border-[#C9A45C]/30 p-6 text-[#FAF8F4] sm:p-8 lg:col-span-5 lg:border-b-0 lg:border-r">
 
               <div>
                 {/* WL Monogram Plaque + Wordmark */}

@@ -160,7 +160,7 @@ export default async function handler(
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
     res.setHeader(
       'Access-Control-Allow-Headers',
-      'Content-Type, x-exa-key, x-llm-provider, x-llm-key, x-stt-provider, x-stt-key, x-hubspot-token, x-enrichment-provider, x-enrichment-key, x-whyline-user-sub, x-whyline-user-email'
+      'Content-Type, x-exa-key, x-salesmotion-key, x-llm-provider, x-llm-key, x-stt-provider, x-stt-key, x-hubspot-token, x-enrichment-provider, x-enrichment-key, x-whyline-user-sub, x-whyline-user-email'
     );
     res.end();
     return;

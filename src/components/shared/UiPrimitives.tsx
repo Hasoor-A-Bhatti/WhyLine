@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Info, ShieldCheck, X } from 'lucide-react';
 import { ClaimLabel, QualificationStatus, SourceType, TimingVerdict } from '../../types/whyline';
 import { CLAIM_LABEL_STYLES, STATUS_META } from '../../services/frameworkMapper';
@@ -241,6 +241,121 @@ export function DoNotMentionBadge({ reason, dark = false }: { reason?: string; d
       <AlertTriangle className="h-3 w-3 shrink-0" />
       Do not mention
     </span>
+  );
+}
+
+function getLogoInitials(name: string): string {
+  const words = name
+    .replace(/[^a-zA-Z0-9\s-]/g, ' ')
+    .split(/[\s-]+/)
+    .filter((w) => w.length > 0 && !['the', 'of', 'and', 'for'].includes(w.toLowerCase()));
+  if (words.length >= 2) {
+    return `${words[0][0]}${words[1][0]}`.toUpperCase();
+  }
+  return name.slice(0, 2).toUpperCase() || 'WL';
+}
+
+function normalizeLogoDomain(domain?: string): string {
+  if (!domain) return '';
+  return domain
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .replace(/^www\./, '')
+    .split('/')[0]
+    .replace(/[^a-z0-9.-]/g, '');
+}
+
+const ACCOUNT_LOGO_SIZES = {
+  sm: { box: 'h-8 w-8 rounded-lg', img: 'h-5 w-5', text: 'text-[11px]' },
+  md: { box: 'h-9 w-9 rounded-xl', img: 'h-5 w-5', text: 'text-xs' },
+  lg: { box: 'h-11 w-11 rounded-xl', img: 'h-6 w-6', text: 'text-sm' },
+} as const;
+
+/**
+ * Corporate Account Logo with automatic clean monogram fallback when a domain
+ * has no real public logo/favicon (or returns a generic 16px globe icon).
+ */
+export function AccountLogo({
+  name,
+  domain,
+  size = 'md',
+  muted = false,
+  dark = false,
+}: {
+  name: string;
+  domain?: string;
+  size?: 'sm' | 'md' | 'lg';
+  muted?: boolean;
+  dark?: boolean;
+}) {
+  const cleanDomain = normalizeLogoDomain(domain);
+  const [logoFailed, setLogoFailed] = useState(!cleanDomain || !cleanDomain.includes('.'));
+  const [logoReady, setLogoReady] = useState(false);
+
+  useEffect(() => {
+    setLogoFailed(!cleanDomain || !cleanDomain.includes('.'));
+    setLogoReady(false);
+  }, [cleanDomain]);
+
+  const dims = ACCOUNT_LOGO_SIZES[size];
+  const initials = getLogoInitials(name);
+  const faviconUrl = cleanDomain
+    ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(cleanDomain)}&sz=128`
+    : '';
+
+  if (!logoFailed && faviconUrl) {
+    return (
+      <div
+        className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden border ${dims.box} ${
+          dark
+            ? 'border-[#C9A45C]/35 bg-white/95'
+            : muted
+              ? 'border-[#D8D0C4] bg-[#F5F2EB]'
+              : 'border-[#DFD8CC] bg-white shadow-2xs'
+        }`}
+      >
+        {!logoReady && (
+          <span
+            className={`font-display font-semibold tracking-tight ${dims.text} ${
+              muted ? 'text-[#787168]' : 'text-[#111114]'
+            }`}
+          >
+            {initials}
+          </span>
+        )}
+        <img
+          src={faviconUrl}
+          alt={`${name} logo`}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onLoad={(e) => {
+            // Google returns a 16x16 generic globe when no favicon exists for a domain
+            if (e.currentTarget.naturalWidth <= 16 && e.currentTarget.naturalHeight <= 16) {
+              setLogoFailed(true);
+            } else {
+              setLogoReady(true);
+            }
+          }}
+          onError={() => setLogoFailed(true)}
+          className={`${dims.img} object-contain ${logoReady ? 'opacity-100' : 'opacity-0 absolute'}`}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`inline-flex shrink-0 items-center justify-center border font-display font-semibold tracking-tight ${dims.box} ${dims.text} ${
+        muted
+          ? 'border-[#D8D0C4] bg-[#ECE8E0] text-[#787168]'
+          : dark
+            ? 'border-[#C9A45C]/40 bg-[#18171B] text-[#E6CA8A]'
+            : 'border-[#C9A45C]/40 bg-[#111114] text-[#E6CA8A]'
+      }`}
+    >
+      {initials}
+    </div>
   );
 }
 
