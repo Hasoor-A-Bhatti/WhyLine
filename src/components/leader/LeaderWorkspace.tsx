@@ -226,6 +226,21 @@ export function LeaderWorkspace({
   const totalCallsMade = reps.reduce((s, r) => s + r.callsMade, 0);
   const totalMeetingsBooked = reps.reduce((s, r) => s + r.meetingsBooked, 0);
 
+  const managerPipelineRollup = useMemo(() => {
+    const totalPipelineUsd = accounts.reduce((s, a) => s + (a.qualification?.dealValueUsd || 0), 0);
+    let confirmed = 0;
+    let total = 0;
+    let pendingCrm = 0;
+    for (const acc of accounts) {
+      const mapped = mapQualificationToFramework(acc.qualification.letters, framework, customCriteria);
+      total += mapped.length;
+      confirmed += mapped.filter((m) => isConfirmedOrVerbal(m.status)).length;
+      pendingCrm += acc.crmFields.filter((f) => f.status === 'Pending').length;
+    }
+    const qualPct = total > 0 ? Math.round((confirmed / total) * 100) : 0;
+    return { totalPipelineUsd, confirmed, total, qualPct, pendingCrm };
+  }, [accounts, framework, customCriteria]);
+
   const sampleFrameworkItems = orderedDeals[0]
     ? mapQualificationToFramework(orderedDeals[0].qualification.letters, framework, customCriteria)
     : [];
@@ -301,12 +316,73 @@ export function LeaderWorkspace({
           })}
         </div>
         <div className="flex items-center justify-between gap-2 px-2 pb-0.5 text-[11px] text-[#5C5750]">
-          <span>Click any number or deal row to inspect the underlying buyer proof.</span>
+          <span>Sales Manager View · Click any number or deal row to inspect underlying buyer proof.</span>
           <span className="desktop-only-view shrink-0 rounded-md border border-[#C9A45C]/40 bg-[#FBF5E8] px-2 py-0.5 text-[10px] font-semibold text-[#8A6520]">
             {activeFrameworkLabel}
           </span>
         </div>
       </div>
+
+      {/* Sales Manager Pipeline & Qualification Rollup Bar (moved from Rep Accounts dashboard) */}
+      <section
+        aria-label="Manager pipeline and qualification rollup"
+        className="gong-glass-sheet overflow-hidden rounded-2xl"
+      >
+        <div className="grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 divide-x divide-[#E7DEC9]/80">
+          <div className="flex flex-col justify-center px-4 py-3.5">
+            <span className="text-[11px] font-semibold text-[#5C5750]">Total Pipeline</span>
+            <span className="mt-1 text-lg font-semibold leading-none text-[#111114] tabular-nums">
+              {formatCompactUsd(managerPipelineRollup.totalPipelineUsd)}
+            </span>
+            <span className="mt-1 text-[11px] text-[#787168] tabular-nums">
+              {accounts.length} active accounts
+            </span>
+          </div>
+
+          <div className="flex flex-col justify-center px-4 py-3.5">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-[11px] font-semibold text-[#5C5750]">Team Qualification</span>
+              <span className="text-[10.5px] font-medium text-[#787168] tabular-nums">
+                {managerPipelineRollup.total} criteria
+              </span>
+            </div>
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#E9E2D4]">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#C9A45C] to-[#14533C]"
+                style={{ width: `${Math.min(100, Math.max(4, managerPipelineRollup.qualPct))}%` }}
+              />
+            </div>
+            <div className="mt-1.5 flex items-baseline gap-1.5 text-[11px] tabular-nums">
+              <span className="font-semibold text-[#111114]">
+                {managerPipelineRollup.confirmed} verified
+              </span>
+              <span className="font-semibold text-[#14533C]">
+                ({managerPipelineRollup.qualPct}%)
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-col justify-center px-4 py-3.5">
+            <span className="text-[11px] font-semibold text-[#5C5750]">Meetings &amp; Calls</span>
+            <span className="mt-1 text-lg font-semibold leading-none text-[#111114] tabular-nums">
+              {totalMeetingsBooked} booked
+            </span>
+            <span className="mt-1 text-[11px] text-[#787168] tabular-nums">
+              {totalCallsMade} calls · {totalHoursBack}h saved
+            </span>
+          </div>
+
+          <div className="flex flex-col justify-center px-4 py-3.5">
+            <span className="text-[11px] font-semibold text-[#5C5750]">Pending CRM Queue</span>
+            <span className="mt-1 text-lg font-semibold leading-none text-[#111114] tabular-nums">
+              {managerPipelineRollup.pendingCrm}
+            </span>
+            <span className="mt-1 text-[11px] text-[#787168]">
+              fields awaiting rep approval
+            </span>
+          </div>
+        </div>
+      </section>
 
       {/* ====================================================================
           STEP 1: TEAM PERFORMANCE (Glossy Liquid Glass Clickable KPIs)

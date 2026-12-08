@@ -150,8 +150,8 @@ export function buildBriefFromPublicSignals(
   const youLeaveWith =
     existingBrief?.youLeaveWith ??
     (repMeetingGoal
-      ? `${repMeetingGoal} — plus a confirmed date with InfoSec/architecture and clarity on who co-signs a 90-day pilot.`
-      : `A confirmed date with InfoSec for the sovereign residency check and alignment on who co-signs a 90-day pilot with ${personaTitle}. Minimum: confirm the top compliance or delivery bottleneck in writing.`);
+      ? `${repMeetingGoal} — plus clarity on technical ownership and next-step decision makers.`
+      : `A dated follow-up working session with ${personaTitle} and the operational owner, plus written confirmation of their top current priority.`);
 
   const openWith = repKnown
     ? `Based on what we understand ahead of today — ${repKnown.slice(0, 140)} — peer GCC teams in ${companyName}'s tier tell us the real bottleneck is proving continuous compliance without stalling delivery.`
@@ -164,7 +164,7 @@ export function buildBriefFromPublicSignals(
     questions: [
       'Where is the biggest friction today between moving fast on priority cloud/AI workloads and proving continuous compliance to internal audit or regulators?',
       'Is strict in-country data residency with zero external AI model training a hard InfoSec gate before connecting read-only telemetry?',
-      'If a scoped 90-day pilot proves measurable audit-prep reduction, who besides you needs to co-sign the business case and commercial PO?',
+      'If an initial phase proved measurable operational impact, who besides you would need to co-sign the business case and next step?',
     ],
     closeWith: repMeetingGoal
       ? `Before we wrap: lock the next date toward "${repMeetingGoal}" and confirm who joins the technical validation review.`
@@ -227,8 +227,8 @@ export function buildBriefFromPublicSignals(
         : `${personaTitle} balancing sovereign compliance velocity with operational resilience`,
       commercialAngle:
         repIntake?.buyerStage === 'replacing_system'
-          ? 'Position a phased, zero-downtime replacement path starting with a 90-day risk-contained proof of value on one priority cluster.'
-          : 'Position a 90-day risk-contained proof of value sitting alongside existing tools, tied to board-visible audit & latency reduction.',
+          ? 'Position a phased, zero-downtime replacement path tied to board-visible operational outcomes.'
+          : 'Position a clean layer sitting alongside existing platforms, tied to board-visible efficiency, governance, and speed outcomes.',
       timingActBy: repMeetingGoal || 'Engage before Q2 architecture freeze',
     },
     sayThisThenAskThis: [
@@ -418,7 +418,7 @@ export function buildBriefFromPublicSignals(
           }),
           validateClaimE5({
             id: 'c10-2',
-            text: 'Whether CFO or CIO holds final Economic Buyer authority for a 90-day pilot.',
+            text: 'Whether CFO, COO, or CIO holds final Economic Buyer authority for a new enterprise programme.',
             label: 'Gap',
           }),
         ],
@@ -602,7 +602,7 @@ export function createNewAccountFromExa(
       targetCloseQuarter: 'Q1 2027',
       ownerName: 'Mohy Shams',
       letters: {
-        M: emptyLetter('M', 'M', 'Metrics', 'Quantified business outcomes tied to the initiative.', 'What measurable KPI will your steering committee judge a 90-day pilot on?'),
+        M: emptyLetter('M', 'M', 'Metrics', 'Quantified business outcomes tied to the initiative.', 'What measurable KPI will your steering committee judge success on?'),
         E: emptyLetter('E', 'E', 'Economic Buyer', 'Executive with final budget approval and veto power.', 'Who signs the commercial PO once technical validation succeeds?'),
         D1: emptyLetter('D1', 'D', 'Decision Criteria', 'Technical, residency, and commercial criteria for selection.', 'Outside UAE data residency, what are the top 3 non-negotiable criteria?'),
         D2: emptyLetter('D2', 'D', 'Decision Process', 'Internal steps, committees, and timeline to reach a decision.', 'Walk me through the milestones from pilot sign-off to production approval.'),
@@ -776,8 +776,31 @@ export function applyLiveBriefToAccount(
         }
       : acc.recap;
 
+  // Sync meetingPersona from the resolved brief executive's verified title so headers & Act Now
+  // never display a stale default role (e.g., "CISO") when the brief actually profiled the CIO or CTO.
+  const extractSyncedPersona = (): string => {
+    const subtitle = (mergedBrief.personProfile?.roleSubtitle || '').trim();
+    if (!subtitle) return acc.meetingPersona;
+    // Take the title portion before company/location separators ("Partner and Chief Technology Officer, KPMG · Riyadh")
+    const primaryRole = subtitle
+      .split(/\s*[·|]\s*/)[0]
+      .split(/,\s*/)[0]
+      .trim();
+    if (
+      primaryRole &&
+      primaryRole.length >= 3 &&
+      primaryRole.length <= 72 &&
+      !primaryRole.toLowerCase().includes(acc.name.toLowerCase())
+    ) {
+      return primaryRole;
+    }
+    return acc.meetingPersona;
+  };
+  const syncedMeetingPersona = extractSyncedPersona();
+
   return {
     ...acc,
+    meetingPersona: syncedMeetingPersona,
     signals: mergedSignals,
     brief: mergedBrief,
     installedBase: nextInstalledBase,

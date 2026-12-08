@@ -11,7 +11,6 @@ import {
   ChevronRight,
   Database,
   FileText,
-  Handshake,
   LayoutGrid,
   LineChart,
   LogOut,
@@ -68,7 +67,6 @@ import { AeQualificationStep } from './components/ae/AeQualificationStep';
 import { AeUpdateCrmStep } from './components/ae/AeUpdateCrmStep';
 import { SdrWorkspace, type SdrProspectTab } from './components/sdr/SdrWorkspace';
 import { LeaderWorkspace } from './components/leader/LeaderWorkspace';
-import { PartnerWorkspace } from './components/partner/PartnerWorkspace';
 import { GoogleSignInPage } from './components/auth/GoogleSignInPage';
 import {
   getStoredAuthUser,
@@ -128,11 +126,18 @@ const ROLE_TABS: Array<{
   navLabel: string;
   short: string;
   icon: typeof Briefcase;
+  managerOnly?: boolean;
 }> = [
-  { id: 'ae', label: 'Deals · AE / BD', navLabel: 'Deals', short: 'Deals', icon: Briefcase },
-  { id: 'sdr', label: 'Prospecting · SDR', navLabel: 'Prospecting', short: 'SDR', icon: PhoneCall },
-  { id: 'leader', label: 'Team & Forecast · Leader', navLabel: 'Team', short: 'Team', icon: LineChart },
-  { id: 'partner', label: 'Partners · Co-Sell', navLabel: 'Partners', short: 'Partners', icon: Handshake },
+  { id: 'ae', label: 'Accounts · AE / BD', navLabel: 'Accounts', short: 'Accounts', icon: Briefcase },
+  { id: 'sdr', label: 'Contacts · SDR', navLabel: 'Contacts', short: 'Contacts', icon: PhoneCall },
+  {
+    id: 'leader',
+    label: 'Team & Pipeline · Sales Manager',
+    navLabel: 'Team',
+    short: 'Team',
+    icon: LineChart,
+    managerOnly: true,
+  },
 ];
 
 const DEAL_WORKFLOW_STAGES: Array<{
@@ -194,8 +199,18 @@ export function App() {
   );
 
   // Navigation & Contextual Deal Stage Panel State
+  // First-time users without a completed profile are routed directly to Company Setup Step 1.
   const [role, setRole] = useState<UserRole>('ae');
-  const [inSetup, setInSetup] = useState(false);
+  const [inSetup, setInSetup] = useState<boolean>(() => {
+    try {
+      const savedRaw = localStorage.getItem(LS_KEYS.profile);
+      if (!savedRaw) return true;
+      const saved = JSON.parse(savedRaw) as Partial<SellerProfile>;
+      return !saved.setupCompleted;
+    } catch {
+      return true;
+    }
+  });
   const [openedDealId, setOpenedDealId] = useState<string | null>(null);
   const [aeStage, setAeStage] = useState<DealStageNumber>(1);
   const [aeBriefViewMode, setAeBriefViewMode] = useState<'light' | 'full' | 'signals'>('light');
@@ -231,6 +246,18 @@ export function App() {
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const mainScrollRef = useRef<HTMLDivElement | null>(null);
   const shellRef = useRef<HTMLDivElement | null>(null);
+
+  const visibleRoleTabs = useMemo(
+    () => ROLE_TABS.filter((t) => !t.managerOnly || Boolean(profile.isSalesManager)),
+    [profile.isSalesManager]
+  );
+
+  // Guard: if a non-manager or deprecated partner role is active, return cleanly to Accounts
+  useEffect(() => {
+    if (role === 'partner' || (role === 'leader' && !profile.isSalesManager)) {
+      setRole('ae');
+    }
+  }, [role, profile.isSalesManager]);
 
   const activeMode: UserRole | 'setup' = inSetup ? 'setup' : role;
 
@@ -311,10 +338,14 @@ export function App() {
         let hydratedAny = false;
         if (res.profile && typeof res.profile === 'object') {
           hydratedAny = true;
-          setProfile({
+          const hydratedProfile: SellerProfile = {
             ...initialSellerProfile,
             ...res.profile,
-          });
+          };
+          setProfile(hydratedProfile);
+          if (hydratedProfile.setupCompleted || hydratedProfile.website?.trim()) {
+            setInSetup(false);
+          }
         }
         if (Array.isArray(res.accounts) && res.accounts.length > 0) {
           hydratedAny = true;
@@ -335,6 +366,10 @@ export function App() {
         if (hydratedAny) {
           skipNextCloudSaveRef.current = true;
         }
+      } else {
+        // Brand-new signed-in user with no cloud profile -> start in Setup Step 1
+        setStepByMode((prev) => ({ ...prev, setup: 1 }));
+        setInSetup(true);
       }
 
       cloudHydratedRef.current = true;
@@ -597,7 +632,7 @@ export function App() {
       }
     >
       <div className="glass-dock flex w-full items-center justify-between gap-1 rounded-full p-1.5">
-        {ROLE_TABS.map(({ id, label, short, icon: Icon }) => {
+        {visibleRoleTabs.map(({ id, label, short, icon: Icon }) => {
           const active = !inSetup && role === id;
           return (
             <button
@@ -688,7 +723,7 @@ export function App() {
               aria-label="Primary navigation"
               className="hidden lg:flex h-14 items-stretch gap-1"
             >
-              {ROLE_TABS.map(({ id, label, navLabel }) => {
+              {visibleRoleTabs.map(({ id, label, navLabel }) => {
                 const active = !inSetup && role === id;
                 return (
                   <button
@@ -866,6 +901,29 @@ export function App() {
                           Active
                         </span>
                       )}
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setProfile((prev) => ({ ...prev, isSalesManager: !prev.isSalesManager }));
+                      }}
+                      className="group flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-[#111114] transition hover:bg-white/80 cursor-pointer"
+                    >
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <LineChart className="h-3.5 w-3.5 shrink-0 text-[#9A742B]" />
+                        <span className="truncate">Sales Manager Mode (Team)</span>
+                      </span>
+                      <span
+                        className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                          profile.isSalesManager
+                            ? 'border border-[#14533C]/30 bg-[#EAF4EF] text-[#14533C]'
+                            : 'border border-[#DFD8CC] bg-[#F5F1EA] text-[#787168]'
+                        }`}
+                      >
+                        {profile.isSalesManager ? 'On' : 'Off'}
+                      </span>
                     </button>
 
                     <button
@@ -1110,7 +1168,7 @@ export function App() {
               onClick={handleCloseDeal}
               className="btn-parchment compact-pill inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[#111114] cursor-pointer"
             >
-              <ArrowLeft className="h-3 w-3 text-[#9A742B]" /> Deals
+              <ArrowLeft className="h-3 w-3 text-[#9A742B]" /> Accounts
             </button>
             <AccountLogo name={openedAccount.name} domain={openedAccount.domain} size="sm" />
             <span className="truncate font-display text-sm font-semibold text-[#111114]">
@@ -1137,9 +1195,14 @@ export function App() {
           onAddSuggestedAccount={handleAddSuggestedAccount}
           onReplaceWorkspaceAccounts={handleReplaceAccounts}
           onStartRole={(r) => {
+            setProfile((prev) => ({
+              ...prev,
+              setupCompleted: true,
+              ...(r === 'leader' ? { isSalesManager: true } : {}),
+            }));
             setInSetup(false);
-            setRole(r);
-            if (r === 'ae') setOpenedDealId(null);
+            setRole(r === 'partner' ? 'ae' : r);
+            if (r === 'ae' || r === 'partner') setOpenedDealId(null);
           }}
         />
       ) : role === 'ae' ? (
@@ -1252,7 +1315,7 @@ export function App() {
           onRevealContact={handleRevealContact}
           onAddOutreachProspects={handleAddOutreachProspects}
         />
-      ) : role === 'leader' ? (
+      ) : role === 'leader' && profile.isSalesManager ? (
         <LeaderWorkspace
           step={currentNonAeStep}
           setStep={setNonAeStep}
@@ -1263,9 +1326,22 @@ export function App() {
           onJumpToAccountBrief={(id) => handleOpenDeal(id, 3)}
         />
       ) : (
-        <PartnerWorkspace
+        <AeAccountsStep
           accounts={accounts}
-          onOpenAccount={(id) => handleOpenDeal(id, 1)}
+          selectedAccountId={selectedAccount.id}
+          onSelectAccount={setSelectedAccountId}
+          sellerProfile={profile}
+          connections={connections}
+          exaApiKey={exaApiKey}
+          isCompactPhone={phonePreview}
+          calmMode={true}
+          activeTab={aePortfolioTab}
+          onChangeTab={setAePortfolioTab}
+          externalSearchQuery={globalSearch}
+          onChangeSearchQuery={setGlobalSearch}
+          onOpenDeal={handleOpenDeal}
+          onAddAccount={handleAddAccount}
+          onUpdateAccountById={handleUpdateAccountById}
         />
       )}
     </div>
@@ -1441,7 +1517,7 @@ export function App() {
         className="no-print gong-deal-drawer hidden lg:flex w-[278px] shrink-0 flex-col justify-between overflow-y-auto px-3.5 py-4 text-[#FAF8F4] select-none"
       >
         <div className="space-y-4">
-          {/* Top Bar: Back to Deals + Quick Account Switcher */}
+          {/* Top Bar: Back to Accounts + Quick Account Switcher */}
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
@@ -1449,7 +1525,7 @@ export function App() {
               className="compact-pill inline-flex items-center gap-1.5 rounded-lg border border-white/14 bg-white/[0.07] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#EFEAE0] transition hover:border-[#E6CA8A]/45 hover:bg-white/[0.12] hover:text-white cursor-pointer"
             >
               <ArrowLeft className="h-3.5 w-3.5 text-[#E6CA8A]" />
-              <span>All Deals</span>
+              <span>All Accounts</span>
             </button>
 
             <select

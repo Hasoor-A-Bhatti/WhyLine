@@ -802,133 +802,13 @@ export function AeAccountsStep({
       </section>
 
       {/* ============================================================
-          GONG-STYLE TOP COMPARTMENTALIZED ROLLUP SUMMARY CARD
-          6 Divided Live Pipeline & Qualification Compartments
-      ============================================================ */}
-      <section
-        aria-label="Pipeline rollup summary"
-        className="gong-glass-sheet overflow-hidden rounded-2xl"
-      >
-        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 divide-y md:divide-y-0 divide-x divide-[#E7DEC9]/80">
-          {/* 1. Workspace / Active Pipeline Owner */}
-          <div className="flex items-center gap-3 px-4 py-3.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#C9A45C]/45 bg-[#141317] text-xs font-bold tracking-wider text-[#E6CA8A] shadow-xs">
-              {workspaceInitials}
-            </div>
-            <div className="min-w-0">
-              <div className="truncate text-xs font-semibold text-[#111114]">
-                {sellerProfile.companyName}
-              </div>
-              <div className="mt-0.5 truncate text-[11px] text-[#5C5750] tabular-nums">
-                {accounts.length} deals · {formatCompactUsd(portfolioRollup.totalPipelineUsd)}
-              </div>
-            </div>
-          </div>
-
-          {/* 2. Qualification Attainment Progress Bar (Gong Target Attainment Style) */}
-          <div className="flex flex-col justify-center px-4 py-3.5">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="text-[11px] font-semibold text-[#5C5750]">Qualification</span>
-              <span className="text-[10.5px] font-medium text-[#787168] tabular-nums">
-                {portfolioRollup.totalPossibleLetters} criteria
-              </span>
-            </div>
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#E9E2D4]">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-[#C9A45C] to-[#14533C] transition-all duration-300"
-                style={{ width: `${Math.min(100, Math.max(4, portfolioRollup.qualificationPct))}%` }}
-              />
-            </div>
-            <div className="mt-1.5 flex items-baseline gap-1.5 text-[11px] tabular-nums">
-              <span className="font-semibold text-[#111114]">
-                {portfolioRollup.totalConfirmedLetters} verified
-              </span>
-              <span className="font-semibold text-[#14533C]">
-                ({portfolioRollup.qualificationPct}%)
-              </span>
-            </div>
-          </div>
-
-          {/* 3. Act Now Value & Count */}
-          <button
-            type="button"
-            onClick={() => setActiveTab(activeTab === 'approach_now' ? 'all' : 'approach_now')}
-            className={`flex flex-col justify-center px-4 py-3.5 text-left transition cursor-pointer ${
-              activeTab === 'approach_now' ? 'bg-[#FBF5E8]/80' : 'hover:bg-white/55'
-            }`}
-          >
-            <span className="text-[11px] font-semibold text-[#5C5750]">Act Now</span>
-            <span className="mt-1 text-lg font-semibold leading-none tracking-tight text-[#111114] tabular-nums">
-              {formatCompactUsd(portfolioRollup.actNowValueUsd)}
-            </span>
-            <span className="mt-1 text-[11px] text-[#14533C] font-medium tabular-nums">
-              {focusCounts.approachNow} of {accounts.length} ready
-            </span>
-          </button>
-
-          {/* 4. Upcoming Meetings */}
-          <button
-            type="button"
-            onClick={() => setActiveTab(activeTab === 'meetings' ? 'all' : 'meetings')}
-            className={`flex flex-col justify-center px-4 py-3.5 text-left transition cursor-pointer ${
-              activeTab === 'meetings' ? 'bg-[#FBF5E8]/80' : 'hover:bg-white/55'
-            }`}
-          >
-            <span className="text-[11px] font-semibold text-[#5C5750]">Meetings Booked</span>
-            <span className="mt-1 text-lg font-semibold leading-none tracking-tight text-[#111114] tabular-nums">
-              {formatCompactUsd(portfolioRollup.meetingsValueUsd)}
-            </span>
-            <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-[#5C5750] tabular-nums">
-              <Calendar className="h-3 w-3 text-[#9A742B]" />
-              {focusCounts.meetings} scheduled
-            </span>
-          </button>
-
-          {/* 5. Debriefs Due */}
-          <button
-            type="button"
-            onClick={() => setActiveTab(activeTab === 'debriefs' ? 'all' : 'debriefs')}
-            className={`flex flex-col justify-center px-4 py-3.5 text-left transition cursor-pointer ${
-              activeTab === 'debriefs' ? 'bg-[#FBF5E8]/80' : 'hover:bg-white/55'
-            } ${focusCounts.debriefs > 0 ? 'gong-cell-flag-gold' : ''}`}
-          >
-            <span className="text-[11px] font-semibold text-[#5C5750]">Debriefs Due</span>
-            <span className="mt-1 text-lg font-semibold leading-none tracking-tight text-[#111114] tabular-nums">
-              {focusCounts.debriefs}
-            </span>
-            <span className="mt-1 text-[11px] text-[#787168] tabular-nums">
-              {focusCounts.debriefs > 0
-                ? `${formatCompactUsd(portfolioRollup.debriefsValueUsd)} open`
-                : 'All captured'}
-            </span>
-          </button>
-
-          {/* 6. CRM Approvals Queue */}
-          <button
-            type="button"
-            onClick={() => setActiveTab(activeTab === 'pending_crm' ? 'all' : 'pending_crm')}
-            className={`flex flex-col justify-center px-4 py-3.5 text-left transition cursor-pointer ${
-              activeTab === 'pending_crm' ? 'bg-[#FBF5E8]/80' : 'hover:bg-white/55'
-            } ${portfolioRollup.totalPendingCrm > 0 ? 'gong-cell-flag-gold' : 'gong-cell-flag-emerald'}`}
-          >
-            <span className="text-[11px] font-semibold text-[#5C5750]">CRM Queue</span>
-            <span className="mt-1 text-lg font-semibold leading-none tracking-tight text-[#111114] tabular-nums">
-              {portfolioRollup.totalPendingCrm}
-            </span>
-            <span className="mt-1 text-[11px] text-[#787168] tabular-nums">
-              {focusCounts.pendingCrmAccounts} {focusCounts.pendingCrmAccounts === 1 ? 'account' : 'accounts'} pending
-            </span>
-          </button>
-        </div>
-      </section>
-
-      {/* ============================================================
-          GONG-STYLE STRUCTURED FROSTED GLASS ACCOUNTS GRID
-          Tinted Rollup Header Strip + Column-Divided Rows
+          CLEAN 3-COLUMN FROSTED GLASS ACCOUNTS GRID
+          Account · Timing & Why Now (Signals) · Actions (Act Now & Open Brief)
+          (Pipeline & Qualification rollups live in the Sales Manager Team view)
       ============================================================ */}
       <section className="gong-glass-sheet overflow-hidden rounded-2xl">
-        {/* Desktop Tinted Rollup Column Header */}
-        <div className="desktop-only-view hidden md:grid grid-cols-[minmax(0,1.25fr)_minmax(0,1.05fr)_168px_108px_280px] items-stretch border-b border-[#E5DCC9] divide-x divide-[#E8DFCE]/85">
+        {/* Desktop Tinted 3-Column Header */}
+        <div className="desktop-only-view hidden md:grid grid-cols-[minmax(0,1.25fr)_minmax(0,1.35fr)_292px] items-stretch border-b border-[#E5DCC9] divide-x divide-[#E8DFCE]/85">
           <div className="flex items-center justify-between bg-white/25 px-5 py-2.5">
             <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#5C5750]">
               Account
@@ -939,7 +819,7 @@ export function AeAccountsStep({
           </div>
           <div className="flex items-center justify-between bg-white/25 px-4 py-2.5">
             <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#5C5750]">
-              Timing &amp; Why Now
+              Timing &amp; Why Now (Signals)
             </span>
             <span className="text-[10.5px] font-medium text-[#14533C] tabular-nums">
               {visibleRollup.actNowCount} act now
@@ -947,26 +827,10 @@ export function AeAccountsStep({
           </div>
           <div className="gong-rollup-header flex flex-col items-center justify-center px-3 py-2 text-center">
             <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#7D5E22]">
-              Qualification
-            </span>
-            <span className="text-[11px] font-semibold text-[#111114] tabular-nums">
-              {visibleRollup.qualPct}% avg
-            </span>
-          </div>
-          <div className="gong-rollup-header flex flex-col items-center justify-center px-2.5 py-2 text-center">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#7D5E22]">
-              Pipeline
-            </span>
-            <span className="text-[11px] font-semibold text-[#111114] tabular-nums">
-              {formatCompactUsd(visibleRollup.pipelineUsd)}
-            </span>
-          </div>
-          <div className="gong-rollup-header flex flex-col items-center justify-center px-3 py-2 text-center">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#7D5E22]">
               Actions
             </span>
             <span className="text-[10.5px] font-medium text-[#5C5750]">
-              Outreach · Deal View
+              Act Now · Open Brief
             </span>
           </div>
         </div>
@@ -1067,8 +931,8 @@ export function AeAccountsStep({
                     isSelected ? 'bg-[#FCF8EE]/60' : 'bg-white/20 hover:bg-white/50'
                   } ${isParked ? 'opacity-75 hover:opacity-100' : ''}`}
                 >
-                  {/* Desktop Column-Divided Frosted Row */}
-                  <div className="desktop-only-view grid grid-cols-[minmax(0,1.25fr)_minmax(0,1.05fr)_168px_108px_280px] items-stretch divide-x divide-[#ECE4D4]/85">
+                  {/* Desktop 3-Column Frosted Row: Account · Timing & Why Now · Actions */}
+                  <div className="desktop-only-view grid grid-cols-[minmax(0,1.25fr)_minmax(0,1.35fr)_292px] items-stretch divide-x divide-[#ECE4D4]/85">
                     {/* Col 1: Account Logo + Name + Region/Industry */}
                     <div className="flex min-w-0 items-center gap-3 px-5 py-3.5">
                       <AccountLogo
@@ -1087,7 +951,7 @@ export function AeAccountsStep({
                       </div>
                     </div>
 
-                    {/* Col 2: Timing Posture + Multi-Signal Score Pill + Concise 1-Line Why Now */}
+                    {/* Col 2: Timing Posture + Multi-Signal Score Pill + Why Now */}
                     <div className="flex min-w-0 flex-col justify-center gap-1 px-4 py-3.5">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <TimingBadge
@@ -1107,99 +971,12 @@ export function AeAccountsStep({
                           }}
                         />
                       </div>
-                      <p className="truncate text-[11.5px] text-[#5C5750]">
+                      <p className="line-clamp-1 text-[11.5px] text-[#5C5750]">
                         {stripHighlightMarkup(primarySignal?.title || acc.brief.sixtySecondCard.whyNow)}
                       </p>
                     </div>
 
-                    {/* Col 3: Gong-Style Progress Bar + Centered 4-Stage Markers + Corner Flag */}
-                    <div
-                      className={`flex flex-col items-center justify-center gap-1.5 px-3.5 py-3 text-center ${
-                        needsAttentionFlag
-                          ? 'gong-cell-flag-gold'
-                          : progress.confirmedLettersCount >= 4
-                            ? 'gong-cell-flag-emerald'
-                            : ''
-                      }`}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {/* Slim Progress Bar */}
-                      <div className="w-full max-w-[132px]">
-                        <div className="mb-1 flex items-center justify-between text-[10px] font-semibold tabular-nums">
-                          <span className="text-[#111114]">
-                            {progress.confirmedLettersCount}/{progress.totalLettersCount}
-                          </span>
-                          <span className={qualPct >= 50 ? 'text-[#14533C]' : 'text-[#787168]'}>
-                            {qualPct}%
-                          </span>
-                        </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E8E0D1]">
-                          <div
-                            className={`h-full rounded-full transition-all duration-300 ${
-                              qualPct >= 50
-                                ? 'bg-[#14533C]'
-                                : qualPct > 0
-                                  ? 'bg-[#C9A45C]'
-                                  : 'bg-[#D6CCB9]'
-                            }`}
-                            style={{ width: `${Math.max(qualPct > 0 ? 10 : 0, qualPct)}%` }}
-                          />
-                        </div>
-                      </div>
-
-                      {/* Centered 4-Stage Markers & Connecting Line */}
-                      <div className="inline-flex items-center justify-center" aria-label="Deal stages progress">
-                        {stepperNodes.map((node, nIdx) => (
-                          <React.Fragment key={node.key}>
-                            {nIdx > 0 && (
-                              <span
-                                aria-hidden="true"
-                                className={`h-[1.5px] w-3.5 ${
-                                  stepperNodes[nIdx - 1].state === 'done' && node.state === 'done'
-                                    ? 'bg-[#14533C]'
-                                    : 'bg-[#DDD5C7]'
-                                }`}
-                              />
-                            )}
-                            <button
-                              type="button"
-                              title={node.title}
-                              onClick={node.onClick}
-                              className={`compact-pill inline-flex h-3.5 w-3.5 items-center justify-center rounded-[4px] transition hover:scale-110 cursor-pointer ${
-                                node.state === 'done'
-                                  ? 'border border-[#14533C] bg-[#14533C]'
-                                  : node.state === 'attention'
-                                    ? 'border-[1.5px] border-[#C9A45C] bg-[#FBF5E8]'
-                                    : node.state === 'active'
-                                      ? 'border-[1.5px] border-[#111114] bg-[#FBF5E8]'
-                                      : 'border border-[#D8D0C4] bg-white'
-                              }`}
-                            >
-                              {node.state === 'attention' && (
-                                <span className="h-1 w-1 rounded-[1px] bg-[#9A742B]" />
-                              )}
-                              {node.state === 'active' && (
-                                <span className="h-1 w-1 rounded-[1px] bg-[#111114]" />
-                              )}
-                            </button>
-                          </React.Fragment>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Col 4: Deal Value + Target Quarter / Meeting Date */}
-                    <div className="flex flex-col items-center justify-center px-2.5 py-3.5 text-center">
-                      <span className="text-[14px] font-semibold text-[#111114] tabular-nums">
-                        {formatCompactUsd(dealValueUsd)}
-                      </span>
-                      <span className="mt-0.5 max-w-full truncate text-[10.5px] text-[#787168]">
-                        {parsedMeeting
-                          ? parsedMeeting.dateTimeLine
-                          : acc.qualification?.targetCloseQuarter || 'Open'}
-                      </span>
-                    </div>
-
-                    {/* Col 5: Uniform Fixed-Width Centered Actions */}
+                    {/* Col 3: Act Now + Open Brief */}
                     <div className="flex items-center justify-center gap-1.5 px-3 py-3.5">
                       <button
                         type="button"
@@ -1209,7 +986,7 @@ export function AeAccountsStep({
                           onSelectAccount?.(acc.id);
                           setOutreachAccountId(acc.id);
                         }}
-                        className={`compact-pill inline-flex h-8 w-[90px] shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                        className={`compact-pill inline-flex h-8 w-[96px] shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold whitespace-nowrap cursor-pointer ${
                           isApproach ? 'btn-champagne' : 'btn-parchment text-[#111114]'
                         }`}
                       >
@@ -1219,15 +996,15 @@ export function AeAccountsStep({
 
                       <button
                         type="button"
-                        title={progress.nextAction.subHint}
+                        title="Open 60-Sec Overview & Full Executive Brief"
                         onClick={(e) => {
                           e.stopPropagation();
                           onSelectAccount?.(acc.id);
-                          onOpenDeal(acc.id, progress.nextAction.stage, progress.nextAction.subTab);
+                          onOpenDeal(acc.id, 1);
                         }}
-                        className={`${ctaClass} compact-pill inline-flex h-8 w-[138px] shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-xs font-semibold cursor-pointer whitespace-nowrap`}
+                        className={`${ctaClass} compact-pill inline-flex h-8 w-[124px] shrink-0 items-center justify-center gap-1 rounded-lg px-2.5 text-xs font-semibold cursor-pointer whitespace-nowrap`}
                       >
-                        <span className="truncate">{progress.nextAction.label}</span>
+                        <span className="truncate">Open Brief</span>
                         <ArrowRight className="h-3 w-3 shrink-0" />
                       </button>
 

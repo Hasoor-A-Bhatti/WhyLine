@@ -16,13 +16,18 @@ import {
 import {
   getServerKeyAvailability,
   handleDiscoverAccounts,
+  handleDraftOutreachMessage,
+  handleEnrichSellerWebsite,
   handleGenerateBrief,
   handleGenerateRecap,
   handleParseReply,
   handleResearchAccount,
   handleTranscribeDebrief,
 } from '../server/routes/aiPipeline.js';
-import { handleOutreachReveal } from '../server/routes/outreach.js';
+import {
+  handleOutreachReveal,
+  handleSearchOutreachPeople,
+} from '../server/routes/outreach.js';
 import { handleGoogleAuthVerify } from '../server/routes/googleAuth.js';
 import {
   handleMediaDownload,
@@ -135,11 +140,14 @@ const ROUTES: Record<string, (ctx: RouteContext) => Promise<RouteResult>> = {
   '/hubspot/companies': handleHubspotCompanies,
   '/hubspot/sync': handleHubspotSync,
   '/discover-accounts': handleDiscoverAccounts,
+  '/seller/enrich': handleEnrichSellerWebsite,
   '/research': handleResearchAccount,
   '/brief': handleGenerateBrief,
   '/transcribe-debrief': handleTranscribeDebrief,
   '/recap': handleGenerateRecap,
   '/parse-reply': handleParseReply,
+  '/outreach/people': handleSearchOutreachPeople,
+  '/outreach/draft': handleDraftOutreachMessage,
   '/outreach/reveal': handleOutreachReveal,
   '/auth/google': handleGoogleAuthVerify,
   '/workspace/load': handleWorkspaceLoad,

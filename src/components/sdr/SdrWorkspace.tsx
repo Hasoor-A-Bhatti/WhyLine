@@ -24,8 +24,11 @@ import {
 } from '../shared/UiPrimitives';
 import { OutreachMessageModal, OutreachChannel } from '../shared/OutreachMessageModal';
 import { isApproachNowVerdict } from '../../services/frameworkMapper';
-import { searchOutreachPeople } from '../../services/exaService';
-import { ApiConnectionsConfig, revealContactLive } from '../../services/liveApiClient';
+import {
+  ApiConnectionsConfig,
+  revealContactLive,
+  searchOutreachPeopleLive,
+} from '../../services/liveApiClient';
 
 export type SdrProspectTab = 'ready' | 'all' | 'reached_out';
 
@@ -74,7 +77,6 @@ export function SdrWorkspace({
   accounts,
   onSelectAccount,
   profile,
-  exaApiKey,
   connections,
   outreachProspects,
   activeTab: controlledTab,
@@ -183,20 +185,47 @@ export function SdrWorkspace({
     setFindingAccountId(account.id);
     setStatusNote(null);
     try {
-      const res = await searchOutreachPeople(
-        account.id,
-        account.name,
-        account.domain,
-        profile.enrichmentProvider,
-        profile.enrichmentUnitCostUsd,
-        exaApiKey
-      );
+      const briefExecutives: Array<{
+        fullName?: string;
+        title?: string;
+        sourceUrl?: string;
+        snippet?: string;
+      }> = [];
+      if (account.brief.personProfile?.name && account.brief.personProfile.matchType !== 'role_fallback') {
+        briefExecutives.push({
+          fullName: account.brief.personProfile.name,
+          title: account.brief.personProfile.roleSubtitle || account.meetingPersona,
+          snippet: account.brief.personProfile.summary?.slice(0, 180),
+        });
+      }
+      for (const dm of account.brief.decisionMakers || []) {
+        if (dm.name && dm.label !== 'Gap') {
+          briefExecutives.push({
+            fullName: dm.name,
+            title: dm.title,
+            sourceUrl: dm.sourceUrl,
+            snippet: dm.roleInDecision,
+          });
+        }
+      }
+
+      const res = await searchOutreachPeopleLive(connections, {
+        accountId: account.id,
+        companyName: account.name,
+        domain: account.domain,
+        provider: profile.enrichmentProvider,
+        unitCostUsd: profile.enrichmentUnitCostUsd,
+        targetRoles: profile.icpRoles,
+        briefExecutives,
+      });
       if (res.prospects.length > 0) {
         onAddOutreachProspects(res.prospects);
-        setStatusNote(`Added ${res.prospects.length} prospect${res.prospects.length === 1 ? '' : 's'} for ${account.name}.`);
+        setStatusNote(res.note || `Added ${res.prospects.length} verified contact${res.prospects.length === 1 ? '' : 's'} for ${account.name}.`);
+      } else {
+        setStatusNote(res.note || `No verified named contacts found for ${account.name} yet.`);
       }
     } catch (err) {
-      setStatusNote(err instanceof Error ? err.message : 'Unable to find prospects right now.');
+      setStatusNote(err instanceof Error ? err.message : 'Unable to find verified contacts right now.');
     } finally {
       setFindingAccountId(null);
     }
@@ -205,24 +234,35 @@ export function SdrWorkspace({
   const handleRevealClick = async (row: SdrProspectRow) => {
     if (!row.prospect) return;
     setRevealingId(row.prospect.id);
+    setStatusNote(null);
     try {
       const res = await revealContactLive(connections, {
         prospect: row.prospect,
         domain: row.account.domain,
       });
+      if (res.mode !== 'live' || (!res.email && !res.phone)) {
+        setStatusNote(
+          res.note ||
+            `No verified direct email or phone returned for ${row.prospect.fullName} — connect Lusha or Apollo to reveal contact details.`
+        );
+        return;
+      }
       const providerTyped: EnrichmentProvider =
-        res?.provider === 'Apollo'
+        res.provider === 'Apollo'
           ? 'Apollo'
-          : res?.provider === 'Lusha'
+          : res.provider === 'Lusha'
             ? 'Lusha'
             : row.prospect.provider;
       onRevealContact(row.prospect, row.account.name, {
-        email: res?.mode === 'live' ? res.email || '' : res?.email || row.prospect.revealedEmail,
-        phone: res?.mode === 'live' ? res.phone || '' : res?.phone || row.prospect.revealedPhone,
+        email: res.email || '',
+        phone: res.phone || '',
         provider: providerTyped,
       });
+      setStatusNote(res.note || `Revealed verified contact details for ${row.prospect.fullName}.`);
     } catch {
-      onRevealContact(row.prospect, row.account.name);
+      setStatusNote(
+        `Could not reach ${profile.enrichmentProvider} enrichment — contact details were not fabricated.`
+      );
     } finally {
       setRevealingId(null);
     }
@@ -230,7 +270,7 @@ export function SdrWorkspace({
 
   const tabs: Array<{ id: SdrProspectTab; label: string; count: number }> = [
     { id: 'ready', label: 'Ready to Reach Out', count: counts.ready },
-    { id: 'all', label: 'All Prospects', count: counts.all },
+    { id: 'all', label: 'All Contacts', count: counts.all },
     { id: 'reached_out', label: 'Reached Out', count: counts.reachedOut },
   ];
 
@@ -290,7 +330,7 @@ export function SdrWorkspace({
 
         <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 sm:px-5">
           <div className="text-xs text-[#5C5750]">
-            <strong className="font-semibold text-[#111114]">{counts.ready} prospects</strong> ready now · click{' '}
+            <strong className="font-semibold text-[#111114]">{counts.ready} contacts</strong> ready now · click{' '}
             <strong className="font-semibold text-[#111114]">Good to Reach Out</strong> to draft a tailored message.
           </div>
           <Behaviour13Badge context="outreach" />
@@ -316,7 +356,7 @@ export function SdrWorkspace({
         <div className="desktop-only-view hidden md:grid grid-cols-[minmax(0,1.3fr)_minmax(0,1.05fr)_minmax(0,0.88fr)_272px] items-stretch border-b border-[#E5DCC9] divide-x divide-[#E8DFCE]/85">
           <div className="flex items-center justify-between bg-white/25 px-5 py-2.5">
             <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#5C5750]">
-              Prospect
+              Contact
             </span>
             <span className="text-[10.5px] font-medium text-[#787168] tabular-nums">
               {visibleRows.length} shown
@@ -342,9 +382,9 @@ export function SdrWorkspace({
         {/* Prospect Rows */}
         {visibleRows.length === 0 ? (
           <div className="px-6 py-12 text-center">
-            <p className="text-sm font-semibold text-[#18171B]">No prospects in this view yet.</p>
+            <p className="text-sm font-semibold text-[#18171B]">No contacts in this view yet.</p>
             <p className="mt-1 text-xs text-[#736C63]">
-              Switch to All Prospects or clear your search filter.
+              Switch to All Contacts or clear your search filter.
             </p>
             <button
               type="button"
@@ -354,7 +394,7 @@ export function SdrWorkspace({
               }}
               className="btn-parchment mt-3.5 rounded-xl px-4 py-2 text-xs font-semibold text-[#111114] cursor-pointer"
             >
-              Show All Prospects
+              Show All Contacts
             </button>
           </div>
         ) : (

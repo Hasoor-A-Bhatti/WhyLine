@@ -127,8 +127,40 @@ export interface BriefStakeholderRow {
   title: string;
   /** Optional status subtitle matching PDF col 1 (e.g. "In the meeting", "Executive Committee · joined May 2024", "Name to confirm") */
   statusNote?: string;
+  /** Optional organizational tier for visual People Map grouping */
+  tier?: 'above' | 'meeting' | 'beside' | 'under';
+  /** Concise decision badge (e.g. "SETS THE AGENDA", "LIKELY SIGNS", "OWNS ALLIANCES", "TO CONFIRM") */
+  badgeTag?: string;
   roleInDecision: string;
   label: ClaimLabel;
+  sourceName?: string;
+  sourceUrl?: string;
+}
+
+export interface BriefKpiTile {
+  value: string;
+  label: string;
+  claimLabel: ClaimLabel;
+  sourceName?: string;
+  sourceUrl?: string;
+}
+
+export interface BriefDatedQuote {
+  quote: string;
+  speakerAndContext: string;
+  date?: string;
+  label: ClaimLabel;
+  sourceName?: string;
+  sourceUrl?: string;
+}
+
+export interface BriefQualificationEvidenceRow {
+  element: string;
+  status: 'HYPOTHESIS' | 'UNKNOWN' | 'ASSUMED' | 'KNOWN';
+  whereItStands: string;
+  questionToMoveIt: string;
+  evidenceNeededBeforeCommit: string;
+  claimLabel?: ClaimLabel;
   sourceName?: string;
   sourceUrl?: string;
 }
@@ -202,6 +234,23 @@ export interface BriefV12 {
     matchedEntity: string;
     parentGroup?: string;
     excludedNamesakes?: string[];
+  };
+  /** Seller-account commercial relationship check (partner, reseller, alliance, existing customer, or net-new) */
+  sellerRelationship?: {
+    status: string;
+    detail: string;
+    isExistingPartnerOrCustomer: boolean;
+    label: ClaimLabel;
+    sourceName?: string;
+    sourceUrl?: string;
+  };
+  /** Standardized Account At A Glance card (KPIs, dated leadership quotes, strategic missing-document insight) */
+  accountAtAGlance?: {
+    entitySummary: string;
+    kpiTiles: BriefKpiTile[];
+    datedExecutiveQuotes?: BriefDatedQuote[];
+    missingDocumentInsight?: string;
+    missingDocumentLabel?: ClaimLabel;
   };
   /** 3-row Strategy-to-Question Mapping ("From the CEO's goals to your questions") */
   mappingRows?: MappingRow[];
@@ -306,6 +355,8 @@ export interface BriefV12 {
     /** Structured dated career timeline matching PDF "Where they have come from" */
     careerTimeline?: BriefCareerMilestone[];
     careerHighlights: string[];
+    /** Domain / operational areas the executive knows cold from prior roles */
+    whatTheyKnowCold?: string;
     inTheirOwnWords?: string;
     inTheirOwnWordsSource?: string;
     inTheirOwnWordsCoaching?: string;
@@ -337,6 +388,19 @@ export interface BriefV12 {
     sourceUrl?: string;
   }>;
   whoElseToReachReferralAsk?: string;
+  /** Tiered People Map callouts: ExCo structural fact, profile staleness warning, unfound roles (GAP), and internal warm-intro tip */
+  peopleMapInsights?: {
+    structuralFact?: string;
+    profileVerificationWarning?: string;
+    missingRoles?: Array<{
+      roleTitle: string;
+      whyItMatters: string;
+      actionTag?: string;
+    }>;
+    internalWarmIntroTip?: string;
+  };
+  /** Pre-meeting Qualification as Evidence table (MEDDPICC / BANT) */
+  qualificationEvidence?: BriefQualificationEvidenceRow[];
   postMeetingCheck?: {
     painPrompt: string;
     budgetPrompt: string;
@@ -556,6 +620,13 @@ export interface UploadedAccountItem {
 export interface SellerProfile {
   companyName: string;
   website: string;
+  /** Auto-extracted company overview & product portfolio pulled directly from website */
+  websiteSummary?: string;
+  websiteEnrichedAt?: string;
+  /** True once user completes or saves initial setup (routes first-time logins to Setup first) */
+  setupCompleted?: boolean;
+  /** Enables Sales Manager-only Team & Pipeline view (hidden from individual reps) */
+  isSalesManager?: boolean;
   servicesProvided: string;
   additionalServices: string;
   productSpec: string;

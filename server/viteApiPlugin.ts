@@ -15,13 +15,18 @@ import {
 import {
   getServerKeyAvailability,
   handleDiscoverAccounts,
+  handleDraftOutreachMessage,
+  handleEnrichSellerWebsite,
   handleGenerateBrief,
   handleGenerateRecap,
   handleParseReply,
   handleResearchAccount,
   handleTranscribeDebrief,
 } from './routes/aiPipeline';
-import { handleOutreachReveal } from './routes/outreach';
+import {
+  handleOutreachReveal,
+  handleSearchOutreachPeople,
+} from './routes/outreach';
 import { handleGoogleAuthVerify } from './routes/googleAuth';
 import {
   handleMediaDownload,
@@ -172,11 +177,14 @@ function createWhylineMiddleware(): Connect.NextHandleFunction {
       '/hubspot/companies': handleHubspotCompanies,
       '/hubspot/sync': handleHubspotSync,
       '/discover-accounts': handleDiscoverAccounts,
+      '/seller/enrich': handleEnrichSellerWebsite,
       '/research': handleResearchAccount,
       '/brief': handleGenerateBrief,
       '/transcribe-debrief': handleTranscribeDebrief,
       '/recap': handleGenerateRecap,
       '/parse-reply': handleParseReply,
+      '/outreach/people': handleSearchOutreachPeople,
+      '/outreach/draft': handleDraftOutreachMessage,
       '/outreach/reveal': handleOutreachReveal,
       '/auth/google': handleGoogleAuthVerify,
       '/workspace/load': handleWorkspaceLoad,

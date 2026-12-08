@@ -41,6 +41,7 @@ import {
   ApiConnectionsConfig,
   DiscoveredAccountCandidate,
   discoverTargetAccountsLive,
+  enrichSellerWebsiteLive,
   generateLiveBriefV12,
   hasLiveExa,
   hasLiveLlm,
@@ -103,8 +104,8 @@ const ALL_INDUSTRIES = [
 
 const ALL_REGIONS = ['UAE', 'Saudi Arabia (KSA)', 'Qatar', 'Bahrain', 'Kuwait', 'Oman'];
 const ALL_SIZES = ['200–1,000 employees', '1,000–5,000 employees', '5,000+ Enterprise'];
-const ALL_CYCLES = ['1–3 months', '3–6 months (90-day Founding Pilot)', '6–12 months'];
-const ALL_ROLES = ['CISO', 'CIO', 'VP Cloud Infrastructure', 'Chief AI Officer', 'CFO', 'Head of GRC'];
+const ALL_CYCLES = ['1–3 months', '3–6 months (Enterprise Evaluation)', '6–12 months'];
+const ALL_ROLES = ['CIO', 'CTO', 'CISO', 'Chief AI Officer', 'COO', 'VP Cloud Infrastructure', 'CFO', 'Head of GRC'];
 
 type DealProcessType = 'new_business' | 'add_on' | 'renewal';
 
@@ -253,7 +254,7 @@ function buildAccountRecordFromCandidate(
   const cleanDomain = cleanDomainString(candidate.domain, candidate.name);
   const industry = candidate.industry || profile.icpIndustries[0] || 'Enterprise';
   const region = candidate.region || profile.icpRegions[0] || 'UAE';
-  const persona = candidate.meetingPersona || profile.icpRoles[0] || 'CISO';
+  const persona = candidate.meetingPersona || profile.icpRoles[0] || 'CIO';
   const initialSignals = Array.isArray(candidate.signals) ? candidate.signals : [];
 
   const base = createNewAccountFromExa(
@@ -348,7 +349,51 @@ export function SetupWizard({
   const [salesProcessOpen, setSalesProcessOpen] = useState(false);
   const [newCompetitor, setNewCompetitor] = useState('');
   const [genState, setGenState] = useState<GenerationState>(INITIAL_GENERATION_STATE);
+  const [enrichingWebsite, setEnrichingWebsite] = useState(false);
+  const [websiteEnrichNote, setWebsiteEnrichNote] = useState<string | null>(null);
   const accountFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleEnrichFromWebsite = async () => {
+    const rawUrl = profile.website.trim();
+    if (!rawUrl) {
+      setWebsiteEnrichNote('Enter your company website URL first (e.g. https://www.servicenow.com).');
+      return;
+    }
+    setEnrichingWebsite(true);
+    setWebsiteEnrichNote(null);
+    try {
+      const res = await enrichSellerWebsiteLive(connections, {
+        website: rawUrl,
+        companyName: profile.companyName.trim() || undefined,
+      });
+      if (res.mode === 'live' || res.mode === 'live_web_only') {
+        setProfile((prev) => ({
+          ...prev,
+          companyName: res.companyName || prev.companyName,
+          servicesProvided: res.servicesProvided || prev.servicesProvided,
+          additionalServices: res.additionalServices || prev.additionalServices,
+          productSpec: res.productSpec || prev.productSpec,
+          websiteSummary: res.websiteSummary || prev.websiteSummary,
+          websiteEnrichedAt: new Date().toISOString(),
+          competitors:
+            res.competitors && res.competitors.length > 0 ? res.competitors : prev.competitors,
+          whyCustomersPickUs:
+            res.whyCustomersPickUs && res.whyCustomersPickUs.length > 0
+              ? res.whyCustomersPickUs
+              : prev.whyCustomersPickUs,
+          icpRoles:
+            res.icpRoles && res.icpRoles.length > 0 ? res.icpRoles : prev.icpRoles,
+        }));
+      }
+      setWebsiteEnrichNote(res.note);
+    } catch (err) {
+      setWebsiteEnrichNote(
+        err instanceof Error ? err.message : 'Unable to extract details from your website right now.'
+      );
+    } finally {
+      setEnrichingWebsite(false);
+    }
+  };
 
   const handleAddCompetitor = () => {
     const cleaned = newCompetitor.trim();
@@ -604,7 +649,7 @@ export function SetupWizard({
               : fallbackRegion.includes('Qatar')
                 ? 'Doha'
                 : 'Dubai',
-            meetingPersona: profile.icpRoles[0] || 'CISO',
+            meetingPersona: profile.icpRoles[0] || 'CIO',
             timingVerdict: 'Approach now: sit alongside',
             actByLine: `Engage ${item.name} with tailored brief for ${profile.companyName || 'your services'}`,
             whyTheyFit: `Selected from your uploaded target account list for ${profile.servicesProvided || profile.productSpec}.`,
@@ -977,20 +1022,44 @@ export function SetupWizard({
               />
             </div>
 
-            {/* Company Website */}
+            {/* Company Website (Primary Source Auto-Extract) */}
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#18171B]">
-                Company Website
-              </label>
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <label className="block text-xs font-bold text-[#111114]">
+                  Company Website <span className="font-normal text-[#8A6520]">(Primary Source)</span>
+                </label>
+                <button
+                  type="button"
+                  disabled={enrichingWebsite || !profile.website.trim()}
+                  onClick={() => void handleEnrichFromWebsite()}
+                  className="btn-champagne compact-pill inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  {enrichingWebsite ? (
+                    <>
+                      <Loader2 className="h-3 w-3 animate-spin" /> Reading website…
+                    </>
+                  ) : (
+                    <>
+                      <Wand2 className="h-3 w-3" /> Auto-Fill from Website
+                    </>
+                  )}
+                </button>
+              </div>
               <div className="relative">
                 <Globe className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#787168]" />
                 <input
                   value={profile.website}
                   onChange={(e) => setProfile((p) => ({ ...p, website: e.target.value }))}
-                  placeholder="https://vertexsovereign.ae"
+                  placeholder="https://www.servicenow.com"
                   className={`${PARCHMENT_INPUT_CLASS} pl-10`}
                 />
               </div>
+              {(websiteEnrichNote || profile.websiteSummary) && (
+                <p className="mt-1.5 text-[11px] font-medium text-[#14533C]">
+                  {websiteEnrichNote ||
+                    'Website intelligence loaded — briefs and outreach will pull primarily from your company website.'}
+                </p>
+              )}
             </div>
 
             {/* 2. Primary Services Provided */}
@@ -2326,31 +2395,25 @@ export function SetupWizard({
             </div>
           </div>
 
-          <div className="mt-5 grid grid-cols-2 keep-2-col gap-2.5 lg:grid-cols-4">
+          <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
             {(
               [
                 {
                   role: 'ae',
-                  title: 'Start as AE / BD',
-                  desc: 'Run the 4-stage live deal flow',
+                  title: 'Accounts (AE / BD)',
+                  desc: 'Target accounts, deep briefs & Act Now outreach',
                   primary: !aiDiscoverySelected && !hasUploadedList,
                 },
                 {
                   role: 'sdr',
-                  title: 'Start as SDR',
-                  desc: 'Ranked call queue & live call console',
+                  title: 'Contacts (SDR)',
+                  desc: 'Verified decision makers & outreach triggers',
                   primary: false,
                 },
                 {
                   role: 'leader',
-                  title: 'Sales leader',
-                  desc: 'Clickable KPIs & deal evidence',
-                  primary: false,
-                },
-                {
-                  role: 'partner',
-                  title: 'Partner manager',
-                  desc: 'Vendor co-sell account matrix',
+                  title: 'Sales Manager (Team)',
+                  desc: 'Team pipeline, qualification & deal evidence',
                   primary: false,
                 },
               ] as const

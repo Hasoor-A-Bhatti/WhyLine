@@ -3,6 +3,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Loader2,
   Mail,
   MessageSquare,
   Phone,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import { AccountRecord, OutreachProspect, SellerProfile } from '../../types/whyline';
 import { AccountLogo, ClaimBadge, GlassModal, TimingBadge } from './UiPrimitives';
+import { draftOutreachMessageLive, getStoredConnections } from '../../services/liveApiClient';
 
 interface OutreachMessageModalProps {
   open: boolean;
@@ -36,6 +38,47 @@ function cleanMarkup(raw?: string): string {
     .trim();
 }
 
+function humanizeSourceName(raw?: string): string {
+  const s = (raw || '').trim();
+  if (!s) return 'recent public announcement';
+  // If it looks like a raw domain (e.g., "mediaoffice.ae" or "www.consultancy-me.com"), convert to clean phrasing
+  if (/^(?:https?:\/\/)?(?:www\.)?[a-z0-9.-]+\.[a-z]{2,}(?:\/.*)?$/i.test(s)) {
+    return 'recent public announcement';
+  }
+  return s;
+}
+
+function resolveRecipientIdentity(
+  account: AccountRecord,
+  prospect?: OutreachProspect | null
+): { fullName: string; title: string; label: string; firstName: string } {
+  const briefName = account.brief.personProfile?.name?.trim() || '';
+  const briefTitle = (account.brief.personProfile?.roleSubtitle || '')
+    .split(/\s*[·|]\s*/)[0]
+    .split(/,\s*/)[0]
+    .trim();
+  const isBriefRoleFallback = account.brief.personProfile?.matchType === 'role_fallback';
+
+  const fullName =
+    prospect?.fullName?.trim() ||
+    (!isBriefRoleFallback && briefName ? briefName : '') ||
+    account.meetingPersona;
+  const title = prospect?.title?.trim() || briefTitle || account.meetingPersona;
+
+  const isRoleLike = /^(ciso|cio|cto|cfo|ceo|coo|vp|svp|evp|head|chief|group|director|partner)/i.test(
+    fullName.trim()
+  );
+  const firstName =
+    fullName && !isRoleLike ? fullName.replace(/^(?:Dr|Eng)\.?\s+/i, '').split(/\s+/)[0] : '';
+
+  const label =
+    !isRoleLike && fullName && title && fullName.toLowerCase() !== title.toLowerCase()
+      ? `${fullName} · ${title}`
+      : title || fullName;
+
+  return { fullName, title, label, firstName };
+}
+
 function buildOutreachCopy(
   account: AccountRecord,
   sellerProfile: SellerProfile,
@@ -46,102 +89,107 @@ function buildOutreachCopy(
 ): { subject: string; body: string } {
   // Behaviour 12: Strictly exclude any doNotMention signal from outreach drafts
   const safeSignal = account.signals.find((s) => !s.doNotMention) || null;
-  const recipientFullName = prospect?.fullName || account.brief.personProfile?.name || account.meetingPersona;
-  const recipientFirstName =
-    recipientFullName && !/^(ciso|cio|cfo|ceo|vp|head|chief|group|director)/i.test(recipientFullName.trim())
-      ? recipientFullName.replace(/^Dr\.?\s+/i, '').split(/\s+/)[0]
-      : '';
-  const greetingNameEn = recipientFirstName || account.meetingPersona.split(/[&,]/)[0].trim();
+  const recipient = resolveRecipientIdentity(account, prospect);
+  const greetingNameEn = recipient.firstName || recipient.title.split(/[&,]/)[0].trim();
   const sellerName = sellerProfile.companyName.trim() || 'our team';
   const sellerOffering =
-    (sellerProfile.servicesProvided || sellerProfile.productSpec || 'modernising enterprise operations')
+    (sellerProfile.servicesProvided || sellerProfile.productSpec || 'enterprise workflow and technology modernisation')
       .split(/[.;]/)[0]
       .trim();
   const topWin = sellerProfile.wins[0];
   const proofLine = topWin
     ? `${topWin.permission === 'Public' ? topWin.customer : `a regional ${account.industry.toLowerCase()} peer`} — ${topWin.outcome}`
-    : `a peer ${account.region} enterprise cut manual compliance & delivery bottlenecks inside a 90-day pilot`;
+    : `peer ${account.industry.toLowerCase()} leaders across ${account.region} streamline critical workflows without disrupting existing core systems`;
 
+  const isExistingPartner = Boolean(account.brief.sellerRelationship?.isExistingPartnerOrCustomer);
   const signalHeadline = safeSignal
-    ? safeSignal.title
+    ? cleanMarkup(safeSignal.title)
     : cleanMarkup(account.brief.sixtySecondCard.whyNow) || `${account.name}'s current transformation priorities`;
-  const signalSource = safeSignal ? `${safeSignal.sourceName} (${safeSignal.publishedDate})` : account.domain;
+  const cleanSource = safeSignal ? humanizeSourceName(safeSignal.sourceName) : '';
+  const signalLead =
+    cleanSource && cleanSource !== 'recent public announcement'
+      ? `Saw the ${cleanSource} update on ${signalHeadline}`
+      : `Noticed the recent update on ${signalHeadline}`;
   const killerQ =
-    cleanMarkup(account.brief.meetingBridge?.questions?.[0]) ||
     cleanMarkup(account.brief.sixtySecondCard.askThem).replace(/^["“]|["”]$/g, '') ||
+    cleanMarkup(account.brief.meetingBridge?.questions?.[0]) ||
     `Where is the biggest operational friction today across ${account.name}'s priority initiatives?`;
   const senderName = account.qualification.ownerName || 'Your Name';
 
   if (lang === 'ar') {
     const subjectAr =
       angle === 'proof'
-        ? `${account.name} — تجربة مشابهة في ${account.region}`
-        : `${account.name} — ملاحظة سريعة حول أولويات المرحلة الحالية`;
+        ? `${account.name} — تجربة عملية في ${account.region}`
+        : `${account.name} — ملاحظة سريعة حول ${signalHeadline.slice(0, 48)}`;
 
     if (channel === 'call') {
       return {
         subject: 'افتتاحية مكالمة (30 ثانية)',
-        body: `مرحباً ${recipientFirstName || 'فريق القيادة'}، معك ${senderName} من ${sellerName}.\n\nاطلعنا على التحديث العام حول ${account.name} (${signalHeadline}). نحن نساعد فرقاً مشابهة في ${account.region} عبر ${sellerOffering} دون استبدال الأنظمة القائمة.\n\nسؤال سريع قبل أن نأخذ من وقتك: ما أكبر تحدٍ عملي يواجه فريقكم حالياً في تنفيذ هذه الأولوية دون إبطاء الفرق؟`,
+        body: `مرحباً ${recipient.firstName || 'فريق القيادة'}، معك ${senderName} من ${sellerName}.\n\nاطلعنا على التحديث الأخير حول ${account.name} (${signalHeadline}). ${killerQ}`,
       };
     }
 
     if (channel === 'whatsapp' || channel === 'linkedin') {
       return {
         subject: channel === 'linkedin' ? 'رسالة LinkedIn مختصرة' : 'رسالة WhatsApp مختصرة',
-        body: `السلام عليكم ${recipientFirstName || 'أستاذ'}،\n\nلفت انتباهي التحديث الأخير حول ${account.name} (${signalHeadline}).\n\nنعمل مع مؤسسات رائدة في ${account.region} (${proofLine}).\n\nهل يناسبك اتصال سريع لمدة 15 دقيقة الأسبوع القادم لمشاركة خلاصة عملية من صفحة واحدة؟\n\nتحياتي،\n${senderName} · ${sellerName}`,
+        body: `السلام عليكم ${recipient.firstName || 'أستاذ'}،\n\nلفت انتباهي التحديث الأخير حول ${account.name} (${signalHeadline}).\n\n${killerQ}\n\nهل يناسبك اتصال سريع لمدة 15 دقيقة الأسبوع القادم؟\n\nتحياتي،\n${senderName} · ${sellerName}`,
       };
     }
 
     return {
       subject: subjectAr,
-      body: `تحية طيبة ${recipientFirstName || 'فريق القيادة'}،\n\nاطلعت على التحديث الأخير حول ${account.name}: "${signalHeadline}".\n\nفي ${sellerName} نساعد المؤسسات في ${account.region} على ${sellerOffering}، مع إمكانية العمل بجانب أنظمتكم الحالية دون تعطيل.\n\nمثال حديث: ${proofLine}.\n\nهل يناسبك اجتماع تعارفي قصير لمدة 20 دقيقة الأسبوع القادم لبحث إن كانت هذه المقاربة مفيدة لفريقكم؟\n\nمع خالص التقدير،\n${senderName}\n${sellerName}`,
+      body: `تحية طيبة ${recipient.firstName || 'فريق القيادة'}،\n\nاطلعت على التحديث الأخير حول ${account.name}: ${signalHeadline}.\n\nفي ${sellerName} نركز على ${sellerOffering}، ونساعد فرقاً مشابهة في ${account.region} عبر ${proofLine}.\n\n${killerQ}\n\nهل يناسبك اجتماع قصير لمدة 15 دقيقة الأسبوع القادم لمناقشة هذا الموضوع؟\n\nمع خالص التقدير،\n${senderName}\n${sellerName}`,
     };
   }
 
-  // English outreach variants by channel + angle
+  // English outreach variants by channel + angle (clean, natural, zero hardcoded 90-day pilot, zero raw domains)
   if (channel === 'call') {
     return {
       subject: '30-Second Call Opener',
-      body: `"Hi ${greetingNameEn}, this is ${senderName} from ${sellerName} — I'll be brief.\n\nWe saw the public update from ${signalSource} on ${signalHeadline}. We work alongside teams in ${account.region} on ${sellerOffering} without asking them to rip out their existing stack.\n\nQuick question: ${killerQ}"`,
+      body: `"Hi ${greetingNameEn}, this is ${senderName} from ${sellerName} — I'll be brief.\n\n${signalLead}. Before I say anything about us, one quick question: ${killerQ}"`,
     };
   }
 
   if (channel === 'linkedin') {
     const body =
       angle === 'proof'
-        ? `Hi ${greetingNameEn} — saw the recent update on ${account.name} (${signalHeadline}).\n\nWe recently helped ${proofLine}. Happy to share a 1-page breakdown of how they approached it if relevant to your priorities this quarter.\n\n— ${senderName}, ${sellerName}`
+        ? `Hi ${greetingNameEn} — ${signalLead.charAt(0).toLowerCase()}${signalLead.slice(1)}.\n\nWe recently helped ${proofLine}. Happy to share a concise 1-page summary if relevant to your priorities this quarter.\n\n— ${senderName}, ${sellerName}`
         : angle === 'direct'
-          ? `Hi ${greetingNameEn} — quick note after reading about ${account.name}'s work on ${signalHeadline}.\n\n${killerQ}\n\nOpen to a brief 15-minute exchange next week?\n\n— ${senderName}, ${sellerName}`
-          : `Hi ${greetingNameEn} — followed the ${signalSource} update on ${signalHeadline}.\n\nWith ${account.actByLine.toLowerCase()}, peer ${account.industry.toLowerCase()} leaders in ${account.region} tell us the hardest part is moving fast without adding new tool overhead. Would a 15-minute conversation next week be useful?\n\n— ${senderName}, ${sellerName}`;
-    return { subject: 'LinkedIn Connection / InMail', body };
+          ? `Hi ${greetingNameEn} — quick note after following ${account.name}'s work on ${signalHeadline}.\n\n${killerQ}\n\nOpen to a brief 15-minute exchange next week?\n\n— ${senderName}, ${sellerName}`
+          : `Hi ${greetingNameEn} — ${signalLead.charAt(0).toLowerCase()}${signalLead.slice(1)}.\n\n${killerQ}\n\nWould a 15-minute conversation next week be useful?\n\n— ${senderName}, ${sellerName}`;
+    return { subject: 'LinkedIn Note', body };
   }
 
   if (channel === 'whatsapp') {
     const body =
       angle === 'proof'
-        ? `Hi ${greetingNameEn}, ${senderName} from ${sellerName}. Saw the update on ${account.name} (${signalHeadline}). We recently helped ${proofLine}. Worth a quick 15-min call next week to share the 1-page summary?`
-        : `Hi ${greetingNameEn}, ${senderName} from ${sellerName}. Saw the public update on ${account.name} (${signalHeadline}). ${killerQ} Open to a brief 15-min chat next week?`;
-    return { subject: 'WhatsApp / Direct Note', body };
+        ? `Hi ${greetingNameEn}, ${senderName} from ${sellerName}. ${signalLead}. We recently helped ${proofLine}. Worth a quick 15-min call next week?`
+        : `Hi ${greetingNameEn}, ${senderName} from ${sellerName}. ${signalLead}. ${killerQ} Open to a quick 15-min chat next week?`;
+    return { subject: 'WhatsApp Note', body };
   }
 
   // Default: Email
   if (angle === 'proof') {
     return {
-      subject: `${account.name} — how a peer cut bottlenecks in 90 days`,
-      body: `Hi ${greetingNameEn},\n\nI saw the recent update on ${account.name}: "${signalHeadline}" (${signalSource}).\n\nWe recently worked with ${proofLine} — sitting cleanly alongside their existing platforms rather than replacing them.\n\nI would be glad to share a concise 1-page summary of what worked and hear how your team is approaching ${account.actByLine.toLowerCase()}. Would 20 minutes next week work?\n\nBest regards,\n${senderName}\n${sellerName}`,
+      subject: `${account.name} — ${signalHeadline.slice(0, 56)}`,
+      body: `Hi ${greetingNameEn},\n\n${signalLead}.\n\nWe recently worked with ${proofLine}, and it struck me how directly that maps to what ${account.name} is prioritising right now.\n\n${killerQ}\n\nHappy to share a short 1-page summary ahead of a brief 15-minute call next week if useful.\n\nBest regards,\n${senderName}\n${sellerName}`,
     };
   }
 
   if (angle === 'direct') {
     return {
-      subject: `Quick question on ${account.name}'s ${account.industry.split('&')[0].trim().toLowerCase()} roadmap`,
-      body: `Hi ${greetingNameEn},\n\nNoticed ${signalSource} highlighted ${account.name}'s initiative around "${signalHeadline}".\n\nOne quick question before saying anything about ${sellerName}: ${killerQ}\n\nIf that is on your radar ahead of ${account.actByLine.toLowerCase()}, would you be open to a 15-minute conversation next week?\n\nBest,\n${senderName}\n${sellerName}`,
+      subject: `Quick question on ${account.name}`,
+      body: `Hi ${greetingNameEn},\n\n${signalLead}.\n\nOne quick question before I share anything on ${sellerName}: ${killerQ}\n\nIf that is on your radar this quarter, would 15 minutes next week make sense?\n\nBest,\n${senderName}\n${sellerName}`,
     };
   }
 
+  const middleLine = isExistingPartner
+    ? `Given the existing relationship between ${account.name} and ${sellerName}, I wanted to understand how this connects to your regional roadmap rather than pitch you on capabilities you already know.`
+    : `At ${sellerName}, we focus on ${sellerOffering} alongside existing enterprise platforms rather than adding new complexity.`;
+
   return {
-    subject: `${account.name} × ${sellerName} — ${signalHeadline.slice(0, 64)}`,
-    body: `Hi ${greetingNameEn},\n\nWe read the ${signalSource} update on "${signalHeadline}" and noted the active timing window (${account.actByLine}).\n\nAt ${sellerName}, we focus on ${sellerOffering} — designed to sit alongside your existing stack and prove measurable impact inside a scoped 90-day pilot.\n\n${killerQ}\n\nIf helpful, I can send over a 1-page peer view ahead of a brief 20-minute call next week.\n\nBest regards,\n${senderName}\n${sellerName}`,
+    subject: `${account.name} — ${signalHeadline.slice(0, 56)}`,
+    body: `Hi ${greetingNameEn},\n\n${signalLead}.\n\n${middleLine}\n\n${killerQ}\n\nWould you be open to a brief 15-minute conversation next week?\n\nBest regards,\n${senderName}\n${sellerName}`,
   };
 }
 
@@ -160,6 +208,9 @@ export function OutreachMessageModal({
   const [body, setBody] = useState('');
   const [copied, setCopied] = useState(false);
   const [markedSent, setMarkedSent] = useState(false);
+  const [draftingLive, setDraftingLive] = useState(false);
+  const [liveDrafted, setLiveDrafted] = useState(false);
+  const [draftNonce, setDraftNonce] = useState(0);
 
   const safeSignal = useMemo(
     () => account?.signals.find((s) => !s.doNotMention) || null,
@@ -172,11 +223,36 @@ export function OutreachMessageModal({
 
   useEffect(() => {
     if (!open || !account) return;
-    const generated = buildOutreachCopy(account, sellerProfile, channel, angle, lang, prospect);
-    setSubject(generated.subject);
-    setBody(generated.body);
+    let cancelled = false;
+    // Set immediate clean draft so modal is never blank, then upgrade with live AI copy
+    const immediate = buildOutreachCopy(account, sellerProfile, channel, angle, lang, prospect);
+    setSubject(immediate.subject);
+    setBody(immediate.body);
     setCopied(false);
-  }, [open, account?.id, prospect?.id, channel, angle, lang, sellerProfile.companyName]);
+    setLiveDrafted(false);
+    setDraftingLive(true);
+
+    void draftOutreachMessageLive(getStoredConnections(), {
+      account,
+      sellerProfile,
+      prospect,
+      channel,
+      angle,
+      lang,
+    }).then((res) => {
+      if (cancelled) return;
+      if (res.mode === 'live' && res.body) {
+        if (res.subject) setSubject(res.subject);
+        setBody(res.body);
+        setLiveDrafted(true);
+      }
+      setDraftingLive(false);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, account?.id, prospect?.id, channel, angle, lang, sellerProfile.companyName, draftNonce]);
 
   useEffect(() => {
     if (open) {
@@ -186,9 +262,7 @@ export function OutreachMessageModal({
 
   if (!account) return null;
 
-  const recipientLabel = prospect
-    ? `${prospect.fullName} · ${prospect.title}`
-    : account.meetingPersona;
+  const recipientLabel = resolveRecipientIdentity(account, prospect).label;
 
   const handleCopy = async () => {
     const fullText = channel === 'email' && subject ? `Subject: ${subject}\n\n${body}` : body;
@@ -204,6 +278,7 @@ export function OutreachMessageModal({
   const handleCycleAngle = () => {
     const order: OutreachAngle[] = ['signal', 'proof', 'direct'];
     setAngle(order[(order.indexOf(angle) + 1) % order.length]);
+    setDraftNonce((n) => n + 1);
   };
 
   const handleMarkSent = () => {
@@ -224,7 +299,18 @@ export function OutreachMessageModal({
           <div className="flex min-w-0 items-center gap-3">
             <AccountLogo name={account.name} domain={account.domain} size="md" />
             <div className="min-w-0">
-              <div className="truncate text-sm font-semibold text-[#111114]">{account.name}</div>
+              <div className="flex items-center gap-2">
+                <div className="truncate text-sm font-semibold text-[#111114]">{account.name}</div>
+                {draftingLive ? (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#C9A45C]/40 bg-[#FBF5E8] px-2 py-0.5 text-[10px] font-semibold text-[#7A5716]">
+                    <Loader2 className="h-2.5 w-2.5 animate-spin" /> Polishing copy
+                  </span>
+                ) : liveDrafted ? (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#14533C]/25 bg-[#EAF4EF] px-2 py-0.5 text-[10px] font-semibold text-[#14533C]">
+                    <Sparkles className="h-2.5 w-2.5" /> Tailored AI draft
+                  </span>
+                ) : null}
+              </div>
               <div className="truncate text-xs text-[#5C5750]">{recipientLabel}</div>
             </div>
           </div>

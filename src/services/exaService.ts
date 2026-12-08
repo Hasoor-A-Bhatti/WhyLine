@@ -255,47 +255,10 @@ export async function searchOutreachPeople(
   const today = new Date().toISOString().slice(0, 10);
 
   if (!apiKey) {
-    const slug = domain.split('.')[0] || 'enterprise';
+    // Never fabricate mock executives or duplicate phone numbers when no live Exa key is supplied.
     return {
       mode: 'fallback',
-      prospects: [
-        {
-          id: `out-${accountId}-${Date.now()}-1`,
-          accountId,
-          fullName: 'Tariq Al-Mansoori',
-          title: 'Chief Information Security Officer (CISO)',
-          decisionMakerRank: 'Primary Decision Maker',
-          source: 'WhyLine People Finder',
-          publicProfileUrl: `https://www.linkedin.com/search/results/all/?keywords=${encodeURIComponent(companyName + ' CISO')}`,
-          publicSnippet: `Publicly listed security executive overseeing cloud risk & compliance at ${companyName}.`,
-          pulledDate: today,
-          provider,
-          maskedEmail: `t***@${domain}`,
-          revealedEmail: `t.almansoori@${domain}`,
-          maskedPhone: '+971 50 *** **48',
-          revealedPhone: '+971 50 482 1948',
-          isRevealed: false,
-          revealCostUsd: unitCostUsd,
-        },
-        {
-          id: `out-${accountId}-${Date.now()}-2`,
-          accountId,
-          fullName: 'Nadia Al-Harbi',
-          title: 'VP Cloud Infrastructure & Architecture',
-          decisionMakerRank: 'Technical Evaluator',
-          source: 'WhyLine People Finder',
-          publicProfileUrl: `https://www.linkedin.com/search/results/all/?keywords=${encodeURIComponent(companyName + ' VP Cloud')}`,
-          publicSnippet: `Leads hybrid cloud modernization and platform vendor evaluations at ${companyName} (${slug}).`,
-          pulledDate: today,
-          provider,
-          maskedEmail: `n***@${domain}`,
-          revealedEmail: `n.alharbi@${domain}`,
-          maskedPhone: '+971 52 *** **19',
-          revealedPhone: '+971 52 714 8319',
-          isRevealed: false,
-          revealCostUsd: unitCostUsd,
-        },
-      ],
+      prospects: [],
     };
   }
 
@@ -335,10 +298,10 @@ export async function searchOutreachPeople(
       publicSnippet: r.highlights?.[0] || `Public profile matched via WhyLine People Finder for ${companyName}.`,
       pulledDate: today,
       provider,
-      maskedEmail: `${firstInitial}***@${domain}`,
-      revealedEmail: `${firstInitial}.${lastSlug}@${domain}`,
-      maskedPhone: '+971 50 *** **' + String(21 + idx * 17).slice(-2),
-      revealedPhone: `+971 50 61${idx} 49${String(21 + idx * 17).slice(-2)}`,
+      maskedEmail: 'Connect Lusha/Apollo to reveal',
+      revealedEmail: '',
+      maskedPhone: 'Connect Lusha/Apollo to reveal',
+      revealedPhone: '',
       isRevealed: false,
       revealCostUsd: unitCostUsd,
     };

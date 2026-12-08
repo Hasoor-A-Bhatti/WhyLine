@@ -870,14 +870,96 @@ export async function parseBuyerReplyLive(
 }
 
 // ============================================================================
+// SELLER WEBSITE AUTO-ENRICHMENT & AI OUTREACH DRAFTING
+// ============================================================================
+
+export async function enrichSellerWebsiteLive(
+  cfg: ApiConnectionsConfig,
+  input: { website: string; companyName?: string }
+): Promise<{
+  mode: 'live' | 'live_web_only' | 'fallback';
+  companyName?: string;
+  servicesProvided?: string;
+  additionalServices?: string;
+  productSpec?: string;
+  websiteSummary?: string;
+  competitors?: string[];
+  whyCustomersPickUs?: string[];
+  icpRoles?: string[];
+  note: string;
+}> {
+  try {
+    return await postWhylineApi('/seller/enrich', cfg, input as unknown as Record<string, unknown>);
+  } catch (err) {
+    return {
+      mode: 'fallback',
+      note: err instanceof Error ? err.message : 'Unable to fetch website details right now.',
+    };
+  }
+}
+
+export async function draftOutreachMessageLive(
+  cfg: ApiConnectionsConfig,
+  input: {
+    account: AccountRecord;
+    sellerProfile: SellerProfile;
+    prospect?: OutreachProspect | null;
+    channel: 'email' | 'linkedin' | 'whatsapp' | 'call';
+    angle: 'signal' | 'proof' | 'direct';
+    lang: 'en' | 'ar';
+  }
+): Promise<{
+  mode: 'live' | 'unavailable';
+  subject?: string;
+  body?: string;
+  note?: string;
+}> {
+  try {
+    return await postWhylineApi('/outreach/draft', cfg, input as unknown as Record<string, unknown>);
+  } catch {
+    return {
+      mode: 'unavailable',
+      note: 'AI outreach drafting unavailable — using local draft.',
+    };
+  }
+}
+
+// ============================================================================
 // BEHAVIOUR 13 ISOLATED OUTREACH ONLY
 // ============================================================================
+
+export async function searchOutreachPeopleLive(
+  cfg: ApiConnectionsConfig,
+  input: {
+    accountId: string;
+    companyName: string;
+    domain: string;
+    provider: EnrichmentProvider;
+    unitCostUsd: number;
+    targetRoles?: string[];
+    briefExecutives?: Array<{ fullName?: string; title?: string; sourceUrl?: string; snippet?: string }>;
+  }
+): Promise<{
+  mode: 'live' | 'empty';
+  prospects: OutreachProspect[];
+  note: string;
+}> {
+  try {
+    return await postWhylineApi('/outreach/people', cfg, input as unknown as Record<string, unknown>);
+  } catch (err) {
+    return {
+      mode: 'empty',
+      prospects: [],
+      note: err instanceof Error ? err.message : 'Unable to search verified contacts right now.',
+    };
+  }
+}
 
 export async function revealContactLive(
   cfg: ApiConnectionsConfig,
   input: { prospect: OutreachProspect; domain: string }
 ): Promise<{
-  mode: 'live' | 'fallback';
+  mode: 'live' | 'unavailable';
   email: string;
   phone: string;
   provider: EnrichmentProvider;
@@ -888,11 +970,11 @@ export async function revealContactLive(
     return await postWhylineApi('/outreach/reveal', cfg, input as unknown as Record<string, unknown>);
   } catch {
     return {
-      mode: 'fallback',
-      email: input.prospect.revealedEmail,
-      phone: input.prospect.revealedPhone,
+      mode: 'unavailable',
+      email: '',
+      phone: '',
       provider: providerLabel,
-      note: 'Revealed preview contact locally (Behaviour 13 outreach-only — add Lusha or Apollo key for live enrichment).',
+      note: `${providerLabel} enrichment is unavailable — direct email and phone are not fabricated.`,
     };
   }
 }
