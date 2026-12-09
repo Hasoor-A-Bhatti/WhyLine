@@ -51,7 +51,7 @@ import {
 import { OutreachMessageModal } from '../shared/OutreachMessageModal';
 import { SignalScoreBadge } from '../shared/SignalScoreBadge';
 import { AeSignalsPanel } from './AeSignalsPanel';
-import { AccountFastFactsStrip } from './AccountFastFactsStrip';
+import { AccountFastFactsStrip, resolveSafeHqCity } from './AccountFastFactsStrip';
 import { BriefHighlightText, stripHighlightMarkup } from './BriefHighlightText';
 import { computeAccountSignalScore } from '../../utils/signalScoring';
 import { FRAMEWORK_LABELS, mapQualificationToFramework } from '../../services/frameworkMapper';
@@ -351,7 +351,7 @@ export function AeBriefStep({
 
   const personRoleSubtitle =
     brief.personProfile?.roleSubtitle ||
-    `${account.meetingPersona}, ${account.name} · ${account.hqCity}`;
+    `${account.meetingPersona}, ${account.name} · ${resolveSafeHqCity(account.hqCity, account.region)}`;
 
   const resolvedHeaderRole = (() => {
     const raw = (brief.personProfile?.roleSubtitle || '').trim();
@@ -969,7 +969,7 @@ export function AeBriefStep({
           <Building2 className="h-4 w-4 shrink-0 text-[#14533C]" />
           <span>
             <strong className="text-[#111114]">Company check:</strong>{' '}
-            <strong className="text-[#111114]">{brief.companyCheck.matchedEntity}</strong>
+            <strong className="text-[#111114]">{stripHighlightMarkup(brief.companyCheck.matchedEntity)}</strong>
             {brief.companyCheck.parentGroup ? ` (${brief.companyCheck.parentGroup})` : ''}
           </span>
         </div>
@@ -1073,7 +1073,7 @@ export function AeBriefStep({
                 <div className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#C9A45C]">You Are Meeting</div>
                 <div className="mt-0.5 text-[12px] font-medium text-[#FAF8F4] leading-snug">
                   {headerMeetingLabel}
-                  {personMatchType === 'role_fallback' ? ` · ${account.hqCity}` : ''}
+                  {personMatchType === 'role_fallback' ? ` · ${resolveSafeHqCity(account.hqCity, account.region)}` : ''}
                 </div>
               </div>
               <div className="rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 backdrop-blur-sm">
@@ -1141,7 +1141,7 @@ export function AeBriefStep({
                 />
               )}
               <span className="text-[11px] font-medium text-[#C8C2B8]">
-                {account.hqCity}, {account.region} · {account.industry}
+                {resolveSafeHqCity(account.hqCity, account.region)}, {account.region} · {account.industry}
               </span>
             </div>
           </div>
@@ -1427,7 +1427,7 @@ export function AeBriefStep({
                   </h3>
                 </div>
                 <span className="rounded-md border border-[#DFD8CC] bg-[#FAF8F4] px-2.5 py-1 text-[11px] font-semibold text-[#5C5750]">
-                  {account.hqCity}, {account.region} · {account.industry}
+                  {resolveSafeHqCity(account.hqCity, account.region)}, {account.region} · {account.industry}
                 </span>
               </div>
 
@@ -1441,7 +1441,7 @@ export function AeBriefStep({
                 </p>
               ) : (
                 <p className="text-[13.5px] leading-[1.68] text-[#2E2A25]">
-                  {account.name} ({account.domain}) — {account.industry} in {account.hqCity}, {account.region} ({account.employeeBand}).
+                  {account.name} ({account.domain}) — {account.industry} in {resolveSafeHqCity(account.hqCity, account.region)}, {account.region} ({account.employeeBand}).
                 </p>
               )}
 
@@ -1493,86 +1493,6 @@ export function AeBriefStep({
             {(brief.companyCheck || intakeGaps.length > 0) && (
               <div className="space-y-2.5">
                 {renderCompanyCheckStrip()}
-
-                {/* Account At A Glance KPI Tiles & Dated Leadership Quotes inside Full Brief Section 05 */}
-                {brief.accountAtAGlance && (
-                  <div className="space-y-4">
-                    {brief.accountAtAGlance.entitySummary && (
-                      <p className="text-[13.5px] leading-[1.68] text-[#2E2A25]">
-                        <BriefHighlightText
-                          text={brief.accountAtAGlance.entitySummary}
-                          multiline
-                          sources={resolvedSources}
-                        />
-                      </p>
-                    )}
-                    {brief.accountAtAGlance.kpiTiles.length > 0 && (
-                      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                        {brief.accountAtAGlance.kpiTiles.map((tile, idx) => (
-                          <div
-                            key={idx}
-                            className="print-avoid-break rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] p-4 space-y-1.5"
-                          >
-                            <div className="font-display text-xl font-bold text-[#111114] tabular-nums">
-                              {tile.value}
-                            </div>
-                            <div className="text-[12.5px] leading-snug text-[#4A4640]">{tile.label}</div>
-                            <div className="pt-0.5">
-                              <ClaimBadge label={tile.claimLabel} />
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    {brief.accountAtAGlance.datedExecutiveQuotes &&
-                      brief.accountAtAGlance.datedExecutiveQuotes.length > 0 && (
-                        <div className="print-avoid-break rounded-xl border border-[#C9A45C]/40 bg-[#FAF6EC] p-4 sm:p-5 space-y-2.5">
-                          <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520]">
-                            Their words, dated · Use two of these and you sound like an insider
-                          </div>
-                          <div className="space-y-2.5">
-                            {brief.accountAtAGlance.datedExecutiveQuotes.map((q, idx) => (
-                              <div
-                                key={idx}
-                                className="grid gap-2 sm:grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)] items-baseline border-t border-[#C9A45C]/20 pt-2.5 first:border-t-0 first:pt-0 text-[13px]"
-                              >
-                                <span className="font-semibold text-[#111114]">
-                                  &ldquo;{q.quote.replace(/^["“]|["”]$/g, '')}&rdquo;
-                                </span>
-                                <span className="text-[#4A4640]">
-                                  <BriefHighlightText text={q.speakerAndContext} sources={resolvedSources} />{' '}
-                                  <ClaimBadge label={q.label} />
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                  </div>
-                )}
-
-                {brief.sellerRelationship && (
-                  <div
-                    className={`print-avoid-break rounded-xl border p-4 space-y-1.5 ${
-                      brief.sellerRelationship.isExistingPartnerOrCustomer
-                        ? 'border-[#C9A45C]/55 bg-[#FBF6EA]'
-                        : 'border-[#E5DEC9] bg-[#FAF8F4]'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520]">
-                        Relationship With {sellerProfile.companyName}: {stripHighlightMarkup(brief.sellerRelationship.status)}
-                      </span>
-                      <ClaimBadge label={brief.sellerRelationship.label} />
-                    </div>
-                    <BriefHighlightText
-                      text={brief.sellerRelationship.detail}
-                      multiline
-                      sources={resolvedSources}
-                      className="text-[13px] text-[#2E2A25]"
-                    />
-                  </div>
-                )}
                 {intakeGaps.length > 0 && (
                   <div className="glass-tint-violet flex flex-wrap items-center gap-2 rounded-xl border-[#C9A45C]/30 px-4 py-2.5 text-xs text-[#8A6520]">
                     <span className="inline-flex items-center gap-1 rounded-md border border-[#C9A45C]/35 bg-[#FAF8F4] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#8A6520]">

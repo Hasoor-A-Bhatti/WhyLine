@@ -62,6 +62,7 @@ import {
 import { SetupWizard } from './components/setup/SetupWizard';
 import { AeAccountsStep, type AePortfolioTab } from './components/ae/AeAccountsStep';
 import { AeBriefStep } from './components/ae/AeBriefStep';
+import { resolveSafeHqCity } from './components/ae/AccountFastFactsStrip';
 import { AeAfterMeetingStep } from './components/ae/AeAfterMeetingStep';
 import { AeQualificationStep } from './components/ae/AeQualificationStep';
 import { AeUpdateCrmStep } from './components/ae/AeUpdateCrmStep';
@@ -1556,7 +1557,7 @@ export function App() {
                   {openedAccount.name}
                 </div>
                 <div className="mt-0.5 truncate text-[11px] text-[#B8B0A4]">
-                  {openedAccount.hqCity}, {openedAccount.region}
+                  {resolveSafeHqCity(openedAccount.hqCity, openedAccount.region)}, {openedAccount.region}
                 </div>
               </div>
             </div>

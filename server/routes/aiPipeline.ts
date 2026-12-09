@@ -5204,7 +5204,7 @@ export async function handleGenerateBrief(ctx: RouteContext): Promise<RouteResul
     );
 
   const compactContext = Boolean(ctx.body.compactContext);
-  const maxDirectorySources = compactContext ? 22 : 28;
+  const maxDirectorySources = compactContext ? 20 : 24;
   let selectedForDirectory: PublicSignal[];
   if (orderedSignalsWithUrl.length <= maxDirectorySources) {
     selectedForDirectory = orderedSignalsWithUrl;
@@ -5222,9 +5222,9 @@ export async function handleGenerateBrief(ctx: RouteContext): Promise<RouteResul
         added += 1;
       }
     };
-    addBucket(orderedSignalsWithUrl.filter(isRelationshipSignal), 5);
-    addBucket(orderedSignalsWithUrl.filter(isPeopleSignal), 7);
-    addBucket(orderedSignalsWithUrl.filter(isFilingOrTechSignal), 7);
+    addBucket(orderedSignalsWithUrl.filter(isRelationshipSignal), 4);
+    addBucket(orderedSignalsWithUrl.filter(isPeopleSignal), 6);
+    addBucket(orderedSignalsWithUrl.filter(isFilingOrTechSignal), 6);
     addBucket(orderedSignalsWithUrl, maxDirectorySources - picked.length);
     selectedForDirectory = picked;
   }
@@ -5232,12 +5232,12 @@ export async function handleGenerateBrief(ctx: RouteContext): Promise<RouteResul
   const numberedSourcesDirectory = selectedForDirectory.map((s, idx) => {
     const cleanedSnippet = cleanExaSignalText(String(s.summary || ''));
     const maxLen = s.doNotMention
-      ? 180
+      ? 160
       : compactContext
-        ? 300
+        ? 260
         : isPeopleSignal(s)
-          ? 620
-          : 460;
+          ? 480
+          : 360;
     return {
       number: idx + 1,
       title: s.title,
@@ -5383,20 +5383,20 @@ ${JSON.stringify(
 )}
 ${
   sellerWebsiteSummary
-    ? `\nSELLER WEBSITE INTELLIGENCE (crawled directly from ${sellerWebsite} — primary truth for what ${sellerProfile.companyName || 'the seller'} sells, modules, recent strategic moves, and partner ecosystem):\n${sellerWebsiteSummary.slice(0, compactContext ? 1300 : 2000)}\n`
+    ? `\nSELLER WEBSITE INTELLIGENCE (crawled directly from ${sellerWebsite} — primary truth for what ${sellerProfile.companyName || 'the seller'} sells, modules, recent strategic moves, and partner ecosystem):\n${sellerWebsiteSummary.slice(0, compactContext ? 1200 : 1700)}\n`
     : ''
 }
 ${
   accountIntelligenceDossier
-    ? `STRUCTURED ACCOUNT INTELLIGENCE DOSSIER (financials, fiscal calendar, strategic goals, key projects, SWOT, earnings analysis, executive updates & active hiring):\n${accountIntelligenceDossier.slice(0, compactContext ? 2600 : 4500)}\n`
+    ? `STRUCTURED ACCOUNT INTELLIGENCE DOSSIER (financials, fiscal calendar, strategic goals, key projects, SWOT, earnings analysis, executive updates & active hiring):\n${accountIntelligenceDossier.slice(0, compactContext ? 2200 : 3200)}\n`
     : ''
 }${
   adjacentRolesFromHiring.length > 0
-    ? `ADJACENT ROLES & ACTIVE HIRING STAKEHOLDERS DETECTED (MUST inform decisionMakers, whoElseToReach & techEstate):\n- ${adjacentRolesFromHiring.slice(0, 12).join('\n- ')}\n`
+    ? `ADJACENT ROLES & ACTIVE HIRING STAKEHOLDERS DETECTED (MUST inform decisionMakers, whoElseToReach & techEstate):\n- ${adjacentRolesFromHiring.slice(0, 10).join('\n- ')}\n`
     : ''
 }${
   exaSynthesizedOverview
-    ? `DEEP WEB RESEARCH SYNTHESIS OVERVIEW (grounded in numbered sources below):\n${exaSynthesizedOverview.slice(0, compactContext ? 1100 : 1800)}\n`
+    ? `DEEP WEB RESEARCH SYNTHESIS OVERVIEW (grounded in numbered sources below):\n${exaSynthesizedOverview.slice(0, compactContext ? 1000 : 1400)}\n`
     : ''
 }
 NUMBERED SAFE PUBLIC PRIMARY SOURCES (cite inline as [number] and copy verbatim url):
@@ -6457,14 +6457,31 @@ STRICT DEPTH TARGETS (delivering a complete, cohesive, ~12-page flagship executi
         ? ('Assumed' as ClaimLabel)
         : rawWhoLabel;
 
-      const rawEmpNum = accountProfileEnrichment?.numberOfEmployees;
+      const briefRegionalCtx = buildRegionalSearchContext(
+        companyName,
+        domain,
+        String(account.region || '').trim()
+      );
+      const rawEnrichedHq = String(accountProfileEnrichment?.headquartersLocation || '').trim();
+      const rawEnrichedDesc = String(accountProfileEnrichment?.description || '').trim();
+      const isNonUsAccount = !/\b(united states|usa|us|north america|global)\b/i.test(
+        String(account.region || '')
+      );
+      const enrichedIsForeignUs =
+        (briefRegionalCtx.isRegionalSubsidiary || isNonUsAccount) &&
+        (/\b(united states|u\.s\.|new york|california|texas|chicago|boston|san francisco|seattle|atlanta|washington,?\s*dc|,\s*(?:ny|ca|tx|il|ma|wa|va|nj|ga|fl))\b/i.test(
+          rawEnrichedHq
+        ) ||
+          /\b(in the united states|throughout the u\.?s\.?|u\.?s\.?\s+firm)\b/i.test(rawEnrichedDesc));
+
+      const rawEmpNum = enrichedIsForeignUs ? undefined : accountProfileEnrichment?.numberOfEmployees;
       const formattedEmployees =
         typeof rawEmpNum === 'number' && Number.isFinite(rawEmpNum) && rawEmpNum > 0
           ? `${rawEmpNum.toLocaleString('en-US')} employees`
           : String(account.employeeBand || '').trim() || undefined;
       const fastFacts = {
         headquarters:
-          String(accountProfileEnrichment?.headquartersLocation || '').trim() ||
+          (!enrichedIsForeignUs && rawEnrichedHq) ||
           [String(account.hqCity || '').trim(), String(account.region || '').trim()].filter(Boolean).join(', ') ||
           undefined,
         industry:
@@ -6472,11 +6489,13 @@ STRICT DEPTH TARGETS (delivering a complete, cohesive, ~12-page flagship executi
           String(account.industry || '').trim() ||
           undefined,
         employeeCount: formattedEmployees,
-        stockSymbol: String(accountProfileEnrichment?.mainStockSymbol || '').trim() || undefined,
+        stockSymbol: enrichedIsForeignUs
+          ? undefined
+          : String(accountProfileEnrichment?.mainStockSymbol || '').trim() || undefined,
         fiscalYearSummary:
           String(accountProfileEnrichment?.fiscalYearSummary || '').trim() || undefined,
         description:
-          String(accountProfileEnrichment?.description || '').trim() ||
+          (!enrichedIsForeignUs && rawEnrichedDesc) ||
           accountAtAGlance?.entitySummary ||
           undefined,
       };

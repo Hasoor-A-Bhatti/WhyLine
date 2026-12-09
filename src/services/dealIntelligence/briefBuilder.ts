@@ -799,10 +799,16 @@ export function applyLiveBriefToAccount(
   };
   const syncedMeetingPersona = extractSyncedPersona();
 
-  // Sync real HQ city from live Fast Facts when available so a US/EU HQ company never displays "Dubai, United States"
+  // Sync real HQ city from live Fast Facts only when it doesn't conflict with the selected non-US region
+  // (prevents global root-domain lookup like kpmg.com -> "New York, NY" overwriting "Riyadh" on KPMG KSA)
   const syncedHqCity = (() => {
     const rawHq = (mergedBrief.fastFacts?.headquarters || '').trim();
     if (!rawHq) return acc.hqCity;
+    const isNonUsRegion = Boolean(acc.region) && !/\b(united states|usa|us|north america|global)\b/i.test(acc.region);
+    const isUsHq = /\b(united states|u\.s\.|new york|california|texas|chicago|boston|san francisco|seattle|atlanta|washington,?\s*dc|,\s*(?:ny|ca|tx|il|ma|wa|va|nj|ga|fl))\b/i.test(
+      rawHq
+    );
+    if (isNonUsRegion && isUsHq) return acc.hqCity;
     const cityPart = rawHq.split(',')[0].trim();
     return cityPart && cityPart.length >= 2 && cityPart.length <= 48 ? cityPart : acc.hqCity;
   })();

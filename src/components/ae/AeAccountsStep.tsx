@@ -50,6 +50,7 @@ import {
 import { computeDealProgress, DealProgress, DealStageNumber } from '../../utils/dealProgress';
 import { getCatalogueItem, SignalGroupId } from '../../data/signalCatalogue';
 import { stripHighlightMarkup } from './BriefHighlightText';
+import { resolveSafeHqCity } from './AccountFastFactsStrip';
 import { SignalDetailDrawer } from './SignalDetailDrawer';
 
 export type AePortfolioTab = 'all' | 'approach_now' | 'meetings' | 'debriefs' | 'pending_crm';
@@ -1416,7 +1417,7 @@ export function AeAccountsStep({
                               {acc.name}
                             </h3>
                             <p className="mt-1 truncate text-xs text-[#5C5750]">
-                              {acc.hqCity}, {acc.region} · {acc.industry}
+                              {resolveSafeHqCity(acc.hqCity, acc.region)}, {acc.region} · {acc.industry}
                             </p>
                             {parsedMeeting && (
                               <p
@@ -1586,7 +1587,7 @@ export function AeAccountsStep({
                               {acc.name}
                             </h3>
                             <p className="mt-0.5 truncate text-[11.5px] text-[#5C5750]">
-                              {acc.hqCity}, {acc.region}
+                              {resolveSafeHqCity(acc.hqCity, acc.region)}, {acc.region}
                               {parsedMeeting ? ` · ${parsedMeeting.dateTimeLine}` : ''}
                             </p>
                           </div>
@@ -1805,7 +1806,7 @@ export function AeAccountsStep({
                             />
                           </div>
                           <p className="mt-0.5 truncate text-[11.5px] text-[#666057]">
-                            {acc.hqCity}, {acc.region} · {acc.industry}
+                            {resolveSafeHqCity(acc.hqCity, acc.region)}, {acc.region} · {acc.industry}
                           </p>
                         </div>
                       </div>

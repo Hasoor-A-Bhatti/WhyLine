@@ -11,10 +11,36 @@ import {
   Users,
 } from 'lucide-react';
 import { AccountRecord } from '../../types/whyline';
+import { stripHighlightMarkup } from './BriefHighlightText';
 
 interface AccountFastFactsStripProps {
   account: AccountRecord;
   onOpenSignals?: () => void;
+}
+
+const US_CONFLICT_HQ_RE =
+  /\b(united states|u\.s\.|new york|california|texas|chicago|boston|san francisco|seattle|atlanta|washington,?\s*dc|,\s*(?:ny|ca|tx|il|ma|wa|va|nj|ga|fl))\b/i;
+const US_CONFLICT_DESC_RE =
+  /\b(in the united states|throughout the u\.?s\.?|u\.?s\.?\s+firm|fastest growing big four accounting firm in the united states)\b/i;
+
+function resolveRegionDefaultCity(region?: string): string {
+  const r = String(region || '').toLowerCase();
+  if (r.includes('ksa') || r.includes('saudi')) return 'Riyadh';
+  if (r.includes('qatar')) return 'Doha';
+  if (r.includes('bahrain')) return 'Manama';
+  if (r.includes('kuwait')) return 'Kuwait City';
+  if (r.includes('oman')) return 'Muscat';
+  if (r.includes('uae') || r.includes('emirates')) return 'Dubai';
+  return '';
+}
+
+export function resolveSafeHqCity(hqCity?: string, region?: string): string {
+  const city = String(hqCity || '').trim();
+  const isNonUsRegion = Boolean(region) && !/\b(united states|usa|us|north america|global)\b/i.test(String(region));
+  if (isNonUsRegion && US_CONFLICT_HQ_RE.test(city)) {
+    return resolveRegionDefaultCity(region) || city;
+  }
+  return city;
 }
 
 function parseSignalTimestamp(rawDate?: string): number | null {
@@ -40,15 +66,30 @@ export function AccountFastFactsStrip({
   onOpenSignals,
 }: AccountFastFactsStripProps) {
   const fastFacts = account.brief.fastFacts;
+  const safeCity = resolveSafeHqCity(account.hqCity, account.region);
+  const isNonUsAccount =
+    Boolean(account.region) && !/\b(united states|usa|us|north america|global)\b/i.test(account.region);
+  const hasRegionalSubpath = /\/[a-z]{2,4}(?:\/|$)/i.test(account.domain || '');
+  const fastFactsIsUsConflict =
+    (isNonUsAccount || hasRegionalSubpath) &&
+    (US_CONFLICT_HQ_RE.test(fastFacts?.headquarters || '') ||
+      US_CONFLICT_DESC_RE.test(fastFacts?.description || ''));
 
   const headquarters =
-    fastFacts?.headquarters ||
-    [account.hqCity, account.region].filter(Boolean).join(', ') ||
+    (!fastFactsIsUsConflict && fastFacts?.headquarters) ||
+    [safeCity, account.region].filter(Boolean).join(', ') ||
     'Global';
   const industry = fastFacts?.industry || account.industry || 'Enterprise';
-  const employeeCount = fastFacts?.employeeCount || account.employeeBand || 'Enterprise';
+  const regionalEmployeeFromKpi = account.brief.accountAtAGlance?.kpiTiles?.find((t) =>
+    /\b(employees|headcount|staff|people|professionals|partners)\b/i.test(`${t.label} ${t.value}`)
+  );
+  const employeeCount =
+    (!fastFactsIsUsConflict && fastFacts?.employeeCount) ||
+    (regionalEmployeeFromKpi ? `${regionalEmployeeFromKpi.value} (${regionalEmployeeFromKpi.label})` : '') ||
+    (!fastFactsIsUsConflict ? account.employeeBand : '') ||
+    'Regional Enterprise';
   const stockSymbol =
-    fastFacts?.stockSymbol ||
+    (!fastFactsIsUsConflict && fastFacts?.stockSymbol) ||
     extractTickerFromEntity(account.brief.companyCheck?.matchedEntity) ||
     'Private / Unlisted';
   const fiscalOrTiming =
@@ -56,10 +97,11 @@ export function AccountFastFactsStrip({
     account.brief.sixtySecondCard?.timingActBy ||
     account.actByLine ||
     'Active window';
-  const summaryLine =
-    fastFacts?.description ||
-    account.brief.accountAtAGlance?.entitySummary ||
-    '';
+  const summaryLine = stripHighlightMarkup(
+    (!fastFactsIsUsConflict && fastFacts?.description) ||
+      account.brief.accountAtAGlance?.entitySummary ||
+      ''
+  );
 
   const signalWindows = useMemo(() => {
     const now = Date.now();
