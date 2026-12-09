@@ -127,8 +127,10 @@ function normalizeDate(raw?: string | null): string {
 }
 
 function checkDoNotMention(text: string): { flagged: boolean; reason?: string } {
-  const lower = text.toLowerCase();
-  const hit = DO_NOT_MENTION_KEYWORDS.find((kw) => lower.includes(kw));
+  const hit = DO_NOT_MENTION_KEYWORDS.find((kw) => {
+    const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`\\b${escaped}(?:s|ed|ing)?\\b`, 'i').test(text);
+  });
   if (!hit) return { flagged: false };
   return {
     flagged: true,

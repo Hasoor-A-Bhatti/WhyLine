@@ -61,9 +61,9 @@ const DO_NOT_MENTION_KEYWORDS = [
 ];
 
 function detectDoNotMention(text: string): { flagged: boolean; reason?: string } {
-  const lower = text.toLowerCase();
   for (const kw of DO_NOT_MENTION_KEYWORDS) {
-    if (lower.includes(kw)) {
+    const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (new RegExp(`\\b${escaped}(?:s|ed|ing)?\\b`, 'i').test(text)) {
       return {
         flagged: true,
         reason: `Sensitive signal ("${kw}") — Behaviour 12 prohibits naming this directly in outreach or openers.`,

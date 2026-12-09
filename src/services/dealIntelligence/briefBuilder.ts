@@ -799,8 +799,17 @@ export function applyLiveBriefToAccount(
   };
   const syncedMeetingPersona = extractSyncedPersona();
 
+  // Sync real HQ city from live Fast Facts when available so a US/EU HQ company never displays "Dubai, United States"
+  const syncedHqCity = (() => {
+    const rawHq = (mergedBrief.fastFacts?.headquarters || '').trim();
+    if (!rawHq) return acc.hqCity;
+    const cityPart = rawHq.split(',')[0].trim();
+    return cityPart && cityPart.length >= 2 && cityPart.length <= 48 ? cityPart : acc.hqCity;
+  })();
+
   return {
     ...acc,
+    hqCity: syncedHqCity,
     employeeBand: mergedBrief.fastFacts?.employeeCount || acc.employeeBand,
     meetingPersona: syncedMeetingPersona,
     signals: mergedSignals,

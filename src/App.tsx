@@ -1404,7 +1404,7 @@ export function App() {
             label: 'Full Brief',
             icon: FileText,
             active: aeStage === 1 && aeBriefViewMode === 'full',
-            statusLabel: `${openedAccount.brief.sections.length} secs`,
+            statusLabel: `${openedAccount.brief.sections.length} sections`,
             statusTone: 'neutral',
             onClick: () => {
               setAeStage(1);

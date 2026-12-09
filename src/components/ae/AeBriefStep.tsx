@@ -1078,9 +1078,12 @@ export function AeBriefStep({
               </div>
               <div className="rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 backdrop-blur-sm">
                 <div className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#C9A45C]">The Seller</div>
-                <div className="mt-0.5 truncate text-[12px] font-medium text-[#FAF8F4] leading-snug">
+                <div
+                  className="mt-0.5 truncate text-[12px] font-medium text-[#FAF8F4] leading-snug"
+                  title={`${sellerProfile.companyName}${sellerProfile.servicesProvided ? ` · ${sellerProfile.servicesProvided}` : ''}`}
+                >
                   {sellerProfile.companyName}
-                  {sellerProfile.servicesProvided ? ` · ${sellerProfile.servicesProvided.slice(0, 42)}` : ''}
+                  {sellerProfile.servicesProvided ? ` · ${sellerProfile.servicesProvided}` : ''}
                 </div>
               </div>
               <div className="rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 backdrop-blur-sm">
@@ -1830,7 +1833,8 @@ export function AeBriefStep({
                             {blk.window} · {blk.phase}
                           </div>
                           <div className="text-[13px] font-bold text-[#111114]">
-                            Goal: {blk.goal}
+                            Goal:{' '}
+                            <BriefHighlightText text={blk.goal} sources={resolvedSources} />
                           </div>
                           <BriefHighlightText
                             text={blk.guidance}
@@ -2260,7 +2264,7 @@ export function AeBriefStep({
                     {brief.personProfile.inTheirOwnWords ? (
                       <>
                         <BriefHighlightText
-                          text={`"${brief.personProfile.inTheirOwnWords}"`}
+                          text={`"${brief.personProfile.inTheirOwnWords.replace(/^["“”']+/, '').replace(/["“”']+$/, '').trim()}"`}
                           multiline
                           sources={resolvedSources}
                           className="font-display text-[15px] sm:text-[16px] italic text-[#111114]"
@@ -2771,7 +2775,12 @@ export function AeBriefStep({
                                 <BriefHighlightText text={row.whereYouFit} sources={resolvedSources} />
                               </td>
                               <td className="px-4 py-4 bg-[#FCF9F1] font-semibold text-[#111114]">
-                                &ldquo;<BriefHighlightText text={row.questionToTest} sources={resolvedSources} />&rdquo;
+                                &ldquo;
+                                <BriefHighlightText
+                                  text={row.questionToTest.replace(/^["“”']+/, '').replace(/["“”']+$/, '').trim()}
+                                  sources={resolvedSources}
+                                />
+                                &rdquo;
                               </td>
                             </tr>
                           ))}
@@ -2780,8 +2789,10 @@ export function AeBriefStep({
                     </div>
 
                     <p className="text-[12.5px] font-medium italic text-[#5C5750]">
-                      {brief.pointOfView?.mappingCue ||
-                        'Bring row 1 to the meeting. Keep rows 2 and 3 for when they open the door.'}
+                      {brief.mappingRows.length > 1
+                        ? `Bring row 1 to the meeting. Keep rows 2–${brief.mappingRows.length} for when they open the door.`
+                        : brief.pointOfView?.mappingCue ||
+                          'Bring row 1 to the meeting and test it before pitching.'}
                     </p>
                   </div>
                 )}

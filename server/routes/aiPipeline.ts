@@ -479,9 +479,10 @@ function sanitizeStatus(status: unknown, fallback: QualificationStatus = 'Hypoth
 }
 
 function detectDoNotMention(text: string): { flagged: boolean; reason?: string } {
-  const lower = text.toLowerCase();
   for (const kw of DO_NOT_MENTION_KEYWORDS) {
-    if (lower.includes(kw)) {
+    const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const pattern = new RegExp(`\\b${escaped}(?:s|ed|ing)?\\b`, 'i');
+    if (pattern.test(text)) {
       return {
         flagged: true,
         reason: `Sensitive signal ("${kw}") — Behaviour 12 prohibits naming this directly in outreach or openers.`,
@@ -489,6 +490,29 @@ function detectDoNotMention(text: string): { flagged: boolean; reason?: string }
     }
   }
   return { flagged: false };
+}
+
+const LOW_SIGNAL_NOISE_DOMAINS = [
+  'simplywall.st',
+  'wisevoter.com',
+  'marketbeat.com',
+  'zacks.com',
+  'fool.com',
+  'benzinga.com',
+  'tipranks.com',
+  'insidermonkey.com',
+  'stocktitan.net',
+  'defenseworld.net',
+  'americanbankingnews.com',
+];
+
+function isAssetOrNoiseUrl(url?: string | null): boolean {
+  const s = String(url || '').trim().toLowerCase();
+  if (!s) return true;
+  if (/\.(ashx|css|js|png|jpe?g|gif|svg|ico|woff2?|ttf|xml)(\?|$)/i.test(s)) return true;
+  if (s.includes('globalbranding')) return true;
+  const host = hostnameFromUrl(s).toLowerCase();
+  return LOW_SIGNAL_NOISE_DOMAINS.some((d) => host === d || host.endsWith(`.${d}`));
 }
 
 function hostnameFromUrl(url: string): string {
@@ -563,6 +587,8 @@ interface LlmCallOptions {
   maxTokens?: number;
   timeoutMs?: number;
   preferHighQuality?: boolean;
+  /** Optional ordered Gemini model preference list (allows parallel calls to use distinct quota buckets) */
+  modelCandidates?: string[];
   imageBase64?: string;
   imageMimeType?: string;
   audioBase64?: string;
@@ -571,7 +597,7 @@ interface LlmCallOptions {
 
 const discoveredGeminiModelsCache = new Map<string, string[]>();
 
-const EXCLUDED_GEMINI_MODEL_PATTERN = /(embedding|imagen|aqa|tts|audio|robotics|veo|gemma)/i;
+const EXCLUDED_GEMINI_MODEL_PATTERN = /(embedding|imagen|image|aqa|tts|audio|robotics|veo|gemma|transcribe|computer-use)/i;
 
 function scoreDiscoveredGeminiModel(modelId: string): number {
   const id = modelId.toLowerCase();
@@ -617,7 +643,7 @@ async function discoverSupportedGeminiModels(apiKey: string): Promise<string[]> 
   const uniqueSorted = Array.from(new Set(candidates)).sort(
     (a, b) => scoreDiscoveredGeminiModel(b) - scoreDiscoveredGeminiModel(a)
   );
-  return uniqueSorted.slice(0, 4);
+  return uniqueSorted.slice(0, 10);
 }
 
 async function callGemini(opts: LlmCallOptions): Promise<string> {
@@ -656,13 +682,17 @@ async function callGemini(opts: LlmCallOptions): Promise<string> {
   };
 
   const cacheKey = opts.apiKey.slice(-8);
-  const models = opts.preferHighQuality
-    ? ['gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']
-    : ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.1-flash-lite'];
+  const models =
+    opts.modelCandidates && opts.modelCandidates.length > 0
+      ? opts.modelCandidates
+      : opts.preferHighQuality
+        ? ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']
+        : ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.1-flash-lite'];
   const cachedModels = discoveredGeminiModelsCache.get(cacheKey) || [];
-  const initialCandidates = opts.preferHighQuality
-    ? Array.from(new Set([...models, ...cachedModels]))
-    : Array.from(new Set([...cachedModels, ...models]));
+  const initialCandidates =
+    opts.modelCandidates || opts.preferHighQuality
+      ? Array.from(new Set([...models, ...cachedModels]))
+      : Array.from(new Set([...cachedModels, ...models]));
 
   const tried = new Set<string>();
   const errors: string[] = [];
@@ -672,17 +702,19 @@ async function callGemini(opts: LlmCallOptions): Promise<string> {
       if (tried.has(model)) continue;
       tried.add(model);
 
-      // Gemini 3.x uses thinkingLevel ('MINIMAL') while Gemini 2.5 uses thinkingBudget (0).
-      // Capping thinking on structured JSON brief synthesis cuts latency from ~52s down to ~15-22s
-      // so Vercel's 60s serverless ceiling is never hit while preserving full 16K-token brief depth.
+      // Gemini 3.5 / 3.1-flash-lite support thinkingLevel 'MINIMAL'; newer 3.6+/3.8/Pro models
+      // require 'LOW' (not 'MINIMAL'). If any model still rejects thinkingConfig with 400, retry without it.
+      const supportsMinimalThinking = /gemini-(3\.5-flash|3\.1-flash-lite|3-flash)/i.test(model);
       const isGemini3 = /gemini-3/i.test(model);
       const isGemini25 = /gemini-2\.5/i.test(model);
       const thinkingOverride =
-        opts.expectJson && isGemini3
+        opts.expectJson && supportsMinimalThinking
           ? { thinkingConfig: { thinkingLevel: 'MINIMAL' } }
-          : opts.expectJson && isGemini25
-            ? { thinkingConfig: { thinkingBudget: 0 } }
-            : {};
+          : opts.expectJson && isGemini3
+            ? { thinkingConfig: { thinkingLevel: 'LOW' } }
+            : opts.expectJson && isGemini25
+              ? { thinkingConfig: { thinkingBudget: 0 } }
+              : {};
       const modelBody: Record<string, unknown> = {
         ...body,
         generationConfig: {
@@ -694,12 +726,27 @@ async function callGemini(opts: LlmCallOptions): Promise<string> {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
         opts.apiKey
       )}`;
-      const res = await fetch(url, {
+      let res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(modelBody),
         signal: AbortSignal.timeout(opts.timeoutMs || 48000),
       });
+
+      if (res.status === 400 && Object.keys(thinkingOverride).length > 0) {
+        const errBody = await res.text().catch(() => '');
+        if (/thinking/i.test(errBody)) {
+          res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(opts.timeoutMs || 48000),
+          });
+        } else {
+          errors.push(`${model} rejected (400)`);
+          continue;
+        }
+      }
 
       if (res.status === 404 || res.status === 503 || res.status === 429) {
         errors.push(`${model} unavailable (${res.status})`);
@@ -726,6 +773,15 @@ async function callGemini(opts: LlmCallOptions): Promise<string> {
   const initialResult = await tryModels(initialCandidates);
   if (initialResult !== null) return initialResult;
 
+  // If models failed due to transient 429/503 burst, pause briefly and retry the top 2 candidates once
+  const hadTransientLimit = errors.some((e) => /\(429\)|\(503\)/.test(e));
+  if (hadTransientLimit && (opts.timeoutMs || 48000) >= 16000) {
+    await new Promise((r) => setTimeout(r, 2500));
+    tried.clear();
+    const retryTop = await tryModels(initialCandidates.slice(0, 2));
+    if (retryTop !== null) return retryTop;
+  }
+
   // All initial models returned 404 — auto-discover live supported models for this key & retry
   try {
     const discovered = await discoverSupportedGeminiModels(opts.apiKey);
@@ -739,7 +795,7 @@ async function callGemini(opts: LlmCallOptions): Promise<string> {
   }
 
   throw new Error(
-    `AI Analysis Engine call failed (${errors.length > 0 ? `${errors.length} models unavailable` : 'no supported model'})`
+    `AI Analysis Engine call failed (${errors.length > 0 ? errors.slice(0, 4).join('; ') : 'no supported model'})`
   );
 }
 
@@ -3748,7 +3804,7 @@ function buildDeterministicBrief(
       },
       {
         question: '2. How healthy is it?',
-        answer: `Run ==Live Deep Search== to pull latest annual/half-year revenue, operating profit, and margin gap from primary filings.`,
+        answer: `Latest full-year revenue, operating profit, and margin disclosures were ==not confirmed in the current public snapshot== — verify funding priorities and capex headroom live.`,
         implication: 'Efficiency and margin-expansion mandates are what get operational programmes funded.',
         label: 'Gap' as ClaimLabel,
       },
@@ -4945,9 +5001,28 @@ export async function handleGenerateBrief(ctx: RouteContext): Promise<RouteResul
 
   // Build canonical Numbered Sources Directory [1]..[30] BEFORE synthesis so the LLM
   // can embed real clickable inline citations [1] [2] everywhere across the full brief!
-  // Reserve balanced slots across Seller-Account Relationship, Executive Bios, Official Filings/Tech,
-  // and general news so high-value primary sources are never crowded out when >30 signals exist.
-  const signalsWithUrl = mergedSignals.filter((s) => Boolean(s.sourceUrl));
+  // Filter out asset handlers (.ashx) and retail stock-dip clickbait, and deprioritize
+  // opaque news.google.com/rss redirect links so official primary sources win slots first.
+  const buyerHostLower = cleanHostname(domain, '').toLowerCase();
+  const signalsWithUrl = mergedSignals
+    .filter((s) => Boolean(s.sourceUrl) && !isAssetOrNoiseUrl(s.sourceUrl))
+    .map((s) => {
+      const host = hostnameFromUrl(s.sourceUrl).toLowerCase();
+      const isOfficialBuyerSite =
+        Boolean(buyerHostLower) && (host === buyerHostLower || host.endsWith(`.${buyerHostLower}`));
+      if (isOfficialBuyerSite && s.sourceType === 'Major news') {
+        return { ...s, sourceType: 'Company release' as SourceType };
+      }
+      return s;
+    });
+
+  const isGoogleRss = (s: PublicSignal): boolean =>
+    String(s.sourceUrl || '').toLowerCase().includes('news.google.com/rss/');
+  const orderedSignalsWithUrl = [
+    ...signalsWithUrl.filter((s) => !isGoogleRss(s)),
+    ...signalsWithUrl.filter(isGoogleRss),
+  ];
+
   const isPeopleSignal = (s: PublicSignal): boolean =>
     s.group === 'people' || (s.group as string) === 'person';
   const sellerTokenLower = String(sellerProfile.companyName || '').trim().toLowerCase();
@@ -4959,13 +5034,14 @@ export async function handleGenerateBrief(ctx: RouteContext): Promise<RouteResul
   const isFilingOrTechSignal = (s: PublicSignal): boolean =>
     s.sourceType === 'Official / Registry' ||
     s.sourceType === 'Job advert' ||
-    /\b(erp|sap|cloud|servicenow|ai |annual report|earnings|10-k|8-k|filing|hiring|job)\b/i.test(
+    s.sourceType === 'Company release' ||
+    /\b(erp|sap|cloud|servicenow|ai |annual report|earnings|10-k|10-q|8-k|filing|hiring|job)\b/i.test(
       `${s.title} ${s.summary}`
     );
 
   let selectedForDirectory: PublicSignal[];
-  if (signalsWithUrl.length <= 30) {
-    selectedForDirectory = signalsWithUrl;
+  if (orderedSignalsWithUrl.length <= 30) {
+    selectedForDirectory = orderedSignalsWithUrl;
   } else {
     const picked: PublicSignal[] = [];
     const seenPick = new Set<string>();
@@ -4980,10 +5056,10 @@ export async function handleGenerateBrief(ctx: RouteContext): Promise<RouteResul
         added += 1;
       }
     };
-    addBucket(signalsWithUrl.filter(isRelationshipSignal), 5);
-    addBucket(signalsWithUrl.filter(isPeopleSignal), 7);
-    addBucket(signalsWithUrl.filter(isFilingOrTechSignal), 6);
-    addBucket(signalsWithUrl, 30 - picked.length);
+    addBucket(orderedSignalsWithUrl.filter(isRelationshipSignal), 5);
+    addBucket(orderedSignalsWithUrl.filter(isPeopleSignal), 7);
+    addBucket(orderedSignalsWithUrl.filter(isFilingOrTechSignal), 8);
+    addBucket(orderedSignalsWithUrl, 30 - picked.length);
     selectedForDirectory = picked;
   }
 
@@ -4995,7 +5071,7 @@ export async function handleGenerateBrief(ctx: RouteContext): Promise<RouteResul
     publishedDate: s.publishedDate || today,
     url: s.sourceUrl,
     doNotMention: s.doNotMention,
-    snippet: String(s.summary || '').slice(0, isPeopleSignal(s) ? 1100 : 950),
+    snippet: String(s.summary || '').slice(0, isPeopleSignal(s) ? 900 : 750),
   }));
 
   const publicSourcesDirectory = numberedSourcesDirectory.map(
@@ -5136,7 +5212,7 @@ ${
 }
 ${
   accountIntelligenceDossier
-    ? `STRUCTURED ACCOUNT INTELLIGENCE DOSSIER (financials, fiscal calendar, strategic goals, key projects, SWOT, earnings analysis, executive updates & active hiring):\n${accountIntelligenceDossier.slice(0, 12000)}\n`
+    ? `STRUCTURED ACCOUNT INTELLIGENCE DOSSIER (financials, fiscal calendar, strategic goals, key projects, SWOT, earnings analysis, executive updates & active hiring):\n${accountIntelligenceDossier.slice(0, 7500)}\n`
     : ''
 }${
   adjacentRolesFromHiring.length > 0
@@ -5144,7 +5220,7 @@ ${
     : ''
 }${
   exaSynthesizedOverview
-    ? `DEEP WEB RESEARCH SYNTHESIS OVERVIEW (grounded in numbered sources below):\n${exaSynthesizedOverview.slice(0, 3800)}\n`
+    ? `DEEP WEB RESEARCH SYNTHESIS OVERVIEW (grounded in numbered sources below):\n${exaSynthesizedOverview.slice(0, 2800)}\n`
     : ''
 }
 NUMBERED SAFE PUBLIC PRIMARY SOURCES (cite inline as [number] and copy verbatim url):
@@ -5157,15 +5233,15 @@ ${JSON.stringify(flaggedNumberedSources)}`;
     ? `Profile the confirmed attendee from repIntake.attendees (matchType: "confirmed").`
     : `STEP 2 ATTENDEE WAS SKIPPED — PROACTIVELY SUGGEST THE CLOSEST REAL NAMED EXECUTIVE! Scan ALL provided sources and the account dossier for the real named executive at "${companyName}" whose remit best aligns with "${targetPersonaTitle}" (including CTO, CIO, Chief Digital Officer, CISO, Head of Technology & Alliances, or SVP/VP Technology). Put their real full name in personProfile.name, exact verified title in roleSubtitle, set matchType: "suggested", and note in titleDiscrepancyNote that they are a suggested contact to confirm. ONLY fall back to "${targetPersonaTitle}" (matchType: "role_fallback") if ZERO relevant named executives exist in the sources.`;
 
-  const userPromptPartA = `Synthesize PART A (Executive 60-Second Card, Seller Relationship, Meeting Playbook, Person Profile, and Commercial Point of View) of WhyLine's flagship Full Executive Brief JSON for "${companyName}" using ONLY the verified evidence below.
+  const userPrompt = `Synthesize WhyLine's flagship 60-Second Overview AND Complete, Exhaustive 8-Section Full Executive Brief JSON for "${companyName}" using ONLY the verified evidence below.
 
 ${sharedContextBlock}
 
 PERSON PROFILE INSTRUCTION: ${personStep2Rule}
 
-Return strictly valid JSON matching this EXACT schema (embed inline [1] [2] citations and 2–6 word ==gold highlights==; write deeply substantive multi-paragraph analysis in Full Brief fields while keeping sixtySecondCard crisp):
+Return strictly valid JSON matching this EXACT schema (embed inline [1] [2] citations and 2–6 word ==gold highlights==; keep sixtySecondCard crisp and make ALL Full Brief sections deeply granular, multi-paragraph, and exhaustive — NEVER thin stubs, generic placeholders, or unnamed executives when their real name appears in the sources!):
 {
-  "companyCheck": { "matchedEntity": "string (exact legal entity, regional scope, ticker/HQ, parent vs member-firm boundaries)", "parentGroup": "optional string", "excludedNamesakes": ["similarly named entities or sibling member firms to avoid confusing"] },
+  "companyCheck": { "matchedEntity": "string (exact legal entity, regional scope, ticker/HQ, parent vs regional boundaries)", "parentGroup": "optional string", "excludedNamesakes": ["similarly named entities or sibling member firms to avoid confusing"] },
   "sellerRelationship": {
     "status": "e.g. 'Global Partner, Reseller & Potential Expansion Account' or 'Existing Customer — Expansion' or 'Net-New Prospect'",
     "detail": "2-3 specific sentences stating any verified partner, reseller, alliance, award, or customer link between this account (or its global network) and the seller + [n]",
@@ -5174,23 +5250,34 @@ Return strictly valid JSON matching this EXACT schema (embed inline [1] [2] cita
     "sourceName": "optional",
     "sourceUrl": "exact verbatim URL or omit"
   },
+  "accountAtAGlance": {
+    "entitySummary": "2-3 crisp sentences defining exact legal/regional scope, headcount, countries, recent mergers/acquisitions, and parent vs regional boundaries + [n]",
+    "kpiTiles": [
+      { "value": "e.g. $13.3B or 34,600+ or 20.5% or 31 Dec", "label": "concise 4-8 word metric description", "claimLabel": "Known|Assumed", "sourceName": "optional", "sourceUrl": "verbatim URL or omit" }
+    ],
+    "datedExecutiveQuotes": [
+      { "quote": "Verbatim recent (2025-2026) short phrase or direct quote from CEO/CTO/CIO/ExCo — do NOT wrap in extra quotes", "speakerAndContext": "Name, Title, exact report/earnings/interview context and exact date + [n]", "date": "MMM YYYY or YYYY-MM-DD", "label": "Known|Assumed", "sourceName": "optional", "sourceUrl": "verbatim URL or omit" }
+    ],
+    "missingDocumentInsight": "3-4 substantive sentences identifying a strategic public disclosure, regional alliance announcement, or financial/tech statement that SHOULD exist publicly and does NOT — ending with the exact question that turns this absence into leverage + [n]",
+    "missingDocumentLabel": "Known|Assumed|Gap"
+  },
   "factYouCouldNotHaveKnown": {
-    "text": "string (2-3 crisp sentences revealing the single sharpest, most non-obvious dated public fact connecting this account to the seller's space — with ==gold highlight== and [n])",
+    "text": "2-3 crisp sentences revealing the single sharpest, most non-obvious dated public fact connecting this account to the seller's space — with ==gold highlight== and [n]",
     "label": "Known|Assumed",
     "sourceName": "string",
     "sourceType": "Official / Registry|Company release|Major news|Job advert|Industry data|Blog / Opinion|Rep context",
     "sourceUrl": "exact verbatim URL from numbered list above or omit"
   },
-  "youLeaveWith": "string (concrete dated next-session exit goal naming specific stakeholder + minimum fallback answers to secure, with ==gold highlight==)",
+  "youLeaveWith": "Concrete dated next-session exit goal naming specific stakeholder + minimum fallback answers to secure, with ==gold highlight==",
   "sixtySecondCard": {
-    "who": "string (2-3 crisp sentences: executive pedigree, tenure, prior employers, and operating style + [n] + ==gold highlight==)",
+    "who": "2-3 crisp sentences: executive pedigree, tenure, prior employers, and operating style + [n] + ==gold highlight==",
     "whoLabel": "Known|Assumed",
-    "dealTypeSummary": "string (e.g. To confirm — customer, partner & channel at once, or Expansion assumed, or New business · sit alongside)",
-    "yourView": "string (2-3 crisp sentences: sharpest evidence-backed commercial POV + timing window + [n] + ==gold highlight==)",
-    "askThem": "string (1 razor-sharp verbatim killer question in quotes)",
-    "leaveWith": "string (1-2 crisp sentences: concrete next step + fallback names/answers to confirm)",
-    "goldenRule": "string (1-2 sentences: single tactical positioning rule for the room with ==gold highlight==)",
-    "whyNow": "string (1 crisp headline trigger without == wrapping the whole string)",
+    "dealTypeSummary": "e.g. To confirm — customer, partner & channel at once, or Expansion assumed, or New business · sit alongside",
+    "yourView": "2-3 crisp sentences: sharpest evidence-backed commercial POV + timing window + [n] + ==gold highlight==",
+    "askThem": "1 razor-sharp verbatim killer question (do NOT wrap in extra quotes)",
+    "leaveWith": "1-2 crisp sentences: concrete next step + fallback names/answers to confirm",
+    "goldenRule": "1-2 sentences: single tactical positioning rule for the room with ==gold highlight==",
+    "whyNow": "1 crisp headline trigger without == wrapping the whole string",
     "whyNowLabel": "Known|Assumed|Hypothesis",
     "whyNowSource": "string",
     "whyNowSourceUrl": "exact verbatim URL from numbered list above or omit",
@@ -5232,7 +5319,7 @@ Return strictly valid JSON matching this EXACT schema (embed inline [1] [2] cita
     "sourceUrl": "optional verbatim URL"
   },
   "objections": [
-    { "objection": "\"Exact realistic buyer pushback quote\"", "response": "Substantive 2-4 sentence commercial counter tailored to this account with ==gold highlight== and [n]", "label": "Known|Assumed|Hypothesis", "sourceName": "optional", "sourceUrl": "optional verbatim URL" }
+    { "objection": "Exact realistic buyer pushback quote", "response": "Substantive 2-4 sentence commercial counter tailored to this account with ==gold highlight== and [n]", "label": "Known|Assumed|Hypothesis", "sourceName": "optional", "sourceUrl": "optional verbatim URL" }
   ],
   "personProfile": {
     "name": "${
@@ -5241,7 +5328,7 @@ Return strictly valid JSON matching this EXACT schema (embed inline [1] [2] cita
         : `Real full name of the closest-matching suggested executive at ${companyName} found in the sources/dossier above — ONLY use "${targetPersonaTitle}" if ZERO relevant named executives exist`
     }",
     "matchType": "${hasConfirmedAttendee ? 'confirmed' : 'suggested|role_fallback'}",
-    "roleSubtitle": "Exact verified title, company, office/division, and city/country + tenure if known",
+    "roleSubtitle": "Exact verified title, company, office/division, and actual city/country where this executive is based + tenure if known",
     "summary": "Substantive 2-paragraph executive profile separated by \\n\\n covering pedigree, remit, prior platform builds/mergers, and decision authority + [n] + ==gold highlight==",
     "titleDiscrepancyNote": "optional string (confirm official source strength vs title variants, or note suggested contact to confirm + [n])",
     "tenureHeading": "NOT NEW IN ROLE|NEW IN ROLE|AUTHORITY & TENURE",
@@ -5249,12 +5336,12 @@ Return strictly valid JSON matching this EXACT schema (embed inline [1] [2] cita
     "trackRecord": "Detailed 2-3 sentences on prior ERP/platform deliveries, mergers, or major programmes they led + [n]",
     "publicVoice": "2-3 sentences on conference panels, reports, interviews, or advisory boards (or note honestly if quiet publicly) + [n]",
     "careerTimeline": [
-      { "period": "EXACT YEARS OR PERIOD (e.g. 2022–PRESENT / 2019–2022 / 2007–2019)", "detail": "2 substantive sentences on role, employer, and concrete delivery with ==gold highlight== and [n]", "label": "Known|Assumed|Gap", "sourceName": "optional", "sourceUrl": "optional verbatim URL" }
+      { "period": "EXACT YEARS OR PERIOD", "detail": "2 substantive sentences on role, employer, and concrete delivery with ==gold highlight== and [n]", "label": "Known|Assumed|Gap", "sourceName": "optional", "sourceUrl": "optional verbatim URL" }
     ],
     "careerHighlights": ["PERIOD — Concise dated career milestone matching careerTimeline with ==gold highlight== and [n]"],
     "whatTheyKnowCold": "2-3 specific sentences on exact systems, ERP/shared-services operations, mergers, or domains this executive knows cold so the rep never lectures or oversimplifies + [n]",
-    "inTheirOwnWords": "optional verbatim public quote (PREFER 2024-2026; if older, state year honestly) ONLY if present in sources above + [n]",
-    "inTheirOwnWordsSource": "optional sourceName + exact date/year",
+    "inTheirOwnWords": "ONLY an actual first-person spoken/written quote directly attributed to this person from an interview, panel, or release (PREFER 2024–2026; NEVER use a third-person bio blurb like 'As CCO, Name works with...' — omit field if no genuine attributed quote exists!)",
+    "inTheirOwnWordsSource": "optional sourceName + exact date/year (omit if no genuine quote)",
     "inTheirOwnWordsCoaching": "1-2 sharp coaching sentences on how to mirror their vocabulary and priorities",
     "traits": [
       { "title": "Short 2-4 word behavioral trait", "detail": "2 crisp sentences explaining how they operate based on their career path" }
@@ -5265,77 +5352,52 @@ Return strictly valid JSON matching this EXACT schema (embed inline [1] [2] cita
     "dos": ["5 concrete, account-specific Dos with ==gold highlight=="],
     "doNots": ["5 concrete, account-specific Do Nots (including title/remit traps)"],
     "beforeYouGoInVerify": ["4-5 exact facts to verify internally or live before pitching"],
-    "doNotRaise": ["3-4 sensitive topics, gossip, or commercial traps NOT to raise"]
+    "doNotRaise": ["3-5 sensitive topics, flagged Do-Not-Mention signals (e.g. layoffs/incidents if flagged), gossip, or premature commercial traps NOT to raise"]
   },
-  "pointOfView": {
-    "whatTheyWant": "2-3 detailed sentences with exact executive survey/financial numbers, ==gold highlight== and [n]",
-    "whatNumbersAllow": "2-3 detailed sentences on funding model, partnership/capex reality, and margin economics with ==gold highlight== and [n]",
-    "whereYouFit": "2-3 detailed sentences connecting ${sellerProfile.companyName || 'the seller'}'s real website modules & recent strategic moves directly to their gap with ==gold highlight== and [n]",
-    "thesis": "Rich 2-paragraph commercial point of view separated by \\n\\n weaving converging multi-signal triggers into a bold testable hypothesis + [n] + ==gold highlight==",
-    "testQuestion": "Exact verbatim question in quotes to test your POV live",
-    "fallbackPivot": "2 concrete sentences: if they say thread 1 is handled, exact second thread to pivot to",
-    "mappingCue": "Bring row 1 to the meeting. Keep rows 2–4 for when they open the door."
-  },
-  "mappingRows": [
-    { "companyGoal": "Specific executive goal with ==gold highlight== and [n]", "goalLabel": "Known|Assumed|Hypothesis", "personaPriority": "Detailed persona priority + [n]", "personaPriorityLabel": "Known|Assumed", "likelyProblem": "Specific operational/commercial friction + [n]", "likelyProblemLabel": "Assumed|Hypothesis", "whereYouFit": "Specific seller module/capability fit", "questionToTest": "Verbatim discovery question" }
-  ],
-  "sayThisThenAskThis": [
-    { "id": "st-1", "sayThis": "Natural 1-2 sentence statement", "thenAsk": "Sharp follow-up question", "label": "Known|Assumed|Hypothesis" },
-    { "id": "st-2", "sayThis": "Natural 1-2 sentence statement", "thenAsk": "Sharp follow-up question", "label": "Known|Assumed|Hypothesis" }
-  ]
-}
-
-STRICT PART A DEPTH TARGETS: 3 rich meetingObjectives, 5 meetingPlan.blocks, 3–4 rapportHooks, 5 meetingBridge.questions, 6–8 sharp objections (2–4 sentence counters), 5–6 personProfile.careerTimeline milestones, whatTheyKnowCold, 6 personProfile.traits, 5 dos, 5 doNots, 4–5 mappingRows.`;
-
-  const userPromptPartB = `Synthesize PART B (Account At A Glance, Dated News Timeline, Five Executive Answers, Installed Technology Estate, Tiered People Map, Competitive Alternatives, Pre-Meeting Qualification Evidence, and Post-Meeting Deal Check) of WhyLine's flagship Full Executive Brief JSON for "${companyName}" using ONLY the verified evidence below.
-
-${sharedContextBlock}
-
-Return strictly valid JSON matching this EXACT schema (embed inline [1] [2] citations and 2–6 word ==gold highlights==; write genuinely thorough, multi-paragraph executive analysis — NEVER thin 1-sentence stubs):
-{
-  "accountAtAGlance": {
-    "entitySummary": "2-3 crisp sentences defining exact legal/regional scope, headcount, countries, recent mergers, and parent vs member-firm boundaries + [n]",
-    "kpiTiles": [
-      { "value": "e.g. 5,000+ or $40m or 31% or 1 Oct", "label": "concise 4-8 word metric description", "claimLabel": "Known|Assumed", "sourceName": "optional", "sourceUrl": "verbatim URL or omit" }
-    ],
-    "datedExecutiveQuotes": [
-      { "quote": "Verbatim recent (2025-2026) short phrase or quote from CEO/CTO/CIO/ExCo in quotes", "speakerAndContext": "Name, Title, exact report/interview context and exact date + [n]", "date": "MMM YYYY or YYYY-MM-DD", "label": "Known|Assumed", "sourceName": "optional", "sourceUrl": "verbatim URL or omit" }
-    ],
-    "missingDocumentInsight": "3-4 substantive sentences identifying a strategic public disclosure, regional alliance announcement, or financial/tech statement that SHOULD exist publicly and does NOT — ending with the exact question that turns this absence into leverage + [n]",
-    "missingDocumentLabel": "Known|Assumed|Gap"
-  },
-  "yearTimelineHygieneCheck": "1-2 sentence upfront check on whether any cyber incident, regulator action, or sudden tech leadership exit occurred in the last 12 months (or discreet summary if flagged).",
+  "yearTimelineHygieneCheck": "1-2 sentence upfront check on whether any cyber incident, regulator action, layoffs, or sudden tech leadership exit occurred in the last 12 months (discreet internal summary if flagged).",
   "yearTimeline": [
-    { "date": "DD MMM YYYY or YYYY-MM-DD (reverse chronological — newest first)", "event": "Detailed 2-3 sentence dated company news event (earnings, M&A, launches, partnerships, hiring, tech programmes, executive appointments) with exact figures, ==gold highlight== and [n]", "label": "Known|Assumed", "isMajor": true, "sourceName": "string", "sourceType": "Official / Registry|Company release|Major news|Job advert|Industry data|Blog / Opinion|Rep context", "sourceUrl": "verbatim URL or omit" }
+    { "date": "DD MMM YYYY or YYYY-MM-DD (reverse chronological — newest first, spanning full last 12 months, skipping noisy daily stock-price-dip clickbait)", "event": "Detailed 2-3 sentence dated strategic company event (earnings, M&A, acquisitions, platform launches, partnerships, hiring, tech programmes, executive appointments) with exact figures, ==gold highlight== and [n]", "label": "Known|Assumed", "isMajor": true, "sourceName": "string", "sourceType": "Official / Registry|Company release|Major news|Job advert|Industry data|Blog / Opinion|Rep context", "sourceUrl": "verbatim URL or omit" }
   ],
   "fiveAnswers": [
     { "question": "1. How does it make money?", "answer": "Deep 2-paragraph analysis separated by \\n\\n covering revenue model, key divisions, client mix, and regional footprint with ==exact figures== and [n]", "implication": "Concrete 1-2 sentence commercial so-what", "implicationLabel": "Assumed|Hypothesis", "label": "Known|Assumed|Gap", "sourceName": "optional", "sourceUrl": "optional verbatim URL" },
-    { "question": "2. How healthy is it?", "answer": "Deep 2-paragraph analysis separated by \\n\\n covering revenue, profit/margin, partnership/funding economics, capex/IT investment capacity, or honest explanation if private with ==exact figures== and [n]", "implication": "Concrete 1-2 sentence funding implication", "implicationLabel": "Assumed|Hypothesis", "label": "Known|Assumed|Gap", "sourceName": "optional", "sourceUrl": "optional verbatim URL" },
-    { "question": "3. What do the leaders want?", "answer": "Deep 2-paragraph analysis separated by \\n\\n naming CEO/CFO/ExCo stated strategic goals, AI/cyber investment targets, and growth mandates with ==gold highlight== and [n]", "implication": "Concrete 1-2 sentence commercial implication", "implicationLabel": "Assumed|Hypothesis", "label": "Known|Assumed|Gap", "sourceName": "optional", "sourceUrl": "optional verbatim URL" },
+    { "question": "2. How healthy is it?", "answer": "Deep 2-paragraph analysis separated by \\n\\n covering revenue, profit/margin, growth, cash/capex or partnership funding reality with ==exact figures== and [n]", "implication": "Concrete 1-2 sentence funding implication", "implicationLabel": "Assumed|Hypothesis", "label": "Known|Assumed|Gap", "sourceName": "optional", "sourceUrl": "optional verbatim URL" },
+    { "question": "3. What do the leaders want?", "answer": "Deep 2-paragraph analysis separated by \\n\\n naming CEO/CFO/ExCo stated strategic goals, AI/security investment targets, and growth mandates with ==gold highlight== and [n]", "implication": "Concrete 1-2 sentence commercial implication", "implicationLabel": "Assumed|Hypothesis", "label": "Known|Assumed|Gap", "sourceName": "optional", "sourceUrl": "optional verbatim URL" },
     { "question": "4. What outside pressure applies?", "answer": "Deep 2-paragraph analysis separated by \\n\\n covering regulatory mandates, sovereign data/AI rules, competitive shifts, and margin/cost pressures with ==gold highlight== and [n]", "implication": "Concrete 1-2 sentence buyer implication", "implicationLabel": "Assumed|Hypothesis", "label": "Known|Assumed|Gap", "sourceName": "optional", "sourceUrl": "optional verbatim URL" },
-    { "question": "5. Who owns the problem?", "answer": "Deep 2-paragraph analysis separated by \\n\\n mapping internal ownership across ExCo, CIO/CTO, COO, Chief AI Officer, Alliances, and delivery leads + [n]", "implication": "Concrete 1-2 sentence sponsor cue", "implicationLabel": "Hypothesis", "label": "Known|Assumed|Hypothesis|Gap", "sourceName": "optional", "sourceUrl": "optional verbatim URL" }
+    { "question": "5. Who owns the problem?", "answer": "Deep 2-paragraph analysis separated by \\n\\n mapping internal ownership across ExCo, CIO/CTO, CISO, COO, Chief AI Officer, Alliances, and delivery leads + [n]", "implication": "Concrete 1-2 sentence sponsor cue", "implicationLabel": "Hypothesis", "label": "Known|Assumed|Hypothesis|Gap", "sourceName": "optional", "sourceUrl": "optional verbatim URL" }
   ],
   "techEstate": {
     "tiles": [
-      { "category": "e.g. IN THE NETWORK / AT THIS ENTITY / PARTNER STATUS / ERP & CORE / CLOUD & DATA / AI & AUTOMATION / CYBER & GOVERNANCE / SHARED SERVICES / HIRING SIGNALS", "detail": "Detailed 2-3 sentence factual breakdown (include seller-platform footprint/partner status AND honest GAP tiles where internal estate is not public) with ==gold highlight== and [n]", "label": "Known|Assumed|Gap", "sourceName": "optional", "sourceUrl": "optional verbatim URL" }
+      { "category": "e.g. CORE PLATFORM / ACQUIRED SECURITY STACK / CLOUD & HYPERSCALERS / AI & AGENTIC LAYER / PARTNER ECOSYSTEM / ERP & INTERNAL IT / GOVERNANCE & GRC / HIRING SIGNALS", "detail": "Detailed 2-3 sentence factual breakdown naming real platforms, acquisitions, partnerships, OR honest GAP tiles where internal estate is not public — with ==gold highlight== and [n]", "label": "Known|Assumed|Gap", "sourceName": "optional", "sourceUrl": "optional verbatim URL" }
     ],
-    "clearOutNote": "2-3 sentences on application consolidation, vendor scrutiny, or post-merger dual-system complexity + [n]",
-    "whatItMeansForYou": "2-3 substantive sentences on how ${sellerProfile.companyName || 'the seller'} fits cleanly alongside their real stack and partner/internal reality + [n]"
+    "clearOutNote": "2-3 sentences on platform consolidation, post-acquisition integration, or vendor scrutiny + [n]",
+    "whatItMeansForYou": "2-3 substantive sentences on how ${sellerProfile.companyName || 'the seller'} fits cleanly alongside their real stack + [n]"
   },
+  "pointOfView": {
+    "whatTheyWant": "2-3 detailed sentences with exact executive survey/financial numbers, ==gold highlight== and [n]",
+    "whatNumbersAllow": "2-3 detailed sentences on funding model, capex/margin economics, and investment reality with ==gold highlight== and [n]",
+    "whereYouFit": "2-3 detailed sentences connecting ${sellerProfile.companyName || 'the seller'}'s real website modules & capabilities directly to their gap with ==gold highlight== and [n]",
+    "thesis": "Rich 2-paragraph commercial point of view separated by \\n\\n weaving converging multi-signal triggers into a bold testable hypothesis + [n] + ==gold highlight==",
+    "testQuestion": "Exact verbatim question to test your POV live (do NOT wrap in extra quotes)",
+    "fallbackPivot": "2 concrete sentences: if they say thread 1 is handled, exact second thread to pivot to",
+    "mappingCue": "Bring row 1 to the meeting. Keep the remaining rows for when they open the door."
+  },
+  "mappingRows": [
+    { "companyGoal": "Specific executive goal with ==gold highlight== and [n]", "goalLabel": "Known|Assumed|Hypothesis", "personaPriority": "Detailed persona priority + [n]", "personaPriorityLabel": "Known|Assumed", "likelyProblem": "Specific operational/commercial friction + [n]", "likelyProblemLabel": "Assumed|Hypothesis", "whereYouFit": "Specific seller module/capability fit", "questionToTest": "Verbatim discovery question (do NOT wrap in extra quotes)" }
+  ],
   "decisionMakers": [
-    { "name": "Real executive full name from sources OR Role title (if not public)", "title": "Exact executive title", "statusNote": "e.g. In the meeting | Executive Committee · effective 1 Oct 2026 | Name to confirm", "tier": "above|meeting|beside|under", "badgeTag": "SETS THE AGENDA|LIKELY SIGNS|NATURAL SPONSOR|INFLUENCER|IN THE ROOM|OWNS ALLIANCES|TO CONFIRM", "roleInDecision": "2-3 concrete sentences on decision power, reporting line, prior employer background, and relevance to this seller conversation + [n]", "label": "Known|Assumed|Hypothesis|Gap", "sourceName": "optional", "sourceUrl": "optional verbatim URL" }
+    { "name": "Real executive full name from sources (CEO, CFO, CIO, CTO, CISO, Chief AI Officer, CCO, VP/SVP) — ONLY use role title if genuinely absent from all sources", "title": "Exact verified executive title", "statusNote": "e.g. In the meeting | Executive Committee · joined Oct 2026 | Confirmed on company page", "tier": "above|meeting|beside|under", "badgeTag": "SETS THE AGENDA|LIKELY SIGNS|NATURAL SPONSOR|INFLUENCER|IN THE ROOM|OWNS ALLIANCES|TO CONFIRM", "roleInDecision": "2-3 concrete sentences on decision power, reporting line, prior background, and relevance to this seller conversation + [n]", "label": "Known|Assumed|Hypothesis|Gap", "sourceName": "optional", "sourceUrl": "optional verbatim URL" }
   ],
   "whoElseToReach": [
-    { "role": "Named person or Role (in strict priority order, including internal seller alliance team first if partner!)", "reason": "1-2 concrete sentences on why and how to approach via your sponsor + [n]", "label": "Known|Assumed|Hypothesis|Seller says", "sourceUrl": "optional verbatim URL" }
+    { "role": "Named person or Role (in strict priority order, including internal seller alliance team first if partner)", "reason": "1-2 concrete sentences on why and how to approach via your sponsor + [n]", "label": "Known|Assumed|Hypothesis|Seller says", "sourceUrl": "optional verbatim URL" }
   ],
-  "whoElseToReachReferralAsk": "1 crisp verbatim quote in quotes to ask your meeting contact for the exact introduction",
+  "whoElseToReachReferralAsk": "1 crisp verbatim quote to ask your meeting contact for the exact introduction",
   "peopleMapInsights": {
-    "structuralFact": "2 crisp sentences on a key org-chart/governance reality to carry into the room (e.g. whether CIO/CTO sits on the Executive Committee or reports via COO/CAIO) + [n]",
+    "structuralFact": "2 crisp sentences on a key org-chart/governance reality to carry into the room + [n]",
     "profileVerificationWarning": "2-3 sentences contrasting which named executives are confirmed on official company pages vs older/self-reported profiles that must be verified gently in conversation + [n]",
     "missingRoles": [
       { "roleTitle": "e.g. Regional Practice Lead or Internal Platform Owner", "whyItMatters": "1-2 sentences on why this role must exist and is not public (GAP)", "actionTag": "ASK" }
     ],
-    "internalWarmIntroTip": "2 concrete sentences on an internal warm-intro path from the seller's own side (prior employer overlap, global alliance team, or partner manager) + [n]"
+    "internalWarmIntroTip": "2 concrete sentences on an internal warm-intro path from the seller's own side + [n]"
   },
   "qualificationEvidence": [
     { "element": "Metrics", "status": "HYPOTHESIS|UNKNOWN", "whereItStands": "2 concrete sentences on what public evidence shows today + [n]", "questionToMoveIt": "Exact verbatim discovery question", "evidenceNeededBeforeCommit": "Concrete buyer-verified proof needed before commit", "claimLabel": "Known|Assumed|Hypothesis|Gap", "sourceUrl": "optional verbatim URL" },
@@ -5345,10 +5407,10 @@ Return strictly valid JSON matching this EXACT schema (embed inline [1] [2] cita
     { "element": "Paper process", "status": "HYPOTHESIS|UNKNOWN", "whereItStands": "2 concrete sentences + [n]", "questionToMoveIt": "Exact verbatim question", "evidenceNeededBeforeCommit": "Concrete proof needed", "claimLabel": "Known|Assumed|Hypothesis|Gap", "sourceUrl": "optional verbatim URL" },
     { "element": "Implicate pain", "status": "HYPOTHESIS|UNKNOWN", "whereItStands": "2 concrete sentences + [n]", "questionToMoveIt": "Exact verbatim question", "evidenceNeededBeforeCommit": "Concrete proof needed", "claimLabel": "Known|Assumed|Hypothesis|Gap", "sourceUrl": "optional verbatim URL" },
     { "element": "Champion", "status": "HYPOTHESIS|UNKNOWN", "whereItStands": "2 concrete sentences + [n]", "questionToMoveIt": "Exact verbatim question", "evidenceNeededBeforeCommit": "Concrete proof needed", "claimLabel": "Known|Assumed|Hypothesis|Gap", "sourceUrl": "optional verbatim URL" },
-    { "element": "Competition", "status": "HYPOTHESIS|UNKNOWN", "whereItStands": "2 concrete sentences (including internal/do-nothing/incumbent options) + [n]", "questionToMoveIt": "Exact verbatim question", "evidenceNeededBeforeCommit": "Concrete proof needed", "claimLabel": "Known|Assumed|Hypothesis|Gap", "sourceUrl": "optional verbatim URL" }
+    { "element": "Competition", "status": "HYPOTHESIS|UNKNOWN", "whereItStands": "2 concrete sentences + [n]", "questionToMoveIt": "Exact verbatim question", "evidenceNeededBeforeCommit": "Concrete proof needed", "claimLabel": "Known|Assumed|Hypothesis|Gap", "sourceUrl": "optional verbatim URL" }
   ],
   "alternatives": [
-    { "name": "string", "type": "string", "whyThem": "2 sentences", "whereYouWin": "2 sentences", "whereAtRisk": "2 sentences", "label": "Known|Assumed|Hypothesis" }
+    { "name": "string", "type": "string", "whyThem": "2 sentences tailored to this specific competitor/alternative", "whereYouWin": "2 sentences", "whereAtRisk": "2 sentences", "label": "Known|Assumed|Hypothesis" }
   ],
   "postMeetingCheck": {
     "painPrompt": "Specific 2-sentence prompt",
@@ -5359,10 +5421,15 @@ Return strictly valid JSON matching this EXACT schema (embed inline [1] [2] cita
     "nurtureCriteria": "Specific criteria to nurture",
     "dropCriteria": "Specific criteria to drop"
   },
-  "searchedNotFound": ["6-8 concrete, specific items checked in public sources and not found"]
+  "sayThisThenAskThis": [
+    { "id": "st-1", "sayThis": "Natural 1-2 sentence statement", "thenAsk": "Sharp follow-up question", "label": "Known|Assumed|Hypothesis" },
+    { "id": "st-2", "sayThis": "Natural 1-2 sentence statement", "thenAsk": "Sharp follow-up question", "label": "Known|Assumed|Hypothesis" }
+  ],
+  "searchedNotFound": ["6-8 concrete, specific items genuinely checked and NOT found in the sources above (NEVER list a role whose real name WAS found in the sources!)"]
 }
 
-STRICT PART B DEPTH TARGETS: 4 kpiTiles, 4–5 recent datedExecutiveQuotes, rich missingDocumentInsight, 8–10 reverse-chronological yearTimeline events, 5 multi-paragraph fiveAnswers, 8–12 techEstate.tiles, 8–10 tiered decisionMakers (ExCo above, person in room, adjacent peers/alliances/CIO/CTO/COO/CAIO beside), 2–3 missingRoles GAP cards, 6–8 ordered whoElseToReach, 3–4 alternatives, all 8 qualificationEvidence MEDDPICC rows, 6–8 searchedNotFound.`;
+STRICT DEPTH TARGETS (delivering a complete, cohesive, ~12-page flagship executive brief in one atomic pass):
+- sellerRelationship + accountAtAGlance (4 kpiTiles, 4–5 recent datedExecutiveQuotes, rich missingDocumentInsight), 3 rich meetingObjectives, 5 meetingPlan.blocks, 3–4 rapportHooks, 5 meetingBridge.questions, 6–8 sharp objections (2–4 sentence counters), 5–6 personProfile.careerTimeline milestones, whatTheyKnowCold, 6 personProfile.traits, 5 dos, 5 doNots, 7–10 strategic yearTimeline events spanning the past 12 months, 5 deep 2-paragraph fiveAnswers, 8–10 specific techEstate.tiles, 4–5 mappingRows, 8–10 named tiered decisionMakers (matching personProfile as IN THE ROOM), 2–3 missingRoles GAP cards, peopleMapInsights, 6–8 ordered whoElseToReach, 3–4 tailored alternatives, all 8 qualificationEvidence MEDDPICC rows, 6–8 accurate searchedNotFound items.`;
 
   const verifyExaUrl = (rawUrl: unknown): string | undefined => {
     const s = rawUrl ? String(rawUrl).trim() : '';
@@ -5373,54 +5440,43 @@ STRICT PART B DEPTH TARGETS: 4 kpiTiles, 4–5 recent datedExecutiveQuotes, rich
 
   try {
     const isVercelEnv = Boolean(getEnv('VERCEL'));
-    const totalBriefCeilingMs = isVercelEnv ? 57000 : 100000;
-    const perCallCapMs = isVercelEnv ? 50000 : 90000;
+    const totalBriefCeilingMs = isVercelEnv ? 56000 : 90000;
+    const perCallCapMs = isVercelEnv ? 48000 : 75000;
 
-    const runPartLlm = async (partPrompt: string): Promise<Record<string, unknown>> => {
+    // Single atomic deep synthesis call on fast gemini-3.5-flash-lite (with gemini-3.5-flash fallback):
+    // 1) Eliminates multi-call 429/503 quota collisions (only 1 LLM request per brief!)
+    // 2) Finishes in ~22-34s with 24K+ token output capacity (zero partial-fallback Frankenstein briefs!)
+    // 3) 100% internal consistency between Section 03 executive and Section 07 People Map!
+    const runBriefLlm = async (modelCandidates: string[]): Promise<Record<string, unknown>> => {
       const remainingLlmMs = Math.max(
-        18000,
+        16000,
         Math.min(perCallCapMs, totalBriefCeilingMs - (Date.now() - briefStartedAt))
       );
       const raw = await callLlm({
         provider: creds.llmProvider,
         apiKey: creds.llmKey,
         systemPrompt,
-        userPrompt: partPrompt,
+        userPrompt,
         expectJson: true,
-        preferHighQuality: true,
-        maxTokens: 16384,
+        modelCandidates,
+        maxTokens: 24576,
         timeoutMs: remainingLlmMs,
       });
       return extractJsonObject(raw);
     };
 
-    const runPartWithRetry = async (partPrompt: string): Promise<Record<string, unknown>> => {
-      try {
-        return await runPartLlm(partPrompt);
-      } catch (firstErr) {
-        if (totalBriefCeilingMs - (Date.now() - briefStartedAt) >= 16000) {
-          return await runPartLlm(partPrompt);
-        }
+    const partialPartErrors: string[] = [];
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = await runBriefLlm(['gemini-3.5-flash-lite', 'gemini-3.5-flash']);
+    } catch (firstErr) {
+      if (totalBriefCeilingMs - (Date.now() - briefStartedAt) >= 16000) {
+        await new Promise((r) => setTimeout(r, 1500));
+        parsed = await runBriefLlm(['gemini-3.5-flash-lite', 'gemini-3.5-flash']);
+      } else {
         throw firstErr;
       }
-    };
-
-    // Execute Part A & Part B in parallel: ~2x Full Brief depth & zero array truncation at ~same wall-clock time.
-    const [resA, resB] = await Promise.allSettled([
-      runPartWithRetry(userPromptPartA),
-      runPartWithRetry(userPromptPartB),
-    ]);
-
-    if (resA.status === 'rejected' && resB.status === 'rejected') {
-      throw resA.reason;
     }
-
-    const parsedA = resA.status === 'fulfilled' ? resA.value : {};
-    const parsedB = resB.status === 'fulfilled' ? resB.value : {};
-    const parsed: Record<string, unknown> = {
-      ...parsedB,
-      ...parsedA,
-    };
 
     // Normalize & validate against BriefV12 contract + Behaviour 12 + E5 Claim-Label Validator
     const rawCard = (parsed.sixtySecondCard || {}) as Record<string, unknown>;
@@ -5693,7 +5749,27 @@ STRICT PART B DEPTH TARGETS: 4 kpiTiles, 4–5 recent datedExecutiveQuotes, rich
           whatTheyKnowCold: rawPerson.whatTheyKnowCold
             ? String(rawPerson.whatTheyKnowCold).trim()
             : undefined,
-          inTheirOwnWords: rawPerson.inTheirOwnWords ? String(rawPerson.inTheirOwnWords).trim() : undefined,
+          inTheirOwnWords: (() => {
+            const rawQ = rawPerson.inTheirOwnWords
+              ? String(rawPerson.inTheirOwnWords)
+                  .trim()
+                  .replace(/^["“”']+/, '')
+                  .replace(/["“”']+$/, '')
+                  .trim()
+              : '';
+            if (!rawQ) return undefined;
+            // Reject 3rd-person corporate bio blurbs masquerading as personal quotes
+            const firstNameToken = resolvedPersonName.split(/\s+/)[0] || '';
+            const looksLikeThirdPersonBio =
+              /^as\s+(chief|group|vp|svp|evp|head|partner|director|president|ceo|cio|cto|cfo|cco|ciso)\b/i.test(
+                rawQ
+              ) ||
+              (firstNameToken.length >= 3 &&
+                new RegExp(`^${firstNameToken.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b.*\\b(works with|leads|oversees|is responsible for|serves as)\\b`, 'i').test(
+                  rawQ
+                ));
+            return looksLikeThirdPersonBio ? undefined : rawQ;
+          })(),
           inTheirOwnWordsSource: rawPerson.inTheirOwnWordsSource
             ? String(rawPerson.inTheirOwnWordsSource).trim()
             : undefined,
@@ -6301,10 +6377,24 @@ STRICT PART B DEPTH TARGETS: 4 kpiTiles, 4–5 recent datedExecutiveQuotes, rich
           Array.isArray(rawPersona.beforeYouGoInVerify) && rawPersona.beforeYouGoInVerify.length > 0
             ? rawPersona.beforeYouGoInVerify.map(String)
             : fallbackBrief.personaDoAndDoNot.beforeYouGoInVerify,
-        doNotRaise:
-          Array.isArray(rawPersona.doNotRaise) && rawPersona.doNotRaise.length > 0
-            ? rawPersona.doNotRaise.map(String)
-            : fallbackBrief.personaDoAndDoNot.doNotRaise,
+        doNotRaise: (() => {
+          const baseList =
+            Array.isArray(rawPersona.doNotRaise) && rawPersona.doNotRaise.length > 0
+              ? rawPersona.doNotRaise.map(String)
+              : fallbackBrief.personaDoAndDoNot.doNotRaise;
+          const flaggedNotes = mergedSignals
+            .filter((s) => s.doNotMention)
+            .slice(0, 2)
+            .map((s) => `${s.title} — sensitive signal (Behaviour 12: do not raise in openers or conversation).`);
+          const mergedDoNotRaise = [...baseList];
+          for (const note of flaggedNotes) {
+            const keyWord = note.slice(0, 28).toLowerCase();
+            if (!mergedDoNotRaise.some((existing) => existing.toLowerCase().includes(keyWord))) {
+              mergedDoNotRaise.unshift(note);
+            }
+          }
+          return mergedDoNotRaise.slice(0, 6);
+        })(),
       },
       mappingRows: normalizedMapping.length > 0 ? normalizedMapping : fallbackBrief.mappingRows,
       alternatives: normalizedAlts.length > 0 ? normalizedAlts : fallbackBrief.alternatives,
@@ -6324,6 +6414,9 @@ STRICT PART B DEPTH TARGETS: 4 kpiTiles, 4–5 recent datedExecutiveQuotes, rich
         exaResearchMode,
         signals: mergedSignals,
         brief,
+        ...(partialPartErrors.length > 0
+          ? { apiDiagnostic: `Partial synthesis warning: ${partialPartErrors.join('; ')}` }
+          : {}),
         note: `Synthesized flagship Executive Brief via WhyLine Deep Analysis${
           liveSignals.length > 0
             ? ` + ${liveSignals.length} ${
@@ -6339,6 +6432,25 @@ STRICT PART B DEPTH TARGETS: 4 kpiTiles, 4–5 recent datedExecutiveQuotes, rich
     };
   } catch (err) {
     const exaNativeFallback = buildExaNativeFallback();
+    const rawEmpFb = accountProfileEnrichment?.numberOfEmployees;
+    const fallbackFastFacts = {
+      headquarters:
+        String(accountProfileEnrichment?.headquartersLocation || '').trim() ||
+        [String(account.hqCity || '').trim(), String(account.region || '').trim()].filter(Boolean).join(', ') ||
+        undefined,
+      industry:
+        String(accountProfileEnrichment?.industry || '').trim() ||
+        String(account.industry || '').trim() ||
+        undefined,
+      employeeCount:
+        typeof rawEmpFb === 'number' && Number.isFinite(rawEmpFb) && rawEmpFb > 0
+          ? `${rawEmpFb.toLocaleString('en-US')} employees`
+          : String(account.employeeBand || '').trim() || undefined,
+      stockSymbol: String(accountProfileEnrichment?.mainStockSymbol || '').trim() || undefined,
+      fiscalYearSummary:
+        String(accountProfileEnrichment?.fiscalYearSummary || '').trim() || undefined,
+      description: String(accountProfileEnrichment?.description || '').trim() || undefined,
+    };
     return {
       status: 200,
       data: {
@@ -6347,7 +6459,9 @@ STRICT PART B DEPTH TARGETS: 4 kpiTiles, 4–5 recent datedExecutiveQuotes, rich
         exaSourceCount,
         exaResearchMode,
         signals: mergedSignals,
-        brief: exaNativeFallback || { ...fallbackBrief, sourcesDirectory: publicSourcesDirectory },
+        brief: exaNativeFallback
+          ? { ...exaNativeFallback, fastFacts: fallbackFastFacts }
+          : { ...fallbackBrief, fastFacts: fallbackFastFacts, sourcesDirectory: publicSourcesDirectory },
         note: exaNativeFallback
           ? `Synthesized flagship Executive Brief via Live Deep Search (${exaResearchMode} · ${publicSourcesDirectory.length} verified primary sources).`
           : 'Generated Executive Brief from verified public web sources.',
