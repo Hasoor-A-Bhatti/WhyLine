@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -217,10 +217,18 @@ function formatRelativeAge(ageDays: number | null): string {
 }
 
 function resolveSignalGroup(signal: SignalItem): SignalGroupId {
-  if (signal.group) return signal.group;
+  const raw = String(signal.group || '').toLowerCase().trim();
+  if (raw && raw in SIGNAL_CATEGORY_LABELS) {
+    return raw as SignalGroupId;
+  }
   const cat = getCatalogueItem(signal.catalogueId);
-  if (cat?.group) return cat.group;
-  if (signal.origin === 'seller_note') return 'seller';
+  if (cat?.group && cat.group in SIGNAL_CATEGORY_LABELS) return cat.group;
+  if (raw === 'person' || raw === 'leadership' || raw === 'exec') return 'people';
+  if (raw === 'buying' || raw === 'tender' || raw === 'procurement') return 'tenders';
+  if (raw === 'financial' || raw === 'earnings' || raw === 'revenue') return 'money';
+  if (raw === 'regulatory' || raw === 'compliance' || raw === 'risk') return 'rules';
+  if (raw === 'tech' || raw === 'hiring' || raw === 'partner') return 'tech';
+  if (signal.origin === 'seller_note' || raw === 'seller') return 'seller';
   return 'strategy';
 }
 
@@ -253,6 +261,7 @@ export function AeAccountsStep({
   const [recencyWindow, setRecencyWindow] = useState<RecencyWindow>('all');
   const [sortMode, setSortMode] = useState<AccountSortMode>('signal_score');
   const [feedCategoryFilter, setFeedCategoryFilter] = useState<SignalCategoryFilter>('all');
+  const [feedVisibleCount, setFeedVisibleCount] = useState<number>(25);
   const [drawerSignalRef, setDrawerSignalRef] = useState<{ accountId: string; signalId: string } | null>(null);
   const activeTab = controlledTab ?? localTab;
   const setActiveTab = (tab: AePortfolioTab) => {
@@ -624,6 +633,15 @@ export function AeAccountsStep({
     return new Set(visibleFeedSignals.map((item) => item.acc.id)).size;
   }, [visibleFeedSignals]);
 
+  useEffect(() => {
+    setFeedVisibleCount(25);
+  }, [viewMode, selectedRegionFilter, recencyWindow, feedCategoryFilter, searchQuery]);
+
+  const renderedFeedSignals = useMemo(
+    () => visibleFeedSignals.slice(0, feedVisibleCount),
+    [visibleFeedSignals, feedVisibleCount]
+  );
+
   const visibleRollup = useMemo(() => {
     let pipelineUsd = 0;
     let actNowCount = 0;
@@ -969,26 +987,26 @@ export function AeAccountsStep({
       ============================================================ */}
       <section className="gong-subbar overflow-hidden rounded-2xl border border-[#C9A45C]/25">
         {/* Top Row: View Mode Switcher + Context Tabs + Primary Research CTA */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E6DEC9]/75 px-4 py-3 sm:px-6">
+        <div className="flex min-h-[58px] flex-wrap items-center justify-between gap-3 border-b border-[#DFD5C3]/85 px-4 py-3 sm:px-6">
           <div className="flex flex-wrap items-center gap-3 sm:gap-5">
             {/* 2-Way Segmented View Toggle: Accounts | Signals Feed */}
             <div
               role="group"
               aria-label="Dashboard view mode"
-              className="inline-flex items-center rounded-xl border border-[#DFD5C3] bg-[#F4EEE2]/90 p-1 shadow-[inset_0_1px_2px_rgba(17,17,20,0.04)]"
+              className="inline-flex shrink-0 items-center rounded-xl border border-[#DFD5C3] bg-[#F4EEE2]/95 p-1 shadow-[inset_0_1px_2px_rgba(17,17,20,0.04)]"
             >
               <button
                 type="button"
                 aria-pressed={viewMode === 'accounts'}
                 onClick={() => setViewMode('accounts')}
-                className={`compact-pill inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                className={`compact-pill inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   viewMode === 'accounts'
                     ? 'bg-[#111114] text-[#FAF8F4] shadow-[0_4px_12px_-4px_rgba(17,17,20,0.4)]'
                     : 'text-[#5C5750] hover:text-[#111114]'
                 }`}
               >
                 <Building2
-                  className={`h-3.5 w-3.5 ${
+                  className={`h-3.5 w-3.5 shrink-0 ${
                     viewMode === 'accounts' ? 'text-[#E6CA8A]' : 'text-[#787168]'
                   }`}
                 />
@@ -1008,24 +1026,18 @@ export function AeAccountsStep({
                 type="button"
                 aria-pressed={viewMode === 'signals_feed'}
                 onClick={() => setViewMode('signals_feed')}
-                className={`compact-pill inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                className={`compact-pill inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   viewMode === 'signals_feed'
                     ? 'bg-[#111114] text-[#FAF8F4] shadow-[0_4px_12px_-4px_rgba(17,17,20,0.4)]'
                     : 'text-[#5C5750] hover:text-[#111114]'
                 }`}
               >
-                <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
-                  <span
-                    className={`absolute inline-flex h-full w-full rounded-full opacity-60 ${
-                      viewMode === 'signals_feed' ? 'bg-[#3DD29D]' : 'bg-[#14533C]'
-                    }`}
-                  />
-                  <span
-                    className={`relative inline-flex h-2 w-2 rounded-full ${
-                      viewMode === 'signals_feed' ? 'bg-[#3DD29D]' : 'bg-[#14533C]'
-                    }`}
-                  />
-                </span>
+                <span
+                  aria-hidden="true"
+                  className={`h-2 w-2 shrink-0 rounded-full ${
+                    viewMode === 'signals_feed' ? 'bg-[#3DD29D]' : 'bg-[#14533C]'
+                  }`}
+                />
                 <span>Signals Feed</span>
                 <span
                   className={`inline-flex min-w-[20px] items-center justify-center rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
@@ -1292,7 +1304,7 @@ export function AeAccountsStep({
         ============================================================ */
         <section className="gong-glass-sheet overflow-hidden rounded-2xl">
           {/* Desktop Airy 3-Column Header */}
-          <div className="desktop-only-view hidden md:grid grid-cols-[minmax(0,1.15fr)_minmax(0,1.55fr)_296px] items-stretch border-b border-[#E5DCC9]/90 divide-x divide-[#EAE1D0]/75">
+          <div className="desktop-only-view hidden md:grid grid-cols-[minmax(0,1.15fr)_minmax(0,1.55fr)_296px] items-stretch border-b border-[#D5C9B4] divide-x divide-[#DFD5C2]">
             <div className="flex items-center justify-between bg-white/30 px-6 py-3">
               <span className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[#5C5750]">
                 Account
@@ -1339,7 +1351,7 @@ export function AeAccountsStep({
               </button>
             </div>
           ) : (
-            <div className="divide-y divide-[#EAE2D2]/80">
+            <div className="divide-y divide-[#D5C9B4]">
               {visibleAccounts.map(
                 ({
                   acc,
@@ -1376,16 +1388,16 @@ export function AeAccountsStep({
                       } ${isParked ? 'opacity-75 hover:opacity-100' : ''}`}
                     >
                       {/* Desktop 3-Column Airy Frosted Row */}
-                      <div className="desktop-only-view grid grid-cols-[minmax(0,1.15fr)_minmax(0,1.55fr)_296px] items-stretch divide-x divide-[#ECE4D4]/70">
+                      <div className="desktop-only-view grid grid-cols-[minmax(0,1.15fr)_minmax(0,1.55fr)_296px] items-stretch divide-x divide-[#E2D8C6]">
                         {/* Col 1: Bold Account Identity */}
-                        <div className="flex min-w-0 items-center gap-3.5 px-6 py-5">
+                        <div className="flex min-w-0 overflow-hidden items-center gap-3.5 px-6 py-5">
                           <AccountLogo
                             name={acc.name}
                             domain={acc.domain}
                             size="md"
                             muted={isParked}
                           />
-                          <div className="min-w-0 flex-1">
+                          <div className="min-w-0 flex-1 overflow-hidden">
                             <h3 className="font-display truncate text-[16.5px] font-semibold leading-snug tracking-[-0.015em] text-[#111114] group-hover:text-[#8F6B29] transition-colors">
                               {acc.name}
                             </h3>
@@ -1393,16 +1405,19 @@ export function AeAccountsStep({
                               {acc.hqCity}, {acc.region} · {acc.industry}
                             </p>
                             {parsedMeeting && (
-                              <p className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-medium text-[#7D5E22]">
+                              <p
+                                title={parsedMeeting.dateTimeLine}
+                                className="mt-1.5 flex w-full min-w-0 max-w-full items-center gap-1.5 text-[11px] font-medium text-[#7D5E22]"
+                              >
                                 <Calendar className="h-3 w-3 shrink-0 text-[#9A742B]" />
-                                <span className="truncate">{parsedMeeting.dateTimeLine}</span>
+                                <span className="min-w-0 flex-1 truncate">{parsedMeeting.dateTimeLine}</span>
                               </p>
                             )}
                           </div>
                         </div>
 
                         {/* Col 2: Timing Posture + Signal Score + 30d Badge + Clickable Headline + Category Chips */}
-                        <div className="flex min-w-0 flex-col justify-center gap-2 px-6 py-4.5">
+                        <div className="flex min-w-0 overflow-hidden flex-col justify-center gap-2 px-6 py-4.5">
                           <div className="flex flex-wrap items-center gap-2">
                             <TimingBadge
                               verdict={acc.timingVerdict}
@@ -1447,16 +1462,16 @@ export function AeAccountsStep({
                                 e.stopPropagation();
                                 openSignalDrawer(acc.id, primarySignal.id);
                               }}
-                              title="Click to inspect full signal detail"
-                              className="group/sig flex w-full items-center gap-1.5 text-left cursor-pointer"
+                              title={headlineText}
+                              className="group/sig flex w-full min-w-0 max-w-full items-center gap-1.5 overflow-hidden text-left cursor-pointer"
                             >
-                              <span className="line-clamp-1 text-[13.5px] font-semibold leading-snug text-[#18171B] transition-colors group-hover/sig:text-[#8F6B29] group-hover/sig:underline underline-offset-2">
+                              <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold leading-snug text-[#18171B] transition-colors group-hover/sig:text-[#8F6B29] group-hover/sig:underline underline-offset-2">
                                 {headlineText}
                               </span>
                               <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#A89E90] opacity-70 transition group-hover/sig:translate-x-0.5 group-hover/sig:text-[#8F6B29] group-hover/sig:opacity-100" />
                             </button>
                           ) : (
-                            <p className="line-clamp-1 text-[13px] font-medium text-[#5C5750]">
+                            <p className="min-w-0 truncate text-[13px] font-medium text-[#5C5750]">
                               {headlineText}
                             </p>
                           )}
@@ -1731,8 +1746,8 @@ export function AeAccountsStep({
               </button>
             </div>
           ) : (
-            <div className="space-y-3">
-              {visibleFeedSignals.map(({ acc, signal, signalScore, ageDays }) => {
+            <div className="space-y-3.5">
+              {renderedFeedSignals.map(({ acc, signal, signalScore, ageDays }, idx) => {
                 const isApproach = isApproachNowVerdict(acc.timingVerdict);
                 const isRecent30 = ageDays !== null && ageDays <= 30;
                 const cleanTitle = stripHighlightMarkup(signal.title);
@@ -1740,9 +1755,9 @@ export function AeAccountsStep({
 
                 return (
                   <article
-                    key={`${acc.id}-${signal.id}`}
+                    key={`${acc.id}-${signal.id}-${idx}`}
                     onClick={() => openSignalDrawer(acc.id, signal.id)}
-                    className="glass-card group cursor-pointer rounded-2xl p-5 sm:p-6"
+                    className="signal-feed-card group cursor-pointer rounded-2xl p-5 sm:p-6"
                   >
                     {/* Feed Card Header: Account Identity + Date Badge */}
                     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1878,6 +1893,28 @@ export function AeAccountsStep({
                   </article>
                 );
               })}
+
+              {visibleFeedSignals.length > feedVisibleCount && (
+                <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2 pb-4">
+                  <button
+                    type="button"
+                    onClick={() => setFeedVisibleCount((c) => c + 25)}
+                    className="btn-parchment compact-pill inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold text-[#111114] cursor-pointer"
+                  >
+                    <span>
+                      Load 25 more signals (showing {renderedFeedSignals.length} of{' '}
+                      {visibleFeedSignals.length})
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFeedVisibleCount(visibleFeedSignals.length)}
+                    className="compact-pill rounded-xl border border-[#DFD5C3] bg-white/80 px-3.5 py-2 text-xs font-medium text-[#5C5750] hover:border-[#C9A45C] hover:text-[#111114] cursor-pointer"
+                  >
+                    Show all {visibleFeedSignals.length}
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </section>
