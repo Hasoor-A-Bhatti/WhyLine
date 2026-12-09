@@ -346,8 +346,14 @@ export function AeBriefStep({
       ? /^the\s+/i.test(personDisplayName)
         ? personDisplayName
         : `the ${personDisplayName}`
-      : (brief.personProfile?.name || account.repIntake?.attendees || '').trim().split(/\s+/)[0] ||
-        account.meetingPersona;
+      : (() => {
+          const rawName = (brief.personProfile?.name || account.repIntake?.attendees || '').trim();
+          const cleaned = rawName.replace(/^(?:Dr|Eng|Mr|Ms|Mrs|Prof|Sheikh)\.?\s+/i, '').trim();
+          const firstToken = cleaned.split(/\s+/)[0] || '';
+          const honorific = rawName.match(/^(Dr\.?|Eng\.?|Prof\.?|Sheikh)\s+/i)?.[1];
+          if (honorific && firstToken) return `${honorific.replace(/\.$/, '')}. ${firstToken}`;
+          return firstToken || account.meetingPersona;
+        })();
 
   const personRoleSubtitle =
     brief.personProfile?.roleSubtitle ||

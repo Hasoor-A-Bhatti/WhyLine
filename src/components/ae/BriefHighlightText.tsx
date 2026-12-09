@@ -6,7 +6,10 @@ export function stripHighlightMarkup(text?: string | null): string {
   return text
     .replace(/==([^=]+)==/g, '$1')
     .replace(/\*\*([^*]+)\*\*/g, '$1')
-    .replace(/\s*\[(?:ProductSpec|Wins|Profile|Services|SellerProfile|RepContext)\]/gi, '')
+    .replace(
+      /\s*\[(?:Product\s*Spec|Wins|Profile|Services|Seller\s*Profile|Rep\s*Context|Hypothesis|Assumed|Known|Gap|Unknown)\]/gi,
+      ''
+    )
     .replace(/\s*\[\d{1,2}\]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -32,7 +35,10 @@ function normalizeNestedMarkup(raw: string): string {
   return raw
     .replace(/\*\*==([^=]+)==\*\*/g, '==$1==')
     .replace(/==\*\*([^*]+)\*\*==/g, '==$1==')
-    .replace(/\s*\[(?:ProductSpec|Wins|Profile|Services|SellerProfile|RepContext)\]/gi, '');
+    .replace(
+      /\s*\[(?:Product\s*Spec|Wins|Profile|Services|Seller\s*Profile|Rep\s*Context|Hypothesis|Assumed|Known|Gap|Unknown)\]/gi,
+      ''
+    );
 }
 
 function renderInlineCitations(

@@ -1913,9 +1913,9 @@ export async function handleResearchAccount(ctx: RouteContext): Promise<RouteRes
           }),
     ]);
 
-    // Merge Exa public sources + SalesMotion structured buying signals (deduplicated by URL/title).
-    // For regional subsidiaries (e.g. KPMG KSA / kpmg.com/sa), prioritize Exa's regional-anchored sources
-    // and filter out obviously unrelated foreign-country SalesMotion stories (US/Scotland/Malaysia/etc.).
+    // ALWAYS prioritize verified Exa primary web sources (2025-2026 filings, leadership pages, news)
+    // ahead of SalesMotion AI-synthesized insight summaries so stale/synthetic sm-ins-* bullets never
+    // crowd out fresh primary sources. For regional subsidiaries, also filter foreign-office noise.
     const researchRegionalCtx = buildRegionalSearchContext(
       companyName,
       domain,
@@ -1924,9 +1924,7 @@ export async function handleResearchAccount(ctx: RouteContext): Promise<RouteRes
     const filteredSmSignals = researchRegionalCtx.isRegionalSubsidiary
       ? smDossier.signals.filter((s) => !isForeignSubsidiaryNoise(s, researchRegionalCtx))
       : smDossier.signals;
-    const orderedSourcesToMerge = researchRegionalCtx.isRegionalSubsidiary
-      ? [...exaRes.signals, ...filteredSmSignals]
-      : [...filteredSmSignals, ...exaRes.signals];
+    const orderedSourcesToMerge = [...exaRes.signals, ...filteredSmSignals];
     const combinedSeen = new Set<string>();
     const combinedSignals: PublicSignal[] = [];
     for (const s of orderedSourcesToMerge) {
@@ -5643,12 +5641,12 @@ STRICT DEPTH TARGETS (delivering a complete, cohesive, ~12-page flagship executi
       return extractJsonObject(raw);
     };
 
-    const briefModelCandidates = [
-      'gemini-3.1-flash-lite-preview',
-      'gemini-3-flash-preview',
-      'gemini-3.5-flash-lite',
-      'gemini-3.5-flash',
-    ];
+    // Full-depth synthesis uses gemini-3-flash-preview first (with full 46s budget, no premature 34s cutoff!)
+    // so all 8 MEDDPICC rows, full buying committee, and multi-paragraph sections stay exhaustive.
+    // On compactContext retry, lead with ultra-fast gemini-3.1-flash-lite-preview so synthesis never fails.
+    const briefModelCandidates = compactContext
+      ? ['gemini-3.1-flash-lite-preview', 'gemini-3-flash-preview', 'gemini-3.5-flash-lite', 'gemini-3.5-flash']
+      : ['gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview', 'gemini-3.5-flash-lite', 'gemini-3.5-flash'];
     const partialPartErrors: string[] = [];
     let parsed: Record<string, unknown>;
     try {

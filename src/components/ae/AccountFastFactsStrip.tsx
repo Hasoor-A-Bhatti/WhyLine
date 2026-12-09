@@ -75,10 +75,17 @@ export function AccountFastFactsStrip({
     (US_CONFLICT_HQ_RE.test(fastFacts?.headquarters || '') ||
       US_CONFLICT_DESC_RE.test(fastFacts?.description || ''));
 
-  const headquarters =
+  const rawHqCandidate =
     (!fastFactsIsUsConflict && fastFacts?.headquarters) ||
     [safeCity, account.region].filter(Boolean).join(', ') ||
     'Global';
+  const headquarters = (() => {
+    const parts = rawHqCandidate.split(',').map((p) => p.trim()).filter(Boolean);
+    if (parts.length >= 2 && parts[0].toLowerCase() === parts[1].toLowerCase()) {
+      return [parts[0], account.region].filter(Boolean).join(', ');
+    }
+    return rawHqCandidate;
+  })();
   const industry = fastFacts?.industry || account.industry || 'Enterprise';
   const regionalEmployeeFromKpi = account.brief.accountAtAGlance?.kpiTiles?.find((t) =>
     /\b(employees|headcount|staff|people|professionals|partners)\b/i.test(`${t.label} ${t.value}`)
