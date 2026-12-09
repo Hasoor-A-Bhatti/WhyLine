@@ -173,9 +173,9 @@ export function buildBriefFromPublicSignals(
 
   const baseDoNots = [
     ...(repAvoid ? [`Rep intake guardrail: Avoid raising "${repAvoid}" in this meeting.`] : []),
-    'Never mention flagged incidents, regulatory fines, or workforce reductions (Behaviour 12).',
-    'Do not open with a 25-slide vendor overview or generic global case studies outside MEIA.',
-    'Never cite LinkedIn/contact-enrichment profile details as account evidence (Behaviour 13).',
+    'Never mention flagged incidents, regulatory fines, or workforce reductions in opening remarks.',
+    'Do not open with a 25-slide vendor overview or generic global case studies outside the buyer region.',
+    'Never cite LinkedIn or contact-enrichment profile details as account evidence.',
   ];
 
   const section1Claims: BriefClaim[] = [
@@ -359,7 +359,7 @@ export function buildBriefFromPublicSignals(
         id: 'sec-7',
         number: 7,
         title: 'Public Stakeholder Landscape (Primary Sources Only)',
-        summary: 'Executive leadership referenced strictly in press releases and annual reports (Behaviour 13 compliant).',
+        summary: 'Executive leadership referenced strictly in press releases and annual reports.',
         claims: [
           validateClaimE5({
             id: 'c7-1',

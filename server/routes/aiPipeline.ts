@@ -688,8 +688,8 @@ async function callGemini(opts: LlmCallOptions): Promise<string> {
     opts.modelCandidates && opts.modelCandidates.length > 0
       ? opts.modelCandidates
       : opts.preferHighQuality
-        ? ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']
-        : ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.1-flash-lite'];
+        ? ['gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview', 'gemini-3.5-flash', 'gemini-3.5-flash-lite']
+        : ['gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview', 'gemini-3.5-flash-lite', 'gemini-3.5-flash'];
   const cachedModels = discoveredGeminiModelsCache.get(cacheKey) || [];
   const initialCandidates =
     opts.modelCandidates || opts.preferHighQuality
@@ -808,9 +808,9 @@ async function callGemini(opts: LlmCallOptions): Promise<string> {
     if (retryTop !== null) return retryTop;
   }
 
-  // Only auto-discover if models returned 404 AND enough budget remains
+  // Auto-discover supported models if all initial candidates returned 404/429/503 AND enough budget remains
   const had404 = errors.some((e) => /\(404\)/.test(e));
-  if (had404 && deadlineAt - Date.now() >= 12000) {
+  if ((had404 || hadTransientLimit) && deadlineAt - Date.now() >= 12000) {
     try {
       const discovered = await discoverSupportedGeminiModels(opts.apiKey);
       if (discovered.length > 0) {
@@ -5641,14 +5641,20 @@ STRICT DEPTH TARGETS (delivering a complete, cohesive, ~12-page flagship executi
       return extractJsonObject(raw);
     };
 
+    const briefModelCandidates = [
+      'gemini-3-flash-preview',
+      'gemini-3.1-flash-lite-preview',
+      'gemini-3.5-flash-lite',
+      'gemini-3.5-flash',
+    ];
     const partialPartErrors: string[] = [];
     let parsed: Record<string, unknown>;
     try {
-      parsed = await runBriefLlm(['gemini-3.5-flash-lite', 'gemini-3.5-flash']);
+      parsed = await runBriefLlm(briefModelCandidates);
     } catch (firstErr) {
       if (totalBriefCeilingMs - (Date.now() - briefStartedAt) >= 18000) {
         await new Promise((r) => setTimeout(r, 1200));
-        parsed = await runBriefLlm(['gemini-3.5-flash-lite', 'gemini-3.5-flash']);
+        parsed = await runBriefLlm(briefModelCandidates);
       } else {
         throw firstErr;
       }
