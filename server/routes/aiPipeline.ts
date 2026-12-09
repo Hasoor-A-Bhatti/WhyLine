@@ -514,6 +514,8 @@ function isAssetOrNoiseUrl(url?: string | null): boolean {
   if (/\.(ashx|css|js|png|jpe?g|gif|svg|ico|woff2?|ttf|xml)(\?|$)/i.test(s)) return true;
   if (s.includes('globalbranding')) return true;
   const host = hostnameFromUrl(s).toLowerCase();
+  // Block suspicious/scraper/credential-harvesting TLDs (e.g. steven-insight.icu)
+  if (/\.(icu|xyz|top|click|loan|gq|tk|ml|cf|buzz|monster|rest|cam|cfd|sbs)$/i.test(host)) return true;
   return LOW_SIGNAL_NOISE_DOMAINS.some((d) => host === d || host.endsWith(`.${d}`));
 }
 
@@ -1142,6 +1144,7 @@ function mapRawExaResultsToSignals(
     if (seen.has(key)) continue;
     const host = hostnameFromUrl(r.url);
     if (EXCLUDED_PUBLIC_DOMAINS.some((ex) => host === ex || host.endsWith(`.${ex}`))) continue;
+    if (isAssetOrNoiseUrl(r.url)) continue;
 
     seen.add(key);
     const highlightText = Array.isArray(r.highlights)
@@ -3090,6 +3093,7 @@ async function discoverCompaniesViaExaDeep(
       if (usedKeys.has(k)) continue;
       const host = hostnameFromUrl(u);
       if (EXCLUDED_PUBLIC_DOMAINS.some((ex) => host === ex || host.endsWith(`.${ex}`))) continue;
+      if (isAssetOrNoiseUrl(u)) continue;
       usedKeys.add(k);
       const existing = exaResults.find((r) => normalizeUrlKey(r.url) === k);
       matchedExa.push(
@@ -5353,7 +5357,10 @@ EDITORIAL STANDARD & ANALYTICAL BAR (MATCH & EXCEED TOP-TIER ANALYST BRIEFS):
    - NEVER claim an executive sits on the Board of Directors unless a source explicitly states "Board of Directors" or "Board Member".
    - NEVER confuse a client-facing partner/alliance page (e.g. Oracle/Microsoft/SAP/ServiceNow alliance award) with the company's own internal IT stack — label client alliances accurately as "CLIENT ALLIANCE / PRACTICE" unless a source explicitly states internal deployment.
    - EVERY real named executive appearing in ANY numbered source (including /contacts/, /leadership, /governance/, or press releases) MUST be extracted into decisionMakers or whoElseToReach — NEVER list a role in searchedNotFound if ANY provided source already names the person holding it!
-   - Respect real source dates: if a source says "Undated", do NOT claim it was published today.
+   - Respect real source dates: if a source says "Undated", do NOT claim it was published today. ALWAYS prioritize the most recent reporting period available in the sources (e.g. 9M/Q3 2026 & FY2025 ahead of H1 2026 or 2023/2024).
+   - CURRENCY FIDELITY (CRITICAL): NEVER relabel SAR, AED, QAR, GBP, or EUR figures as USD ($)! Preserve the EXACT currency printed in the source (e.g. "SAR 32.64B" or "SAR 2B", NEVER "$32.64B" or "$2B"). If adding USD context, divide accurately (SAR ÷ 3.75, AED ÷ 3.67).
+   - INDUSTRY-ACCURATE REGULATORS: Map regulators strictly to the buyer's ACTUAL industry (Banking/Fintech -> SAMA/CBUAE; Telecom/Cloud -> CST & NCA ECC/CCC; Energy/Industrial -> NCA OTCC) — NEVER apply SAMA/CBUAE banking rules to a telecom or non-bank unless explicitly citing a banking subsidiary!
+   - DEPARTED EXECUTIVES & SUBSIDIARIES: If a source reports an executive left or resigned in the last 12 months, note it in yearTimelineHygieneCheck and NEVER place the departed executive in the active decisionMakers buying committee. In companyCheck.excludedNamesakes, list ONLY unrelated namesake firms — NEVER list the account's own subsidiaries or divisions!
    - VOICE & FORMATTING: Plain-English, boardroom-grade prose. Zero AI clichés ("leverage", "synergy", "cutting-edge", "unlock", "transformative"). Separate distinct paragraphs with "\\n\\n". Append exact inline numbered citations [1] [2] (within [1]..[${numberedSourcesDirectory.length}]) after factual claims. Wrap the 1–3 sharpest numbers, dates, margins, deadlines, platform names, or decisive **2–6 word** phrases in ==gold highlights== (never highlight whole sentences or nest ** inside ==).
 7. WEIGHTED MULTI-SIGNAL SYNTHESIS: Never treat a single generic signal ("mentioned AI") as sufficient. Combine converging triggers — leadership hires, earnings/margin pressures, fiscal windows, active tenders, digital/AI deployments, vendor partnerships, and strategic hiring — into a defensible "Why Now" thesis.
 8. STRICT HONESTY & E5 VALIDATION:
@@ -6581,11 +6588,20 @@ PART B DEPTH TARGETS: 5 deep 2-paragraph fiveAnswers, 7-9 specific techEstate.ti
         typeof rawEmpNum === 'number' && Number.isFinite(rawEmpNum) && rawEmpNum > 0
           ? `${rawEmpNum.toLocaleString('en-US')} employees`
           : String(account.employeeBand || '').trim() || undefined;
+      const rawHqText =
+        (!enrichedIsForeignUs && rawEnrichedHq) ||
+        [String(account.hqCity || '').trim(), String(account.region || '').trim()].filter(Boolean).join(', ') ||
+        undefined;
+      const dedupedHq = (() => {
+        if (!rawHqText) return undefined;
+        const parts = rawHqText.split(',').map((p) => p.trim()).filter(Boolean);
+        if (parts.length >= 2 && parts[0].toLowerCase() === parts[1].toLowerCase()) {
+          return [parts[0], String(account.region || '').trim()].filter(Boolean).join(', ');
+        }
+        return rawHqText;
+      })();
       const fastFacts = {
-        headquarters:
-          (!enrichedIsForeignUs && rawEnrichedHq) ||
-          [String(account.hqCity || '').trim(), String(account.region || '').trim()].filter(Boolean).join(', ') ||
-          undefined,
+        headquarters: dedupedHq,
         industry:
           String(accountProfileEnrichment?.industry || '').trim() ||
           String(account.industry || '').trim() ||
