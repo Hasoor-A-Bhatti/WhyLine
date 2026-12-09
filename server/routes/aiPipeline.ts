@@ -688,8 +688,8 @@ async function callGemini(opts: LlmCallOptions): Promise<string> {
     opts.modelCandidates && opts.modelCandidates.length > 0
       ? opts.modelCandidates
       : opts.preferHighQuality
-        ? ['gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview', 'gemini-3.5-flash', 'gemini-3.5-flash-lite']
-        : ['gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview', 'gemini-3.5-flash-lite', 'gemini-3.5-flash'];
+        ? ['gemini-3.1-flash-lite-preview', 'gemini-3-flash-preview', 'gemini-3.5-flash-lite', 'gemini-3.5-flash']
+        : ['gemini-3.1-flash-lite-preview', 'gemini-3-flash-preview', 'gemini-3.5-flash-lite', 'gemini-3.5-flash'];
   const cachedModels = discoveredGeminiModelsCache.get(cacheKey) || [];
   const initialCandidates =
     opts.modelCandidates || opts.preferHighQuality
@@ -732,10 +732,12 @@ async function callGemini(opts: LlmCallOptions): Promise<string> {
         },
       };
 
-      // Reserve room for a fallback model when multiple candidates exist and total budget allows
+      // Give fast flash-lite up to 28s so a fallback model still has ~20s if it hangs;
+      // otherwise give the active model the full remaining budget (429/503 fail fast in <2s anyway).
+      const isFlashLite = /flash-lite/i.test(model);
       const perAttemptTimeoutMs =
-        modelList.length > 1 && tried.size === 1 && remainingMs > 34000
-          ? Math.min(remainingMs - 10000, 34000)
+        modelList.length > 1 && tried.size === 1 && isFlashLite && remainingMs > 30000
+          ? 28000
           : remainingMs;
 
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
@@ -5642,8 +5644,8 @@ STRICT DEPTH TARGETS (delivering a complete, cohesive, ~12-page flagship executi
     };
 
     const briefModelCandidates = [
-      'gemini-3-flash-preview',
       'gemini-3.1-flash-lite-preview',
+      'gemini-3-flash-preview',
       'gemini-3.5-flash-lite',
       'gemini-3.5-flash',
     ];
