@@ -39,6 +39,7 @@ export interface ServerKeyStatus {
   salesmotion: boolean;
   llm: boolean;
   stt: boolean;
+  enrichment: boolean;
   loaded: boolean;
 }
 
@@ -47,11 +48,16 @@ let cachedServerKeys: ServerKeyStatus = {
   salesmotion: true,
   llm: true,
   stt: true,
+  enrichment: false,
   loaded: false,
 };
 
 export function getServerKeyStatus(): ServerKeyStatus {
   return cachedServerKeys;
+}
+
+export function hasLiveEnrichment(cfg: ApiConnectionsConfig): boolean {
+  return Boolean(cfg.enrichmentApiKey?.trim() || cachedServerKeys.enrichment);
 }
 
 export async function fetchServerKeyStatus(): Promise<ServerKeyStatus> {
@@ -62,7 +68,7 @@ export async function fetchServerKeyStatus(): Promise<ServerKeyStatus> {
     });
     if (res.ok) {
       const json = (await res.json()) as {
-        serverKeys?: { exa?: boolean; salesmotion?: boolean; llm?: boolean; stt?: boolean };
+        serverKeys?: { exa?: boolean; salesmotion?: boolean; llm?: boolean; stt?: boolean; enrichment?: boolean };
       };
       if (json?.serverKeys) {
         cachedServerKeys = {
@@ -70,6 +76,7 @@ export async function fetchServerKeyStatus(): Promise<ServerKeyStatus> {
           salesmotion: Boolean(json.serverKeys.salesmotion),
           llm: Boolean(json.serverKeys.llm),
           stt: Boolean(json.serverKeys.stt),
+          enrichment: Boolean(json.serverKeys.enrichment),
           loaded: true,
         };
         return cachedServerKeys;

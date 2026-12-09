@@ -278,7 +278,7 @@ export function AeAfterMeetingStep({
             : {
                 buyerPriorities: [
                   'Automate regional cloud compliance evidence without data egress.',
-                  'Secure executive sponsor sign-off for scoped 90-day pilot.',
+                  'Secure executive sponsor sign-off on initial scope and next-step timeline.',
                 ],
                 confirmedPains: ['Manual audit reporting bottleneck slowing cloud rollout.'],
                 objectionsRaised: ['InfoSec residency checklist required before read-only onboarding.'],

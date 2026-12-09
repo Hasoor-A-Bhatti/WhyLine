@@ -1,0 +1,377 @@
+import React, { useEffect, useMemo } from 'react';
+import {
+  ArrowRight,
+  Calendar,
+  Clock,
+  ExternalLink,
+  Globe,
+  Send,
+  Sparkles,
+  User,
+  X,
+} from 'lucide-react';
+import { AccountRecord, SignalItem } from '../../types/whyline';
+import { AccountSignalScore } from '../../utils/signalScoring';
+import {
+  AccountLogo,
+  CatalogueBadge,
+  ClaimBadge,
+  SourceTypeBadge,
+  TimingBadge,
+} from '../shared/UiPrimitives';
+import { SignalScoreBadge } from '../shared/SignalScoreBadge';
+import { stripHighlightMarkup } from './BriefHighlightText';
+
+export interface SignalDetailDrawerProps {
+  open: boolean;
+  account: AccountRecord | null;
+  signal: SignalItem | null;
+  signalScore: AccountSignalScore | null;
+  referenceNowMs?: number;
+  onClose: () => void;
+  onSelectSignal?: (signal: SignalItem) => void;
+  onActNow: (accountId: string) => void;
+  onOpenBrief: (accountId: string) => void;
+  onInspectTiming?: (accountId: string) => void;
+  onInspectScore?: (accountId: string) => void;
+}
+
+function formatReadableDate(publishedDate?: string): string {
+  const raw = String(publishedDate || '').trim();
+  if (!raw) return 'Recent';
+  const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return raw;
+  const dt = new Date(`${match[1]}-${match[2]}-${match[3]}T00:00:00Z`);
+  if (Number.isNaN(dt.getTime())) return raw;
+  return dt.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+function computeAgeLabel(publishedDate?: string, referenceNowMs?: number): {
+  label: string;
+  ageDays: number | null;
+} {
+  const raw = String(publishedDate || '').trim();
+  const match = raw.match(/\d{4}-\d{2}-\d{2}/);
+  if (!match) return { label: 'Recent', ageDays: null };
+  const parsed = Date.parse(`${match[0]}T00:00:00Z`);
+  if (Number.isNaN(parsed)) return { label: 'Recent', ageDays: null };
+  const ref = referenceNowMs ?? Date.now();
+  const ageDays = Math.max(0, Math.floor((ref - parsed) / (1000 * 60 * 60 * 24)));
+  if (ageDays === 0) return { label: 'Today', ageDays };
+  if (ageDays === 1) return { label: '1d ago', ageDays };
+  if (ageDays <= 45) return { label: `${ageDays}d ago`, ageDays };
+  if (ageDays <= 330) return { label: `${Math.round(ageDays / 30)}mo ago`, ageDays };
+  return { label: '1y+ ago', ageDays };
+}
+
+function extractCleanHostname(url?: string): string {
+  if (!url) return '';
+  try {
+    const parsed = new URL(url);
+    return parsed.hostname.replace(/^www\./, '');
+  } catch {
+    return url.replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0] || url;
+  }
+}
+
+export function SignalDetailDrawer({
+  open,
+  account,
+  signal,
+  signalScore,
+  referenceNowMs,
+  onClose,
+  onSelectSignal,
+  onActNow,
+  onOpenBrief,
+  onInspectTiming,
+  onInspectScore,
+}: SignalDetailDrawerProps) {
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
+  const otherSignals = useMemo(() => {
+    if (!account || !signal) return [];
+    return account.signals
+      .filter((s) => !s.doNotMention && s.id !== signal.id)
+      .slice(0, 4);
+  }, [account, signal]);
+
+  if (!open || !account || !signal) return null;
+
+  const { label: ageLabel, ageDays } = computeAgeLabel(signal.publishedDate, referenceNowMs);
+  const formattedDate = formatReadableDate(signal.publishedDate);
+  const cleanTitle = stripHighlightMarkup(signal.title);
+  const cleanSummary = stripHighlightMarkup(signal.summary);
+  const hostname = extractCleanHostname(signal.sourceUrl);
+
+  const recencyPillClass =
+    ageDays !== null && ageDays <= 30
+      ? 'border-[#14533C]/28 bg-[#EAF4EF] text-[#14533C]'
+      : ageDays !== null && ageDays <= 90
+        ? 'border-[#C9A45C]/45 bg-[#FBF4E4] text-[#7D5E22]'
+        : 'border-[#DFD8CC] bg-[#F5F1E9] text-[#5C5750]';
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex justify-end"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="signal-detail-drawer-title"
+    >
+      {/* Frosted Obsidian Backdrop */}
+      <div
+        aria-hidden="true"
+        onClick={onClose}
+        className="signal-detail-backdrop fixed inset-0 cursor-pointer"
+      />
+
+      {/* Right-Side Airy Frosted Ivory Slide-Over Drawer */}
+      <aside className="signal-detail-drawer relative z-10 flex h-full w-full max-w-[540px] flex-col overflow-hidden text-[#111114]">
+        {/* Sticky Top Header: Eyebrow + Account Context + Badges */}
+        <header className="shrink-0 border-b border-[#E5DCC9]/90 bg-white/60 px-6 pb-5 pt-5 backdrop-blur-xl">
+          <div className="flex items-center justify-between gap-3">
+            <span className="inline-flex items-center gap-2 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-[#8F6B29]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#C9A45C]" aria-hidden="true" />
+              Buying Signal Detail
+            </span>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close signal detail drawer"
+              className="compact-pill inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[#DFD8CC] bg-white/85 text-[#5C5750] transition hover:border-[#C9A45C]/60 hover:text-[#111114] cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          {/* Account Identity Row */}
+          <div className="mt-4 flex items-center gap-3.5">
+            <AccountLogo
+              name={account.name}
+              domain={account.domain}
+              size="md"
+              muted={account.timingVerdict === 'Leave until'}
+            />
+            <div className="min-w-0 flex-1">
+              <h2 className="font-display truncate text-[19px] font-semibold leading-tight text-[#111114]">
+                {account.name}
+              </h2>
+              <p className="mt-0.5 truncate text-xs text-[#5C5750]">
+                {account.hqCity}, {account.region} · {account.industry}
+              </p>
+            </div>
+          </div>
+
+          {/* Timing & Multi-Signal Score Badges */}
+          <div className="mt-3.5 flex flex-wrap items-center gap-2">
+            <TimingBadge
+              verdict={account.timingVerdict}
+              leaveLabel={account.leaveUntilLabel}
+              hasSource={Boolean(account.installedBaseTiming)}
+              onClick={
+                onInspectTiming
+                  ? (e) => {
+                      e.stopPropagation();
+                      onInspectTiming(account.id);
+                    }
+                  : undefined
+              }
+            />
+            {signalScore && (
+              <SignalScoreBadge
+                signalScore={signalScore}
+                onClick={
+                  onInspectScore
+                    ? (e) => {
+                        e.stopPropagation();
+                        onInspectScore(account.id);
+                      }
+                    : undefined
+                }
+              />
+            )}
+          </div>
+        </header>
+
+        {/* Scrollable Content Body */}
+        <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6">
+          {/* Date & Provenance Metadata Strip */}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-[#E2D9C8] bg-white/85 px-2.5 py-0.5 text-[11px] font-semibold text-[#18171B]">
+              <Calendar className="h-3 w-3 text-[#8F6B29]" />
+              {formattedDate}
+            </span>
+            <span
+              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold tabular-nums ${recencyPillClass}`}
+            >
+              <Clock className="h-3 w-3" />
+              {ageLabel}
+            </span>
+            <CatalogueBadge catalogueId={signal.catalogueId} />
+            <ClaimBadge label={signal.label} />
+            {signal.sourceType && <SourceTypeBadge sourceType={signal.sourceType} />}
+          </div>
+
+          {/* Bold Signal Headline + Complete Summary */}
+          <div className="space-y-3">
+            <h3
+              id="signal-detail-drawer-title"
+              className="font-display text-[21px] font-semibold leading-[1.3] tracking-[-0.02em] text-[#111114]"
+            >
+              {cleanTitle}
+            </h3>
+            <p className="text-[14px] leading-[1.72] text-[#3F3B36]">
+              {cleanSummary}
+            </p>
+          </div>
+
+          {/* Recommended Action Window & Target Stakeholder */}
+          <div className="glass-inset grid gap-3 rounded-2xl p-4 sm:grid-cols-2">
+            <div className="space-y-1">
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#8F6B29]">
+                <Sparkles className="h-3 w-3" />
+                Action Window
+              </div>
+              <p className="text-xs font-semibold leading-snug text-[#111114]">
+                {account.actByLine}
+              </p>
+            </div>
+            <div className="space-y-1 sm:border-l sm:border-[#E5DCC9]/80 sm:pl-3.5">
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#5C5750]">
+                <User className="h-3 w-3 text-[#8F6B29]" />
+                Primary Persona
+              </div>
+              <p className="text-xs font-semibold leading-snug text-[#111114]">
+                {account.meetingPersona}
+              </p>
+            </div>
+          </div>
+
+          {/* Direct External Source Card */}
+          <div className="space-y-2">
+            <div className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#787168]">
+              Verified Primary Source
+            </div>
+            {signal.sourceUrl ? (
+              <a
+                href={signal.sourceUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="group flex items-center justify-between gap-3 rounded-2xl border border-[#C9A45C]/38 bg-white/80 p-4 transition hover:border-[#C9A45C] hover:bg-[#FCF8EE] hover:shadow-[0_10px_28px_-14px_rgba(17,17,20,0.18)]"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#C9A45C]/30 bg-[#FBF4E4] text-[#8F6B29]">
+                    <Globe className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-semibold text-[#111114] group-hover:text-[#8F6B29] transition-colors">
+                      {signal.sourceName || 'Public Primary Source'}
+                    </div>
+                    <div className="mt-0.5 truncate font-mono text-[11px] text-[#787168]">
+                      {hostname}
+                    </div>
+                  </div>
+                </div>
+                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#C9A45C]/40 bg-[#FBF4E4] px-3 py-1.5 text-[11.5px] font-semibold text-[#7D5E22] transition group-hover:bg-[#111114] group-hover:border-[#111114] group-hover:text-[#E6CA8A]">
+                  Open Source
+                  <ExternalLink className="h-3 w-3" />
+                </span>
+              </a>
+            ) : (
+              <div className="rounded-2xl border border-[#E2D9C8] bg-white/70 p-4">
+                <div className="text-xs font-semibold text-[#111114]">
+                  {signal.sourceName || 'Field Intelligence Note'}
+                </div>
+                <p className="mt-1 text-[11.5px] text-[#5C5750]">
+                  Captured directly as rep context ({signal.label}). No external URL attached.
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* Other Recent Signals at This Account (Quick Switch) */}
+          {otherSignals.length > 0 && onSelectSignal && (
+            <div className="space-y-2.5 pt-1">
+              <div className="flex items-center justify-between">
+                <span className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#787168]">
+                  More Signals at {account.name}
+                </span>
+                <span className="text-[11px] font-medium text-[#787168] tabular-nums">
+                  {otherSignals.length} more
+                </span>
+              </div>
+              <div className="space-y-2">
+                {otherSignals.map((other) => (
+                  <button
+                    key={other.id}
+                    type="button"
+                    onClick={() => onSelectSignal(other)}
+                    className="group flex w-full items-start justify-between gap-3 rounded-xl border border-[#E6DEC9] bg-white/65 px-3.5 py-2.5 text-left transition hover:border-[#C9A45C]/60 hover:bg-white cursor-pointer"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <CatalogueBadge catalogueId={other.catalogueId} />
+                        <span className="text-[10.5px] font-medium text-[#787168]">
+                          {formatReadableDate(other.publishedDate)}
+                        </span>
+                      </div>
+                      <p className="mt-1 line-clamp-1 text-xs font-semibold text-[#18171B] group-hover:text-[#8F6B29] transition-colors">
+                        {stripHighlightMarkup(other.title)}
+                      </p>
+                    </div>
+                    <ArrowRight className="mt-1 h-3.5 w-3.5 shrink-0 text-[#A09689] transition group-hover:translate-x-0.5 group-hover:text-[#8F6B29]" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Sticky Footer CTAs */}
+        <footer className="shrink-0 border-t border-[#E5DCC9]/90 bg-[#FAF8F4]/92 px-6 py-4 backdrop-blur-xl">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+            <button
+              type="button"
+              onClick={() => {
+                const id = account.id;
+                onClose();
+                onActNow(id);
+              }}
+              className="btn-champagne inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold cursor-pointer whitespace-nowrap"
+            >
+              <Send className="h-3.5 w-3.5 shrink-0" />
+              Act Now on this Signal
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const id = account.id;
+                onClose();
+                onOpenBrief(id);
+              }}
+              className="btn-claret inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold cursor-pointer whitespace-nowrap"
+            >
+              Open Full Brief
+              <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#E6CA8A]" />
+            </button>
+          </div>
+        </footer>
+      </aside>
+    </div>
+  );
+}

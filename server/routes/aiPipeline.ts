@@ -343,6 +343,7 @@ export function getServerKeyAvailability(): {
   salesmotion: boolean;
   llm: boolean;
   stt: boolean;
+  enrichment: boolean;
 } {
   const exa = Boolean(getEnv('EXA_API_KEY') || getEnv('VITE_EXA_API_KEY'));
   const salesmotion = Boolean(getEnv('SALESMOTION_API_KEY') || getEnv('VITE_SALESMOTION_API_KEY'));
@@ -352,7 +353,8 @@ export function getServerKeyAvailability(): {
   const stt = Boolean(
     getEnv('ELEVENLABS_API_KEY') || getEnv('OPENAI_API_KEY') || getEnv('GEMINI_API_KEY')
   );
-  return { exa, salesmotion, llm, stt };
+  const enrichment = Boolean(getEnv('LUSHA_API_KEY') || getEnv('APOLLO_API_KEY'));
+  return { exa, salesmotion, llm, stt, enrichment };
 }
 
 interface ResolvedCreds {

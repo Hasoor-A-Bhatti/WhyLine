@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   CheckCircle2,
+  ExternalLink,
   Eye,
   Loader2,
   Mail,
@@ -26,6 +27,7 @@ import { OutreachMessageModal, OutreachChannel } from '../shared/OutreachMessage
 import { isApproachNowVerdict } from '../../services/frameworkMapper';
 import {
   ApiConnectionsConfig,
+  hasLiveEnrichment,
   revealContactLive,
   searchOutreachPeopleLive,
 } from '../../services/liveApiClient';
@@ -106,6 +108,7 @@ export function SdrWorkspace({
   const [revealingId, setRevealingId] = useState<string | null>(null);
   const [findingAccountId, setFindingAccountId] = useState<string | null>(null);
   const [statusNote, setStatusNote] = useState<string | null>(null);
+  const enrichmentReady = hasLiveEnrichment(connections);
 
   const sortedAccounts = useMemo(
     () =>
@@ -474,10 +477,10 @@ export function SdrWorkspace({
                       />
                     </div>
 
-                    {/* Col 4: Good to Reach Out CTA + Optional Reveal/Find */}
+                    {/* Col 4: Good to Reach Out CTA + Smart Reveal / Profile / Find */}
                     <div className="flex items-center justify-center gap-2 px-3.5 py-3.5">
                       {row.prospect ? (
-                        !row.prospect.isRevealed ? (
+                        enrichmentReady && !row.prospect.isRevealed ? (
                           <button
                             type="button"
                             disabled={Boolean(isRevealing)}
@@ -492,6 +495,25 @@ export function SdrWorkspace({
                             )}
                             <span>Reveal</span>
                           </button>
+                        ) : !row.prospect.isRevealed ? (
+                          <a
+                            href={
+                              row.prospect.publicProfileUrl &&
+                              /^https?:\/\//i.test(row.prospect.publicProfileUrl) &&
+                              row.prospect.publicProfileUrl !== 'https://www.linkedin.com'
+                                ? row.prospect.publicProfileUrl
+                                : `https://www.linkedin.com/search/results/all/?keywords=${encodeURIComponent(
+                                    `${row.displayName} ${row.account.name}`
+                                  )}`
+                            }
+                            target="_blank"
+                            rel="noreferrer"
+                            title="Open public profile or LinkedIn search for this contact"
+                            className="btn-parchment compact-pill inline-flex h-8 w-[84px] shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-[#5C5750] hover:text-[#111114]"
+                          >
+                            <span>Profile</span>
+                            <ExternalLink className="h-3 w-3 text-[#8F6B29]" />
+                          </a>
                         ) : (
                           <span className="inline-block w-[84px] shrink-0" aria-hidden="true" />
                         )

@@ -55,7 +55,7 @@ interface AeQualificationStepProps {
 const DEFAULT_CUSTOM_CRITERIA_LIST: CustomCriterionItem[] = [
   { code: 'P1', name: 'Executive Priority', definition: 'Board or C-level priority confirmed in writing.' },
   { code: 'R1', name: 'Residency & InfoSec', definition: 'In-country data residency and security sign-off criteria.' },
-  { code: 'B1', name: 'Pilot Budget', definition: 'Approved 90-day pilot envelope and named sponsor.' },
+  { code: 'B1', name: 'Budget Envelope', definition: 'Approved programme budget envelope and named sponsor.' },
   { code: 'T1', name: 'Go-Live Window', definition: 'Agreed dates from technical validation to production.' },
 ];
 
@@ -879,7 +879,7 @@ export function AeQualificationStep({
             rows={6}
             value={customTextInput}
             onChange={(e) => setCustomTextInput(e.target.value)}
-            placeholder={`P1: Executive Priority - Board mandate confirmed in writing\nR1: Residency & InfoSec - In-country hosting and InfoSec approval\nB1: Pilot Budget - Approved 90-day pilot envelope\nT1: Go-Live Window - Target production date agreed`}
+            placeholder={`P1: Executive Priority - Board mandate confirmed in writing\nR1: Residency & InfoSec - In-country hosting and InfoSec approval\nB1: Budget Envelope - Approved programme budget and named sponsor\nT1: Go-Live Window - Target production date agreed`}
             className="w-full rounded-xl border border-[#DFD8CC] bg-[#FAF8F4] p-3.5 font-mono text-xs leading-relaxed text-[#111114] outline-none focus:border-[#C9A45C]/70 focus:ring-4 focus:ring-[#C9A45C]/15"
           />
 

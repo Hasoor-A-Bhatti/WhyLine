@@ -2,16 +2,21 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  ArrowUpDown,
+  Building2,
   Calendar,
   Check,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Clock,
   ExternalLink,
+  Eye,
   Layers,
   Loader2,
   MessageSquarePlus,
   Plus,
+  Radio,
   Search,
   Send,
   Sparkles,
@@ -19,7 +24,7 @@ import {
   ThumbsUp,
   User,
 } from 'lucide-react';
-import { AccountRecord, RepContextIntake, SellerProfile } from '../../types/whyline';
+import { AccountRecord, RepContextIntake, SellerProfile, SignalItem } from '../../types/whyline';
 import {
   AccountLogo,
   CatalogueBadge,
@@ -32,7 +37,6 @@ import { OutreachMessageModal } from '../shared/OutreachMessageModal';
 import { SignalScoreBadge, SignalScoreModal } from '../shared/SignalScoreBadge';
 import { isApproachNowVerdict } from '../../services/frameworkMapper';
 import { computeAccountSignalScore } from '../../utils/signalScoring';
-import { searchPublicSignals } from '../../services/exaService';
 import {
   applyLiveBriefToAccount,
   createNewAccountFromExa,
@@ -42,12 +46,17 @@ import {
   generateLiveBriefV12,
   hasLiveExa,
   hasLiveLlm,
-  hasLiveSalesmotion,
 } from '../../services/liveApiClient';
 import { computeDealProgress, DealProgress, DealStageNumber } from '../../utils/dealProgress';
+import { getCatalogueItem, SignalGroupId } from '../../data/signalCatalogue';
 import { stripHighlightMarkup } from './BriefHighlightText';
+import { SignalDetailDrawer } from './SignalDetailDrawer';
 
 export type AePortfolioTab = 'all' | 'approach_now' | 'meetings' | 'debriefs' | 'pending_crm';
+type DashboardViewMode = 'accounts' | 'signals_feed';
+type RecencyWindow = 'all' | '30d' | '90d' | '180d';
+type AccountSortMode = 'signal_score' | 'recent' | 'alpha';
+type SignalCategoryFilter = 'all' | SignalGroupId;
 
 interface AeAccountsStepProps {
   accounts: AccountRecord[];
@@ -122,6 +131,99 @@ function parseMeetingDate(meetingDate?: string): ParsedMeeting | null {
   };
 }
 
+const RECENCY_OPTIONS: Array<{ value: RecencyWindow; label: string; maxDays: number | null }> = [
+  { value: 'all', label: 'All', maxDays: null },
+  { value: '30d', label: '30d', maxDays: 30 },
+  { value: '90d', label: '90d', maxDays: 90 },
+  { value: '180d', label: '180d', maxDays: 180 },
+];
+
+const SORT_OPTIONS: Array<{ value: AccountSortMode; label: string }> = [
+  { value: 'signal_score', label: 'Signal Score ↓' },
+  { value: 'recent', label: 'Recently Updated' },
+  { value: 'alpha', label: 'A–Z' },
+];
+
+const SIGNAL_CATEGORY_LABELS: Record<SignalGroupId, string> = {
+  people: 'Leadership',
+  strategy: 'Strategy',
+  money: 'Financial',
+  tenders: 'Tenders',
+  rules: 'Regulatory',
+  tech: 'Tech & Hiring',
+  seller: 'Field Note',
+};
+
+const SIGNAL_CATEGORY_ORDER: SignalGroupId[] = [
+  'people',
+  'strategy',
+  'tenders',
+  'rules',
+  'tech',
+  'money',
+  'seller',
+];
+
+function parseSignalTimestamp(publishedDate?: string): number | null {
+  const raw = String(publishedDate || '').trim();
+  const match = raw.match(/\d{4}-\d{2}-\d{2}/);
+  if (!match) return null;
+  const ts = Date.parse(`${match[0]}T00:00:00Z`);
+  return Number.isNaN(ts) ? null : ts;
+}
+
+function getSignalAgeDays(publishedDate: string | undefined, referenceNowMs: number): number | null {
+  const ts = parseSignalTimestamp(publishedDate);
+  if (ts === null) return null;
+  return Math.max(0, Math.floor((referenceNowMs - ts) / (1000 * 60 * 60 * 24)));
+}
+
+function formatSignalDateBadge(publishedDate?: string): string {
+  const raw = String(publishedDate || '').trim();
+  if (!raw) return 'Recent';
+  const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return raw;
+  const dt = new Date(`${match[1]}-${match[2]}-${match[3]}T00:00:00Z`);
+  if (Number.isNaN(dt.getTime())) return raw;
+  return dt.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+function formatSignalDateCompact(publishedDate?: string): string {
+  const raw = String(publishedDate || '').trim();
+  if (!raw) return '';
+  const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return raw;
+  const dt = new Date(`${match[1]}-${match[2]}-${match[3]}T00:00:00Z`);
+  if (Number.isNaN(dt.getTime())) return raw;
+  return dt.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+function formatRelativeAge(ageDays: number | null): string {
+  if (ageDays === null) return 'Recent';
+  if (ageDays === 0) return 'Today';
+  if (ageDays === 1) return '1d ago';
+  if (ageDays <= 45) return `${ageDays}d ago`;
+  if (ageDays <= 330) return `${Math.round(ageDays / 30)}mo ago`;
+  return '1y+ ago';
+}
+
+function resolveSignalGroup(signal: SignalItem): SignalGroupId {
+  if (signal.group) return signal.group;
+  const cat = getCatalogueItem(signal.catalogueId);
+  if (cat?.group) return cat.group;
+  if (signal.origin === 'seller_note') return 'seller';
+  return 'strategy';
+}
+
 function getCtaVariantClass(progress: DealProgress, isParked: boolean): string {
   if (progress.nextAction.label === 'View Deal') return 'btn-sage';
   if (isParked || progress.nextAction.label === 'Record Debrief') return 'btn-parchment';
@@ -147,6 +249,11 @@ export function AeAccountsStep({
   const [localTab, setLocalTab] = useState<AePortfolioTab>('all');
   const [localSearch, setLocalSearch] = useState('');
   const [selectedRegionFilter, setSelectedRegionFilter] = useState<string>('all');
+  const [viewMode, setViewMode] = useState<DashboardViewMode>('accounts');
+  const [recencyWindow, setRecencyWindow] = useState<RecencyWindow>('all');
+  const [sortMode, setSortMode] = useState<AccountSortMode>('signal_score');
+  const [feedCategoryFilter, setFeedCategoryFilter] = useState<SignalCategoryFilter>('all');
+  const [drawerSignalRef, setDrawerSignalRef] = useState<{ accountId: string; signalId: string } | null>(null);
   const activeTab = controlledTab ?? localTab;
   const setActiveTab = (tab: AePortfolioTab) => {
     setLocalTab(tab);
@@ -217,27 +324,88 @@ export function AeAccountsStep({
     [accounts, outreachAccountId]
   );
 
+  const referenceNowMs = useMemo(() => {
+    let latestTs = Date.now();
+    for (const acc of accounts) {
+      for (const sig of acc.signals) {
+        const ts = parseSignalTimestamp(sig.publishedDate);
+        if (ts !== null && ts > latestTs) latestTs = ts;
+      }
+    }
+    return latestTs;
+  }, [accounts]);
+
   const enrichedAccounts = useMemo(() => {
-    return accounts
-      .map((acc) => ({
+    return accounts.map((acc) => {
+      const safeSignals = acc.signals
+        .filter((s) => !s.doNotMention)
+        .slice()
+        .sort((a, b) => (parseSignalTimestamp(b.publishedDate) ?? 0) - (parseSignalTimestamp(a.publishedDate) ?? 0));
+
+      let signals30dCount = 0;
+      let signals90dCount = 0;
+      let signals180dCount = 0;
+      let latestSignalTs = 0;
+
+      const seenGroups = new Set<SignalGroupId>();
+      const categorySignals: Array<{ group: SignalGroupId; signal: SignalItem }> = [];
+
+      for (const sig of safeSignals) {
+        const ts = parseSignalTimestamp(sig.publishedDate) ?? 0;
+        if (ts > latestSignalTs) latestSignalTs = ts;
+        const ageDays = getSignalAgeDays(sig.publishedDate, referenceNowMs);
+        if (ageDays !== null) {
+          if (ageDays <= 30) signals30dCount += 1;
+          if (ageDays <= 90) signals90dCount += 1;
+          if (ageDays <= 180) signals180dCount += 1;
+        }
+        const grp = resolveSignalGroup(sig);
+        if (!seenGroups.has(grp) && categorySignals.length < 3) {
+          seenGroups.add(grp);
+          categorySignals.push({ group: grp, signal: sig });
+        }
+      }
+
+      return {
         acc,
         progress: computeDealProgress(acc),
         signalScore: computeAccountSignalScore(acc, sellerProfile),
-      }))
-      .sort((a, b) => {
-        const verdictDiff =
-          (VERDICT_SORT_ORDER[a.acc.timingVerdict] ?? 3) -
-          (VERDICT_SORT_ORDER[b.acc.timingVerdict] ?? 3);
-        if (verdictDiff !== 0) return verdictDiff;
-        // Within the same timing tier, rank highest multi-signal convergence first
-        return b.signalScore.score - a.signalScore.score;
-      });
-  }, [accounts, sellerProfile]);
+        safeSignals,
+        primarySignal: safeSignals[0] || null,
+        signals30dCount,
+        signals90dCount,
+        signals180dCount,
+        latestSignalTs,
+        categorySignals,
+      };
+    });
+  }, [accounts, sellerProfile, referenceNowMs]);
 
   const signalModalEntry = useMemo(
     () => enrichedAccounts.find((e) => e.acc.id === signalModalAccountId) || null,
     [enrichedAccounts, signalModalAccountId]
   );
+
+  const drawerEntry = useMemo(() => {
+    if (!drawerSignalRef) return null;
+    const found = enrichedAccounts.find((e) => e.acc.id === drawerSignalRef.accountId);
+    if (!found) return null;
+    const sig =
+      found.acc.signals.find((s) => s.id === drawerSignalRef.signalId) ||
+      found.primarySignal ||
+      null;
+    if (!sig) return null;
+    return {
+      account: found.acc,
+      signal: sig,
+      signalScore: found.signalScore,
+    };
+  }, [enrichedAccounts, drawerSignalRef]);
+
+  const openSignalDrawer = (accountId: string, signalId: string) => {
+    onSelectAccount?.(accountId);
+    setDrawerSignalRef({ accountId, signalId });
+  };
 
   const focusCounts = useMemo(() => {
     const meetings = enrichedAccounts.filter(
@@ -304,6 +472,9 @@ export function AeAccountsStep({
     };
   }, [enrichedAccounts]);
 
+  const activeRecencyMaxDays =
+    RECENCY_OPTIONS.find((opt) => opt.value === recencyWindow)?.maxDays ?? null;
+
   const visibleAccounts = useMemo(() => {
     let list = enrichedAccounts;
 
@@ -321,20 +492,137 @@ export function AeAccountsStep({
       list = list.filter(({ acc }) => acc.region === selectedRegionFilter);
     }
 
+    if (recencyWindow === '30d') {
+      list = list.filter((entry) => entry.signals30dCount > 0);
+    } else if (recencyWindow === '90d') {
+      list = list.filter((entry) => entry.signals90dCount > 0);
+    } else if (recencyWindow === '180d') {
+      list = list.filter((entry) => entry.signals180dCount > 0);
+    }
+
     const q = searchQuery.trim().toLowerCase();
     if (q) {
       list = list.filter(
-        ({ acc }) =>
+        ({ acc, safeSignals }) =>
           acc.name.toLowerCase().includes(q) ||
           acc.domain.toLowerCase().includes(q) ||
           acc.industry.toLowerCase().includes(q) ||
           acc.region.toLowerCase().includes(q) ||
-          acc.hqCity.toLowerCase().includes(q)
+          acc.hqCity.toLowerCase().includes(q) ||
+          safeSignals.some((s) => s.title.toLowerCase().includes(q))
       );
     }
 
-    return list;
-  }, [enrichedAccounts, activeTab, selectedRegionFilter, searchQuery]);
+    const sorted = list.slice();
+    if (sortMode === 'alpha') {
+      sorted.sort((a, b) => a.acc.name.localeCompare(b.acc.name));
+    } else if (sortMode === 'recent') {
+      sorted.sort((a, b) => {
+        const tsDiff = b.latestSignalTs - a.latestSignalTs;
+        if (tsDiff !== 0) return tsDiff;
+        return b.signalScore.score - a.signalScore.score;
+      });
+    } else {
+      // Signal Score ↓ leaderboard: highest momentum first, "Leave until" parked at bottom (Behaviour 11)
+      sorted.sort((a, b) => {
+        const aParked = a.acc.timingVerdict === 'Leave until' ? 1 : 0;
+        const bParked = b.acc.timingVerdict === 'Leave until' ? 1 : 0;
+        if (aParked !== bParked) return aParked - bParked;
+        const scoreDiff = b.signalScore.score - a.signalScore.score;
+        if (scoreDiff !== 0) return scoreDiff;
+        return (
+          (VERDICT_SORT_ORDER[a.acc.timingVerdict] ?? 3) -
+          (VERDICT_SORT_ORDER[b.acc.timingVerdict] ?? 3)
+        );
+      });
+    }
+
+    return sorted;
+  }, [enrichedAccounts, activeTab, selectedRegionFilter, recencyWindow, searchQuery, sortMode]);
+
+  const allLiveSignals = useMemo(() => {
+    const items: Array<{
+      acc: AccountRecord;
+      signal: SignalItem;
+      signalScore: ReturnType<typeof computeAccountSignalScore>;
+      group: SignalGroupId;
+      ageDays: number | null;
+      timestamp: number;
+    }> = [];
+
+    for (const entry of enrichedAccounts) {
+      for (const sig of entry.safeSignals) {
+        items.push({
+          acc: entry.acc,
+          signal: sig,
+          signalScore: entry.signalScore,
+          group: resolveSignalGroup(sig),
+          ageDays: getSignalAgeDays(sig.publishedDate, referenceNowMs),
+          timestamp: parseSignalTimestamp(sig.publishedDate) ?? 0,
+        });
+      }
+    }
+
+    return items.sort((a, b) => {
+      const tsDiff = b.timestamp - a.timestamp;
+      if (tsDiff !== 0) return tsDiff;
+      return b.signalScore.score - a.signalScore.score;
+    });
+  }, [enrichedAccounts, referenceNowMs]);
+
+  const feedSignalsBeforeCategory = useMemo(() => {
+    let items = allLiveSignals;
+
+    if (selectedRegionFilter !== 'all') {
+      items = items.filter((item) => item.acc.region === selectedRegionFilter);
+    }
+
+    if (activeRecencyMaxDays !== null) {
+      items = items.filter(
+        (item) => item.ageDays !== null && item.ageDays <= activeRecencyMaxDays
+      );
+    }
+
+    const q = searchQuery.trim().toLowerCase();
+    if (q) {
+      items = items.filter(
+        (item) =>
+          item.acc.name.toLowerCase().includes(q) ||
+          item.acc.industry.toLowerCase().includes(q) ||
+          item.acc.region.toLowerCase().includes(q) ||
+          item.signal.title.toLowerCase().includes(q) ||
+          item.signal.summary.toLowerCase().includes(q) ||
+          item.signal.sourceName.toLowerCase().includes(q)
+      );
+    }
+
+    return items;
+  }, [allLiveSignals, selectedRegionFilter, activeRecencyMaxDays, searchQuery]);
+
+  const feedCategoryCounts = useMemo(() => {
+    const counts: Record<SignalGroupId, number> = {
+      people: 0,
+      strategy: 0,
+      money: 0,
+      tenders: 0,
+      rules: 0,
+      tech: 0,
+      seller: 0,
+    };
+    for (const item of feedSignalsBeforeCategory) {
+      counts[item.group] = (counts[item.group] || 0) + 1;
+    }
+    return counts;
+  }, [feedSignalsBeforeCategory]);
+
+  const visibleFeedSignals = useMemo(() => {
+    if (feedCategoryFilter === 'all') return feedSignalsBeforeCategory;
+    return feedSignalsBeforeCategory.filter((item) => item.group === feedCategoryFilter);
+  }, [feedSignalsBeforeCategory, feedCategoryFilter]);
+
+  const visibleFeedAccountCount = useMemo(() => {
+    return new Set(visibleFeedSignals.map((item) => item.acc.id)).size;
+  }, [visibleFeedSignals]);
 
   const visibleRollup = useMemo(() => {
     let pipelineUsd = 0;
@@ -564,8 +852,16 @@ export function AeAccountsStep({
                 {acc.actByLine}
               </span>
             </div>
-            <p className="mt-1.5 text-sm font-semibold text-[#111114]">{primarySignal.title}</p>
-            <p className="mt-0.5 text-xs leading-relaxed text-[#5C5750]">{primarySignal.summary}</p>
+            <button
+              type="button"
+              onClick={() => openSignalDrawer(acc.id, primarySignal.id)}
+              className="mt-1.5 block text-left text-sm font-semibold text-[#111114] hover:text-[#8F6B29] transition-colors cursor-pointer"
+            >
+              {stripHighlightMarkup(primarySignal.title)}
+            </button>
+            <p className="mt-0.5 text-xs leading-relaxed text-[#5C5750]">
+              {stripHighlightMarkup(primarySignal.summary)}
+            </p>
           </div>
         )}
 
@@ -665,83 +961,175 @@ export function AeAccountsStep({
   const hasUrgentActions = focusCounts.debriefs > 0 || portfolioRollup.totalPendingCrm > 0;
 
   return (
-    <div className={isCompactPhone ? 'space-y-3.5' : 'space-y-4'}>
+    <div className={isCompactPhone ? 'space-y-4' : 'space-y-5'}>
       {/* ============================================================
-          GONG-INSPIRED FROSTED SECONDARY SUB-HEADER BAR
-          Row 1: Clean Underline Sub-Tabs | Row 2: Scope, Filter & Reminder Pill
+          SALESMOTION-INSPIRED FROSTED GLASS COMMAND BAR
+          Row 1: Accounts | Signals Feed Toggle · Portfolio Tabs · Research CTA
+          Row 2: Territory · Recency Window (All/30d/90d/180d) · Sort / Live Status
       ============================================================ */}
       <section className="gong-subbar overflow-hidden rounded-2xl border border-[#C9A45C]/25">
-        {/* Top Row: Underline Tabs + Mobile/Tablet Search */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E6DEC9]/80 px-3 sm:px-5">
-          <div
-            role="tablist"
-            aria-label="Account views"
-            className="flex items-center gap-1 overflow-x-auto no-scrollbar"
-          >
-            {pipelineTabs.map((tab) => {
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`compact-pill relative inline-flex shrink-0 items-center gap-2 px-3 py-3 text-xs transition cursor-pointer whitespace-nowrap ${
-                    isActive
-                      ? 'font-semibold text-[#111114]'
-                      : 'font-medium text-[#5C5750] hover:text-[#111114]'
+        {/* Top Row: View Mode Switcher + Context Tabs + Primary Research CTA */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E6DEC9]/75 px-4 py-3 sm:px-6">
+          <div className="flex flex-wrap items-center gap-3 sm:gap-5">
+            {/* 2-Way Segmented View Toggle: Accounts | Signals Feed */}
+            <div
+              role="group"
+              aria-label="Dashboard view mode"
+              className="inline-flex items-center rounded-xl border border-[#DFD5C3] bg-[#F4EEE2]/90 p-1 shadow-[inset_0_1px_2px_rgba(17,17,20,0.04)]"
+            >
+              <button
+                type="button"
+                aria-pressed={viewMode === 'accounts'}
+                onClick={() => setViewMode('accounts')}
+                className={`compact-pill inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                  viewMode === 'accounts'
+                    ? 'bg-[#111114] text-[#FAF8F4] shadow-[0_4px_12px_-4px_rgba(17,17,20,0.4)]'
+                    : 'text-[#5C5750] hover:text-[#111114]'
+                }`}
+              >
+                <Building2
+                  className={`h-3.5 w-3.5 ${
+                    viewMode === 'accounts' ? 'text-[#E6CA8A]' : 'text-[#787168]'
+                  }`}
+                />
+                <span>Accounts</span>
+                <span
+                  className={`inline-flex min-w-[20px] items-center justify-center rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                    viewMode === 'accounts'
+                      ? 'bg-white/12 text-[#E6CA8A]'
+                      : 'bg-[#E7E0D2] text-[#5C5750]'
                   }`}
                 >
-                  <span>{tab.label}</span>
+                  {accounts.length}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                aria-pressed={viewMode === 'signals_feed'}
+                onClick={() => setViewMode('signals_feed')}
+                className={`compact-pill inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                  viewMode === 'signals_feed'
+                    ? 'bg-[#111114] text-[#FAF8F4] shadow-[0_4px_12px_-4px_rgba(17,17,20,0.4)]'
+                    : 'text-[#5C5750] hover:text-[#111114]'
+                }`}
+              >
+                <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
                   <span
-                    className={`inline-flex min-w-[20px] items-center justify-center rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums ${
-                      isActive
-                        ? 'bg-[#111114] text-[#E6CA8A]'
-                        : 'bg-[#ECE6DA]/90 text-[#5C5750]'
+                    className={`absolute inline-flex h-full w-full rounded-full opacity-60 ${
+                      viewMode === 'signals_feed' ? 'bg-[#3DD29D]' : 'bg-[#14533C]'
                     }`}
-                  >
-                    {tab.count}
-                  </span>
-                  {isActive && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-x-2 bottom-0 h-[2.5px] rounded-t-full bg-[#C9A45C]"
-                    />
-                  )}
-                </button>
-              );
-            })}
+                  />
+                  <span
+                    className={`relative inline-flex h-2 w-2 rounded-full ${
+                      viewMode === 'signals_feed' ? 'bg-[#3DD29D]' : 'bg-[#14533C]'
+                    }`}
+                  />
+                </span>
+                <span>Signals Feed</span>
+                <span
+                  className={`inline-flex min-w-[20px] items-center justify-center rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                    viewMode === 'signals_feed'
+                      ? 'bg-white/12 text-[#E6CA8A]'
+                      : 'bg-[#E7E0D2] text-[#5C5750]'
+                  }`}
+                >
+                  {allLiveSignals.length}
+                </span>
+              </button>
+            </div>
+
+            {/* Accounts Sub-Tabs (shown in Accounts view) */}
+            {viewMode === 'accounts' ? (
+              <div
+                role="tablist"
+                aria-label="Account views"
+                className="flex items-center gap-1 overflow-x-auto no-scrollbar -mb-3"
+              >
+                {pipelineTabs.map((tab) => {
+                  const isActive = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`compact-pill relative inline-flex shrink-0 items-center gap-2 px-3 pb-3.5 pt-1.5 text-xs transition cursor-pointer whitespace-nowrap ${
+                        isActive
+                          ? 'font-semibold text-[#111114]'
+                          : 'font-medium text-[#666057] hover:text-[#111114]'
+                      }`}
+                    >
+                      <span>{tab.label}</span>
+                      <span
+                        className={`inline-flex min-w-[20px] items-center justify-center rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums ${
+                          isActive
+                            ? 'bg-[#111114] text-[#E6CA8A]'
+                            : 'bg-[#ECE6DA]/90 text-[#5C5750]'
+                        }`}
+                      >
+                        {tab.count}
+                      </span>
+                      {isActive && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute inset-x-2 bottom-0 h-[2.5px] rounded-t-full bg-[#C9A45C]"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="hidden sm:flex items-center gap-2 text-xs text-[#5C5750]">
+                <Radio className="h-3.5 w-3.5 text-[#14533C]" />
+                <span>
+                  Live chronological buying signals across{' '}
+                  <strong className="font-semibold text-[#111114]">{accounts.length}</strong>{' '}
+                  tracked accounts
+                </span>
+              </div>
+            )}
           </div>
 
-          <div className="flex items-center gap-2 py-2 md:hidden w-full sm:w-auto">
-            <div className="relative flex-1 sm:w-52">
+          <div className="flex items-center gap-2.5 w-full sm:w-auto justify-between sm:justify-end">
+            {/* Mobile/Tablet Search */}
+            <div className="relative flex-1 sm:w-52 md:hidden">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#787168]" />
               <input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search accounts..."
-                className="h-8 w-full rounded-lg border border-[#DFD8CC] bg-white/85 pl-8 pr-2.5 text-xs text-[#111114] placeholder:text-[#787168] outline-none focus:border-[#C9A45C]"
+                placeholder={viewMode === 'signals_feed' ? 'Search signals...' : 'Search accounts...'}
+                className="h-9 w-full rounded-xl border border-[#DFD8CC] bg-white/85 pl-8 pr-2.5 text-xs text-[#111114] placeholder:text-[#787168] outline-none focus:border-[#C9A45C]"
               />
             </div>
+
+            <button
+              type="button"
+              onClick={openResearchModal}
+              className="btn-claret inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="h-3.5 w-3.5 text-[#E6CA8A]" />
+              Research Account
+            </button>
           </div>
         </div>
 
-        {/* Bottom Action Toolbar: Scope + Region Filter Pill + Actionable Reminder Pill + Research CTA */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 sm:px-5">
-          <div className="flex flex-wrap items-center gap-2.5 text-xs">
-            <span className="font-semibold text-[#111114]">
-              {sellerProfile.companyName}
-            </span>
-            <span className="text-[#C5BBA9]" aria-hidden="true">/</span>
-            <label className="inline-flex items-center gap-1.5 text-[#5C5750]">
-              <span>Territory</span>
+        {/* Bottom Filter & Leaderboard Controls Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 bg-white/25">
+          {/* Left: Territory + Recency Window Pills */}
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <label className="inline-flex items-center gap-2 text-[#5C5750]">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#787168]">
+                Territory
+              </span>
               <select
                 aria-label="Filter accounts by region"
                 value={selectedRegionFilter}
                 onChange={(e) => setSelectedRegionFilter(e.target.value)}
-                className="rounded-lg border border-[#D8CEBC] bg-[#FAF8F4]/90 px-2.5 py-1 text-xs font-semibold text-[#111114] outline-none transition hover:border-[#C9A45C] focus:border-[#C9A45C] cursor-pointer"
+                className="rounded-xl border border-[#DDD4C4] bg-white/85 px-3 py-1.5 text-xs font-semibold text-[#111114] outline-none transition hover:border-[#C9A45C] focus:border-[#C9A45C] cursor-pointer"
               >
                 <option value="all">All Regions ({accounts.length})</option>
                 {availableRegionFilters.map((reg) => (
@@ -751,209 +1139,691 @@ export function AeAccountsStep({
                 ))}
               </select>
             </label>
+
+            <span className="hidden sm:inline-block h-4 w-px bg-[#DFD6C5]" aria-hidden="true" />
+
+            {/* Recency Window Filter Pills (All / 30d / 90d / 180d) */}
+            <div className="inline-flex items-center gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#787168]">
+                Window
+              </span>
+              <div
+                role="group"
+                aria-label="Signal recency window"
+                className="inline-flex items-center rounded-xl border border-[#DFD5C3] bg-[#F5F0E6]/85 p-0.5"
+              >
+                {RECENCY_OPTIONS.map((opt) => {
+                  const isActive = recencyWindow === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => setRecencyWindow(opt.value)}
+                      className={`compact-pill rounded-lg px-2.5 py-1 text-[11.5px] font-semibold transition cursor-pointer tabular-nums ${
+                        isActive
+                          ? 'bg-[#111114] text-[#E6CA8A] shadow-xs'
+                          : 'text-[#5C5750] hover:text-[#111114]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
+          {/* Right: Sort Toggle (Accounts view) OR Live Feed Counter + Reminder Pill */}
           <div className="flex flex-wrap items-center gap-2.5">
-            {/* Gong-Style Actionable Reminder Pill (Live Debriefs & CRM Queue) */}
-            <button
-              type="button"
-              onClick={() =>
-                setActiveTab(
-                  portfolioRollup.totalPendingCrm > 0
-                    ? 'pending_crm'
-                    : focusCounts.debriefs > 0
-                      ? 'debriefs'
-                      : 'approach_now'
-                )
-              }
-              className={`compact-pill inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11.5px] font-medium transition cursor-pointer ${
-                hasUrgentActions
-                  ? 'border-[#C9A45C]/45 bg-[#FCF5E6]/90 text-[#6F521B] hover:border-[#C9A45C]'
-                  : 'border-[#14533C]/25 bg-[#EAF4EF]/90 text-[#14533C] hover:border-[#14533C]/45'
-              }`}
-            >
-              <Clock className={`h-3.5 w-3.5 shrink-0 ${hasUrgentActions ? 'text-[#9A742B]' : 'text-[#14533C]'}`} />
-              <span>
-                {hasUrgentActions ? (
-                  <>
-                    <strong className="font-semibold text-[#111114]">{focusCounts.debriefs}</strong>{' '}
-                    {focusCounts.debriefs === 1 ? 'debrief' : 'debriefs'} &amp;{' '}
-                    <strong className="font-semibold text-[#111114]">{portfolioRollup.totalPendingCrm}</strong>{' '}
-                    CRM {portfolioRollup.totalPendingCrm === 1 ? 'approval' : 'approvals'} awaiting review
-                  </>
-                ) : (
-                  <>
-                    Pipeline up to date · <strong className="font-semibold">{focusCounts.approachNow}</strong> ready to act on
-                  </>
-                )}
-              </span>
-            </button>
+            {viewMode === 'accounts' ? (
+              <>
+                <div className="inline-flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#787168]">
+                    <ArrowUpDown className="h-3 w-3 text-[#8F6B29]" />
+                    Sort
+                  </span>
+                  <div
+                    role="group"
+                    aria-label="Sort accounts"
+                    className="inline-flex items-center rounded-xl border border-[#DFD5C3] bg-[#F5F0E6]/85 p-0.5"
+                  >
+                    {SORT_OPTIONS.map((opt) => {
+                      const isActive = sortMode === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          aria-pressed={isActive}
+                          onClick={() => setSortMode(opt.value)}
+                          className={`compact-pill rounded-lg px-2.5 py-1 text-[11.5px] font-semibold transition cursor-pointer whitespace-nowrap ${
+                            isActive
+                              ? 'bg-white text-[#111114] shadow-[0_1px_4px_rgba(17,17,20,0.08)] ring-1 ring-[#C9A45C]/35'
+                              : 'text-[#5C5750] hover:text-[#111114]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
 
-            <button
-              type="button"
-              onClick={openResearchModal}
-              className="btn-claret inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold cursor-pointer whitespace-nowrap"
-            >
-              <Plus className="h-3.5 w-3.5 text-[#E6CA8A]" />
-              Research Account
-            </button>
+                {/* Compact Actionable Reminder Pill */}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveTab(
+                      portfolioRollup.totalPendingCrm > 0
+                        ? 'pending_crm'
+                        : focusCounts.debriefs > 0
+                          ? 'debriefs'
+                          : 'approach_now'
+                    )
+                  }
+                  className={`compact-pill hidden xl:inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition cursor-pointer ${
+                    hasUrgentActions
+                      ? 'border-[#C9A45C]/45 bg-[#FCF5E6]/90 text-[#6F521B] hover:border-[#C9A45C]'
+                      : 'border-[#14533C]/25 bg-[#EAF4EF]/90 text-[#14533C] hover:border-[#14533C]/45'
+                  }`}
+                >
+                  <Clock
+                    className={`h-3 w-3 shrink-0 ${
+                      hasUrgentActions ? 'text-[#9A742B]' : 'text-[#14533C]'
+                    }`}
+                  />
+                  <span>
+                    {hasUrgentActions ? (
+                      <>
+                        <strong className="font-semibold text-[#111114]">{focusCounts.debriefs}</strong>{' '}
+                        {focusCounts.debriefs === 1 ? 'debrief' : 'debriefs'} ·{' '}
+                        <strong className="font-semibold text-[#111114]">
+                          {portfolioRollup.totalPendingCrm}
+                        </strong>{' '}
+                        CRM
+                      </>
+                    ) : (
+                      <>
+                        <strong className="font-semibold">{focusCounts.approachNow}</strong> ready to act
+                      </>
+                    )}
+                  </span>
+                </button>
+              </>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                <span className="rounded-full border border-[#DFD5C3] bg-white/80 px-3 py-1 text-[11.5px] font-medium text-[#5C5750] tabular-nums">
+                  <strong className="font-semibold text-[#111114]">
+                    {visibleFeedSignals.length}
+                  </strong>{' '}
+                  {visibleFeedSignals.length === 1 ? 'signal' : 'signals'} across{' '}
+                  <strong className="font-semibold text-[#111114]">
+                    {visibleFeedAccountCount}
+                  </strong>{' '}
+                  {visibleFeedAccountCount === 1 ? 'account' : 'accounts'}
+                </span>
+                {(selectedRegionFilter !== 'all' ||
+                  recencyWindow !== 'all' ||
+                  feedCategoryFilter !== 'all' ||
+                  searchQuery.trim() !== '') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedRegionFilter('all');
+                      setRecencyWindow('all');
+                      setFeedCategoryFilter('all');
+                      setSearchQuery('');
+                    }}
+                    className="compact-pill rounded-lg border border-[#C9A45C]/40 bg-[#FBF4E4] px-2.5 py-1 text-[11px] font-semibold text-[#7D5E22] hover:bg-[#F5E9CE] cursor-pointer"
+                  >
+                    Reset filters
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </section>
 
-      {/* ============================================================
-          CLEAN 3-COLUMN FROSTED GLASS ACCOUNTS GRID
-          Account · Timing & Why Now (Signals) · Actions (Act Now & Open Brief)
-          (Pipeline & Qualification rollups live in the Sales Manager Team view)
-      ============================================================ */}
-      <section className="gong-glass-sheet overflow-hidden rounded-2xl">
-        {/* Desktop Tinted 3-Column Header */}
-        <div className="desktop-only-view hidden md:grid grid-cols-[minmax(0,1.25fr)_minmax(0,1.35fr)_292px] items-stretch border-b border-[#E5DCC9] divide-x divide-[#E8DFCE]/85">
-          <div className="flex items-center justify-between bg-white/25 px-5 py-2.5">
-            <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#5C5750]">
-              Account
-            </span>
-            <span className="text-[10.5px] font-medium text-[#787168] tabular-nums">
-              {visibleAccounts.length} shown
-            </span>
+      {viewMode === 'accounts' ? (
+        /* ============================================================
+            CLEAN, AIRY 3-COLUMN FROSTED GLASS ACCOUNTS GRID
+            Account · Timing & Why Now (Signals) · Actions (Act Now & Open Brief)
+        ============================================================ */
+        <section className="gong-glass-sheet overflow-hidden rounded-2xl">
+          {/* Desktop Airy 3-Column Header */}
+          <div className="desktop-only-view hidden md:grid grid-cols-[minmax(0,1.15fr)_minmax(0,1.55fr)_296px] items-stretch border-b border-[#E5DCC9]/90 divide-x divide-[#EAE1D0]/75">
+            <div className="flex items-center justify-between bg-white/30 px-6 py-3">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[#5C5750]">
+                Account
+              </span>
+              <span className="text-[11px] font-medium text-[#787168] tabular-nums">
+                {visibleAccounts.length} shown
+              </span>
+            </div>
+            <div className="flex items-center justify-between bg-white/30 px-6 py-3">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[#5C5750]">
+                Timing &amp; Why Now (Signals)
+              </span>
+              <span className="text-[11px] font-semibold text-[#14533C] tabular-nums">
+                {visibleRollup.actNowCount} act now
+              </span>
+            </div>
+            <div className="gong-rollup-header flex items-center justify-center px-4 py-3 text-center">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[#7D5E22]">
+                Actions
+              </span>
+            </div>
           </div>
-          <div className="flex items-center justify-between bg-white/25 px-4 py-2.5">
-            <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#5C5750]">
-              Timing &amp; Why Now (Signals)
-            </span>
-            <span className="text-[10.5px] font-medium text-[#14533C] tabular-nums">
-              {visibleRollup.actNowCount} act now
-            </span>
-          </div>
-          <div className="gong-rollup-header flex flex-col items-center justify-center px-3 py-2 text-center">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#7D5E22]">
-              Actions
-            </span>
-            <span className="text-[10.5px] font-medium text-[#5C5750]">
-              Act Now · Open Brief
-            </span>
-          </div>
-        </div>
 
-        {/* Account Rows */}
-        {visibleAccounts.length === 0 ? (
-          <div className="px-6 py-12 text-center">
-            <p className="text-sm font-semibold text-[#18171B]">
-              No accounts match this view.
-            </p>
-            <p className="mt-1 text-xs text-[#736C63]">
-              Try switching tabs, changing the territory filter, or clearing your search query.
-            </p>
+          {/* Account Rows */}
+          {visibleAccounts.length === 0 ? (
+            <div className="px-6 py-14 text-center">
+              <p className="font-display text-base font-semibold text-[#18171B]">
+                No accounts match this view.
+              </p>
+              <p className="mt-1.5 text-xs text-[#736C63]">
+                Try expanding the recency window, switching tabs, changing the territory filter, or clearing your search query.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('all');
+                  setSelectedRegionFilter('all');
+                  setRecencyWindow('all');
+                  setSearchQuery('');
+                }}
+                className="btn-parchment mt-4 rounded-xl px-4 py-2 text-xs font-semibold text-[#111114] cursor-pointer"
+              >
+                Show All Accounts
+              </button>
+            </div>
+          ) : (
+            <div className="divide-y divide-[#EAE2D2]/80">
+              {visibleAccounts.map(
+                ({
+                  acc,
+                  progress,
+                  signalScore,
+                  safeSignals,
+                  primarySignal,
+                  signals30dCount,
+                  categorySignals,
+                }) => {
+                  const isParked = acc.timingVerdict === 'Leave until';
+                  const isApproach = isApproachNowVerdict(acc.timingVerdict);
+                  const isExpanded = Boolean(expandedCardIds[acc.id]);
+                  const isSelected = selectedAccountId === acc.id;
+                  const parsedMeeting = parseMeetingDate(acc.meetingDate);
+                  const ctaClass = getCtaVariantClass(progress, isParked);
+                  const headlineText = stripHighlightMarkup(
+                    primarySignal?.title || acc.brief.sixtySecondCard.whyNow
+                  );
+                  const latestDateLabel = primarySignal
+                    ? formatSignalDateCompact(primarySignal.publishedDate)
+                    : '';
+
+                  return (
+                    <div
+                      key={acc.id}
+                      onMouseEnter={() => onSelectAccount?.(acc.id)}
+                      onClick={() => {
+                        onSelectAccount?.(acc.id);
+                        onOpenDeal(acc.id, 1);
+                      }}
+                      className={`group cursor-pointer transition-colors ${
+                        isSelected ? 'bg-[#FCF8EE]/65' : 'bg-white/22 hover:bg-white/55'
+                      } ${isParked ? 'opacity-75 hover:opacity-100' : ''}`}
+                    >
+                      {/* Desktop 3-Column Airy Frosted Row */}
+                      <div className="desktop-only-view grid grid-cols-[minmax(0,1.15fr)_minmax(0,1.55fr)_296px] items-stretch divide-x divide-[#ECE4D4]/70">
+                        {/* Col 1: Bold Account Identity */}
+                        <div className="flex min-w-0 items-center gap-3.5 px-6 py-5">
+                          <AccountLogo
+                            name={acc.name}
+                            domain={acc.domain}
+                            size="md"
+                            muted={isParked}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <h3 className="font-display truncate text-[16.5px] font-semibold leading-snug tracking-[-0.015em] text-[#111114] group-hover:text-[#8F6B29] transition-colors">
+                              {acc.name}
+                            </h3>
+                            <p className="mt-1 truncate text-xs text-[#5C5750]">
+                              {acc.hqCity}, {acc.region} · {acc.industry}
+                            </p>
+                            {parsedMeeting && (
+                              <p className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-medium text-[#7D5E22]">
+                                <Calendar className="h-3 w-3 shrink-0 text-[#9A742B]" />
+                                <span className="truncate">{parsedMeeting.dateTimeLine}</span>
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Col 2: Timing Posture + Signal Score + 30d Badge + Clickable Headline + Category Chips */}
+                        <div className="flex min-w-0 flex-col justify-center gap-2 px-6 py-4.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <TimingBadge
+                              verdict={acc.timingVerdict}
+                              leaveLabel={acc.leaveUntilLabel}
+                              hasSource={Boolean(acc.installedBaseTiming)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setTimingAccountId(acc.id);
+                              }}
+                            />
+                            <SignalScoreBadge
+                              signalScore={signalScore}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSignalModalAccountId(acc.id);
+                              }}
+                            />
+                            {/* Per-row 30d signal count badge */}
+                            {signals30dCount > 0 ? (
+                              <span
+                                title={`${signals30dCount} buying ${signals30dCount === 1 ? 'signal' : 'signals'} detected in the last 30 days`}
+                                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#14533C]/25 bg-[#EAF4EF]/90 px-2.5 py-0.5 text-[11px] font-semibold text-[#14533C] tabular-nums"
+                              >
+                                <span className="h-1.5 w-1.5 rounded-full bg-[#14533C]" aria-hidden="true" />
+                                {signals30dCount} {signals30dCount === 1 ? 'signal' : 'signals'} · 30d
+                              </span>
+                            ) : safeSignals.length > 0 ? (
+                              <span
+                                title={`${safeSignals.length} tracked public ${safeSignals.length === 1 ? 'signal' : 'signals'}`}
+                                className="inline-flex shrink-0 items-center rounded-full border border-[#DFD8CC] bg-white/75 px-2.5 py-0.5 text-[11px] font-medium text-[#666057] tabular-nums"
+                              >
+                                {safeSignals.length} {safeSignals.length === 1 ? 'signal' : 'signals'}
+                              </span>
+                            ) : null}
+                          </div>
+
+                          {/* Clickable Signal Headline -> Opens Signal Detail Drawer */}
+                          {primarySignal ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openSignalDrawer(acc.id, primarySignal.id);
+                              }}
+                              title="Click to inspect full signal detail"
+                              className="group/sig flex w-full items-center gap-1.5 text-left cursor-pointer"
+                            >
+                              <span className="line-clamp-1 text-[13.5px] font-semibold leading-snug text-[#18171B] transition-colors group-hover/sig:text-[#8F6B29] group-hover/sig:underline underline-offset-2">
+                                {headlineText}
+                              </span>
+                              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#A89E90] opacity-70 transition group-hover/sig:translate-x-0.5 group-hover/sig:text-[#8F6B29] group-hover/sig:opacity-100" />
+                            </button>
+                          ) : (
+                            <p className="line-clamp-1 text-[13px] font-medium text-[#5C5750]">
+                              {headlineText}
+                            </p>
+                          )}
+
+                          {/* Clean Signal Category Chips + Latest Signal Date */}
+                          {categorySignals.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {categorySignals.map(({ group, signal }) => (
+                                <button
+                                  key={`${acc.id}-${group}`}
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openSignalDrawer(acc.id, signal.id);
+                                  }}
+                                  title={`Inspect ${SIGNAL_CATEGORY_LABELS[group]} signal: ${stripHighlightMarkup(signal.title)}`}
+                                  className="compact-pill inline-flex items-center rounded-md border border-[#E2D9C8] bg-white/75 px-2 py-0.5 text-[10.5px] font-medium text-[#4A4640] transition hover:border-[#C9A45C]/65 hover:bg-[#FCF8EE] hover:text-[#111114] cursor-pointer"
+                                >
+                                  {SIGNAL_CATEGORY_LABELS[group]}
+                                </button>
+                              ))}
+                              {latestDateLabel && (
+                                <span className="ml-1 text-[11px] font-medium text-[#867E74]">
+                                  · {latestDateLabel}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Col 3: Act Now + Open Brief */}
+                        <div className="flex items-center justify-center gap-2 px-4 py-4.5">
+                          <button
+                            type="button"
+                            title="Generate a tailored outreach message for this account"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onSelectAccount?.(acc.id);
+                              setOutreachAccountId(acc.id);
+                            }}
+                            className={`compact-pill inline-flex h-9 w-[98px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                              isApproach ? 'btn-champagne' : 'btn-parchment text-[#111114]'
+                            }`}
+                          >
+                            <Send className="h-3 w-3 shrink-0" />
+                            <span>Act Now</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            title="Open 60-Sec Overview & Full Executive Brief"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onSelectAccount?.(acc.id);
+                              onOpenDeal(acc.id, 1);
+                            }}
+                            className={`${ctaClass} compact-pill inline-flex h-9 w-[124px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold cursor-pointer whitespace-nowrap`}
+                          >
+                            <span className="truncate">Open Brief</span>
+                            <ArrowRight className="h-3 w-3 shrink-0" />
+                          </button>
+
+                          <button
+                            type="button"
+                            title={isExpanded ? 'Hide preview' : 'Show signal & notes preview'}
+                            aria-expanded={isExpanded}
+                            aria-label={isExpanded ? `Hide ${acc.name} details` : `Show ${acc.name} details`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleCardExpanded(acc.id);
+                            }}
+                            className={`compact-pill inline-flex h-9 w-8 shrink-0 items-center justify-center rounded-xl border transition cursor-pointer ${
+                              isExpanded
+                                ? 'border-[#C9A45C]/50 bg-[#FBF5E8] text-[#7D5E22]'
+                                : 'border-[#DFD8CC] bg-white/80 text-[#5C5750] hover:border-[#C9A45C]/45 hover:text-[#111114]'
+                            }`}
+                          >
+                            {isExpanded ? (
+                              <ChevronUp className="h-3.5 w-3.5" />
+                            ) : (
+                              <ChevronDown className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Mobile Compact Row */}
+                      <div className="mobile-only-view space-y-3 px-4 py-4">
+                        <div className="flex items-center gap-3">
+                          <AccountLogo
+                            name={acc.name}
+                            domain={acc.domain}
+                            size="sm"
+                            muted={isParked}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <h3 className="font-display truncate text-[15.5px] font-semibold leading-tight text-[#111114]">
+                              {acc.name}
+                            </h3>
+                            <p className="mt-0.5 truncate text-[11.5px] text-[#5C5750]">
+                              {acc.hqCity}, {acc.region}
+                              {parsedMeeting ? ` · ${parsedMeeting.dateTimeLine}` : ''}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            aria-expanded={isExpanded}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleCardExpanded(acc.id);
+                            }}
+                            className="compact-pill inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#DFD8CC] bg-white text-[#5C5750] cursor-pointer"
+                          >
+                            {isExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                          </button>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <TimingBadge
+                            verdict={acc.timingVerdict}
+                            leaveLabel={acc.leaveUntilLabel}
+                            hasSource={Boolean(acc.installedBaseTiming)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setTimingAccountId(acc.id);
+                            }}
+                          />
+                          <SignalScoreBadge
+                            signalScore={signalScore}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSignalModalAccountId(acc.id);
+                            }}
+                          />
+                          {signals30dCount > 0 && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-[#14533C]/25 bg-[#EAF4EF] px-2 py-0.5 text-[10.5px] font-semibold text-[#14533C] tabular-nums">
+                              {signals30dCount} · 30d
+                            </span>
+                          )}
+                        </div>
+
+                        {primarySignal && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openSignalDrawer(acc.id, primarySignal.id);
+                            }}
+                            className="block w-full text-left text-xs font-semibold text-[#18171B] line-clamp-2 hover:text-[#8F6B29] cursor-pointer"
+                          >
+                            {headlineText}
+                          </button>
+                        )}
+
+                        <div className="flex items-center gap-2 pt-0.5">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onSelectAccount?.(acc.id);
+                              setOutreachAccountId(acc.id);
+                            }}
+                            className={`compact-pill inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold cursor-pointer ${
+                              isApproach ? 'btn-champagne' : 'btn-parchment text-[#111114]'
+                            }`}
+                          >
+                            <Send className="h-3 w-3" /> Act Now
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onSelectAccount?.(acc.id);
+                              onOpenDeal(acc.id, 1);
+                            }}
+                            className={`${ctaClass} compact-pill inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold cursor-pointer`}
+                          >
+                            Open Brief
+                            <ArrowRight className="h-3 w-3" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Optional Inline Expanded Signal & Notes Drawer */}
+                      {isExpanded && (
+                        <div className="px-4 pb-5 md:px-6">{renderExpandedDetails(acc)}</div>
+                      )}
+                    </div>
+                  );
+                }
+              )}
+            </div>
+          )}
+        </section>
+      ) : (
+        /* ============================================================
+            GLOBAL LIVE SIGNALS FEED VIEW (SALESMOTION-STYLE CHRONOLOGICAL STREAM)
+        ============================================================ */
+        <section className="space-y-4">
+          {/* Signal Category Filter Pills */}
+          <div className="flex flex-wrap items-center gap-2 px-0.5">
             <button
               type="button"
-              onClick={() => {
-                setActiveTab('all');
-                setSelectedRegionFilter('all');
-                setSearchQuery('');
-              }}
-              className="btn-parchment mt-3.5 rounded-xl px-4 py-2 text-xs font-semibold text-[#111114] cursor-pointer"
+              onClick={() => setFeedCategoryFilter('all')}
+              className={`compact-pill inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                feedCategoryFilter === 'all'
+                  ? 'border-[#111114] bg-[#111114] text-[#FAF8F4] shadow-xs'
+                  : 'border-[#DFD5C3] bg-white/75 text-[#5C5750] hover:border-[#C9A45C]/60 hover:text-[#111114]'
+              }`}
             >
-              Show All Accounts
+              <span>All Categories</span>
+              <span
+                className={`rounded-full px-1.5 py-0.2 text-[10.5px] font-bold tabular-nums ${
+                  feedCategoryFilter === 'all'
+                    ? 'bg-white/15 text-[#E6CA8A]'
+                    : 'bg-[#ECE6DA] text-[#5C5750]'
+                }`}
+              >
+                {feedSignalsBeforeCategory.length}
+              </span>
             </button>
+
+            {SIGNAL_CATEGORY_ORDER.filter((grp) => feedCategoryCounts[grp] > 0 || feedCategoryFilter === grp).map(
+              (grp) => {
+                const isActive = feedCategoryFilter === grp;
+                const count = feedCategoryCounts[grp] || 0;
+                return (
+                  <button
+                    key={grp}
+                    type="button"
+                    onClick={() => setFeedCategoryFilter(grp)}
+                    className={`compact-pill inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                      isActive
+                        ? 'border-[#C9A45C] bg-[#FBF4E4] text-[#111114] shadow-xs ring-1 ring-[#C9A45C]/30'
+                        : 'border-[#DFD5C3] bg-white/75 text-[#5C5750] hover:border-[#C9A45C]/60 hover:text-[#111114]'
+                    }`}
+                  >
+                    <span>{SIGNAL_CATEGORY_LABELS[grp]}</span>
+                    <span
+                      className={`rounded-full px-1.5 py-0.2 text-[10.5px] font-bold tabular-nums ${
+                        isActive ? 'bg-[#111114] text-[#E6CA8A]' : 'bg-[#ECE6DA] text-[#5C5750]'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              }
+            )}
           </div>
-        ) : (
-          <div className="divide-y divide-[#EAE2D2]/90">
-            {visibleAccounts.map(({ acc, progress, signalScore }) => {
-              const isParked = acc.timingVerdict === 'Leave until';
-              const isApproach = isApproachNowVerdict(acc.timingVerdict);
-              const isExpanded = Boolean(expandedCardIds[acc.id]);
-              const isSelected = selectedAccountId === acc.id;
-              const parsedMeeting = parseMeetingDate(acc.meetingDate);
-              const primarySignal = acc.signals.find((s) => !s.doNotMention) || null;
-              const ctaClass = getCtaVariantClass(progress, isParked);
-              const qualPct =
-                progress.totalLettersCount > 0
-                  ? Math.round((progress.confirmedLettersCount / progress.totalLettersCount) * 100)
-                  : 0;
-              const needsAttentionFlag =
-                progress.crmPendingCount > 0 || (!progress.debriefDone && Boolean(acc.meetingDate));
-              const dealValueUsd = acc.qualification?.dealValueUsd || 0;
 
-              const stepperNodes: Array<{
-                key: string;
-                title: string;
-                state: 'done' | 'attention' | 'active' | 'idle';
-                onClick: () => void;
-              }> = [
-                {
-                  key: 'brief',
-                  title: progress.briefReady ? 'Brief · Ready' : 'Brief · Draft',
-                  state: progress.briefReady ? 'done' : 'attention',
-                  onClick: () => onOpenDeal(acc.id, 1),
-                },
-                {
-                  key: 'debrief',
-                  title: progress.debriefDone ? 'Debrief · Done' : 'Debrief · Pending',
-                  state: progress.debriefDone ? 'done' : acc.meetingDate ? 'attention' : 'idle',
-                  onClick: () => onOpenDeal(acc.id, 2, 'debrief'),
-                },
-                {
-                  key: 'wheel',
-                  title: `Qualification · ${progress.confirmedLettersCount}/${progress.totalLettersCount}`,
-                  state:
-                    progress.confirmedLettersCount >= 4
-                      ? 'done'
-                      : progress.confirmedLettersCount > 0
-                        ? 'active'
-                        : 'idle',
-                  onClick: () => onOpenDeal(acc.id, 3),
-                },
-                {
-                  key: 'crm',
-                  title: progress.crmSynced
-                    ? 'CRM · Synced'
-                    : progress.crmPendingCount > 0
-                      ? `CRM · ${progress.crmPendingCount} pending`
-                      : 'CRM · Idle',
-                  state: progress.crmSynced
-                    ? 'done'
-                    : progress.crmPendingCount > 0
-                      ? 'attention'
-                      : 'idle',
-                  onClick: () => onOpenDeal(acc.id, 4),
-                },
-              ];
+          {/* Chronological Signals Stream */}
+          {visibleFeedSignals.length === 0 ? (
+            <div className="gong-glass-sheet rounded-2xl px-6 py-14 text-center">
+              <p className="font-display text-base font-semibold text-[#18171B]">
+                No buying signals match these filters.
+              </p>
+              <p className="mt-1.5 text-xs text-[#736C63]">
+                Try expanding the time window to 90d or 180d, switching categories, or clearing your search.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setRecencyWindow('all');
+                  setFeedCategoryFilter('all');
+                  setSelectedRegionFilter('all');
+                  setSearchQuery('');
+                }}
+                className="btn-parchment mt-4 rounded-xl px-4 py-2 text-xs font-semibold text-[#111114] cursor-pointer"
+              >
+                Show All Signals
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {visibleFeedSignals.map(({ acc, signal, signalScore, ageDays }) => {
+                const isApproach = isApproachNowVerdict(acc.timingVerdict);
+                const isRecent30 = ageDays !== null && ageDays <= 30;
+                const cleanTitle = stripHighlightMarkup(signal.title);
+                const cleanSummary = stripHighlightMarkup(signal.summary);
 
-              return (
-                <div
-                  key={acc.id}
-                  onMouseEnter={() => onSelectAccount?.(acc.id)}
-                  onClick={() => {
-                    onSelectAccount?.(acc.id);
-                    onOpenDeal(acc.id, 1);
-                  }}
-                  className={`group cursor-pointer transition-colors ${
-                    isSelected ? 'bg-[#FCF8EE]/60' : 'bg-white/20 hover:bg-white/50'
-                  } ${isParked ? 'opacity-75 hover:opacity-100' : ''}`}
-                >
-                  {/* Desktop 3-Column Frosted Row: Account · Timing & Why Now · Actions */}
-                  <div className="desktop-only-view grid grid-cols-[minmax(0,1.25fr)_minmax(0,1.35fr)_292px] items-stretch divide-x divide-[#ECE4D4]/85">
-                    {/* Col 1: Account Logo + Name + Region/Industry */}
-                    <div className="flex min-w-0 items-center gap-3 px-5 py-3.5">
-                      <AccountLogo
-                        name={acc.name}
-                        domain={acc.domain}
-                        size="md"
-                        muted={isParked}
-                      />
-                      <div className="min-w-0">
-                        <h3 className="font-display truncate text-[15px] font-semibold leading-snug text-[#111114] group-hover:text-[#8F6B29] transition-colors">
-                          {acc.name}
-                        </h3>
-                        <p className="mt-0.5 truncate text-[11.5px] text-[#5C5750]">
-                          {acc.hqCity}, {acc.region} · {acc.industry}
-                        </p>
+                return (
+                  <article
+                    key={`${acc.id}-${signal.id}`}
+                    onClick={() => openSignalDrawer(acc.id, signal.id)}
+                    className="glass-card group cursor-pointer rounded-2xl p-5 sm:p-6"
+                  >
+                    {/* Feed Card Header: Account Identity + Date Badge */}
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <AccountLogo
+                          name={acc.name}
+                          domain={acc.domain}
+                          size="sm"
+                          muted={acc.timingVerdict === 'Leave until'}
+                        />
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onSelectAccount?.(acc.id);
+                                onOpenDeal(acc.id, 1);
+                              }}
+                              className="font-display truncate text-[15.5px] font-semibold text-[#111114] hover:text-[#8F6B29] transition-colors cursor-pointer"
+                            >
+                              {acc.name}
+                            </button>
+                            <SignalScoreBadge
+                              signalScore={signalScore}
+                              compact
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSignalModalAccountId(acc.id);
+                              }}
+                            />
+                          </div>
+                          <p className="mt-0.5 truncate text-[11.5px] text-[#666057]">
+                            {acc.hqCity}, {acc.region} · {acc.industry}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Date & Recency Badge */}
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2D9C8] bg-white/85 px-2.5 py-1 text-[11px] font-semibold text-[#18171B] tabular-nums">
+                          <Calendar className="h-3 w-3 text-[#8F6B29]" />
+                          {formatSignalDateBadge(signal.publishedDate)}
+                        </span>
+                        <span
+                          className={`inline-flex items-center rounded-lg border px-2 py-1 text-[11px] font-semibold tabular-nums ${
+                            isRecent30
+                              ? 'border-[#14533C]/28 bg-[#EAF4EF] text-[#14533C]'
+                              : 'border-[#E2D9C8] bg-[#F5F1E9] text-[#5C5750]'
+                          }`}
+                        >
+                          {formatRelativeAge(ageDays)}
+                        </span>
                       </div>
                     </div>
 
-                    {/* Col 2: Timing Posture + Multi-Signal Score Pill + Why Now */}
-                    <div className="flex min-w-0 flex-col justify-center gap-1 px-4 py-3.5">
+                    {/* Signal Badges + Headline + Summary Preview */}
+                    <div className="mt-4 space-y-2">
                       <div className="flex flex-wrap items-center gap-1.5">
+                        <CatalogueBadge catalogueId={signal.catalogueId} />
+                        <ClaimBadge label={signal.label} />
+                        {signal.sourceType && <SourceTypeBadge sourceType={signal.sourceType} />}
+                        {signal.sourceName && (
+                          <span className="text-[11.5px] font-medium text-[#787168]">
+                            · {signal.sourceName}
+                          </span>
+                        )}
+                      </div>
+
+                      <h3 className="font-display text-[17px] font-semibold leading-snug tracking-[-0.015em] text-[#111114] group-hover:text-[#8F6B29] transition-colors">
+                        {cleanTitle}
+                      </h3>
+
+                      <p className="line-clamp-2 text-[13.5px] leading-relaxed text-[#524D46]">
+                        {cleanSummary}
+                      </p>
+                    </div>
+
+                    {/* Footer Action Bar: 1-Click Inspect + Act Now + Open Brief */}
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#EAE2D2]/85 pt-3.5">
+                      <div className="flex items-center gap-2 text-[11.5px] text-[#666057]">
                         <TimingBadge
                           verdict={acc.timingVerdict}
                           leaveLabel={acc.leaveUntilLabel}
@@ -963,164 +1833,88 @@ export function AeAccountsStep({
                             setTimingAccountId(acc.id);
                           }}
                         />
-                        <SignalScoreBadge
-                          signalScore={signalScore}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            setSignalModalAccountId(acc.id);
+                            openSignalDrawer(acc.id, signal.id);
                           }}
-                        />
+                          className="btn-parchment compact-pill inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-[#111114] cursor-pointer"
+                        >
+                          <Eye className="h-3.5 w-3.5 text-[#8F6B29]" />
+                          Inspect
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSelectAccount?.(acc.id);
+                            setOutreachAccountId(acc.id);
+                          }}
+                          className={`compact-pill inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold cursor-pointer ${
+                            isApproach ? 'btn-champagne' : 'btn-parchment text-[#111114]'
+                          }`}
+                        >
+                          <Send className="h-3 w-3" />
+                          Act Now
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSelectAccount?.(acc.id);
+                            onOpenDeal(acc.id, 1);
+                          }}
+                          className="btn-claret compact-pill inline-flex h-8 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold cursor-pointer"
+                        >
+                          Open Brief
+                          <ArrowRight className="h-3 w-3 text-[#E6CA8A]" />
+                        </button>
                       </div>
-                      <p className="line-clamp-1 text-[11.5px] text-[#5C5750]">
-                        {stripHighlightMarkup(primarySignal?.title || acc.brief.sixtySecondCard.whyNow)}
-                      </p>
                     </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
-                    {/* Col 3: Act Now + Open Brief */}
-                    <div className="flex items-center justify-center gap-1.5 px-3 py-3.5">
-                      <button
-                        type="button"
-                        title="Generate a tailored outreach message for this account"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSelectAccount?.(acc.id);
-                          setOutreachAccountId(acc.id);
-                        }}
-                        className={`compact-pill inline-flex h-8 w-[96px] shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                          isApproach ? 'btn-champagne' : 'btn-parchment text-[#111114]'
-                        }`}
-                      >
-                        <Send className="h-3 w-3 shrink-0" />
-                        <span>Act Now</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        title="Open 60-Sec Overview & Full Executive Brief"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSelectAccount?.(acc.id);
-                          onOpenDeal(acc.id, 1);
-                        }}
-                        className={`${ctaClass} compact-pill inline-flex h-8 w-[124px] shrink-0 items-center justify-center gap-1 rounded-lg px-2.5 text-xs font-semibold cursor-pointer whitespace-nowrap`}
-                      >
-                        <span className="truncate">Open Brief</span>
-                        <ArrowRight className="h-3 w-3 shrink-0" />
-                      </button>
-
-                      <button
-                        type="button"
-                        title={isExpanded ? 'Hide preview' : 'Show signal & notes preview'}
-                        aria-expanded={isExpanded}
-                        aria-label={isExpanded ? `Hide ${acc.name} details` : `Show ${acc.name} details`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleCardExpanded(acc.id);
-                        }}
-                        className={`compact-pill inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition cursor-pointer ${
-                          isExpanded
-                            ? 'border-[#C9A45C]/50 bg-[#FBF5E8] text-[#7D5E22]'
-                            : 'border-[#DFD8CC] bg-white/80 text-[#5C5750] hover:border-[#C9A45C]/45 hover:text-[#111114]'
-                        }`}
-                      >
-                        {isExpanded ? (
-                          <ChevronUp className="h-3.5 w-3.5" />
-                        ) : (
-                          <ChevronDown className="h-3.5 w-3.5" />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Mobile Compact Row */}
-                  <div className="mobile-only-view space-y-2.5 px-3.5 py-3">
-                    <div className="flex items-center gap-2.5">
-                      <AccountLogo
-                        name={acc.name}
-                        domain={acc.domain}
-                        size="sm"
-                        muted={isParked}
-                      />
-                      <div className="min-w-0 flex-1">
-                        <h3 className="font-display truncate text-[15px] font-semibold leading-tight text-[#111114]">
-                          {acc.name}
-                        </h3>
-                        <p className="mt-0.5 truncate text-[11px] text-[#5C5750]">
-                          {acc.hqCity}, {acc.region}
-                          {parsedMeeting ? ` · ${parsedMeeting.dateTimeLine}` : ''}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        aria-expanded={isExpanded}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleCardExpanded(acc.id);
-                        }}
-                        className="compact-pill inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#DFD8CC] bg-white text-[#5C5750] cursor-pointer"
-                      >
-                        {isExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                      </button>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <TimingBadge
-                        verdict={acc.timingVerdict}
-                        leaveLabel={acc.leaveUntilLabel}
-                        hasSource={Boolean(acc.installedBaseTiming)}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setTimingAccountId(acc.id);
-                        }}
-                      />
-                      <SignalScoreBadge
-                        signalScore={signalScore}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSignalModalAccountId(acc.id);
-                        }}
-                      />
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSelectAccount?.(acc.id);
-                          setOutreachAccountId(acc.id);
-                        }}
-                        className={`compact-pill inline-flex flex-1 items-center justify-center gap-1 rounded-lg px-3 py-1.5 text-[11px] font-semibold cursor-pointer ${
-                          isApproach ? 'btn-champagne' : 'btn-parchment text-[#111114]'
-                        }`}
-                      >
-                        <Send className="h-3 w-3" /> Act Now
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSelectAccount?.(acc.id);
-                          onOpenDeal(acc.id, progress.nextAction.stage, progress.nextAction.subTab);
-                        }}
-                        className={`${ctaClass} compact-pill inline-flex flex-1 items-center justify-center gap-1 rounded-lg px-3 py-1.5 text-[11px] font-semibold cursor-pointer`}
-                      >
-                        {progress.nextAction.label}
-                        <ArrowRight className="h-3 w-3" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Optional Inline Expanded Signal & Notes Drawer */}
-                  {isExpanded && (
-                    <div className="px-4 pb-4 md:px-5">{renderExpandedDetails(acc)}</div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
+      {/* ============================================================
+          SIGNAL DETAIL SLIDE-OVER DRAWER
+      ============================================================ */}
+      <SignalDetailDrawer
+        open={Boolean(drawerEntry)}
+        account={drawerEntry?.account || null}
+        signal={drawerEntry?.signal || null}
+        signalScore={drawerEntry?.signalScore || null}
+        referenceNowMs={referenceNowMs}
+        onClose={() => setDrawerSignalRef(null)}
+        onSelectSignal={(nextSig) => {
+          if (drawerEntry) {
+            setDrawerSignalRef({ accountId: drawerEntry.account.id, signalId: nextSig.id });
+          }
+        }}
+        onActNow={(accountId) => {
+          onSelectAccount?.(accountId);
+          setOutreachAccountId(accountId);
+        }}
+        onOpenBrief={(accountId) => {
+          onSelectAccount?.(accountId);
+          onOpenDeal(accountId, 1);
+        }}
+        onInspectTiming={(accountId) => {
+          setDrawerSignalRef(null);
+          setTimingAccountId(accountId);
+        }}
+        onInspectScore={(accountId) => {
+          setDrawerSignalRef(null);
+          setSignalModalAccountId(accountId);
+        }}
+      />
 
       {/* ============================================================
           MULTI-SIGNAL CONVERGENCE BREAKDOWN MODAL
@@ -1563,7 +2357,7 @@ export function AeAccountsStep({
                     <input
                       value={intakeMeetingGoal}
                       onChange={(e) => setIntakeMeetingGoal(e.target.value)}
-                      placeholder="e.g. Thu 14:00 · Agree 90-day pilot scope"
+                      placeholder="e.g. Thu 14:00 · Confirm scope & technical next steps"
                       className="w-full rounded-xl border border-[#D8D0C4] bg-[#FAF8F4] px-3 py-2 text-xs text-[#111114] placeholder:text-[#787168] outline-none focus:border-[#C9A45C]/70"
                     />
                   </div>

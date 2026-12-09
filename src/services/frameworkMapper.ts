@@ -34,7 +34,7 @@ const STATUS_RANK: Record<QualificationStatus, number> = {
 const DEFAULT_CUSTOM_CRITERIA: Array<{ code: string; name: string; definition: string }> = [
   { code: 'P1', name: 'Executive Priority', definition: 'Board or C-level priority confirmed in writing.' },
   { code: 'R1', name: 'Residency & InfoSec', definition: 'In-country data residency and security sign-off criteria.' },
-  { code: 'B1', name: 'Pilot Budget', definition: 'Approved 90-day pilot envelope and named sponsor.' },
+  { code: 'B1', name: 'Budget Envelope', definition: 'Approved programme budget envelope and named sponsor.' },
   { code: 'T1', name: 'Go-Live Window', definition: 'Agreed dates from technical validation to production.' },
 ];
 

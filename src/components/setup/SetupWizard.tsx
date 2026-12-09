@@ -351,14 +351,19 @@ export function SetupWizard({
   const [genState, setGenState] = useState<GenerationState>(INITIAL_GENERATION_STATE);
   const [enrichingWebsite, setEnrichingWebsite] = useState(false);
   const [websiteEnrichNote, setWebsiteEnrichNote] = useState<string | null>(null);
+  const [manualDetailsOpen, setManualDetailsOpen] = useState<boolean>(() => !profile.websiteSummary);
+  const lastEnrichedUrlRef = useRef<string>(profile.websiteSummary ? profile.website.trim().toLowerCase() : '');
   const accountFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const handleEnrichFromWebsite = async () => {
-    const rawUrl = profile.website.trim();
-    if (!rawUrl) {
-      setWebsiteEnrichNote('Enter your company website URL first (e.g. https://www.servicenow.com).');
+  const handleEnrichFromWebsite = async (urlOverride?: string) => {
+    const rawUrl = (urlOverride ?? profile.website).trim();
+    if (!rawUrl || !rawUrl.includes('.')) {
+      if (!urlOverride) {
+        setWebsiteEnrichNote('Enter your company website URL first (e.g. https://www.servicenow.com).');
+      }
       return;
     }
+    if (enrichingWebsite) return;
     setEnrichingWebsite(true);
     setWebsiteEnrichNote(null);
     try {
@@ -367,6 +372,7 @@ export function SetupWizard({
         companyName: profile.companyName.trim() || undefined,
       });
       if (res.mode === 'live' || res.mode === 'live_web_only') {
+        lastEnrichedUrlRef.current = rawUrl.toLowerCase();
         setProfile((prev) => ({
           ...prev,
           companyName: res.companyName || prev.companyName,
@@ -384,9 +390,13 @@ export function SetupWizard({
           icpRoles:
             res.icpRoles && res.icpRoles.length > 0 ? res.icpRoles : prev.icpRoles,
         }));
+        setManualDetailsOpen(false);
+      } else {
+        setManualDetailsOpen(true);
       }
       setWebsiteEnrichNote(res.note);
     } catch (err) {
+      setManualDetailsOpen(true);
       setWebsiteEnrichNote(
         err instanceof Error ? err.message : 'Unable to extract details from your website right now.'
       );
@@ -1009,20 +1019,7 @@ export function SetupWizard({
           </div>
 
           <div className="mt-6 grid gap-5 md:grid-cols-2">
-            {/* 1. Prominent Company Name */}
-            <div>
-              <label className="mb-1.5 block text-xs font-bold text-[#111114]">
-                Company Name
-              </label>
-              <input
-                value={profile.companyName}
-                onChange={(e) => setProfile((p) => ({ ...p, companyName: e.target.value }))}
-                placeholder="e.g. Vertex Sovereign Solutions"
-                className={PARCHMENT_INPUT_CLASS}
-              />
-            </div>
-
-            {/* Company Website (Primary Source Auto-Extract) */}
+            {/* 1. Company Website FIRST — Primary Source Auto-Extract */}
             <div>
               <div className="mb-1.5 flex items-center justify-between gap-2">
                 <label className="block text-xs font-bold text-[#111114]">
@@ -1050,6 +1047,16 @@ export function SetupWizard({
                 <input
                   value={profile.website}
                   onChange={(e) => setProfile((p) => ({ ...p, website: e.target.value }))}
+                  onBlur={(e) => {
+                    const nextUrl = e.target.value.trim();
+                    if (
+                      nextUrl &&
+                      nextUrl.includes('.') &&
+                      nextUrl.toLowerCase() !== lastEnrichedUrlRef.current
+                    ) {
+                      void handleEnrichFromWebsite(nextUrl);
+                    }
+                  }}
                   placeholder="https://www.servicenow.com"
                   className={`${PARCHMENT_INPUT_CLASS} pl-10`}
                 />
@@ -1062,55 +1069,97 @@ export function SetupWizard({
               )}
             </div>
 
-            {/* 2. Primary Services Provided */}
-            <div className="md:col-span-2">
-              <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2">
-                <label className="block text-xs font-bold text-[#111114]">
-                  Services Provided
-                </label>
-                <span className="text-[11px] text-[#5C5750]">
-                  Core services or solutions your company sells (used by Deep Analysis to find buyers)
-                </span>
-              </div>
-              <textarea
-                rows={2}
-                value={profile.servicesProvided}
-                onChange={(e) => setProfile((p) => ({ ...p, servicesProvided: e.target.value }))}
-                placeholder="Core services or solutions your company sells (used by Deep Analysis to find buyers)"
-                className={PARCHMENT_INPUT_CLASS}
-              />
-            </div>
-
-            {/* 3. Additional Services You May Provide */}
-            <div className="md:col-span-2">
-              <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2">
-                <label className="block text-xs font-bold text-[#111114]">
-                  Additional Services You May Provide
-                </label>
-                <span className="text-[11px] text-[#5C5750]">
-                  Optional secondary or cross-sell services your team can also offer
-                </span>
-              </div>
-              <textarea
-                rows={2}
-                value={profile.additionalServices}
-                onChange={(e) => setProfile((p) => ({ ...p, additionalServices: e.target.value }))}
-                placeholder="Optional secondary or cross-sell services your team can also offer"
-                className={PARCHMENT_INPUT_CLASS}
-              />
-            </div>
-
-            {/* 4. Product / Differentiator Spec */}
-            <div className="md:col-span-2">
-              <label className="mb-1.5 block text-xs font-semibold text-[#18171B]">
-                Product spec &amp; value proposition
+            {/* 2. Prominent Company Name */}
+            <div>
+              <label className="mb-1.5 block text-xs font-bold text-[#111114]">
+                Company Name
               </label>
-              <textarea
-                rows={3}
-                value={profile.productSpec}
-                onChange={(e) => setProfile((p) => ({ ...p, productSpec: e.target.value }))}
+              <input
+                value={profile.companyName}
+                onChange={(e) => setProfile((p) => ({ ...p, companyName: e.target.value }))}
+                placeholder="e.g. ServiceNow"
                 className={PARCHMENT_INPUT_CLASS}
               />
+            </div>
+
+            {/* Collapsible Optional Manual Overrides (auto-filled from Company Website) */}
+            <div className="md:col-span-2 rounded-xl border border-[#E5DEC9] bg-[#FAF8F4]/80 p-3.5 sm:p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-[#111114]">
+                    {profile.websiteSummary
+                      ? 'Website-extracted services & value proposition'
+                      : 'Services & value proposition (auto-filled from website or edit manually)'}
+                  </div>
+                  {!manualDetailsOpen && profile.servicesProvided && (
+                    <p className="mt-1 line-clamp-2 text-xs text-[#5C5750]">
+                      {profile.servicesProvided}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setManualDetailsOpen((v) => !v)}
+                  className="btn-parchment compact-pill inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-[#5C5750] hover:text-[#111114] cursor-pointer"
+                >
+                  <span>{manualDetailsOpen ? 'Hide details' : 'Edit extracted details'}</span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 transition-transform ${manualDetailsOpen ? 'rotate-180' : ''}`}
+                  />
+                </button>
+              </div>
+
+              {manualDetailsOpen && (
+                <div className="mt-4 space-y-4 border-t border-[#E6DEC9] pt-4">
+                  <div>
+                    <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2">
+                      <label className="block text-xs font-bold text-[#111114]">
+                        Services Provided
+                      </label>
+                      <span className="text-[11px] text-[#5C5750]">
+                        Auto-extracted from your website (edit to refine)
+                      </span>
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={profile.servicesProvided}
+                      onChange={(e) => setProfile((p) => ({ ...p, servicesProvided: e.target.value }))}
+                      placeholder="Core services or solutions your company sells (auto-filled from your website)"
+                      className={PARCHMENT_INPUT_CLASS}
+                    />
+                  </div>
+
+                  <div>
+                    <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2">
+                      <label className="block text-xs font-bold text-[#111114]">
+                        Additional Services You May Provide
+                      </label>
+                      <span className="text-[11px] text-[#5C5750]">
+                        Optional secondary or cross-sell offerings
+                      </span>
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={profile.additionalServices}
+                      onChange={(e) => setProfile((p) => ({ ...p, additionalServices: e.target.value }))}
+                      placeholder="Optional secondary or cross-sell services your team can also offer"
+                      className={PARCHMENT_INPUT_CLASS}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-[#18171B]">
+                      Product spec &amp; value proposition
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={profile.productSpec}
+                      onChange={(e) => setProfile((p) => ({ ...p, productSpec: e.target.value }))}
+                      className={PARCHMENT_INPUT_CLASS}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
             <div>
