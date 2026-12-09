@@ -3,6 +3,8 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpDown,
+  ArrowUpRight,
+  Filter,
   Building2,
   Calendar,
   Check,
@@ -64,6 +66,10 @@ interface AeAccountsStepProps {
   selectedAccountId?: string;
   onSelectAccount?: (accountId: string) => void;
   sellerProfile: SellerProfile;
+  firstName?: string;
+  researchButtonRef?: React.Ref<HTMLButtonElement>;
+  viewMode?: DashboardViewMode;
+  onChangeViewMode?: (mode: DashboardViewMode) => void;
   connections: ApiConnectionsConfig;
   exaApiKey: string;
   isCompactPhone?: boolean;
@@ -233,10 +239,8 @@ function resolveSignalGroup(signal: SignalItem): SignalGroupId {
   return 'strategy';
 }
 
-function getCtaVariantClass(progress: DealProgress, isParked: boolean): string {
-  if (progress.nextAction.label === 'View Deal') return 'btn-sage';
-  if (isParked || progress.nextAction.label === 'Record Debrief') return 'btn-parchment';
-  return 'btn-claret';
+function getCtaVariantClass(progress: DealProgress): string {
+  return progress.nextAction.label === 'View Deal' ? 'btn-champagne' : 'btn-claret';
 }
 
 export function AeAccountsStep({
@@ -244,6 +248,10 @@ export function AeAccountsStep({
   selectedAccountId,
   onSelectAccount,
   sellerProfile,
+  firstName,
+  researchButtonRef,
+  viewMode: controlledViewMode,
+  onChangeViewMode,
   connections,
   exaApiKey,
   isCompactPhone = false,
@@ -258,7 +266,12 @@ export function AeAccountsStep({
   const [localTab, setLocalTab] = useState<AePortfolioTab>('all');
   const [localSearch, setLocalSearch] = useState('');
   const [selectedRegionFilter, setSelectedRegionFilter] = useState<string>('all');
-  const [viewMode, setViewMode] = useState<DashboardViewMode>('accounts');
+  const [localViewMode, setLocalViewMode] = useState<DashboardViewMode>('accounts');
+  const viewMode = controlledViewMode ?? localViewMode;
+  const setViewMode = (mode: DashboardViewMode) => {
+    setLocalViewMode(mode);
+    onChangeViewMode?.(mode);
+  };
   const [recencyWindow, setRecencyWindow] = useState<RecencyWindow>('all');
   const [sortMode, setSortMode] = useState<AccountSortMode>('signal_score');
   const [feedCategoryFilter, setFeedCategoryFilter] = useState<SignalCategoryFilter>('all');
@@ -852,14 +865,14 @@ export function AeAccountsStep({
     return (
       <div
         onClick={(e) => e.stopPropagation()}
-        className="animate-accordion mt-3.5 space-y-3 border-t border-[#C9A45C]/25 pt-3.5 cursor-default"
+        className="animate-accordion mt-3.5 space-y-3 border-t border-[#8B5CF6]/25 pt-3.5 cursor-default"
       >
         {/* Full WhyNow Signal Card */}
         {primarySignal && (
           <div className="glass-inset rounded-xl p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#9A742B]">
+                <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#7C3AED]">
                   Why Now
                 </span>
                 <CatalogueBadge catalogueId={primarySignal.catalogueId} />
@@ -870,29 +883,29 @@ export function AeAccountsStep({
                     href={primarySignal.sourceUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#9A742B] hover:text-[#111114] hover:underline"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#7C3AED] hover:text-[#111827] hover:underline"
                   >
                     {primarySignal.sourceName} ({primarySignal.publishedDate})
                     <ExternalLink className="h-3 w-3" />
                   </a>
                 ) : (
-                  <span className="text-[11px] font-medium text-[#5C5750]">
+                  <span className="text-[11px] font-medium text-[#4B5563]">
                     {primarySignal.sourceName} ({primarySignal.publishedDate})
                   </span>
                 )}
               </div>
-              <span className="rounded-md border border-[#C9A45C]/40 bg-[#FBF5E8] px-2.5 py-0.5 text-[11px] font-semibold text-[#7D5E22]">
+              <span className="rounded-md border border-[#8B5CF6]/40 bg-[#F3EFFE] px-2.5 py-0.5 text-[11px] font-semibold text-[#5B21B6]">
                 {acc.actByLine}
               </span>
             </div>
             <button
               type="button"
               onClick={() => openSignalDrawer(acc.id, primarySignal.id)}
-              className="mt-1.5 block text-left text-sm font-semibold text-[#111114] hover:text-[#8F6B29] transition-colors cursor-pointer"
+              className="mt-1.5 block text-left text-sm font-semibold text-[#111827] hover:text-[#6D28D9] transition-colors cursor-pointer"
             >
               {stripHighlightMarkup(primarySignal.title)}
             </button>
-            <p className="mt-0.5 text-xs leading-relaxed text-[#5C5750]">
+            <p className="mt-0.5 text-xs leading-relaxed text-[#4B5563]">
               {stripHighlightMarkup(primarySignal.summary)}
             </p>
           </div>
@@ -900,19 +913,19 @@ export function AeAccountsStep({
 
         {/* Persona, Installed Base Stack Chips, Account Record & Seller Actions */}
         <div className="glass-inset flex flex-wrap items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-xs">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[#5C5750]">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[#4B5563]">
             <span className="inline-flex items-center gap-1">
-              <User className="h-3.5 w-3.5 text-[#9A742B]" />
-              <strong className="text-[#111114]">{acc.meetingPersona}</strong>
+              <User className="h-3.5 w-3.5 text-[#7C3AED]" />
+              <strong className="text-[#111827]">{acc.meetingPersona}</strong>
             </span>
 
             {acc.installedBase.length > 0 && (
               <div className="flex flex-wrap items-center gap-1">
-                <Layers className="h-3 w-3 text-[#787168]" />
+                <Layers className="h-3 w-3 text-[#6B7280]" />
                 {acc.installedBase.map((tool) => (
                   <span
                     key={tool}
-                    className="rounded-md border border-[#D8D0C4] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#18171B]"
+                    className="rounded-md border border-[#ECEEF4] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#191626]"
                   >
                     {tool}
                   </span>
@@ -920,7 +933,7 @@ export function AeAccountsStep({
               </div>
             )}
 
-            <span className="font-mono text-[10px] text-[#787168]">
+            <span className="font-mono text-[10px] text-[#6B7280]">
               {acc.domain} · {acc.hubspotDealId ? 'Deal linked' : 'Account-first'}
             </span>
           </div>
@@ -929,14 +942,14 @@ export function AeAccountsStep({
             <button
               type="button"
               onClick={() => setNoteAccountId(acc.id)}
-              className="compact-pill inline-flex items-center gap-1 rounded-lg border border-[#C9A45C]/40 bg-[#FBF5E8] px-2.5 py-1 text-[11px] font-semibold text-[#7D5E22] hover:bg-[#F5E9CE] cursor-pointer"
+              className="compact-pill inline-flex items-center gap-1 rounded-lg border border-[#8B5CF6]/40 bg-[#F3EFFE] px-2.5 py-1 text-[11px] font-semibold text-[#5B21B6] hover:bg-[#E9E3FC] cursor-pointer"
               title="Add what you already know — saved as Seller says (never elevated to Known)"
             >
               <MessageSquarePlus className="h-3 w-3" /> Add Field Note
             </button>
 
             {isApproachNowVerdict(acc.timingVerdict) && (
-              <div className="inline-flex items-center gap-1 rounded-lg border border-[#C9A45C]/30 bg-white p-0.5">
+              <div className="inline-flex items-center gap-1 rounded-lg border border-[#8B5CF6]/30 bg-white p-0.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -947,8 +960,8 @@ export function AeAccountsStep({
                   }}
                   className={`compact-pill inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold transition cursor-pointer ${
                     acc.callFeedback === 'right_call'
-                      ? 'bg-[#14533C] text-white'
-                      : 'text-[#5C5750] hover:bg-[#FBF5E8]'
+                      ? 'bg-[#12804A] text-white'
+                      : 'text-[#4B5563] hover:bg-[#F3EFFE]'
                   }`}
                 >
                   <ThumbsUp className="h-2.5 w-2.5" /> Right call
@@ -963,8 +976,8 @@ export function AeAccountsStep({
                   }}
                   className={`compact-pill inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold transition cursor-pointer ${
                     acc.callFeedback === 'not_relevant'
-                      ? 'bg-[#111114] text-[#E6CA8A]'
-                      : 'text-[#5C5750] hover:bg-[#FBF5E8]'
+                      ? 'bg-[#111827] text-[#C4B5FD]'
+                      : 'text-[#4B5563] hover:bg-[#F3EFFE]'
                   }`}
                 >
                   <ThumbsDown className="h-2.5 w-2.5" /> Not relevant
@@ -978,7 +991,7 @@ export function AeAccountsStep({
   };
 
   const pipelineTabs: Array<{ id: AePortfolioTab; label: string; count: number }> = [
-    { id: 'all', label: 'All Accounts', count: accounts.length },
+    { id: 'all', label: 'All', count: accounts.length },
     { id: 'approach_now', label: 'Act Now', count: focusCounts.approachNow },
     { id: 'meetings', label: 'Meetings', count: focusCounts.meetings },
     { id: 'debriefs', label: 'Debriefs Due', count: focusCounts.debriefs },
@@ -993,22 +1006,149 @@ export function AeAccountsStep({
 
   const hasUrgentActions = focusCounts.debriefs > 0 || portfolioRollup.totalPendingCrm > 0;
 
+  const freshSignalCount = enrichedAccounts.reduce((sum, entry) => sum + entry.signals30dCount, 0);
+  const chartWindow = recencyWindow === 'all' ? '30d' : recencyWindow;
+  const chartEntries = useMemo(() => enrichedAccounts
+    .map(({ acc, safeSignals, signals30dCount, signals90dCount, signals180dCount }) => ({
+      account: acc,
+      total: safeSignals.length,
+      recent: { '30d': signals30dCount, '90d': signals90dCount, '180d': signals180dCount }[chartWindow],
+    }))
+    .sort((a, b) => b.recent - a.recent || b.total - a.total || a.account.name.localeCompare(b.account.name))
+    .slice(0, 7), [enrichedAccounts, chartWindow]);
+  const chartStep = Math.max(1, Math.ceil(Math.max(0, ...chartEntries.map(({ total }) => total)) / 4));
+  const chartMax = chartStep * 4;
+  const chartAverage = chartEntries.length
+    ? chartEntries.reduce((sum, { recent }) => sum + recent, 0) / chartEntries.length
+    : 0;
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const metrics = [
+    {
+      label: 'Tracked Accounts',
+      value: accounts.length,
+      detail: `${focusCounts.approachNow} act now`,
+      icon: Building2,
+      badge: 'bg-[#EDE9FE] text-[#7C3AED]',
+      tone: 'status-positive',
+      onClick: () => { setViewMode('accounts'); setActiveTab('approach_now'); },
+    },
+    {
+      label: 'Fresh Signals (30d)',
+      value: freshSignalCount,
+      detail: `${allLiveSignals.length} total tracked`,
+      icon: Radio,
+      badge: 'bg-[#E0F2FE] text-[#0284C7]',
+      tone: 'status-positive',
+      onClick: () => { setViewMode('signals_feed'); setRecencyWindow('30d'); },
+    },
+    {
+      label: 'Meetings & Debriefs',
+      value: focusCounts.meetings || focusCounts.debriefs,
+      detail: `${focusCounts.debriefs} debriefs due`,
+      icon: Calendar,
+      badge: 'bg-[#FFE4E6] text-[#E11D48]',
+      tone: focusCounts.debriefs ? 'status-caution' : 'status-positive',
+      onClick: () => { setViewMode('accounts'); setActiveTab(focusCounts.debriefs ? 'debriefs' : 'meetings'); },
+    },
+  ];
+
   return (
     <div className={isCompactPhone ? 'space-y-4' : 'space-y-5'}>
-      {/* ============================================================
-          SALESMOTION-INSPIRED FROSTED GLASS COMMAND BAR
-          Row 1: Accounts | Signals Feed Toggle · Portfolio Tabs · Research CTA
-          Row 2: Territory · Recency Window (All/30d/90d/180d) · Sort / Live Status
-      ============================================================ */}
-      <section className="gong-subbar overflow-hidden rounded-2xl border border-[#C9A45C]/25">
+      {viewMode === 'accounts' && (
+        <section aria-label="Accounts overview" className={`accounts-overview grid gap-5 rounded-[20px] p-4 sm:p-5 ${isCompactPhone ? '' : 'xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]'}`}>
+          <div className="flex min-w-0 flex-col justify-between">
+            <div>
+              <h2 className="font-display text-[26px] font-bold leading-tight sm:text-[28px]">
+                {greeting}{firstName ? `, ${firstName}` : ''}!
+              </h2>
+              <p className="mt-2 text-sm text-[#4B5563]">Track your priority accounts and act on fresh buying signals</p>
+            </div>
+            <div className={`mt-5 grid gap-3 ${isCompactPhone ? '' : 'sm:grid-cols-3'}`}>
+              {metrics.map(({ label, value, detail, icon: Icon, badge, tone, onClick }) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={onClick}
+                  className="accounts-metric group flex min-w-0 cursor-pointer flex-col items-start rounded-2xl p-3.5 text-left transition hover:border-[#C4B5FD] 2xl:p-4"
+                >
+                  <span className="flex w-full items-start justify-between gap-1">
+                    <span className={`grid size-9 place-items-center rounded-xl ${badge}`}>
+                      <Icon className="size-[18px]" />
+                    </span>
+                    <ArrowUpRight className="size-4 text-[#6B7280] group-hover:text-[#7C3AED]" aria-hidden="true" />
+                  </span>
+                  <span className="kpi-numeral mt-3 text-[30px] font-bold leading-none">{value.toLocaleString()}</span>
+                  <span className="mt-1.5 text-xs font-medium text-[#4B5563]">{label}</span>
+                  <span className={`status-pill ${tone} mt-3 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-semibold`}>
+                    <span className="status-dot size-1.5 shrink-0 rounded-full" aria-hidden="true" />
+                    {detail}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="min-w-0 rounded-2xl border border-[#ECEEF4] bg-white p-4 shadow-[0_8px_24px_-18px_rgba(17,24,39,0.18)]">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-base font-bold">Signal Insight</h3>
+              <select
+                aria-label="Signal Insight time window"
+                value={recencyWindow}
+                onChange={(event) => setRecencyWindow(event.target.value as RecencyWindow)}
+                className="cursor-pointer rounded-lg border border-[#ECEEF4] bg-[#F8F9FC] px-2 py-1.5 text-xs font-medium"
+              >
+                {RECENCY_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#4B5563]">
+              <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-[3px] bg-[#8B5CF6]" />{chartWindow} Signals</span>
+              <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-[3px] bg-[#E8E7F3]" />Total Signals</span>
+            </div>
+            {chartEntries.length ? (
+              <div className="relative mt-4 pb-5 pl-7 pr-7">
+                <div className="pointer-events-none absolute bottom-5 left-0 top-0 flex flex-col justify-between text-[10px] leading-none text-[#6B7280]" aria-hidden="true">
+                  {[4, 3, 2, 1, 0].map((step) => <span key={step} className="tabular-nums">{chartStep * step}</span>)}
+                </div>
+                <div className="relative grid h-[118px] gap-1.5 border-b border-[#ECEEF4]" style={{ gridTemplateColumns: `repeat(${chartEntries.length}, minmax(0, 1fr))` }}>
+                  {chartEntries.map(({ account, total, recent }) => {
+                    const description = `${account.name}: ${recent} signals in ${chartWindow}, ${total} total`;
+                    return (
+                      <button
+                        key={account.id}
+                        type="button"
+                        aria-label={`Open ${description}`}
+                        title={description}
+                        onClick={() => onOpenDeal(account.id, 1)}
+                        className="group relative flex min-w-0 cursor-pointer justify-center rounded-md hover:bg-[#F8F6FF]"
+                      >
+                        <span className="absolute inset-x-[15%] bottom-0 max-w-10 mx-auto rounded-t-md bg-[#EFEDF7]" style={{ height: `${total / chartMax * 100}%` }} />
+                        <span className="absolute inset-x-[15%] bottom-0 max-w-10 mx-auto rounded-t-md bg-gradient-to-t from-[#7C3AED] to-[#A78BFA]" style={{ height: `${recent / chartMax * 100}%` }} />
+                        <span className="absolute inset-x-0 top-full mt-1.5 truncate text-[10px] text-[#4B5563] group-hover:text-[#6D28D9]">{account.name}</span>
+                      </button>
+                    );
+                  })}
+                  <div className="pointer-events-none absolute inset-x-0 border-t border-dotted border-[#4B5563]" style={{ bottom: `${chartAverage / chartMax * 100}%` }} aria-hidden="true">
+                    <span className="absolute left-full top-0 -translate-y-1/2 rounded-md bg-[#111827] px-1.5 py-0.5 text-[9px] font-semibold text-white">Avg</span>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <p className="flex min-h-32 items-center justify-center text-xs text-[#6B7280]">Research an account to see its signals here.</p>
+            )}
+          </div>
+        </section>
+      )}
+      <h2 className="font-display text-xl font-bold">{viewMode === 'accounts' ? 'Priority Accounts' : 'Live Signals Feed'}</h2>
+      <section className="gong-subbar overflow-hidden rounded-2xl">
         {/* Top Row: View Mode Switcher + Context Tabs + Primary Research CTA */}
-        <div className="flex min-h-[58px] flex-wrap items-center justify-between gap-3 border-b border-[#DFD5C3]/85 px-4 py-3 sm:px-6">
+        <div className="flex min-h-[58px] flex-wrap items-center justify-between gap-3 border-b border-[#ECEEF4]/85 px-4 py-3 sm:px-6">
           <div className="flex flex-wrap items-center gap-3 sm:gap-5">
             {/* 2-Way Segmented View Toggle: Accounts | Signals Feed */}
             <div
               role="group"
               aria-label="Dashboard view mode"
-              className="inline-flex shrink-0 items-center rounded-xl border border-[#DFD5C3] bg-[#F4EEE2]/95 p-1 shadow-[inset_0_1px_2px_rgba(17,17,20,0.04)]"
+              className="inline-flex shrink-0 items-center rounded-xl border border-[#ECEEF4] bg-[#F3EFFE]/95 p-1 shadow-[inset_0_1px_2px_rgba(17,24,39,0.04)]"
             >
               <button
                 type="button"
@@ -1016,21 +1156,21 @@ export function AeAccountsStep({
                 onClick={() => setViewMode('accounts')}
                 className={`compact-pill inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   viewMode === 'accounts'
-                    ? 'bg-[#111114] text-[#FAF8F4] shadow-[0_4px_12px_-4px_rgba(17,17,20,0.4)]'
-                    : 'text-[#5C5750] hover:text-[#111114]'
+                    ? 'bg-[#111827] text-[#F8F9FC] shadow-[0_4px_12px_-4px_rgba(17,24,39,0.4)]'
+                    : 'text-[#4B5563] hover:text-[#111827]'
                 }`}
               >
                 <Building2
                   className={`h-3.5 w-3.5 shrink-0 ${
-                    viewMode === 'accounts' ? 'text-[#E6CA8A]' : 'text-[#787168]'
+                    viewMode === 'accounts' ? 'text-[#C4B5FD]' : 'text-[#6B7280]'
                   }`}
                 />
                 <span>Accounts</span>
                 <span
                   className={`inline-flex min-w-[20px] items-center justify-center rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
                     viewMode === 'accounts'
-                      ? 'bg-white/12 text-[#E6CA8A]'
-                      : 'bg-[#E7E0D2] text-[#5C5750]'
+                      ? 'bg-white/12 text-[#C4B5FD]'
+                      : 'bg-[#ECEEF4] text-[#4B5563]'
                   }`}
                 >
                   {accounts.length}
@@ -1043,22 +1183,22 @@ export function AeAccountsStep({
                 onClick={() => setViewMode('signals_feed')}
                 className={`compact-pill inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   viewMode === 'signals_feed'
-                    ? 'bg-[#111114] text-[#FAF8F4] shadow-[0_4px_12px_-4px_rgba(17,17,20,0.4)]'
-                    : 'text-[#5C5750] hover:text-[#111114]'
+                    ? 'bg-[#111827] text-[#F8F9FC] shadow-[0_4px_12px_-4px_rgba(17,24,39,0.4)]'
+                    : 'text-[#4B5563] hover:text-[#111827]'
                 }`}
               >
                 <span
                   aria-hidden="true"
                   className={`h-2 w-2 shrink-0 rounded-full ${
-                    viewMode === 'signals_feed' ? 'bg-[#3DD29D]' : 'bg-[#14533C]'
+                    viewMode === 'signals_feed' ? 'bg-[#3DD29D]' : 'bg-[#12804A]'
                   }`}
                 />
                 <span>Signals Feed</span>
                 <span
                   className={`inline-flex min-w-[20px] items-center justify-center rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
                     viewMode === 'signals_feed'
-                      ? 'bg-white/12 text-[#E6CA8A]'
-                      : 'bg-[#E7E0D2] text-[#5C5750]'
+                      ? 'bg-white/12 text-[#C4B5FD]'
+                      : 'bg-[#ECEEF4] text-[#4B5563]'
                   }`}
                 >
                   {allLiveSignals.length}
@@ -1084,16 +1224,16 @@ export function AeAccountsStep({
                       onClick={() => setActiveTab(tab.id)}
                       className={`compact-pill relative inline-flex shrink-0 items-center gap-2 px-3 pb-3.5 pt-1.5 text-xs transition cursor-pointer whitespace-nowrap ${
                         isActive
-                          ? 'font-semibold text-[#111114]'
-                          : 'font-medium text-[#666057] hover:text-[#111114]'
+                          ? 'font-semibold text-[#111827]'
+                          : 'font-medium text-[#666057] hover:text-[#111827]'
                       }`}
                     >
                       <span>{tab.label}</span>
                       <span
                         className={`inline-flex min-w-[20px] items-center justify-center rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums ${
                           isActive
-                            ? 'bg-[#111114] text-[#E6CA8A]'
-                            : 'bg-[#ECE6DA]/90 text-[#5C5750]'
+                            ? 'bg-[#111827] text-[#C4B5FD]'
+                            : 'bg-[#ECEEF4]/90 text-[#4B5563]'
                         }`}
                       >
                         {tab.count}
@@ -1101,7 +1241,7 @@ export function AeAccountsStep({
                       {isActive && (
                         <span
                           aria-hidden="true"
-                          className="absolute inset-x-2 bottom-0 h-[2.5px] rounded-t-full bg-[#C9A45C]"
+                          className="absolute inset-x-2 bottom-0 h-[2.5px] rounded-t-full bg-[#8B5CF6]"
                         />
                       )}
                     </button>
@@ -1109,11 +1249,11 @@ export function AeAccountsStep({
                 })}
               </div>
             ) : (
-              <div className="hidden sm:flex items-center gap-2 text-xs text-[#5C5750]">
-                <Radio className="h-3.5 w-3.5 text-[#14533C]" />
+              <div className="hidden sm:flex items-center gap-2 text-xs text-[#4B5563]">
+                <Radio className="h-3.5 w-3.5 text-[#12804A]" />
                 <span>
                   Live chronological buying signals across{' '}
-                  <strong className="font-semibold text-[#111114]">{accounts.length}</strong>{' '}
+                  <strong className="font-semibold text-[#111827]">{accounts.length}</strong>{' '}
                   tracked accounts
                 </span>
               </div>
@@ -1123,22 +1263,23 @@ export function AeAccountsStep({
           <div className="flex items-center gap-2.5 w-full sm:w-auto justify-between sm:justify-end">
             {/* Mobile/Tablet Search */}
             <div className="relative flex-1 sm:w-52 md:hidden">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#787168]" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6B7280]" />
               <input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={viewMode === 'signals_feed' ? 'Search signals...' : 'Search accounts...'}
-                className="h-9 w-full rounded-xl border border-[#DFD8CC] bg-white/85 pl-8 pr-2.5 text-xs text-[#111114] placeholder:text-[#787168] outline-none focus:border-[#C9A45C]"
+                className="h-9 w-full rounded-xl border border-[#ECEEF4] bg-white/85 pl-8 pr-2.5 text-xs text-[#111827] placeholder:text-[#6B7280] outline-none focus:border-[#8B5CF6]"
               />
             </div>
 
             <button
               type="button"
+              ref={researchButtonRef}
               onClick={openResearchModal}
               className="btn-claret inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold cursor-pointer whitespace-nowrap"
             >
-              <Plus className="h-3.5 w-3.5 text-[#E6CA8A]" />
+              <Plus className="h-3.5 w-3.5 text-[#C4B5FD]" />
               Research Account
             </button>
           </div>
@@ -1148,15 +1289,16 @@ export function AeAccountsStep({
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 bg-white/25">
           {/* Left: Territory + Recency Window Pills */}
           <div className="flex flex-wrap items-center gap-3 text-xs">
-            <label className="inline-flex items-center gap-2 text-[#5C5750]">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#787168]">
+            <label className="inline-flex items-center gap-2 text-[#4B5563]">
+              <Filter className="size-3.5" />
+              <span className="text-[11px] font-semibold text-[#6B7280]">
                 Territory
               </span>
               <select
                 aria-label="Filter accounts by region"
                 value={selectedRegionFilter}
                 onChange={(e) => setSelectedRegionFilter(e.target.value)}
-                className="rounded-xl border border-[#DDD4C4] bg-white/85 px-3 py-1.5 text-xs font-semibold text-[#111114] outline-none transition hover:border-[#C9A45C] focus:border-[#C9A45C] cursor-pointer"
+                className="rounded-xl border border-[#ECEEF4] bg-white/85 px-3 py-1.5 text-xs font-semibold text-[#111827] outline-none transition hover:border-[#8B5CF6] focus:border-[#8B5CF6] cursor-pointer"
               >
                 <option value="all">All Regions ({accounts.length})</option>
                 {availableRegionFilters.map((reg) => (
@@ -1167,17 +1309,17 @@ export function AeAccountsStep({
               </select>
             </label>
 
-            <span className="hidden sm:inline-block h-4 w-px bg-[#DFD6C5]" aria-hidden="true" />
+            <span className="hidden sm:inline-block h-4 w-px bg-[#ECEEF4]" aria-hidden="true" />
 
             {/* Recency Window Filter Pills (All / 30d / 90d / 180d) */}
             <div className="inline-flex items-center gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#787168]">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#6B7280]">
                 Window
               </span>
               <div
                 role="group"
                 aria-label="Signal recency window"
-                className="inline-flex items-center rounded-xl border border-[#DFD5C3] bg-[#F5F0E6]/85 p-0.5"
+                className="inline-flex items-center rounded-xl border border-[#ECEEF4] bg-[#F3EFFE]/85 p-0.5"
               >
                 {RECENCY_OPTIONS.map((opt) => {
                   const isActive = recencyWindow === opt.value;
@@ -1189,8 +1331,8 @@ export function AeAccountsStep({
                       onClick={() => setRecencyWindow(opt.value)}
                       className={`compact-pill rounded-lg px-2.5 py-1 text-[11.5px] font-semibold transition cursor-pointer tabular-nums ${
                         isActive
-                          ? 'bg-[#111114] text-[#E6CA8A] shadow-xs'
-                          : 'text-[#5C5750] hover:text-[#111114]'
+                          ? 'bg-[#111827] text-[#C4B5FD] shadow-xs'
+                          : 'text-[#4B5563] hover:text-[#111827]'
                       }`}
                     >
                       {opt.label}
@@ -1206,14 +1348,14 @@ export function AeAccountsStep({
             {viewMode === 'accounts' ? (
               <>
                 <div className="inline-flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#787168]">
-                    <ArrowUpDown className="h-3 w-3 text-[#8F6B29]" />
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#6B7280]">
+                    <ArrowUpDown className="h-3 w-3 text-[#6D28D9]" />
                     Sort
                   </span>
                   <div
                     role="group"
                     aria-label="Sort accounts"
-                    className="inline-flex items-center rounded-xl border border-[#DFD5C3] bg-[#F5F0E6]/85 p-0.5"
+                    className="inline-flex items-center rounded-xl border border-[#ECEEF4] bg-[#F3EFFE]/85 p-0.5"
                   >
                     {SORT_OPTIONS.map((opt) => {
                       const isActive = sortMode === opt.value;
@@ -1225,8 +1367,8 @@ export function AeAccountsStep({
                           onClick={() => setSortMode(opt.value)}
                           className={`compact-pill rounded-lg px-2.5 py-1 text-[11.5px] font-semibold transition cursor-pointer whitespace-nowrap ${
                             isActive
-                              ? 'bg-white text-[#111114] shadow-[0_1px_4px_rgba(17,17,20,0.08)] ring-1 ring-[#C9A45C]/35'
-                              : 'text-[#5C5750] hover:text-[#111114]'
+                              ? 'bg-white text-[#111827] shadow-[0_1px_4px_rgba(17,24,39,0.08)] ring-1 ring-[#8B5CF6]/35'
+                              : 'text-[#4B5563] hover:text-[#111827]'
                           }`}
                         >
                           {opt.label}
@@ -1250,21 +1392,21 @@ export function AeAccountsStep({
                   }
                   className={`compact-pill hidden xl:inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition cursor-pointer ${
                     hasUrgentActions
-                      ? 'border-[#C9A45C]/45 bg-[#FCF5E6]/90 text-[#6F521B] hover:border-[#C9A45C]'
-                      : 'border-[#14533C]/25 bg-[#EAF4EF]/90 text-[#14533C] hover:border-[#14533C]/45'
+                      ? 'border-[#8B5CF6]/45 bg-[#F3EFFE]/90 text-[#51228C] hover:border-[#8B5CF6]'
+                      : 'border-[#12804A]/25 bg-[#E7F8EE]/90 text-[#12804A] hover:border-[#12804A]/45'
                   }`}
                 >
                   <Clock
                     className={`h-3 w-3 shrink-0 ${
-                      hasUrgentActions ? 'text-[#9A742B]' : 'text-[#14533C]'
+                      hasUrgentActions ? 'text-[#7C3AED]' : 'text-[#12804A]'
                     }`}
                   />
                   <span>
                     {hasUrgentActions ? (
                       <>
-                        <strong className="font-semibold text-[#111114]">{focusCounts.debriefs}</strong>{' '}
+                        <strong className="font-semibold text-[#111827]">{focusCounts.debriefs}</strong>{' '}
                         {focusCounts.debriefs === 1 ? 'debrief' : 'debriefs'} ·{' '}
-                        <strong className="font-semibold text-[#111114]">
+                        <strong className="font-semibold text-[#111827]">
                           {portfolioRollup.totalPendingCrm}
                         </strong>{' '}
                         CRM
@@ -1279,12 +1421,12 @@ export function AeAccountsStep({
               </>
             ) : (
               <div className="flex flex-wrap items-center gap-2.5 text-xs">
-                <span className="rounded-full border border-[#DFD5C3] bg-white/80 px-3 py-1 text-[11.5px] font-medium text-[#5C5750] tabular-nums">
-                  <strong className="font-semibold text-[#111114]">
+                <span className="rounded-full border border-[#ECEEF4] bg-white/80 px-3 py-1 text-[11.5px] font-medium text-[#4B5563] tabular-nums">
+                  <strong className="font-semibold text-[#111827]">
                     {visibleFeedSignals.length}
                   </strong>{' '}
                   {visibleFeedSignals.length === 1 ? 'signal' : 'signals'} across{' '}
-                  <strong className="font-semibold text-[#111114]">
+                  <strong className="font-semibold text-[#111827]">
                     {visibleFeedAccountCount}
                   </strong>{' '}
                   {visibleFeedAccountCount === 1 ? 'account' : 'accounts'}
@@ -1301,7 +1443,7 @@ export function AeAccountsStep({
                       setFeedCategoryFilter('all');
                       setSearchQuery('');
                     }}
-                    className="compact-pill rounded-lg border border-[#C9A45C]/40 bg-[#FBF4E4] px-2.5 py-1 text-[11px] font-semibold text-[#7D5E22] hover:bg-[#F5E9CE] cursor-pointer"
+                    className="compact-pill rounded-lg border border-[#8B5CF6]/40 bg-[#F3EFFE] px-2.5 py-1 text-[11px] font-semibold text-[#5B21B6] hover:bg-[#E9E3FC] cursor-pointer"
                   >
                     Reset filters
                   </button>
@@ -1319,25 +1461,25 @@ export function AeAccountsStep({
         ============================================================ */
         <section className="gong-glass-sheet overflow-hidden rounded-2xl">
           {/* Desktop Airy 3-Column Header */}
-          <div className="desktop-only-view hidden md:grid grid-cols-[minmax(0,1.15fr)_minmax(0,1.55fr)_296px] items-stretch border-b border-[#D5C9B4] divide-x divide-[#DFD5C2]">
-            <div className="flex items-center justify-between bg-white/30 px-6 py-3">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[#5C5750]">
+          <div className="desktop-only-view hidden md:grid grid-cols-[minmax(0,1.15fr)_minmax(0,1.55fr)_296px] items-stretch border-b border-[#ECEEF4] bg-[#F6F7FB]">
+            <div className="flex min-w-0 items-center justify-between gap-2 px-4 py-3 xl:px-6">
+              <span className="truncate text-xs font-medium text-[#4B5563]">
                 Account
               </span>
-              <span className="text-[11px] font-medium text-[#787168] tabular-nums">
+              <span className="hidden shrink-0 text-[11px] font-medium text-[#6B7280] tabular-nums xl:inline">
                 {visibleAccounts.length} shown
               </span>
             </div>
-            <div className="flex items-center justify-between bg-white/30 px-6 py-3">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[#5C5750]">
+            <div className="flex min-w-0 items-center justify-between gap-2 px-4 py-3 xl:px-6">
+              <span className="truncate text-xs font-medium text-[#4B5563]">
                 Timing &amp; Why Now (Signals)
               </span>
-              <span className="text-[11px] font-semibold text-[#14533C] tabular-nums">
+              <span className="hidden shrink-0 text-[11px] font-semibold text-[#12804A] tabular-nums xl:inline">
                 {visibleRollup.actNowCount} act now
               </span>
             </div>
-            <div className="gong-rollup-header flex items-center justify-center px-4 py-3 text-center">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.13em] text-[#7D5E22]">
+            <div className="flex min-w-0 items-center justify-center px-4 py-3 text-center">
+              <span className="truncate text-xs font-medium text-[#4B5563]">
                 Actions
               </span>
             </div>
@@ -1346,10 +1488,10 @@ export function AeAccountsStep({
           {/* Account Rows */}
           {visibleAccounts.length === 0 ? (
             <div className="px-6 py-14 text-center">
-              <p className="font-display text-base font-semibold text-[#18171B]">
+              <p className="font-display text-base font-semibold text-[#191626]">
                 No accounts match this view.
               </p>
-              <p className="mt-1.5 text-xs text-[#736C63]">
+              <p className="mt-1.5 text-xs text-[#6B7280]">
                 Try expanding the recency window, switching tabs, changing the territory filter, or clearing your search query.
               </p>
               <button
@@ -1360,13 +1502,13 @@ export function AeAccountsStep({
                   setRecencyWindow('all');
                   setSearchQuery('');
                 }}
-                className="btn-parchment mt-4 rounded-xl px-4 py-2 text-xs font-semibold text-[#111114] cursor-pointer"
+                className="btn-parchment mt-4 rounded-xl px-4 py-2 text-xs font-semibold text-[#111827] cursor-pointer"
               >
                 Show All Accounts
               </button>
             </div>
           ) : (
-            <div className="divide-y divide-[#D5C9B4]">
+            <div className="divide-y divide-[#ECEEF4]">
               {visibleAccounts.map(
                 ({
                   acc,
@@ -1382,7 +1524,7 @@ export function AeAccountsStep({
                   const isExpanded = Boolean(expandedCardIds[acc.id]);
                   const isSelected = selectedAccountId === acc.id;
                   const parsedMeeting = parseMeetingDate(acc.meetingDate);
-                  const ctaClass = getCtaVariantClass(progress, isParked);
+                  const ctaClass = getCtaVariantClass(progress);
                   const headlineText = stripHighlightMarkup(
                     primarySignal?.title || acc.brief.sixtySecondCard.whyNow
                   );
@@ -1399,11 +1541,11 @@ export function AeAccountsStep({
                         onOpenDeal(acc.id, 1);
                       }}
                       className={`group cursor-pointer transition-colors ${
-                        isSelected ? 'bg-[#FCF8EE]/65' : 'bg-white/22 hover:bg-white/55'
+                        isSelected ? 'bg-[#F3EFFE]/55' : 'bg-white hover:bg-[#F8F9FC]'
                       } ${isParked ? 'opacity-75 hover:opacity-100' : ''}`}
                     >
                       {/* Desktop 3-Column Airy Frosted Row */}
-                      <div className="desktop-only-view grid grid-cols-[minmax(0,1.15fr)_minmax(0,1.55fr)_296px] items-stretch divide-x divide-[#E2D8C6]">
+                      <div className="desktop-only-view grid grid-cols-[minmax(0,1.15fr)_minmax(0,1.55fr)_296px] items-stretch">
                         {/* Col 1: Bold Account Identity */}
                         <div className="flex min-w-0 overflow-hidden items-center gap-3.5 px-6 py-5">
                           <AccountLogo
@@ -1413,18 +1555,18 @@ export function AeAccountsStep({
                             muted={isParked}
                           />
                           <div className="min-w-0 flex-1 overflow-hidden">
-                            <h3 className="font-display truncate text-[16.5px] font-semibold leading-snug tracking-[-0.015em] text-[#111114] group-hover:text-[#8F6B29] transition-colors">
+                            <h3 className="font-display truncate text-[16.5px] font-semibold leading-snug tracking-[-0.015em] text-[#111827] group-hover:text-[#6D28D9] transition-colors">
                               {acc.name}
                             </h3>
-                            <p className="mt-1 truncate text-xs text-[#5C5750]">
+                            <p className="mt-1 truncate text-xs text-[#4B5563]">
                               {resolveSafeHqCity(acc.hqCity, acc.region)}, {acc.region} · {acc.industry}
                             </p>
                             {parsedMeeting && (
                               <p
                                 title={parsedMeeting.dateTimeLine}
-                                className="mt-1.5 flex w-full min-w-0 max-w-full items-center gap-1.5 text-[11px] font-medium text-[#7D5E22]"
+                                className="mt-1.5 flex w-full min-w-0 max-w-full items-center gap-1.5 text-[11px] font-medium text-[#5B21B6]"
                               >
-                                <Calendar className="h-3 w-3 shrink-0 text-[#9A742B]" />
+                                <Calendar className="h-3 w-3 shrink-0 text-[#7C3AED]" />
                                 <span className="min-w-0 flex-1 truncate">{parsedMeeting.dateTimeLine}</span>
                               </p>
                             )}
@@ -1454,15 +1596,15 @@ export function AeAccountsStep({
                             {signals30dCount > 0 ? (
                               <span
                                 title={`${signals30dCount} buying ${signals30dCount === 1 ? 'signal' : 'signals'} detected in the last 30 days`}
-                                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#14533C]/25 bg-[#EAF4EF]/90 px-2.5 py-0.5 text-[11px] font-semibold text-[#14533C] tabular-nums"
+                                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#12804A]/25 bg-[#E7F8EE]/90 px-2.5 py-0.5 text-[11px] font-semibold text-[#12804A] tabular-nums"
                               >
-                                <span className="h-1.5 w-1.5 rounded-full bg-[#14533C]" aria-hidden="true" />
+                                <span className="h-1.5 w-1.5 rounded-full bg-[#12804A]" aria-hidden="true" />
                                 {signals30dCount} {signals30dCount === 1 ? 'signal' : 'signals'} · 30d
                               </span>
                             ) : safeSignals.length > 0 ? (
                               <span
                                 title={`${safeSignals.length} tracked public ${safeSignals.length === 1 ? 'signal' : 'signals'}`}
-                                className="inline-flex shrink-0 items-center rounded-full border border-[#DFD8CC] bg-white/75 px-2.5 py-0.5 text-[11px] font-medium text-[#666057] tabular-nums"
+                                className="inline-flex shrink-0 items-center rounded-full border border-[#ECEEF4] bg-white/75 px-2.5 py-0.5 text-[11px] font-medium text-[#666057] tabular-nums"
                               >
                                 {safeSignals.length} {safeSignals.length === 1 ? 'signal' : 'signals'}
                               </span>
@@ -1480,13 +1622,13 @@ export function AeAccountsStep({
                               title={headlineText}
                               className="group/sig flex w-full min-w-0 max-w-full items-center gap-1.5 overflow-hidden text-left cursor-pointer"
                             >
-                              <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold leading-snug text-[#18171B] transition-colors group-hover/sig:text-[#8F6B29] group-hover/sig:underline underline-offset-2">
+                              <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold leading-snug text-[#191626] transition-colors group-hover/sig:text-[#6D28D9] group-hover/sig:underline underline-offset-2">
                                 {headlineText}
                               </span>
-                              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#A89E90] opacity-70 transition group-hover/sig:translate-x-0.5 group-hover/sig:text-[#8F6B29] group-hover/sig:opacity-100" />
+                              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#A1A1AA] opacity-70 transition group-hover/sig:translate-x-0.5 group-hover/sig:text-[#6D28D9] group-hover/sig:opacity-100" />
                             </button>
                           ) : (
-                            <p className="min-w-0 truncate text-[13px] font-medium text-[#5C5750]">
+                            <p className="min-w-0 truncate text-[13px] font-medium text-[#4B5563]">
                               {headlineText}
                             </p>
                           )}
@@ -1503,7 +1645,7 @@ export function AeAccountsStep({
                                     openSignalDrawer(acc.id, signal.id);
                                   }}
                                   title={`Inspect ${SIGNAL_CATEGORY_LABELS[group]} signal: ${stripHighlightMarkup(signal.title)}`}
-                                  className="compact-pill inline-flex items-center rounded-md border border-[#E2D9C8] bg-white/75 px-2 py-0.5 text-[10.5px] font-medium text-[#4A4640] transition hover:border-[#C9A45C]/65 hover:bg-[#FCF8EE] hover:text-[#111114] cursor-pointer"
+                                  className="compact-pill inline-flex items-center rounded-md border border-[#ECEEF4] bg-white/75 px-2 py-0.5 text-[10.5px] font-medium text-[#4A4640] transition hover:border-[#8B5CF6]/65 hover:bg-[#F3EFFE] hover:text-[#111827] cursor-pointer"
                                 >
                                   {SIGNAL_CATEGORY_LABELS[group]}
                                 </button>
@@ -1518,7 +1660,7 @@ export function AeAccountsStep({
                         </div>
 
                         {/* Col 3: Act Now + Open Brief */}
-                        <div className="flex items-center justify-center gap-2 px-4 py-4.5">
+                        <div className="flex min-w-0 items-center justify-center gap-2 px-3 py-4">
                           <button
                             type="button"
                             title="Generate a tailored outreach message for this account"
@@ -1528,7 +1670,7 @@ export function AeAccountsStep({
                               setOutreachAccountId(acc.id);
                             }}
                             className={`compact-pill inline-flex h-9 w-[98px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                              isApproach ? 'btn-champagne' : 'btn-parchment text-[#111114]'
+                              isApproach ? 'border border-[#DDD6FE] bg-[#F3EFFE] text-[#6D28D9] hover:bg-[#EDE9FE]' : 'btn-parchment text-[#111827]'
                             }`}
                           >
                             <Send className="h-3 w-3 shrink-0" />
@@ -1560,8 +1702,8 @@ export function AeAccountsStep({
                             }}
                             className={`compact-pill inline-flex h-9 w-8 shrink-0 items-center justify-center rounded-xl border transition cursor-pointer ${
                               isExpanded
-                                ? 'border-[#C9A45C]/50 bg-[#FBF5E8] text-[#7D5E22]'
-                                : 'border-[#DFD8CC] bg-white/80 text-[#5C5750] hover:border-[#C9A45C]/45 hover:text-[#111114]'
+                                ? 'border-[#8B5CF6]/50 bg-[#F3EFFE] text-[#5B21B6]'
+                                : 'border-[#ECEEF4] bg-white/80 text-[#4B5563] hover:border-[#8B5CF6]/45 hover:text-[#111827]'
                             }`}
                           >
                             {isExpanded ? (
@@ -1583,10 +1725,10 @@ export function AeAccountsStep({
                             muted={isParked}
                           />
                           <div className="min-w-0 flex-1">
-                            <h3 className="font-display truncate text-[15.5px] font-semibold leading-tight text-[#111114]">
+                            <h3 className="font-display truncate text-[15.5px] font-semibold leading-tight text-[#111827]">
                               {acc.name}
                             </h3>
-                            <p className="mt-0.5 truncate text-[11.5px] text-[#5C5750]">
+                            <p className="mt-0.5 truncate text-[11.5px] text-[#4B5563]">
                               {resolveSafeHqCity(acc.hqCity, acc.region)}, {acc.region}
                               {parsedMeeting ? ` · ${parsedMeeting.dateTimeLine}` : ''}
                             </p>
@@ -1598,7 +1740,7 @@ export function AeAccountsStep({
                               e.stopPropagation();
                               toggleCardExpanded(acc.id);
                             }}
-                            className="compact-pill inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#DFD8CC] bg-white text-[#5C5750] cursor-pointer"
+                            className="compact-pill inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#ECEEF4] bg-white text-[#4B5563] cursor-pointer"
                           >
                             {isExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                           </button>
@@ -1622,7 +1764,7 @@ export function AeAccountsStep({
                             }}
                           />
                           {signals30dCount > 0 && (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-[#14533C]/25 bg-[#EAF4EF] px-2 py-0.5 text-[10.5px] font-semibold text-[#14533C] tabular-nums">
+                            <span className="inline-flex items-center gap-1 rounded-full border border-[#12804A]/25 bg-[#E7F8EE] px-2 py-0.5 text-[10.5px] font-semibold text-[#12804A] tabular-nums">
                               {signals30dCount} · 30d
                             </span>
                           )}
@@ -1635,7 +1777,7 @@ export function AeAccountsStep({
                               e.stopPropagation();
                               openSignalDrawer(acc.id, primarySignal.id);
                             }}
-                            className="block w-full text-left text-xs font-semibold text-[#18171B] line-clamp-2 hover:text-[#8F6B29] cursor-pointer"
+                            className="block w-full text-left text-xs font-semibold text-[#191626] line-clamp-2 hover:text-[#6D28D9] cursor-pointer"
                           >
                             {headlineText}
                           </button>
@@ -1650,7 +1792,7 @@ export function AeAccountsStep({
                               setOutreachAccountId(acc.id);
                             }}
                             className={`compact-pill inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold cursor-pointer ${
-                              isApproach ? 'btn-champagne' : 'btn-parchment text-[#111114]'
+                              isApproach ? 'border border-[#DDD6FE] bg-[#F3EFFE] text-[#6D28D9] hover:bg-[#EDE9FE]' : 'btn-parchment text-[#111827]'
                             }`}
                           >
                             <Send className="h-3 w-3" /> Act Now
@@ -1693,16 +1835,16 @@ export function AeAccountsStep({
               onClick={() => setFeedCategoryFilter('all')}
               className={`compact-pill inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
                 feedCategoryFilter === 'all'
-                  ? 'border-[#111114] bg-[#111114] text-[#FAF8F4] shadow-xs'
-                  : 'border-[#DFD5C3] bg-white/75 text-[#5C5750] hover:border-[#C9A45C]/60 hover:text-[#111114]'
+                  ? 'border-[#111827] bg-[#111827] text-[#F8F9FC] shadow-xs'
+                  : 'border-[#ECEEF4] bg-white/75 text-[#4B5563] hover:border-[#8B5CF6]/60 hover:text-[#111827]'
               }`}
             >
               <span>All Categories</span>
               <span
                 className={`rounded-full px-1.5 py-0.2 text-[10.5px] font-bold tabular-nums ${
                   feedCategoryFilter === 'all'
-                    ? 'bg-white/15 text-[#E6CA8A]'
-                    : 'bg-[#ECE6DA] text-[#5C5750]'
+                    ? 'bg-white/15 text-[#C4B5FD]'
+                    : 'bg-[#ECEEF4] text-[#4B5563]'
                 }`}
               >
                 {feedSignalsBeforeCategory.length}
@@ -1720,14 +1862,14 @@ export function AeAccountsStep({
                     onClick={() => setFeedCategoryFilter(grp)}
                     className={`compact-pill inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
                       isActive
-                        ? 'border-[#C9A45C] bg-[#FBF4E4] text-[#111114] shadow-xs ring-1 ring-[#C9A45C]/30'
-                        : 'border-[#DFD5C3] bg-white/75 text-[#5C5750] hover:border-[#C9A45C]/60 hover:text-[#111114]'
+                        ? 'border-[#8B5CF6] bg-[#F3EFFE] text-[#111827] shadow-xs ring-1 ring-[#8B5CF6]/30'
+                        : 'border-[#ECEEF4] bg-white/75 text-[#4B5563] hover:border-[#8B5CF6]/60 hover:text-[#111827]'
                     }`}
                   >
                     <span>{SIGNAL_CATEGORY_LABELS[grp]}</span>
                     <span
                       className={`rounded-full px-1.5 py-0.2 text-[10.5px] font-bold tabular-nums ${
-                        isActive ? 'bg-[#111114] text-[#E6CA8A]' : 'bg-[#ECE6DA] text-[#5C5750]'
+                        isActive ? 'bg-[#111827] text-[#C4B5FD]' : 'bg-[#ECEEF4] text-[#4B5563]'
                       }`}
                     >
                       {count}
@@ -1741,10 +1883,10 @@ export function AeAccountsStep({
           {/* Chronological Signals Stream */}
           {visibleFeedSignals.length === 0 ? (
             <div className="gong-glass-sheet rounded-2xl px-6 py-14 text-center">
-              <p className="font-display text-base font-semibold text-[#18171B]">
+              <p className="font-display text-base font-semibold text-[#191626]">
                 No buying signals match these filters.
               </p>
-              <p className="mt-1.5 text-xs text-[#736C63]">
+              <p className="mt-1.5 text-xs text-[#6B7280]">
                 Try expanding the time window to 90d or 180d, switching categories, or clearing your search.
               </p>
               <button
@@ -1755,7 +1897,7 @@ export function AeAccountsStep({
                   setSelectedRegionFilter('all');
                   setSearchQuery('');
                 }}
-                className="btn-parchment mt-4 rounded-xl px-4 py-2 text-xs font-semibold text-[#111114] cursor-pointer"
+                className="btn-parchment mt-4 rounded-xl px-4 py-2 text-xs font-semibold text-[#111827] cursor-pointer"
               >
                 Show All Signals
               </button>
@@ -1792,7 +1934,7 @@ export function AeAccountsStep({
                                 onSelectAccount?.(acc.id);
                                 onOpenDeal(acc.id, 1);
                               }}
-                              className="font-display truncate text-[15.5px] font-semibold text-[#111114] hover:text-[#8F6B29] transition-colors cursor-pointer"
+                              className="font-display truncate text-[15.5px] font-semibold text-[#111827] hover:text-[#6D28D9] transition-colors cursor-pointer"
                             >
                               {acc.name}
                             </button>
@@ -1813,15 +1955,15 @@ export function AeAccountsStep({
 
                       {/* Date & Recency Badge */}
                       <div className="flex shrink-0 items-center gap-2">
-                        <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2D9C8] bg-white/85 px-2.5 py-1 text-[11px] font-semibold text-[#18171B] tabular-nums">
-                          <Calendar className="h-3 w-3 text-[#8F6B29]" />
+                        <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#ECEEF4] bg-white/85 px-2.5 py-1 text-[11px] font-semibold text-[#191626] tabular-nums">
+                          <Calendar className="h-3 w-3 text-[#6D28D9]" />
                           {formatSignalDateBadge(signal.publishedDate)}
                         </span>
                         <span
                           className={`inline-flex items-center rounded-lg border px-2 py-1 text-[11px] font-semibold tabular-nums ${
                             isRecent30
-                              ? 'border-[#14533C]/28 bg-[#EAF4EF] text-[#14533C]'
-                              : 'border-[#E2D9C8] bg-[#F5F1E9] text-[#5C5750]'
+                              ? 'border-[#12804A]/28 bg-[#E7F8EE] text-[#12804A]'
+                              : 'border-[#ECEEF4] bg-[#F3EFFE] text-[#4B5563]'
                           }`}
                         >
                           {formatRelativeAge(ageDays)}
@@ -1836,13 +1978,13 @@ export function AeAccountsStep({
                         <ClaimBadge label={signal.label} />
                         {signal.sourceType && <SourceTypeBadge sourceType={signal.sourceType} />}
                         {signal.sourceName && (
-                          <span className="text-[11.5px] font-medium text-[#787168]">
+                          <span className="text-[11.5px] font-medium text-[#6B7280]">
                             · {signal.sourceName}
                           </span>
                         )}
                       </div>
 
-                      <h3 className="font-display text-[17px] font-semibold leading-snug tracking-[-0.015em] text-[#111114] group-hover:text-[#8F6B29] transition-colors">
+                      <h3 className="font-display text-[17px] font-semibold leading-snug tracking-[-0.015em] text-[#111827] group-hover:text-[#6D28D9] transition-colors">
                         {cleanTitle}
                       </h3>
 
@@ -1852,7 +1994,7 @@ export function AeAccountsStep({
                     </div>
 
                     {/* Footer Action Bar: 1-Click Inspect + Act Now + Open Brief */}
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#EAE2D2]/85 pt-3.5">
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#E9E3FC]/85 pt-3.5">
                       <div className="flex items-center gap-2 text-[11.5px] text-[#666057]">
                         <TimingBadge
                           verdict={acc.timingVerdict}
@@ -1872,9 +2014,9 @@ export function AeAccountsStep({
                             e.stopPropagation();
                             openSignalDrawer(acc.id, signal.id);
                           }}
-                          className="btn-parchment compact-pill inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-[#111114] cursor-pointer"
+                          className="btn-parchment compact-pill inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-[#111827] cursor-pointer"
                         >
-                          <Eye className="h-3.5 w-3.5 text-[#8F6B29]" />
+                          <Eye className="h-3.5 w-3.5 text-[#6D28D9]" />
                           Inspect
                         </button>
                         <button
@@ -1885,7 +2027,7 @@ export function AeAccountsStep({
                             setOutreachAccountId(acc.id);
                           }}
                           className={`compact-pill inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold cursor-pointer ${
-                            isApproach ? 'btn-champagne' : 'btn-parchment text-[#111114]'
+                            isApproach ? 'border border-[#DDD6FE] bg-[#F3EFFE] text-[#6D28D9] hover:bg-[#EDE9FE]' : 'btn-parchment text-[#111827]'
                           }`}
                         >
                           <Send className="h-3 w-3" />
@@ -1901,7 +2043,7 @@ export function AeAccountsStep({
                           className="btn-claret compact-pill inline-flex h-8 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold cursor-pointer"
                         >
                           Open Brief
-                          <ArrowRight className="h-3 w-3 text-[#E6CA8A]" />
+                          <ArrowRight className="h-3 w-3 text-[#C4B5FD]" />
                         </button>
                       </div>
                     </div>
@@ -1914,7 +2056,7 @@ export function AeAccountsStep({
                   <button
                     type="button"
                     onClick={() => setFeedVisibleCount((c) => c + 25)}
-                    className="btn-parchment compact-pill inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold text-[#111114] cursor-pointer"
+                    className="btn-parchment compact-pill inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold text-[#111827] cursor-pointer"
                   >
                     <span>
                       Load 25 more signals (showing {renderedFeedSignals.length} of{' '}
@@ -1924,7 +2066,7 @@ export function AeAccountsStep({
                   <button
                     type="button"
                     onClick={() => setFeedVisibleCount(visibleFeedSignals.length)}
-                    className="compact-pill rounded-xl border border-[#DFD5C3] bg-white/80 px-3.5 py-2 text-xs font-medium text-[#5C5750] hover:border-[#C9A45C] hover:text-[#111114] cursor-pointer"
+                    className="compact-pill rounded-xl border border-[#ECEEF4] bg-white/80 px-3.5 py-2 text-xs font-medium text-[#4B5563] hover:border-[#8B5CF6] hover:text-[#111827] cursor-pointer"
                   >
                     Show all {visibleFeedSignals.length}
                   </button>
@@ -2012,13 +2154,13 @@ export function AeAccountsStep({
             value={sellerNoteText}
             onChange={(e) => setSellerNoteText(e.target.value)}
             placeholder="e.g. Met their CIO at GITEX — they plan to review cloud compliance vendors before Q1 steering committee."
-            className="w-full rounded-xl border border-[#D8D0C4] bg-[#FAF8F4] p-3.5 text-sm text-[#111114] placeholder:text-[#787168] outline-none focus:border-[#C9A45C]/70 focus:ring-4 focus:ring-[#C9A45C]/15"
+            className="w-full rounded-xl border border-[#ECEEF4] bg-[#F8F9FC] p-3.5 text-sm text-[#111827] placeholder:text-[#6B7280] outline-none focus:border-[#8B5CF6]/70 focus:ring-4 focus:ring-[#8B5CF6]/15"
           />
           <div className="flex justify-end gap-2">
             <button
               type="button"
               onClick={closeFieldNoteModal}
-              className="btn-parchment rounded-[10px] px-4 py-2 text-xs font-semibold text-[#5C5750] cursor-pointer"
+              className="btn-parchment rounded-[10px] px-4 py-2 text-xs font-semibold text-[#4B5563] cursor-pointer"
             >
               Cancel
             </button>
@@ -2048,7 +2190,7 @@ export function AeAccountsStep({
                 verdict={timingAccount.timingVerdict}
                 leaveLabel={timingAccount.leaveUntilLabel}
               />
-              <span className="text-xs font-semibold text-[#9A742B]">
+              <span className="text-xs font-semibold text-[#7C3AED]">
                 {timingAccount.actByLine}
               </span>
             </div>
@@ -2057,18 +2199,18 @@ export function AeAccountsStep({
               <>
                 <div className="glass-inset rounded-xl p-3.5 space-y-2.5 text-xs">
                   <div>
-                    <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#5C5750]">
-                      <Layers className="h-3 w-3 text-[#9A742B]" /> What They Run
+                    <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#4B5563]">
+                      <Layers className="h-3 w-3 text-[#7C3AED]" /> What They Run
                     </div>
-                    <p className="mt-1 font-semibold text-[#111114]">
+                    <p className="mt-1 font-semibold text-[#111827]">
                       {timingAccount.installedBaseTiming.currentTools}
                     </p>
                   </div>
-                  <div className="border-t border-[#C9A45C]/25 pt-2">
-                    <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#5C5750]">
+                  <div className="border-t border-[#8B5CF6]/25 pt-2">
+                    <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#4B5563]">
                       Rollout Status
                     </div>
-                    <p className="mt-0.5 text-[#18171B]">
+                    <p className="mt-0.5 text-[#191626]">
                       {timingAccount.installedBaseTiming.rolloutStatus}
                     </p>
                   </div>
@@ -2076,13 +2218,13 @@ export function AeAccountsStep({
 
                 <div className="glass-tint-indigo rounded-xl p-4 space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#9A742B]">
+                    <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#7C3AED]">
                       Verdict Basis
                     </span>
                     <ClaimBadge label={timingAccount.installedBaseTiming.basisLabel} />
                     <SourceTypeBadge sourceType={timingAccount.installedBaseTiming.basisSourceType} />
                   </div>
-                  <p className="text-xs leading-relaxed text-[#18171B]">
+                  <p className="text-xs leading-relaxed text-[#191626]">
                     {timingAccount.installedBaseTiming.basisLine}
                   </p>
                   <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-[11px]">
@@ -2091,25 +2233,25 @@ export function AeAccountsStep({
                         href={timingAccount.installedBaseTiming.basisSourceUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 font-semibold text-[#9A742B] hover:text-[#111114] hover:underline"
+                        className="inline-flex items-center gap-1 font-semibold text-[#7C3AED] hover:text-[#111827] hover:underline"
                       >
                         {timingAccount.installedBaseTiming.basisSourceName}
                         <ExternalLink className="h-3 w-3" />
                       </a>
                     ) : (
-                      <span className="font-medium text-[#5C5750]">
+                      <span className="font-medium text-[#4B5563]">
                         {timingAccount.installedBaseTiming.basisSourceName}
                       </span>
                     )}
-                    <span className="text-[#787168]">
+                    <span className="text-[#6B7280]">
                       Dated {timingAccount.installedBaseTiming.basisDate}
                     </span>
                   </div>
                 </div>
               </>
             ) : (
-              <div className="glass-inset rounded-xl p-4 text-xs text-[#5C5750] space-y-1.5">
-                <div className="font-semibold text-[#111114]">
+              <div className="glass-inset rounded-xl p-4 text-xs text-[#4B5563] space-y-1.5">
+                <div className="font-semibold text-[#111827]">
                   Observed stack: {timingAccount.installedBase.join(', ') || 'Not yet disclosed'}
                 </div>
                 <p>No separate rollout timing note recorded yet — inspect the Brief for full public triggers.</p>
@@ -2120,7 +2262,7 @@ export function AeAccountsStep({
               <button
                 type="button"
                 onClick={() => setTimingAccountId(null)}
-                className="btn-parchment rounded-[10px] px-4 py-1.5 text-xs font-semibold text-[#5C5750] cursor-pointer"
+                className="btn-parchment rounded-[10px] px-4 py-1.5 text-xs font-semibold text-[#4B5563] cursor-pointer"
               >
                 Close
               </button>
@@ -2163,30 +2305,30 @@ export function AeAccountsStep({
               onClick={() => setIntakeStep(1)}
               className={`compact-pill inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-[11px] font-semibold transition cursor-pointer ${
                 intakeStep === 1
-                  ? 'border-[#C9A45C]/45 bg-[#FBF5E8] text-[#111114]'
-                  : 'border-[#14533C]/25 bg-[#EAF4EF] text-[#14533C]'
+                  ? 'border-[#8B5CF6]/45 bg-[#F3EFFE] text-[#111827]'
+                  : 'border-[#12804A]/25 bg-[#E7F8EE] text-[#12804A]'
               }`}
             >
               <span
                 className={`inline-flex h-4 w-4 items-center justify-center rounded-[5px] text-[10px] font-bold ${
-                  intakeStep === 2 ? 'bg-[#14533C] text-white' : 'bg-[#111114] text-[#E6CA8A]'
+                  intakeStep === 2 ? 'bg-[#12804A] text-white' : 'bg-[#111827] text-[#C4B5FD]'
                 }`}
               >
                 {intakeStep === 2 ? <Check className="h-2.5 w-2.5" /> : '1'}
               </span>
               Account Basics
             </button>
-            <span className="h-px flex-1 bg-[#C9A45C]/30" />
+            <span className="h-px flex-1 bg-[#8B5CF6]/30" />
             <span
               className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-[11px] font-semibold ${
                 intakeStep === 2
-                  ? 'border-[#C9A45C]/45 bg-[#FBF5E8] text-[#111114]'
-                  : 'border-[#D8D0C4] bg-[#FAF8F4] text-[#5C5750]'
+                  ? 'border-[#8B5CF6]/45 bg-[#F3EFFE] text-[#111827]'
+                  : 'border-[#ECEEF4] bg-[#F8F9FC] text-[#4B5563]'
               }`}
             >
               <span
                 className={`inline-flex h-4 w-4 items-center justify-center rounded-[5px] text-[10px] font-bold ${
-                  intakeStep === 2 ? 'bg-[#111114] text-[#E6CA8A]' : 'bg-[#ECE8E0] text-[#5C5750]'
+                  intakeStep === 2 ? 'bg-[#111827] text-[#C4B5FD]' : 'bg-[#ECEEF4] text-[#4B5563]'
                 }`}
               >
                 2
@@ -2196,33 +2338,33 @@ export function AeAccountsStep({
           </div>
 
           {statusMsg && (
-            <div className="rounded-xl border border-[#B45309]/30 bg-[#FEF5EC] p-3 text-xs text-[#9A3412]">
+            <div className="rounded-xl border border-[#6D28D9]/30 bg-[#F3EFFE] p-3 text-xs text-[#6D28D9]">
               {statusMsg}
             </div>
           )}
 
           {loading && (
-            <div className="rounded-xl border border-[#C9A45C]/40 bg-[#18171B] p-4 text-[#FAF8F4] space-y-2.5">
+            <div className="rounded-xl border border-[#8B5CF6]/40 bg-[#191626] p-4 text-[#F8F9FC] space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-bold">
-                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#E6CA8A]" />
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#C4B5FD]" />
                   <span>
                     {researchStage === 'synthesis'
                       ? 'Phase 2 of 2 · Deep Analysis & Full Brief Synthesis'
                       : 'Phase 1 of 2 · Deep Search Public Primary Sources'}
                   </span>
                 </div>
-                <span className="rounded-md border border-[#E6CA8A]/40 bg-[#C9A45C]/20 px-2 py-0.5 text-[10.5px] font-bold text-[#E6CA8A] tabular-nums">
+                <span className="rounded-md border border-[#C4B5FD]/40 bg-[#8B5CF6]/20 px-2 py-0.5 text-[10.5px] font-bold text-[#C4B5FD] tabular-nums">
                   {researchStage === 'synthesis' ? '70%' : '35%'}
                 </span>
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
                 <div
-                  className="h-full rounded-full animate-pulse bg-gradient-to-r from-[#C9A45C] via-[#E6CA8A] to-[#278A64] transition-all duration-500"
+                  className="h-full rounded-full animate-pulse bg-gradient-to-r from-[#8B5CF6] via-[#C4B5FD] to-[#278A64] transition-all duration-500"
                   style={{ width: researchStage === 'synthesis' ? '72%' : '36%' }}
                 />
               </div>
-              <p className="text-[11.5px] leading-relaxed text-[#C8C2B8]">
+              <p className="text-[11.5px] leading-relaxed text-[#A1A1AA]">
                 {researchProgressText ||
                   `Running full Deep Search & Deep Analysis for ${companyName.trim()}...`}
               </p>
@@ -2233,42 +2375,42 @@ export function AeAccountsStep({
             <>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#18171B]">Company name</label>
+                  <label className="mb-1 block text-xs font-semibold text-[#191626]">Company name</label>
                   <input
                     required
                     value={companyName}
                     onChange={(e) => setCompanyName(e.target.value)}
                     placeholder="e.g. Emirates NBD"
-                    className="w-full rounded-xl border border-[#D8D0C4] bg-[#FAF8F4] px-3.5 py-2 text-sm text-[#111114] placeholder:text-[#787168] outline-none focus:border-[#C9A45C]/70"
+                    className="w-full rounded-xl border border-[#ECEEF4] bg-[#F8F9FC] px-3.5 py-2 text-sm text-[#111827] placeholder:text-[#6B7280] outline-none focus:border-[#8B5CF6]/70"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#18171B]">Company domain</label>
+                  <label className="mb-1 block text-xs font-semibold text-[#191626]">Company domain</label>
                   <input
                     required
                     value={domain}
                     onChange={(e) => setDomain(e.target.value)}
                     placeholder="e.g. emiratesnbd.com"
-                    className="w-full rounded-xl border border-[#D8D0C4] bg-[#FAF8F4] px-3.5 py-2 text-sm text-[#111114] placeholder:text-[#787168] outline-none focus:border-[#C9A45C]/70"
+                    className="w-full rounded-xl border border-[#ECEEF4] bg-[#F8F9FC] px-3.5 py-2 text-sm text-[#111827] placeholder:text-[#6B7280] outline-none focus:border-[#8B5CF6]/70"
                   />
                 </div>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-3">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#18171B]">Industry</label>
+                  <label className="mb-1 block text-xs font-semibold text-[#191626]">Industry</label>
                   <input
                     value={industry}
                     onChange={(e) => setIndustry(e.target.value)}
-                    className="w-full rounded-xl border border-[#D8D0C4] bg-[#FAF8F4] px-3 py-2 text-xs text-[#111114] outline-none focus:border-[#C9A45C]/70"
+                    className="w-full rounded-xl border border-[#ECEEF4] bg-[#F8F9FC] px-3 py-2 text-xs text-[#111827] outline-none focus:border-[#8B5CF6]/70"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#18171B]">Region</label>
+                  <label className="mb-1 block text-xs font-semibold text-[#191626]">Region</label>
                   <select
                     value={region}
                     onChange={(e) => setRegion(e.target.value)}
-                    className="w-full rounded-xl border border-[#D8D0C4] bg-[#FAF8F4] px-3 py-2 text-xs text-[#111114] outline-none focus:border-[#C9A45C]/70"
+                    className="w-full rounded-xl border border-[#ECEEF4] bg-[#F8F9FC] px-3 py-2 text-xs text-[#111827] outline-none focus:border-[#8B5CF6]/70"
                   >
                     {regionOptions.map((opt) => (
                       <option key={opt} value={opt}>
@@ -2278,17 +2420,17 @@ export function AeAccountsStep({
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#18171B]">Target Persona</label>
+                  <label className="mb-1 block text-xs font-semibold text-[#191626]">Target Persona</label>
                   <input
                     value={persona}
                     onChange={(e) => setPersona(e.target.value)}
-                    className="w-full rounded-xl border border-[#D8D0C4] bg-[#FAF8F4] px-3 py-2 text-xs text-[#111114] outline-none focus:border-[#C9A45C]/70"
+                    className="w-full rounded-xl border border-[#ECEEF4] bg-[#F8F9FC] px-3 py-2 text-xs text-[#111827] outline-none focus:border-[#8B5CF6]/70"
                   />
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#C9A45C]/25 pt-3">
-                <span className="text-[11px] text-[#5C5750]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#8B5CF6]/25 pt-3">
+                <span className="text-[11px] text-[#4B5563]">
                   {hasLiveExa(connections)
                     ? 'Live Deep Search + Full Brief synthesis enabled'
                     : llmLive
@@ -2300,9 +2442,9 @@ export function AeAccountsStep({
                     type="button"
                     disabled={loading || !companyName.trim() || !domain.trim()}
                     onClick={() => runAccountResearch(true)}
-                    className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-3.5 py-2 text-xs font-semibold text-[#18171B] cursor-pointer disabled:opacity-45"
+                    className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-3.5 py-2 text-xs font-semibold text-[#191626] cursor-pointer disabled:opacity-45"
                   >
-                    {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#9A742B]" />}
+                    {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#7C3AED]" />}
                     {loading
                       ? researchStage === 'synthesis'
                         ? 'Analyzing Brief...'
@@ -2324,20 +2466,20 @@ export function AeAccountsStep({
               <div className="max-h-[54vh] space-y-3 overflow-y-auto pr-1">
                 {/* Q1: Who is in the room */}
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#18171B]">
-                    1. Who is in the room <span className="font-normal text-[#787168]">(names &amp; roles)</span>
+                  <label className="mb-1 block text-xs font-semibold text-[#191626]">
+                    1. Who is in the room <span className="font-normal text-[#6B7280]">(names &amp; roles)</span>
                   </label>
                   <input
                     value={intakeAttendees}
                     onChange={(e) => setIntakeAttendees(e.target.value)}
                     placeholder="e.g. Tariq Al-Mansoori (Group CISO), Reem Haddad (Head of Cloud Risk)"
-                    className="w-full rounded-xl border border-[#D8D0C4] bg-[#FAF8F4] px-3.5 py-2 text-xs text-[#111114] placeholder:text-[#787168] outline-none focus:border-[#C9A45C]/70"
+                    className="w-full rounded-xl border border-[#ECEEF4] bg-[#F8F9FC] px-3.5 py-2 text-xs text-[#111827] placeholder:text-[#6B7280] outline-none focus:border-[#8B5CF6]/70"
                   />
                 </div>
 
                 {/* Q2: Buyer stage */}
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-[#18171B]">2. Buyer stage</label>
+                  <label className="mb-1.5 block text-xs font-semibold text-[#191626]">2. Buyer stage</label>
                   <div className="grid grid-cols-3 gap-1.5">
                     {BUYER_STAGE_OPTIONS.map((opt) => (
                       <button
@@ -2349,8 +2491,8 @@ export function AeAccountsStep({
                         }}
                         className={`rounded-xl border px-2.5 py-2 text-[11px] font-semibold transition cursor-pointer ${
                           intakeBuyerStage === opt.value
-                            ? 'border-[#C9A45C]/55 bg-[#FBF5E8] text-[#111114] ring-1 ring-[#C9A45C]/30'
-                            : 'border-[#D8D0C4] bg-white/80 text-[#5C5750] hover:bg-white'
+                            ? 'border-[#8B5CF6]/55 bg-[#F3EFFE] text-[#111827] ring-1 ring-[#8B5CF6]/30'
+                            : 'border-[#ECEEF4] bg-white/80 text-[#4B5563] hover:bg-white'
                         }`}
                       >
                         {opt.label}
@@ -2361,7 +2503,7 @@ export function AeAccountsStep({
 
                 {/* Q3: Deal type */}
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-[#18171B]">3. Deal type</label>
+                  <label className="mb-1.5 block text-xs font-semibold text-[#191626]">3. Deal type</label>
                   <div className="grid grid-cols-3 gap-1.5">
                     {DEAL_TYPE_OPTIONS.map((opt) => (
                       <button
@@ -2373,8 +2515,8 @@ export function AeAccountsStep({
                         }}
                         className={`rounded-xl border px-2.5 py-2 text-[11px] font-semibold transition cursor-pointer ${
                           intakeDealType === opt.value
-                            ? 'border-[#C9A45C]/55 bg-[#FBF5E8] text-[#111114] ring-1 ring-[#C9A45C]/30'
-                            : 'border-[#D8D0C4] bg-white/80 text-[#5C5750] hover:bg-white'
+                            ? 'border-[#8B5CF6]/55 bg-[#F3EFFE] text-[#111827] ring-1 ring-[#8B5CF6]/30'
+                            : 'border-[#ECEEF4] bg-white/80 text-[#4B5563] hover:bg-white'
                         }`}
                       >
                         {opt.label}
@@ -2386,7 +2528,7 @@ export function AeAccountsStep({
                 {/* Q4: What you already know */}
                 <div>
                   <div className="mb-1 flex items-center justify-between gap-2">
-                    <label className="text-xs font-semibold text-[#18171B]">
+                    <label className="text-xs font-semibold text-[#191626]">
                       4. What you already know
                     </label>
                     <SourceTypeBadge sourceType="Rep context" />
@@ -2396,43 +2538,43 @@ export function AeAccountsStep({
                     value={intakeRepKnown}
                     onChange={(e) => setIntakeRepKnown(e.target.value)}
                     placeholder="Saved as Known (Rep context) — overrides conflicting web results."
-                    className="w-full rounded-xl border border-[#D8D0C4] bg-[#FAF8F4] px-3.5 py-2 text-xs text-[#111114] placeholder:text-[#787168] outline-none focus:border-[#C9A45C]/70"
+                    className="w-full rounded-xl border border-[#ECEEF4] bg-[#F8F9FC] px-3.5 py-2 text-xs text-[#111827] placeholder:text-[#6B7280] outline-none focus:border-[#8B5CF6]/70"
                   />
                 </div>
 
                 {/* Q5 & Q6 */}
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-[#18171B]">
+                    <label className="mb-1 block text-xs font-semibold text-[#191626]">
                       5. Meeting date &amp; goal
                     </label>
                     <input
                       value={intakeMeetingGoal}
                       onChange={(e) => setIntakeMeetingGoal(e.target.value)}
                       placeholder="e.g. Thu 14:00 · Confirm scope & technical next steps"
-                      className="w-full rounded-xl border border-[#D8D0C4] bg-[#FAF8F4] px-3 py-2 text-xs text-[#111114] placeholder:text-[#787168] outline-none focus:border-[#C9A45C]/70"
+                      className="w-full rounded-xl border border-[#ECEEF4] bg-[#F8F9FC] px-3 py-2 text-xs text-[#111827] placeholder:text-[#6B7280] outline-none focus:border-[#8B5CF6]/70"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-[#18171B]">
+                    <label className="mb-1 block text-xs font-semibold text-[#191626]">
                       6. Anything to avoid
                     </label>
                     <input
                       value={intakeAvoidTopics}
                       onChange={(e) => setIntakeAvoidTopics(e.target.value)}
                       placeholder="e.g. Legacy ERP migration delay"
-                      className="w-full rounded-xl border border-[#D8D0C4] bg-[#FAF8F4] px-3 py-2 text-xs text-[#111114] placeholder:text-[#787168] outline-none focus:border-[#C9A45C]/70"
+                      className="w-full rounded-xl border border-[#ECEEF4] bg-[#F8F9FC] px-3 py-2 text-xs text-[#111827] placeholder:text-[#6B7280] outline-none focus:border-[#8B5CF6]/70"
                     />
                   </div>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#C9A45C]/25 pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#8B5CF6]/25 pt-3">
                 <button
                   type="button"
                   disabled={loading}
                   onClick={() => setIntakeStep(1)}
-                  className="btn-parchment inline-flex items-center gap-1 rounded-[10px] px-3.5 py-2 text-xs font-semibold text-[#18171B] cursor-pointer disabled:opacity-50"
+                  className="btn-parchment inline-flex items-center gap-1 rounded-[10px] px-3.5 py-2 text-xs font-semibold text-[#191626] cursor-pointer disabled:opacity-50"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" /> Back
                 </button>
@@ -2458,7 +2600,7 @@ export function AeAccountsStep({
                     {loading && loadingTrigger === 'full' ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     ) : (
-                      <Sparkles className="h-3.5 w-3.5 text-[#E6CA8A]" />
+                      <Sparkles className="h-3.5 w-3.5 text-[#C4B5FD]" />
                     )}
                     {loading && loadingTrigger === 'full'
                       ? researchStage === 'synthesis'

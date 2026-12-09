@@ -280,8 +280,8 @@ export function SdrWorkspace({
   return (
     <div className="space-y-4">
       {/* Gong-Style Frosted Secondary Sub-Header */}
-      <section className="gong-subbar overflow-hidden rounded-2xl border border-[#C9A45C]/25">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E6DEC9]/80 px-3 sm:px-5">
+      <section className="gong-subbar overflow-hidden rounded-2xl border border-[#8B5CF6]/25">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E9E3FC]/80 px-3 sm:px-5">
           <div role="tablist" aria-label="Prospect views" className="flex items-center gap-1 overflow-x-auto no-scrollbar">
             {tabs.map((tab) => {
               const isActive = activeTab === tab.id;
@@ -294,14 +294,14 @@ export function SdrWorkspace({
                   onClick={() => setActiveTab(tab.id)}
                   className={`compact-pill relative inline-flex shrink-0 items-center gap-2 px-3 py-3 text-xs transition cursor-pointer whitespace-nowrap ${
                     isActive
-                      ? 'font-semibold text-[#111114]'
-                      : 'font-medium text-[#5C5750] hover:text-[#111114]'
+                      ? 'font-semibold text-[#111827]'
+                      : 'font-medium text-[#4B5563] hover:text-[#111827]'
                   }`}
                 >
                   <span>{tab.label}</span>
                   <span
                     className={`inline-flex min-w-[20px] items-center justify-center rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums ${
-                      isActive ? 'bg-[#111114] text-[#E6CA8A]' : 'bg-[#ECE6DA]/90 text-[#5C5750]'
+                      isActive ? 'bg-[#111827] text-[#C4B5FD]' : 'bg-[#ECEEF4]/90 text-[#4B5563]'
                     }`}
                   >
                     {tab.count}
@@ -309,7 +309,7 @@ export function SdrWorkspace({
                   {isActive && (
                     <span
                       aria-hidden="true"
-                      className="absolute inset-x-2 bottom-0 h-[2.5px] rounded-t-full bg-[#C9A45C]"
+                      className="absolute inset-x-2 bottom-0 h-[2.5px] rounded-t-full bg-[#8B5CF6]"
                     />
                   )}
                 </button>
@@ -319,29 +319,29 @@ export function SdrWorkspace({
 
           <div className="flex items-center gap-2 py-2 md:hidden w-full sm:w-auto">
             <div className="relative flex-1 sm:w-52">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#787168]" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6B7280]" />
               <input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search prospects..."
-                className="h-8 w-full rounded-lg border border-[#DFD8CC] bg-white/85 pl-8 pr-2.5 text-xs text-[#111114] placeholder:text-[#787168] outline-none focus:border-[#C9A45C]"
+                className="h-8 w-full rounded-lg border border-[#ECEEF4] bg-white/85 pl-8 pr-2.5 text-xs text-[#111827] placeholder:text-[#6B7280] outline-none focus:border-[#8B5CF6]"
               />
             </div>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 sm:px-5">
-          <div className="text-xs text-[#5C5750]">
-            <strong className="font-semibold text-[#111114]">{counts.ready} contacts</strong> ready now · click{' '}
-            <strong className="font-semibold text-[#111114]">Good to Reach Out</strong> to draft a tailored message.
+          <div className="text-xs text-[#4B5563]">
+            <strong className="font-semibold text-[#111827]">{counts.ready} contacts</strong> ready now · click{' '}
+            <strong className="font-semibold text-[#111827]">Good to Reach Out</strong> to draft a tailored message.
           </div>
           <Behaviour13Badge context="outreach" />
         </div>
       </section>
 
       {statusNote && (
-        <div className="flex items-center justify-between rounded-xl border border-[#14533C]/25 bg-[#EFF7F3]/90 px-4 py-2.5 text-xs font-medium text-[#14533C] backdrop-blur-md">
+        <div className="flex items-center justify-between rounded-xl border border-[#12804A]/25 bg-[#EFF7F3]/90 px-4 py-2.5 text-xs font-medium text-[#12804A] backdrop-blur-md">
           <span>{statusNote}</span>
           <button
             type="button"
@@ -356,27 +356,27 @@ export function SdrWorkspace({
       {/* Structured Column-Divided Frosted Glass Prospect List */}
       <section className="gong-glass-sheet overflow-hidden rounded-2xl">
         {/* Desktop Tinted Rollup Column Header */}
-        <div className="desktop-only-view hidden md:grid grid-cols-[minmax(0,1.3fr)_minmax(0,1.05fr)_minmax(0,0.88fr)_272px] items-stretch border-b border-[#E5DCC9] divide-x divide-[#E8DFCE]/85">
+        <div className="desktop-only-view hidden md:grid grid-cols-[minmax(0,1.3fr)_minmax(0,1.05fr)_minmax(0,0.88fr)_272px] items-stretch border-b border-[#ECEEF4] bg-[#F6F7FB]">
           <div className="flex items-center justify-between bg-white/25 px-5 py-2.5">
-            <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#5C5750]">
+            <span className="text-[10.5px] font-medium text-[#4B5563]">
               Contact
             </span>
-            <span className="text-[10.5px] font-medium text-[#787168] tabular-nums">
+            <span className="text-[10.5px] font-medium text-[#6B7280] tabular-nums">
               {visibleRows.length} shown
             </span>
           </div>
           <div className="flex items-center bg-white/25 px-4 py-2.5">
-            <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#5C5750]">
+            <span className="text-[10.5px] font-medium text-[#4B5563]">
               Account
             </span>
           </div>
           <div className="gong-rollup-header flex items-center justify-center px-3 py-2.5 text-center">
-            <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#7D5E22]">
+            <span className="text-[10.5px] font-medium text-[#5B21B6]">
               Timing
             </span>
           </div>
           <div className="gong-rollup-header flex items-center justify-center px-4 py-2.5 text-center">
-            <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#7D5E22]">
+            <span className="text-[10.5px] font-medium text-[#5B21B6]">
               Outreach Action
             </span>
           </div>
@@ -385,8 +385,8 @@ export function SdrWorkspace({
         {/* Prospect Rows */}
         {visibleRows.length === 0 ? (
           <div className="px-6 py-12 text-center">
-            <p className="text-sm font-semibold text-[#18171B]">No contacts in this view yet.</p>
-            <p className="mt-1 text-xs text-[#736C63]">
+            <p className="text-sm font-semibold text-[#191626]">No contacts in this view yet.</p>
+            <p className="mt-1 text-xs text-[#6B7280]">
               Switch to All Contacts or clear your search filter.
             </p>
             <button
@@ -395,13 +395,13 @@ export function SdrWorkspace({
                 setActiveTab('all');
                 setSearchQuery('');
               }}
-              className="btn-parchment mt-3.5 rounded-xl px-4 py-2 text-xs font-semibold text-[#111114] cursor-pointer"
+              className="btn-parchment mt-3.5 rounded-xl px-4 py-2 text-xs font-semibold text-[#111827] cursor-pointer"
             >
               Show All Contacts
             </button>
           </div>
         ) : (
-          <div className="divide-y divide-[#EAE2D2]/90">
+          <div className="divide-y divide-[#ECEEF4]">
             {visibleRows.map((row) => {
               const sentChannel = reachedOutKeys[row.rowKey];
               const isRevealing = row.prospect && revealingId === row.prospect.id;
@@ -410,36 +410,36 @@ export function SdrWorkspace({
               return (
                 <div
                   key={row.rowKey}
-                  className={`transition-colors bg-white/20 hover:bg-white/50 ${
+                  className={`transition-colors bg-white hover:bg-[#F8F9FC] ${
                     row.isParked ? 'opacity-70' : ''
                   }`}
                 >
                   {/* Desktop Column-Divided Frosted Row */}
-                  <div className="desktop-only-view grid grid-cols-[minmax(0,1.3fr)_minmax(0,1.05fr)_minmax(0,0.88fr)_272px] items-stretch divide-x divide-[#ECE4D4]/85">
+                  <div className="desktop-only-view grid grid-cols-[minmax(0,1.3fr)_minmax(0,1.05fr)_minmax(0,0.88fr)_272px] items-stretch">
                     {/* Col 1: Prospect Name & Title + Optional Revealed Contact */}
-                    <div className="min-w-0 flex flex-col justify-center px-5 py-3.5">
+                    <div className="min-w-0 overflow-hidden flex flex-col justify-center px-5 py-3.5">
                       <div className="flex items-center gap-2">
-                        <span className="font-display truncate text-[15px] font-semibold text-[#111114]">
+                        <span className="font-display truncate text-[15px] font-semibold text-[#111827]">
                           {row.displayName}
                         </span>
                         {sentChannel && (
-                          <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#14533C]/25 bg-[#EAF4EF] px-2 py-0.5 text-[10px] font-semibold text-[#14533C]">
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#12804A]/25 bg-[#E7F8EE] px-2 py-0.5 text-[10px] font-semibold text-[#12804A]">
                             <CheckCircle2 className="h-2.5 w-2.5" /> Reached out
                           </span>
                         )}
                       </div>
-                      <p className="mt-0.5 truncate text-xs text-[#5C5750]">{row.displayTitle}</p>
+                      <p className="mt-0.5 truncate text-xs text-[#4B5563]">{row.displayTitle}</p>
                       {row.prospect?.isRevealed && (
-                        <div className="mt-1 flex flex-wrap items-center gap-3 text-[11px] text-[#5C5750]">
+                        <div className="mt-1 flex flex-wrap items-center gap-3 text-[11px] text-[#4B5563]">
                           {row.prospect.revealedEmail && (
                             <span className="inline-flex items-center gap-1">
-                              <Mail className="h-3 w-3 text-[#8F6B29]" />
+                              <Mail className="h-3 w-3 text-[#6D28D9]" />
                               {row.prospect.revealedEmail}
                             </span>
                           )}
                           {row.prospect.revealedPhone && (
                             <span className="inline-flex items-center gap-1">
-                              <Phone className="h-3 w-3 text-[#14533C]" />
+                              <Phone className="h-3 w-3 text-[#12804A]" />
                               {row.prospect.revealedPhone}
                             </span>
                           )}
@@ -456,10 +456,10 @@ export function SdrWorkspace({
                         muted={row.isParked}
                       />
                       <div className="min-w-0">
-                        <div className="truncate text-xs font-semibold text-[#111114]">
+                        <div className="truncate text-xs font-semibold text-[#111827]">
                           {row.account.name}
                         </div>
-                        <div className="truncate text-[11px] text-[#787168]">
+                        <div className="truncate text-[11px] text-[#6B7280]">
                           {row.account.hqCity}, {row.account.region}
                         </div>
                       </div>
@@ -486,12 +486,12 @@ export function SdrWorkspace({
                             disabled={Boolean(isRevealing)}
                             onClick={() => void handleRevealClick(row)}
                             title={`Reveal direct email & phone (${row.prospect.provider} · $${row.prospect.revealCostUsd.toFixed(2)})`}
-                            className="btn-parchment compact-pill inline-flex h-8 w-[84px] shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-[#5C5750] hover:text-[#111114] cursor-pointer disabled:opacity-50"
+                            className="btn-parchment compact-pill inline-flex h-8 w-[84px] shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-[#4B5563] hover:text-[#111827] cursor-pointer disabled:opacity-50"
                           >
                             {isRevealing ? (
                               <Loader2 className="h-3 w-3 animate-spin" />
                             ) : (
-                              <Eye className="h-3 w-3 text-[#8F6B29]" />
+                              <Eye className="h-3 w-3 text-[#6D28D9]" />
                             )}
                             <span>Reveal</span>
                           </button>
@@ -509,10 +509,10 @@ export function SdrWorkspace({
                             target="_blank"
                             rel="noreferrer"
                             title="Open public profile or LinkedIn search for this contact"
-                            className="btn-parchment compact-pill inline-flex h-8 w-[84px] shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-[#5C5750] hover:text-[#111114]"
+                            className="btn-parchment compact-pill inline-flex h-8 w-[84px] shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-[#4B5563] hover:text-[#111827]"
                           >
                             <span>Profile</span>
-                            <ExternalLink className="h-3 w-3 text-[#8F6B29]" />
+                            <ExternalLink className="h-3 w-3 text-[#6D28D9]" />
                           </a>
                         ) : (
                           <span className="inline-block w-[84px] shrink-0" aria-hidden="true" />
@@ -523,12 +523,12 @@ export function SdrWorkspace({
                           disabled={isFinding}
                           onClick={() => void handleFindProspectForAccount(row.account)}
                           title="Find named executives for this account"
-                          className="btn-parchment compact-pill inline-flex h-8 w-[84px] shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-[#5C5750] hover:text-[#111114] cursor-pointer disabled:opacity-50"
+                          className="btn-parchment compact-pill inline-flex h-8 w-[84px] shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-[#4B5563] hover:text-[#111827] cursor-pointer disabled:opacity-50"
                         >
                           {isFinding ? (
                             <Loader2 className="h-3 w-3 animate-spin" />
                           ) : (
-                            <UserPlus className="h-3 w-3 text-[#8F6B29]" />
+                            <UserPlus className="h-3 w-3 text-[#6D28D9]" />
                           )}
                           <span>Find</span>
                         </button>
@@ -543,7 +543,7 @@ export function SdrWorkspace({
                         className={`compact-pill inline-flex h-8 w-[156px] shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold whitespace-nowrap cursor-pointer ${
                           row.isApproachNow && !row.isParked
                             ? 'btn-sage'
-                            : 'btn-parchment text-[#111114]'
+                            : 'btn-parchment text-[#111827]'
                         }`}
                       >
                         <Send className="h-3 w-3 shrink-0" />
@@ -563,16 +563,16 @@ export function SdrWorkspace({
                           muted={row.isParked}
                         />
                         <div className="min-w-0">
-                          <div className="truncate text-sm font-semibold text-[#111114]">
+                          <div className="truncate text-sm font-semibold text-[#111827]">
                             {row.displayName}
                           </div>
-                          <div className="truncate text-[11px] text-[#5C5750]">
+                          <div className="truncate text-[11px] text-[#4B5563]">
                             {row.displayTitle} · {row.account.name}
                           </div>
                         </div>
                       </div>
                       {sentChannel && (
-                        <span className="shrink-0 rounded-md border border-[#14533C]/25 bg-[#EAF4EF] px-2 py-0.5 text-[10px] font-semibold text-[#14533C]">
+                        <span className="shrink-0 rounded-md border border-[#12804A]/25 bg-[#E7F8EE] px-2 py-0.5 text-[10px] font-semibold text-[#12804A]">
                           Sent
                         </span>
                       )}
@@ -592,7 +592,7 @@ export function SdrWorkspace({
                         className={`compact-pill inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[11px] font-semibold cursor-pointer ${
                           row.isApproachNow && !row.isParked
                             ? 'btn-sage'
-                            : 'btn-parchment text-[#111114]'
+                            : 'btn-parchment text-[#111827]'
                         }`}
                       >
                         <Send className="h-3 w-3" />

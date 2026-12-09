@@ -589,16 +589,16 @@ export function AeBriefStep({
     subtitle?: React.ReactNode,
     rightSlot?: React.ReactNode
   ) => (
-    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#C9A45C]/30 pb-3.5">
+    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#8B5CF6]/30 pb-3.5">
       <div className="min-w-0 flex-1">
-        <h3 className="font-display flex items-baseline gap-2.5 text-xl sm:text-[23px] font-bold tracking-tight text-[#111114]">
-          <span className="text-[12px] font-bold tracking-[0.16em] text-[#8A6520] tabular-nums shrink-0">
+        <h3 className="font-display flex items-baseline gap-2.5 text-xl sm:text-[23px] font-bold tracking-tight text-[#111827]">
+          <span className="text-[12px] font-bold tracking-[0.16em] text-[#6D28D9] tabular-nums shrink-0">
             {num}
           </span>
           <span className="break-words">{title}</span>
         </h3>
         {subtitle && (
-          <div className="mt-1.5 text-[13px] leading-[1.62] text-[#5C5750]">{subtitle}</div>
+          <div className="mt-1.5 text-[13px] leading-[1.62] text-[#4B5563]">{subtitle}</div>
         )}
       </div>
       {rightSlot && <div className="shrink-0">{rightSlot}</div>}
@@ -607,16 +607,16 @@ export function AeBriefStep({
 
   // Reusable: Dark Obsidian 4-Quadrant "THE BRIEF IN 60 SECONDS" Card (rendered in BOTH Light & Full)
   const renderSixtySecondObsidianCard = (showFullLink: boolean) => (
-    <div className="claret-velvet-hero print-avoid-break rounded-2xl p-5 sm:p-7 text-[#FAF8F4]">
+    <div className="claret-velvet-hero print-avoid-break rounded-2xl p-5 sm:p-7 text-[#F8F9FC]">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="eyebrow-rule !text-[#E6CA8A]">The Brief in 60 Seconds</span>
-        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#C8C2B8]">
+        <span className="eyebrow-rule !text-[#C4B5FD]">The Brief in 60 Seconds</span>
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#A1A1AA]">
           {brief.sixtySecondCard.whyNowSourceUrl ? (
             <a
               href={brief.sixtySecondCard.whyNowSourceUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 font-semibold text-[#E6CA8A] hover:underline"
+              className="inline-flex items-center gap-1 font-semibold text-[#C4B5FD] hover:underline"
             >
               {brief.sixtySecondCard.whyNowSource}
               <ExternalLink className="h-3 w-3 shrink-0" />
@@ -631,7 +631,7 @@ export function AeBriefStep({
       <div className="mt-4 grid gap-3.5 md:grid-cols-2">
         <div className="rounded-xl border border-white/12 bg-white/[0.045] p-4 sm:p-5 backdrop-blur-sm space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#E6CA8A]">Who</span>
+            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#C4B5FD]">Who</span>
             <ClaimBadge label={sixtyWhoLabel} />
           </div>
           <BriefHighlightText
@@ -639,13 +639,13 @@ export function AeBriefStep({
             dark
             multiline
             sources={resolvedSources}
-            className="text-[13.5px] sm:text-sm text-[#FAF8F4]"
+            className="text-[13.5px] sm:text-sm text-[#F8F9FC]"
           />
         </div>
 
         <div className="rounded-xl border border-white/12 bg-white/[0.045] p-4 sm:p-5 backdrop-blur-sm space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#E6CA8A]">Your View</span>
+            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#C4B5FD]">Your View</span>
             <ClaimBadge label={brief.sixtySecondCard.whyNowLabel} />
           </div>
           <BriefHighlightText
@@ -653,49 +653,49 @@ export function AeBriefStep({
             dark
             multiline
             sources={resolvedSources}
-            className="text-[13.5px] sm:text-sm text-[#FAF8F4]"
+            className="text-[13.5px] sm:text-sm text-[#F8F9FC]"
           />
         </div>
 
-        <div className="rounded-xl border border-[#C9A45C]/35 bg-[#C9A45C]/[0.08] p-4 sm:p-5 backdrop-blur-sm space-y-2">
+        <div className="rounded-xl border border-[#8B5CF6]/35 bg-[#8B5CF6]/[0.08] p-4 sm:p-5 backdrop-blur-sm space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#E6CA8A]">Ask Them</span>
-            <MessageSquareQuote className="h-3.5 w-3.5 text-[#E6CA8A]" />
+            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#C4B5FD]">Ask Them</span>
+            <MessageSquareQuote className="h-3.5 w-3.5 text-[#C4B5FD]" />
           </div>
           <BriefHighlightText
             text={sixtyAskThem}
             dark
             multiline
             sources={resolvedSources}
-            className="font-display text-[14.5px] sm:text-[15.5px] font-medium text-[#FAF8F4]"
+            className="font-display text-[14.5px] sm:text-[15.5px] font-medium text-[#F8F9FC]"
           />
         </div>
 
         <div className="rounded-xl border border-white/12 bg-white/[0.045] p-4 sm:p-5 backdrop-blur-sm space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#E6CA8A]">Leave With</span>
-            <Target className="h-3.5 w-3.5 text-[#E6CA8A]" />
+            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#C4B5FD]">Leave With</span>
+            <Target className="h-3.5 w-3.5 text-[#C4B5FD]" />
           </div>
           <BriefHighlightText
             text={youLeaveWithText}
             dark
             multiline
             sources={resolvedSources}
-            className="text-[13.5px] sm:text-sm text-[#FAF8F4]"
+            className="text-[13.5px] sm:text-sm text-[#F8F9FC]"
           />
         </div>
       </div>
 
       {/* Bottom Tactical Golden Rule Strip */}
-      <div className="mt-4 flex flex-col gap-2.5 rounded-xl border border-[#C9A45C]/35 bg-black/35 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-xs sm:text-[13px] leading-[1.68] text-[#E7E0D4]">
+      <div className="mt-4 flex flex-col gap-2.5 rounded-xl border border-[#8B5CF6]/35 bg-black/35 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-xs sm:text-[13px] leading-[1.68] text-[#ECEEF4]">
           <BriefHighlightText text={sixtyGoldenRule} dark sources={resolvedSources} />
         </p>
         {showFullLink && (
           <button
             type="button"
             onClick={() => setViewMode('full')}
-            className="no-print shrink-0 inline-flex items-center gap-1 text-[11.5px] font-bold text-[#E6CA8A] hover:text-white cursor-pointer"
+            className="no-print shrink-0 inline-flex items-center gap-1 text-[11.5px] font-bold text-[#C4B5FD] hover:text-white cursor-pointer"
           >
             Read Extended Brief <ArrowRight className="h-3.5 w-3.5" />
           </button>
@@ -714,9 +714,9 @@ export function AeBriefStep({
         '01',
         'Your objective for this meeting',
         <>
-          First meeting with <strong className="text-[#111114]">{personFirstName}</strong>. You are
+          First meeting with <strong className="text-[#111827]">{personFirstName}</strong>. You are
           not here to sell in meeting one. You are here to{' '}
-          <strong className="text-[#111114]">earn a second meeting</strong>.
+          <strong className="text-[#111827]">earn a second meeting</strong>.
         </>
       )}
 
@@ -724,13 +724,13 @@ export function AeBriefStep({
         {resolvedObjectives.map((obj, idx) => (
           <div
             key={idx}
-            className="flex items-start gap-3.5 rounded-xl border border-[#E6DFD2] bg-[#FCFBF8] px-4 py-3.5"
+            className="flex items-start gap-3.5 rounded-xl border border-[#ECEEF4] bg-[#F3EFFE] px-4 py-3.5"
           >
-            <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#C9A45C]/55 bg-[#111114] text-xs font-bold text-[#E6CA8A]">
+            <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#8B5CF6]/55 bg-[#111827] text-xs font-bold text-[#C4B5FD]">
               {idx + 1}
             </span>
-            <div className="min-w-0 flex-1 text-[13px] sm:text-[14px] leading-[1.68] text-[#2E2A25]">
-              <strong className="text-[#111114]">{obj.title}.</strong>{' '}
+            <div className="min-w-0 flex-1 text-[13px] sm:text-[14px] leading-[1.68] text-[#272438]">
+              <strong className="text-[#111827]">{obj.title}.</strong>{' '}
               <BriefHighlightText text={obj.detail} sources={resolvedSources} />
               {obj.label && (
                 <span className="ml-2 inline-flex align-middle">
@@ -743,7 +743,7 @@ export function AeBriefStep({
                   onClick={() =>
                     handleJumpToAnchor(resolveObjectiveJumpTarget(obj.jumpTarget!, obj.jumpLabel))
                   }
-                  className="no-print ml-2 inline-flex items-center text-[12px] font-bold text-[#8A6520] hover:text-[#111114] hover:underline cursor-pointer"
+                  className="no-print ml-2 inline-flex items-center text-[12px] font-bold text-[#6D28D9] hover:text-[#111827] hover:underline cursor-pointer"
                 >
                   {obj.jumpLabel}
                 </button>
@@ -754,8 +754,8 @@ export function AeBriefStep({
       </div>
 
       {/* PDF-style Left-Label YOU LEAVE WITH Box */}
-      <div className="grid gap-2 sm:grid-cols-[140px_1fr] sm:items-baseline rounded-xl border border-[#14533C]/22 bg-[#EEF6F2] px-4 py-3.5">
-        <div className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#14533C]">
+      <div className="grid gap-2 sm:grid-cols-[140px_1fr] sm:items-baseline rounded-xl border border-[#12804A]/22 bg-[#EEF6F2] px-4 py-3.5">
+        <div className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#12804A]">
           You Leave With
         </div>
         <BriefHighlightText
@@ -768,11 +768,11 @@ export function AeBriefStep({
 
       {/* 18K Champagne Gold Callout: The Fact You Could Not Have Known (E6) */}
       {factCallout && (
-        <div className="glass-tint-violet rounded-xl border-[#C9A45C]/45 p-4 sm:p-5 space-y-2">
+        <div className="glass-tint-violet rounded-xl border-[#8B5CF6]/45 p-4 sm:p-5 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2 min-w-0">
-              <span className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#8A6520]">
-                <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#9A742B]" />
+              <span className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#6D28D9]">
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#7C3AED]" />
                 The Fact You Could Not Have Known
               </span>
               <ClaimBadge label={factCallout.label} />
@@ -783,13 +783,13 @@ export function AeBriefStep({
                   href={factCallout.sourceUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex min-w-0 max-w-full items-center gap-1 font-semibold text-[#8A6520] hover:text-[#111114] hover:underline break-words"
+                  className="inline-flex min-w-0 max-w-full items-center gap-1 font-semibold text-[#6D28D9] hover:text-[#111827] hover:underline break-words"
                 >
                   <span className="break-words">{factCallout.sourceName}</span>
                   <ExternalLink className="h-3 w-3 shrink-0" />
                 </a>
               ) : (
-                <span className="min-w-0 break-words font-semibold text-[#8A6520]">
+                <span className="min-w-0 break-words font-semibold text-[#6D28D9]">
                   {factCallout.sourceName}
                 </span>
               )}
@@ -800,7 +800,7 @@ export function AeBriefStep({
             text={factCallout.text}
             multiline
             sources={resolvedSources}
-            className="font-display text-[15px] sm:text-[16.5px] font-medium text-[#111114]"
+            className="font-display text-[15px] sm:text-[16.5px] font-medium text-[#111827]"
           />
         </div>
       )}
@@ -812,14 +812,14 @@ export function AeBriefStep({
     <div className="space-y-3.5">
       <div className={`grid gap-3.5 ${includeQualifyWith ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
         {/* DO */}
-        <div className="min-w-0 rounded-xl border border-[#14533C]/25 bg-[#EFF7F3] p-4 sm:p-5">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.15em] text-[#14533C]">
+        <div className="min-w-0 rounded-xl border border-[#12804A]/25 bg-[#EFF7F3] p-4 sm:p-5">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.15em] text-[#12804A]">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-[#19674B]" /> Do
           </div>
           <ul className="mt-3 space-y-2 text-[13px] leading-[1.64] text-[#14392B]">
             {brief.personaDoAndDoNot.dos.map((d, i) => (
               <li key={i} className="flex items-start gap-2.5">
-                <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#14533C]" />
+                <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#12804A]" />
                 <span className="min-w-0 break-words">
                   <BriefHighlightText text={d} sources={resolvedSources} />
                 </span>
@@ -847,23 +847,23 @@ export function AeBriefStep({
 
         {/* QUALIFY WITH (Light View only — connects directly to Deal Framework) */}
         {includeQualifyWith && (
-          <div className="glass-tint-violet min-w-0 rounded-xl border-[#C9A45C]/35 p-4 sm:p-5">
-            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.15em] text-[#8A6520]">
-              <Target className="h-4 w-4 shrink-0 text-[#9A742B]" /> Qualify With
+          <div className="glass-tint-violet min-w-0 rounded-xl border-[#8B5CF6]/35 p-4 sm:p-5">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.15em] text-[#6D28D9]">
+              <Target className="h-4 w-4 shrink-0 text-[#7C3AED]" /> Qualify With
             </div>
             <div className="mt-3 space-y-2.5">
               {qualifyWithItems.map((item) => (
                 <div
                   key={item.displayCode + item.displayName}
-                  className="rounded-lg border border-[#C9A45C]/30 bg-[#FAF8F4]/95 p-3 text-xs"
+                  className="rounded-lg border border-[#8B5CF6]/30 bg-[#F8F9FC]/95 p-3 text-xs"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <span className="font-bold text-[#111114] break-words">
+                    <span className="font-bold text-[#111827] break-words">
                       {item.displayCode} · {item.displayName}
                     </span>
                     <StatusPill status={item.status} compact />
                   </div>
-                  <p className="mt-1.5 text-[12px] leading-[1.58] text-[#5C5750] break-words">
+                  <p className="mt-1.5 text-[12px] leading-[1.58] text-[#4B5563] break-words">
                     &ldquo;{item.closingQuestion}&rdquo;
                   </p>
                 </div>
@@ -879,14 +879,14 @@ export function AeBriefStep({
         <div className="grid gap-3.5 md:grid-cols-2">
           {brief.personaDoAndDoNot.beforeYouGoInVerify &&
             brief.personaDoAndDoNot.beforeYouGoInVerify.length > 0 && (
-              <div className="rounded-xl border border-[#C9A45C]/40 bg-[#FBF5E8] p-4 sm:p-5">
-                <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520]">
+              <div className="rounded-xl border border-[#8B5CF6]/40 bg-[#F3EFFE] p-4 sm:p-5">
+                <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#6D28D9]">
                   Before You Go In: Verify
                 </div>
-                <ul className="mt-2.5 space-y-1.5 text-[13px] leading-[1.64] text-[#3D3529]">
+                <ul className="mt-2.5 space-y-1.5 text-[13px] leading-[1.64] text-[#272438]">
                   {brief.personaDoAndDoNot.beforeYouGoInVerify.map((item, i) => (
                     <li key={i} className="flex items-start gap-2">
-                      <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#B38A3E]" />
+                      <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#8B5CF6]" />
                       <span className="min-w-0 break-words">
                         <BriefHighlightText text={item} sources={resolvedSources} />
                       </span>
@@ -921,14 +921,14 @@ export function AeBriefStep({
   // Reusable: Compact Light-View Meeting Script (`OPEN WITH` → `THEN ASK` → `CLOSE WITH`)
   const renderLightMeetingScriptBody = () => (
     <div className="space-y-3.5">
-      <div className="rounded-xl border border-[#14533C]/20 bg-[#FCFBF8] p-4">
+      <div className="rounded-xl border border-[#12804A]/20 bg-[#F3EFFE] p-4">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#14533C]">
+          <span className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#12804A]">
             Open With
           </span>
           {resolvedBridge.openWithLabel && <ClaimBadge label={resolvedBridge.openWithLabel} />}
         </div>
-        <p className="mt-1.5 text-[14px] font-semibold leading-[1.68] text-[#111114] break-words">
+        <p className="mt-1.5 text-[14px] font-semibold leading-[1.68] text-[#111827] break-words">
           &ldquo;<BriefHighlightText text={resolvedBridge.openWith} sources={resolvedSources} />&rdquo;
         </p>
       </div>
@@ -940,12 +940,12 @@ export function AeBriefStep({
         {resolvedBridge.questions.slice(0, 5).map((q, idx) => (
           <div
             key={idx}
-            className="flex items-start gap-3 rounded-xl border border-[#14533C]/18 bg-[#FCFBF8] px-3.5 py-3"
+            className="flex items-start gap-3 rounded-xl border border-[#12804A]/18 bg-[#F3EFFE] px-3.5 py-3"
           >
-            <span className="compact-pill mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-[#C9A45C]/35 bg-[#18171B] text-[11px] font-bold text-[#E6CA8A]">
+            <span className="compact-pill mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-[#8B5CF6]/35 bg-[#191626] text-[11px] font-bold text-[#C4B5FD]">
               {idx + 1}
             </span>
-            <p className="min-w-0 flex-1 text-[13px] sm:text-[13.5px] font-medium leading-[1.66] text-[#111114] break-words">
+            <p className="min-w-0 flex-1 text-[13px] sm:text-[13.5px] font-medium leading-[1.66] text-[#111827] break-words">
               &ldquo;<BriefHighlightText text={q} sources={resolvedSources} />&rdquo;
             </p>
             {resolvedBridge.questionLabels?.[idx] && (
@@ -955,10 +955,10 @@ export function AeBriefStep({
         ))}
       </div>
 
-      <div className="flex items-start gap-2.5 rounded-xl border border-[#14533C]/25 bg-[#EAF4EF] px-4 py-3">
-        <CalendarCheck2 className="mt-0.5 h-4 w-4 shrink-0 text-[#14533C]" />
-        <div className="min-w-0 flex-1 text-[13px] leading-[1.66] text-[#14533C] break-words">
-          <span className="font-bold uppercase tracking-[0.12em] text-[#14533C]">Close With: </span>
+      <div className="flex items-start gap-2.5 rounded-xl border border-[#12804A]/25 bg-[#E7F8EE] px-4 py-3">
+        <CalendarCheck2 className="mt-0.5 h-4 w-4 shrink-0 text-[#12804A]" />
+        <div className="min-w-0 flex-1 text-[13px] leading-[1.66] text-[#12804A] break-words">
+          <span className="font-bold uppercase tracking-[0.12em] text-[#12804A]">Close With: </span>
           <span className="font-semibold">
             <BriefHighlightText text={resolvedBridge.closeWith} sources={resolvedSources} />
           </span>
@@ -970,17 +970,17 @@ export function AeBriefStep({
   // Reusable: Company Check Disambiguation Strip
   const renderCompanyCheckStrip = () =>
     brief.companyCheck ? (
-      <div className="print-avoid-break flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E5DDD0] bg-[#FAF8F3] px-4 py-3 text-[13px] leading-[1.6]">
+      <div className="print-avoid-break flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#ECEEF4] bg-[#F3EFFE] px-4 py-3 text-[13px] leading-[1.6]">
         <div className="flex flex-wrap items-center gap-2 text-[#4A4640]">
-          <Building2 className="h-4 w-4 shrink-0 text-[#14533C]" />
+          <Building2 className="h-4 w-4 shrink-0 text-[#12804A]" />
           <span>
-            <strong className="text-[#111114]">Company check:</strong>{' '}
-            <strong className="text-[#111114]">{stripHighlightMarkup(brief.companyCheck.matchedEntity)}</strong>
+            <strong className="text-[#111827]">Company check:</strong>{' '}
+            <strong className="text-[#111827]">{stripHighlightMarkup(brief.companyCheck.matchedEntity)}</strong>
             {brief.companyCheck.parentGroup ? ` (${brief.companyCheck.parentGroup})` : ''}
           </span>
         </div>
         {brief.companyCheck.excludedNamesakes && brief.companyCheck.excludedNamesakes.length > 0 && (
-          <span className="text-xs text-[#736C63]">
+          <span className="text-xs text-[#6B7280]">
             Not: {brief.companyCheck.excludedNamesakes.join(' · ')}
           </span>
         )}
@@ -992,45 +992,45 @@ export function AeBriefStep({
       {/* ============================================================
           PRINT-ONLY BRANDED EXECUTIVE HEADER (Headless PDF Exports)
       ============================================================ */}
-      <div className="print-only claret-velvet-hero rounded-2xl p-5 text-[#FAF8F4] mb-4">
-        <div className="flex items-center justify-between border-b border-[#C9A45C]/30 pb-2.5 mb-3">
+      <div className="print-only claret-velvet-hero rounded-2xl p-5 text-[#F8F9FC] mb-4">
+        <div className="flex items-center justify-between border-b border-[#8B5CF6]/30 pb-2.5 mb-3">
           <div className="flex items-center gap-2">
-            <span className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-[#C9A45C]/60 bg-[#18171B] text-[11px] font-bold text-[#E6CA8A]">
+            <span className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-[#8B5CF6]/60 bg-[#191626] text-[11px] font-bold text-[#C4B5FD]">
               WL
             </span>
-            <span className="font-display text-sm font-bold tracking-[0.14em] uppercase text-[#FAF8F4]">
+            <span className="font-display text-sm font-bold tracking-[0.14em] uppercase text-[#F8F9FC]">
               WHYLINE · EXECUTIVE PRE-CALL BRIEF
             </span>
           </div>
-          <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#E6CA8A]">
+          <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#C4B5FD]">
             PREPARED FOR {sellerProfile.companyName}
           </span>
         </div>
-        <h1 className="font-display text-2xl font-bold text-[#FAF8F4]">
-          {account.name}. <span className="text-[#E6CA8A]">Meeting {headerMeetingLabel}.</span>
+        <h1 className="font-display text-2xl font-bold text-[#F8F9FC]">
+          {account.name}. <span className="text-[#C4B5FD]">Meeting {headerMeetingLabel}.</span>
         </h1>
-        <p className="mt-1 text-[11px] text-[#D8D0C2]">
+        <p className="mt-1 text-[11px] text-[#ECEEF4]">
           Every fact comes from a dated public source. Click any numbered citation [1] to open its source.
         </p>
         <div className="mt-3 grid grid-cols-4 gap-2 text-[10.5px]">
           <div className="rounded-lg border border-white/15 bg-white/5 p-2">
-            <div className="font-bold uppercase tracking-wider text-[#E6CA8A]">Meeting</div>
-            <div className="mt-0.5 text-[#FAF8F4]">{account.meetingDate || 'First meeting · 45 min'}</div>
+            <div className="font-bold uppercase tracking-wider text-[#C4B5FD]">Meeting</div>
+            <div className="mt-0.5 text-[#F8F9FC]">{account.meetingDate || 'First meeting · 45 min'}</div>
           </div>
           <div className="rounded-lg border border-white/15 bg-white/5 p-2">
-            <div className="font-bold uppercase tracking-wider text-[#E6CA8A]">You Are Meeting</div>
-            <div className="mt-0.5 text-[#FAF8F4]">{headerMeetingLabel}</div>
+            <div className="font-bold uppercase tracking-wider text-[#C4B5FD]">You Are Meeting</div>
+            <div className="mt-0.5 text-[#F8F9FC]">{headerMeetingLabel}</div>
           </div>
           <div className="rounded-lg border border-white/15 bg-white/5 p-2">
-            <div className="font-bold uppercase tracking-wider text-[#E6CA8A]">The Seller</div>
-            <div className="mt-0.5 text-[#FAF8F4]">{sellerProfile.companyName}</div>
+            <div className="font-bold uppercase tracking-wider text-[#C4B5FD]">The Seller</div>
+            <div className="mt-0.5 text-[#F8F9FC]">{sellerProfile.companyName}</div>
           </div>
           <div className="rounded-lg border border-white/15 bg-white/5 p-2">
-            <div className="font-bold uppercase tracking-wider text-[#E6CA8A]">Deal Type</div>
-            <div className="mt-0.5 text-[#FAF8F4]">{dealTypeSummary}</div>
+            <div className="font-bold uppercase tracking-wider text-[#C4B5FD]">Deal Type</div>
+            <div className="mt-0.5 text-[#F8F9FC]">{dealTypeSummary}</div>
           </div>
         </div>
-        <div className="mt-2.5 text-[10px] text-[#C8C2B8]">
+        <div className="mt-2.5 text-[10px] text-[#A1A1AA]">
           {disclaimerText} · <strong>How to read it:</strong> Known = public source · Assumed = follows from facts · Hypothesis = test live · Gap = not public
         </div>
       </div>
@@ -1038,7 +1038,7 @@ export function AeBriefStep({
       {/* ============================================================
           EXECUTIVE BRIEF HEADER (Calm Dark Glass with Account Logo)
       ============================================================ */}
-      <div className="claret-velvet-hero no-print relative z-20 rounded-2xl p-5 sm:p-6 text-[#FAF8F4]">
+      <div className="claret-velvet-hero no-print relative z-20 rounded-2xl p-5 sm:p-6 text-[#F8F9FC]">
         {/* Row 1: Account Logo + Identity + 4 Executive Meta Tiles */}
         <div className="relative flex min-w-0 items-start gap-3.5">
           <div className="mt-0.5">
@@ -1046,46 +1046,46 @@ export function AeBriefStep({
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-2xl sm:text-[32px] font-bold leading-tight text-[#FAF8F4] break-words">
+              <h2 className="font-display text-2xl sm:text-[32px] font-bold leading-tight text-[#F8F9FC] break-words">
                 {account.name}.{' '}
-                <span className="font-medium text-[#E6CA8A]">Meeting {headerMeetingLabel}.</span>
+                <span className="font-medium text-[#C4B5FD]">Meeting {headerMeetingLabel}.</span>
               </h2>
               {exaModeBadge && (
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#C9A45C]/50 bg-[#C9A45C]/20 px-2 py-0.5 text-[10px] font-semibold text-[#F6DFA2] backdrop-blur-md">
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#8B5CF6]/50 bg-[#8B5CF6]/20 px-2 py-0.5 text-[10px] font-semibold text-[#E9E3FC] backdrop-blur-md">
                   <Sparkles className="h-2.5 w-2.5" /> {exaModeBadge}
                 </span>
               )}
               {llmLive && !exaModeBadge && (
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#C9A45C]/45 bg-[#C9A45C]/18 px-2 py-0.5 text-[10px] font-semibold text-[#E6CA8A] backdrop-blur-md">
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#8B5CF6]/45 bg-[#8B5CF6]/18 px-2 py-0.5 text-[10px] font-semibold text-[#C4B5FD] backdrop-blur-md">
                   <Sparkles className="h-2.5 w-2.5" /> Live AI
                 </span>
               )}
             </div>
 
-            <p className="mt-1.5 text-xs sm:text-[13px] leading-relaxed text-[#C8C2B8]">
+            <p className="mt-1.5 text-xs sm:text-[13px] leading-relaxed text-[#A1A1AA]">
               Everything you need before the meeting. Every fact comes from a dated public source — click any numbered citation{' '}
-              <span className="text-[#E6CA8A] font-semibold">[1]</span> or link to open its source.
+              <span className="text-[#C4B5FD] font-semibold">[1]</span> or link to open its source.
             </p>
 
             {/* 4 Executive Meta Tiles (exact RS Group PDF Page 1: MEETING, YOU ARE MEETING, THE SELLER, DEAL TYPE) */}
             <div className="mt-3.5 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
               <div className="rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 backdrop-blur-sm">
-                <div className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#C9A45C]">Meeting</div>
-                <div className="mt-0.5 text-[12px] font-medium text-[#FAF8F4] leading-snug">
+                <div className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#8B5CF6]">Meeting</div>
+                <div className="mt-0.5 text-[12px] font-medium text-[#F8F9FC] leading-snug">
                   {account.meetingDate || 'First meeting · 45 min assumed'}
                 </div>
               </div>
               <div className="rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 backdrop-blur-sm">
-                <div className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#C9A45C]">You Are Meeting</div>
-                <div className="mt-0.5 text-[12px] font-medium text-[#FAF8F4] leading-snug">
+                <div className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#8B5CF6]">You Are Meeting</div>
+                <div className="mt-0.5 text-[12px] font-medium text-[#F8F9FC] leading-snug">
                   {headerMeetingLabel}
                   {personMatchType === 'role_fallback' ? ` · ${resolveSafeHqCity(account.hqCity, account.region)}` : ''}
                 </div>
               </div>
               <div className="rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 backdrop-blur-sm">
-                <div className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#C9A45C]">The Seller</div>
+                <div className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#8B5CF6]">The Seller</div>
                 <div
-                  className="mt-0.5 truncate text-[12px] font-medium text-[#FAF8F4] leading-snug"
+                  className="mt-0.5 truncate text-[12px] font-medium text-[#F8F9FC] leading-snug"
                   title={`${sellerProfile.companyName}${sellerProfile.servicesProvided ? ` · ${sellerProfile.servicesProvided}` : ''}`}
                 >
                   {sellerProfile.companyName}
@@ -1093,34 +1093,34 @@ export function AeBriefStep({
                 </div>
               </div>
               <div className="rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 backdrop-blur-sm">
-                <div className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#C9A45C]">Deal Type</div>
-                <div className="mt-0.5 line-clamp-2 text-[12px] font-medium text-[#FAF8F4] leading-snug">
+                <div className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#8B5CF6]">Deal Type</div>
+                <div className="mt-0.5 line-clamp-2 text-[12px] font-medium text-[#F8F9FC] leading-snug">
                   {dealTypeSummary}
                 </div>
               </div>
             </div>
 
             {/* Always-Visible Transparency Disclaimer + Label Reading Key (PDF Page 1) */}
-            <div className="mt-3 rounded-xl border border-white/10 bg-black/25 px-3.5 py-2.5 text-[11px] text-[#C8C2B8] space-y-1.5">
+            <div className="mt-3 rounded-xl border border-white/10 bg-black/25 px-3.5 py-2.5 text-[11px] text-[#A1A1AA] space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span>{disclaimerText}</span>
-                <span className="inline-flex items-center gap-1 font-semibold text-[#E6CA8A]">
+                <span className="inline-flex items-center gap-1 font-semibold text-[#C4B5FD]">
                   {brief.rechecked24h && <Clock className="h-3 w-3 shrink-0" />}
                   {resolvedSources.length || brief.sourceCount} public sources
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-white/10 pt-1.5 text-[10.5px]">
-                <span className="font-bold text-[#FAF8F4]">How to read it:</span>
+                <span className="font-bold text-[#F8F9FC]">How to read it:</span>
                 <span>
                   <strong className="text-[#6ED3A5]">Known</strong> = stated in dated public source
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>
-                  <strong className="text-[#E6CA8A]">Assumed</strong> = follows from facts
+                  <strong className="text-[#C4B5FD]">Assumed</strong> = follows from facts
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>
-                  <strong className="text-[#F0B488]">Hypothesis</strong> = test in meeting
+                  <strong className="text-[#C4B5FD]">Hypothesis</strong> = test in meeting
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>
@@ -1146,7 +1146,7 @@ export function AeBriefStep({
                   dark
                 />
               )}
-              <span className="text-[11px] font-medium text-[#C8C2B8]">
+              <span className="text-[11px] font-medium text-[#A1A1AA]">
                 {resolveSafeHqCity(account.hqCity, account.region)}, {account.region} · {account.industry}
               </span>
             </div>
@@ -1155,14 +1155,14 @@ export function AeBriefStep({
 
         {/* Row 2: View Switch · Actions (Re-run Deep Brief Analysis) · Primary 18K Gold CTA */}
         <div className="claret-refracted-bar relative mt-4 flex flex-col gap-2.5 rounded-xl px-3 py-2.5 lg:flex-row lg:items-center lg:justify-between">
-          <div className="grid grid-cols-3 gap-1 rounded-xl border border-[#C9A45C]/25 bg-[#111114]/55 p-1 backdrop-blur-md lg:inline-flex">
+          <div className="grid grid-cols-3 gap-1 rounded-xl border border-[#8B5CF6]/25 bg-[#111827]/55 p-1 backdrop-blur-md lg:inline-flex">
             <button
               type="button"
               onClick={() => setViewMode('light')}
               className={`compact-pill inline-flex items-center justify-center gap-1.5 rounded-[9px] px-3 py-1.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
                 viewMode === 'light'
-                  ? 'bg-[#FAF8F4] text-[#111114] shadow-sm'
-                  : 'text-[#C8C2B8] hover:text-[#FAF8F4]'
+                  ? 'bg-[#F8F9FC] text-[#111827] shadow-sm'
+                  : 'text-[#A1A1AA] hover:text-[#F8F9FC]'
               }`}
             >
               <Zap className="h-3.5 w-3.5 shrink-0" />
@@ -1173,8 +1173,8 @@ export function AeBriefStep({
               onClick={() => setViewMode('full')}
               className={`compact-pill inline-flex items-center justify-center gap-1.5 rounded-[9px] px-3 py-1.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
                 viewMode === 'full'
-                  ? 'bg-[#FAF8F4] text-[#111114] shadow-sm'
-                  : 'text-[#C8C2B8] hover:text-[#FAF8F4]'
+                  ? 'bg-[#F8F9FC] text-[#111827] shadow-sm'
+                  : 'text-[#A1A1AA] hover:text-[#F8F9FC]'
               }`}
             >
               <BookOpen className="h-3.5 w-3.5 shrink-0" />
@@ -1185,8 +1185,8 @@ export function AeBriefStep({
               onClick={() => setViewMode('signals')}
               className={`compact-pill inline-flex items-center justify-center gap-1.5 rounded-[9px] px-3 py-1.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
                 viewMode === 'signals'
-                  ? 'bg-[#FAF8F4] text-[#111114] shadow-sm'
-                  : 'text-[#C8C2B8] hover:text-[#FAF8F4]'
+                  ? 'bg-[#F8F9FC] text-[#111827] shadow-sm'
+                  : 'text-[#A1A1AA] hover:text-[#F8F9FC]'
               }`}
             >
               <Activity className="h-3.5 w-3.5 shrink-0" />
@@ -1194,8 +1194,8 @@ export function AeBriefStep({
               <span
                 className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
                   viewMode === 'signals'
-                    ? 'bg-[#14533C] text-white'
-                    : 'bg-white/12 text-[#E6CA8A]'
+                    ? 'bg-[#12804A] text-white'
+                    : 'bg-white/12 text-[#C4B5FD]'
                 }`}
               >
                 {signalScore.score}
@@ -1218,16 +1218,16 @@ export function AeBriefStep({
                 aria-haspopup="menu"
                 aria-expanded={moreActionsOpen}
                 onClick={() => setMoreActionsOpen((open) => !open)}
-                className="compact-pill inline-flex items-center gap-1.5 rounded-[10px] border border-[#C9A45C]/30 bg-[#18171B]/75 px-3 py-2 text-xs font-semibold text-[#FAF8F4] backdrop-blur-md transition hover:border-[#C9A45C]/55 hover:bg-[#18171B] cursor-pointer"
+                className="compact-pill inline-flex items-center gap-1.5 rounded-[10px] border border-[#8B5CF6]/30 bg-[#191626]/75 px-3 py-2 text-xs font-semibold text-[#F8F9FC] backdrop-blur-md transition hover:border-[#8B5CF6]/55 hover:bg-[#191626] cursor-pointer"
               >
                 {refreshing ? (
-                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#E6CA8A]" />
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#C4B5FD]" />
                 ) : (
-                  <MoreHorizontal className="h-3.5 w-3.5 shrink-0 text-[#E6CA8A]" />
+                  <MoreHorizontal className="h-3.5 w-3.5 shrink-0 text-[#C4B5FD]" />
                 )}
                 <span>{refreshing ? (refreshStageLabel || 'Running Deep Brief...') : 'Actions'}</span>
                 <ChevronDown
-                  className={`h-3.5 w-3.5 shrink-0 text-[#E6CA8A] transition-transform ${
+                  className={`h-3.5 w-3.5 shrink-0 text-[#C4B5FD] transition-transform ${
                     moreActionsOpen ? 'rotate-180' : ''
                   }`}
                 />
@@ -1237,7 +1237,7 @@ export function AeBriefStep({
                 <div
                   role="menu"
                   aria-label="More brief actions"
-                  className="glass-surface animate-glass-in absolute left-0 sm:left-auto sm:right-0 top-full z-40 mt-2 w-68 rounded-2xl border-[#C9A45C]/30 p-1.5 text-[#111114] shadow-2xl"
+                  className="glass-surface animate-glass-in absolute left-0 sm:left-auto sm:right-0 top-full z-40 mt-2 w-68 rounded-2xl border-[#8B5CF6]/30 p-1.5 text-[#111827] shadow-2xl"
                 >
                   <button
                     type="button"
@@ -1247,16 +1247,16 @@ export function AeBriefStep({
                       setMoreActionsOpen(false);
                       handleRefreshWithExa();
                     }}
-                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-[#111114] transition hover:bg-[#FBF5E8] hover:text-[#8A6520] cursor-pointer disabled:opacity-50"
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-[#111827] transition hover:bg-[#F3EFFE] hover:text-[#6D28D9] cursor-pointer disabled:opacity-50"
                   >
                     {refreshing ? (
-                      <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#9A742B]" />
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#7C3AED]" />
                     ) : (
-                      <RefreshCw className="h-4 w-4 shrink-0 text-[#14533C]" />
+                      <RefreshCw className="h-4 w-4 shrink-0 text-[#12804A]" />
                     )}
                     <div className="min-w-0 flex-1">
                       <div>Re-run Deep Brief Analysis</div>
-                      <div className="text-[10.5px] font-normal text-[#787168]">
+                      <div className="text-[10.5px] font-normal text-[#6B7280]">
                         2-stage Deep Search + inline-cited brief
                       </div>
                     </div>
@@ -1270,19 +1270,19 @@ export function AeBriefStep({
                         setMoreActionsOpen(false);
                         setMappingOpen(true);
                       }}
-                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-[#111114] transition hover:bg-[#FBF5E8] hover:text-[#8A6520] cursor-pointer"
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-[#111827] transition hover:bg-[#F3EFFE] hover:text-[#6D28D9] cursor-pointer"
                     >
-                      <GitBranch className="h-4 w-4 shrink-0 text-[#9A742B]" />
+                      <GitBranch className="h-4 w-4 shrink-0 text-[#7C3AED]" />
                       <div className="min-w-0 flex-1">
                         <div>Goal-to-Question Map (3 Rows)</div>
-                        <div className="text-[10.5px] font-normal text-[#787168]">
+                        <div className="text-[10.5px] font-normal text-[#6B7280]">
                           CEO goals → buyer priority → live question
                         </div>
                       </div>
                     </button>
                   )}
 
-                  <div className="my-1 border-t border-[#DFD8CC]" />
+                  <div className="my-1 border-t border-[#ECEEF4]" />
 
                   <button
                     type="button"
@@ -1291,9 +1291,9 @@ export function AeBriefStep({
                       setMoreActionsOpen(false);
                       handleExportPdf('short');
                     }}
-                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-[#111114] transition hover:bg-[#FBF5E8] hover:text-[#8A6520] cursor-pointer"
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-[#111827] transition hover:bg-[#F3EFFE] hover:text-[#6D28D9] cursor-pointer"
                   >
-                    <Printer className="h-4 w-4 shrink-0 text-[#8A6520]" />
+                    <Printer className="h-4 w-4 shrink-0 text-[#6D28D9]" />
                     <span>Export 60-Sec PDF</span>
                   </button>
 
@@ -1304,9 +1304,9 @@ export function AeBriefStep({
                       setMoreActionsOpen(false);
                       handleExportPdf('full');
                     }}
-                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-[#111114] transition hover:bg-[#FBF5E8] hover:text-[#8A6520] cursor-pointer"
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-[#111827] transition hover:bg-[#F3EFFE] hover:text-[#6D28D9] cursor-pointer"
                   >
-                    <FileText className="h-4 w-4 shrink-0 text-[#8A6520]" />
+                    <FileText className="h-4 w-4 shrink-0 text-[#6D28D9]" />
                     <span>Export Extended Full PDF (~5–6p)</span>
                   </button>
                 </div>
@@ -1328,17 +1328,17 @@ export function AeBriefStep({
         <div
           className={`no-print flex flex-wrap items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-medium ${
             refreshMode === 'live'
-              ? 'glass-tint-sky border-[#14533C]/25 text-[#14533C]'
-              : 'glass-tint-violet border-[#C9A45C]/35 text-[#8A6520]'
+              ? 'glass-tint-sky border-[#12804A]/25 text-[#12804A]'
+              : 'glass-tint-violet border-[#8B5CF6]/35 text-[#6D28D9]'
           }`}
         >
           <Sparkles
-            className={`h-4 w-4 shrink-0 ${refreshMode === 'live' ? 'text-[#19674B]' : 'text-[#9A742B]'}`}
+            className={`h-4 w-4 shrink-0 ${refreshMode === 'live' ? 'text-[#19674B]' : 'text-[#7C3AED]'}`}
           />
           {refreshMode && (
             <span
               className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                refreshMode === 'live' ? 'bg-[#14533C] text-[#FAF8F4]' : 'bg-[#18171B] text-[#E6CA8A]'
+                refreshMode === 'live' ? 'bg-[#12804A] text-[#F8F9FC]' : 'bg-[#191626] text-[#C4B5FD]'
               }`}
             >
               {refreshMode === 'live' ? 'Deep Search Live' : 'Smart Local'}
@@ -1396,24 +1396,24 @@ export function AeBriefStep({
             <div
               className={`rounded-2xl border px-4 py-3.5 sm:px-5 ${
                 brief.sellerRelationship.isExistingPartnerOrCustomer
-                  ? 'border-[#C9A45C]/55 bg-[#FBF6EA]'
-                  : 'border-[#E5DEC9] bg-[#FAF8F4]'
+                  ? 'border-[#8B5CF6]/55 bg-[#F3EFFE]'
+                  : 'border-[#E9E3FC] bg-[#F8F9FC]'
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-md bg-[#111114] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#E6CA8A]">
+                  <span className="rounded-md bg-[#111827] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#C4B5FD]">
                     {brief.sellerRelationship.isExistingPartnerOrCustomer
                       ? 'Existing Partner / Customer Relationship'
                       : 'Account Relationship Status'}
                   </span>
-                  <span className="text-xs font-bold text-[#111114]">
+                  <span className="text-xs font-bold text-[#111827]">
                     {stripHighlightMarkup(brief.sellerRelationship.status)}
                   </span>
                 </div>
                 <ClaimBadge label={brief.sellerRelationship.label} />
               </div>
-              <p className="mt-1.5 text-[13px] leading-relaxed text-[#2E2A25]">
+              <p className="mt-1.5 text-[13px] leading-relaxed text-[#272438]">
                 <BriefHighlightText text={brief.sellerRelationship.detail} sources={resolvedSources} />
               </p>
             </div>
@@ -1425,20 +1425,20 @@ export function AeBriefStep({
           {/* Standardized Account Overview (Quick Account At A Glance) */}
           <div className="rr-band-white mt-6 pt-7 pb-10 space-y-6">
             <section className="glass-card rounded-2xl p-5 sm:p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5DEC9] pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E9E3FC] pb-3">
                 <div>
-                  <span className="eyebrow-rule !text-[#8A6520]">Standardized Account Overview</span>
-                  <h3 className="font-display mt-1 text-lg sm:text-xl font-bold text-[#111114]">
+                  <span className="eyebrow-rule !text-[#6D28D9]">Standardized Account Overview</span>
+                  <h3 className="font-display mt-1 text-lg sm:text-xl font-bold text-[#111827]">
                     {account.name} at a glance
                   </h3>
                 </div>
-                <span className="rounded-md border border-[#DFD8CC] bg-[#FAF8F4] px-2.5 py-1 text-[11px] font-semibold text-[#5C5750]">
+                <span className="rounded-md border border-[#ECEEF4] bg-[#F8F9FC] px-2.5 py-1 text-[11px] font-semibold text-[#4B5563]">
                   {resolveSafeHqCity(account.hqCity, account.region)}, {account.region} · {account.industry}
                 </span>
               </div>
 
               {brief.accountAtAGlance?.entitySummary ? (
-                <p className="text-[13.5px] leading-[1.68] text-[#2E2A25]">
+                <p className="text-[13.5px] leading-[1.68] text-[#272438]">
                   <BriefHighlightText
                     text={brief.accountAtAGlance.entitySummary}
                     multiline
@@ -1446,7 +1446,7 @@ export function AeBriefStep({
                   />
                 </p>
               ) : (
-                <p className="text-[13.5px] leading-[1.68] text-[#2E2A25]">
+                <p className="text-[13.5px] leading-[1.68] text-[#272438]">
                   {account.name} ({account.domain}) — {account.industry} in {resolveSafeHqCity(account.hqCity, account.region)}, {account.region} ({account.employeeBand}).
                 </p>
               )}
@@ -1456,9 +1456,9 @@ export function AeBriefStep({
                   {brief.accountAtAGlance.kpiTiles.map((tile, idx) => (
                     <div
                       key={idx}
-                      className="rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] p-3.5 space-y-1.5"
+                      className="rounded-xl border border-[#E9E3FC] bg-[#F8F9FC] p-3.5 space-y-1.5"
                     >
-                      <div className="font-display text-xl font-bold text-[#111114] tabular-nums">
+                      <div className="font-display text-xl font-bold text-[#111827] tabular-nums">
                         {tile.value}
                       </div>
                       <div className="text-[12px] leading-snug text-[#4A4640]">{tile.label}</div>
@@ -1472,17 +1472,17 @@ export function AeBriefStep({
 
               {brief.accountAtAGlance?.datedExecutiveQuotes &&
                 brief.accountAtAGlance.datedExecutiveQuotes.length > 0 && (
-                  <div className="rounded-xl border border-[#C9A45C]/35 bg-[#FAF6EC] p-4 space-y-2.5">
-                    <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520]">
+                  <div className="rounded-xl border border-[#8B5CF6]/35 bg-[#F3EFFE] p-4 space-y-2.5">
+                    <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#6D28D9]">
                       Their words, dated · Use two of these and you sound like an insider
                     </div>
                     <div className="space-y-2">
                       {brief.accountAtAGlance.datedExecutiveQuotes.map((q, idx) => (
                         <div
                           key={idx}
-                          className="grid gap-1.5 sm:grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)] items-baseline border-t border-[#C9A45C]/20 pt-2 first:border-t-0 first:pt-0 text-[12.5px]"
+                          className="grid gap-1.5 sm:grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)] items-baseline border-t border-[#8B5CF6]/20 pt-2 first:border-t-0 first:pt-0 text-[12.5px]"
                         >
-                          <span className="font-semibold text-[#111114]">
+                          <span className="font-semibold text-[#111827]">
                             &ldquo;{q.quote.replace(/^["“]|["”]$/g, '')}&rdquo;
                           </span>
                           <span className="text-[#4A4640]">
@@ -1500,12 +1500,12 @@ export function AeBriefStep({
               <div className="space-y-2.5">
                 {renderCompanyCheckStrip()}
                 {intakeGaps.length > 0 && (
-                  <div className="glass-tint-violet flex flex-wrap items-center gap-2 rounded-xl border-[#C9A45C]/30 px-4 py-2.5 text-xs text-[#8A6520]">
-                    <span className="inline-flex items-center gap-1 rounded-md border border-[#C9A45C]/35 bg-[#FAF8F4] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#8A6520]">
+                  <div className="glass-tint-violet flex flex-wrap items-center gap-2 rounded-xl border-[#8B5CF6]/30 px-4 py-2.5 text-xs text-[#6D28D9]">
+                    <span className="inline-flex items-center gap-1 rounded-md border border-[#8B5CF6]/35 bg-[#F8F9FC] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#6D28D9]">
                       <AlertCircle className="h-3 w-3" /> Unanswered Pre-Call Context
                     </span>
-                    <span className="text-[#5C5750]">
-                      <strong className="text-[#111114]">{intakeGaps.join(' · ')}</strong> — Confirm live in the meeting.
+                    <span className="text-[#4B5563]">
+                      <strong className="text-[#111827]">{intakeGaps.join(' · ')}</strong> — Confirm live in the meeting.
                     </span>
                   </div>
                 )}
@@ -1515,7 +1515,7 @@ export function AeBriefStep({
             {renderObjectivesCard(false)}
 
             {/* SAY THIS, THEN ASK THIS — Compact Preview + 1-Click Expand */}
-            <div className="glass-tint-sky print-avoid-break overflow-hidden rounded-2xl border-[#14533C]/25">
+            <div className="glass-tint-sky print-avoid-break overflow-hidden rounded-2xl border-[#12804A]/25">
               <button
                 type="button"
                 onClick={() => setBridgeOpen((v) => !v)}
@@ -1524,8 +1524,8 @@ export function AeBriefStep({
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <MessageSquareQuote className="h-4 w-4 shrink-0 text-[#14533C]" />
-                    <h3 className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#14533C]">
+                    <MessageSquareQuote className="h-4 w-4 shrink-0 text-[#12804A]" />
+                    <h3 className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#12804A]">
                       Say This, Then Ask This · Meeting Script
                     </h3>
                     <span className="text-[11.5px] font-medium text-[#19674B]">
@@ -1538,14 +1538,14 @@ export function AeBriefStep({
                     </p>
                   )}
                 </div>
-                <span className="no-print inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#14533C]/25 bg-[#FAF8F4]/95 px-3 py-1.5 text-[11.5px] font-semibold text-[#14533C]">
+                <span className="no-print inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#12804A]/25 bg-[#F8F9FC]/95 px-3 py-1.5 text-[11.5px] font-semibold text-[#12804A]">
                   {bridgeOpen ? 'Hide' : 'Open Script'}
                   {bridgeOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                 </span>
               </button>
 
               {bridgeOpen && (
-                <div className="animate-accordion border-t border-[#14533C]/18 px-5 pb-5 pt-4 sm:px-6 sm:pb-6">
+                <div className="animate-accordion border-t border-[#12804A]/18 px-5 pb-5 pt-4 sm:px-6 sm:pb-6">
                   {renderLightMeetingScriptBody()}
                 </div>
               )}
@@ -1557,29 +1557,29 @@ export function AeBriefStep({
                 type="button"
                 onClick={() => setPersonaOpen((v) => !v)}
                 aria-expanded={personaOpen}
-                className="flex w-full items-center justify-between gap-3 p-5 sm:p-6 text-left transition hover:bg-[#FAF8F4]/70 cursor-pointer"
+                className="flex w-full items-center justify-between gap-3 p-5 sm:p-6 text-left transition hover:bg-[#F8F9FC]/70 cursor-pointer"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="eyebrow-rule !text-[#8A6520]">
+                    <span className="eyebrow-rule !text-[#6D28D9]">
                       Protected Section · How to Treat Them
                     </span>
-                    <span className="rounded-md border border-[#C9A45C]/35 bg-[#FBF5E8] px-2 py-0.5 text-[10px] font-semibold text-[#8A6520]">
+                    <span className="rounded-md border border-[#8B5CF6]/35 bg-[#F3EFFE] px-2 py-0.5 text-[10px] font-semibold text-[#6D28D9]">
                       {activeFrameworkLabel}
                     </span>
                   </div>
-                  <h3 className="font-display mt-1.5 text-lg sm:text-xl font-bold text-[#111114] break-words">
+                  <h3 className="font-display mt-1.5 text-lg sm:text-xl font-bold text-[#111827] break-words">
                     Do / Do Not / Qualify With — {brief.personaDoAndDoNot.personaTitle}
                   </h3>
                 </div>
-                <span className="no-print btn-parchment compact-pill inline-flex shrink-0 items-center gap-1 rounded-lg px-3 py-1.5 text-[11.5px] font-semibold text-[#111114]">
+                <span className="no-print btn-parchment compact-pill inline-flex shrink-0 items-center gap-1 rounded-lg px-3 py-1.5 text-[11.5px] font-semibold text-[#111827]">
                   {personaOpen ? 'Hide' : 'Open'}
-                  {personaOpen ? <ChevronUp className="h-3.5 w-3.5 text-[#8A6520]" /> : <ChevronDown className="h-3.5 w-3.5 text-[#8A6520]" />}
+                  {personaOpen ? <ChevronUp className="h-3.5 w-3.5 text-[#6D28D9]" /> : <ChevronDown className="h-3.5 w-3.5 text-[#6D28D9]" />}
                 </span>
               </button>
 
               {personaOpen && (
-                <div className="animate-accordion border-t border-[#DFD8CC] px-5 pb-5 pt-4 sm:px-6 sm:pb-6">
+                <div className="animate-accordion border-t border-[#ECEEF4] px-5 pb-5 pt-4 sm:px-6 sm:pb-6">
                   {renderHowToTreatThemGrid(true)}
                 </div>
               )}
@@ -1591,34 +1591,34 @@ export function AeBriefStep({
                 type="button"
                 onClick={() => setSnapshotOpen((v) => !v)}
                 aria-expanded={snapshotOpen}
-                className="flex w-full items-center justify-between gap-3 p-5 sm:p-6 text-left transition hover:bg-[#FAF8F4]/70 cursor-pointer"
+                className="flex w-full items-center justify-between gap-3 p-5 sm:p-6 text-left transition hover:bg-[#F8F9FC]/70 cursor-pointer"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-display text-base sm:text-lg font-bold text-[#111114]">
+                    <h3 className="font-display text-base sm:text-lg font-bold text-[#111827]">
                       {activeFrameworkLabel} Evidence Snapshot
                     </h3>
-                    <span className="rounded-md border border-[#C9A45C]/30 bg-[#FBF5E8] px-2 py-0.5 text-[10px] font-bold text-[#8A6520] tabular-nums">
+                    <span className="rounded-md border border-[#8B5CF6]/30 bg-[#F3EFFE] px-2 py-0.5 text-[10px] font-bold text-[#6D28D9] tabular-nums">
                       {frameworkItems.filter((i) => i.status === 'Confirmed').length}/{frameworkItems.length} confirmed
                     </span>
                   </div>
-                  <p className="mt-1 text-xs text-[#787168]">
+                  <p className="mt-1 text-xs text-[#6B7280]">
                     Pre-meeting letter baseline (no percentage score — tap to inspect letters).
                   </p>
                 </div>
-                <span className="btn-parchment compact-pill inline-flex shrink-0 items-center gap-1 rounded-lg px-3 py-1.5 text-[11.5px] font-semibold text-[#111114]">
+                <span className="btn-parchment compact-pill inline-flex shrink-0 items-center gap-1 rounded-lg px-3 py-1.5 text-[11.5px] font-semibold text-[#111827]">
                   {snapshotOpen ? 'Hide' : 'Letters'}
-                  {snapshotOpen ? <ChevronUp className="h-3.5 w-3.5 text-[#8A6520]" /> : <ChevronDown className="h-3.5 w-3.5 text-[#8A6520]" />}
+                  {snapshotOpen ? <ChevronUp className="h-3.5 w-3.5 text-[#6D28D9]" /> : <ChevronDown className="h-3.5 w-3.5 text-[#6D28D9]" />}
                 </span>
               </button>
               {snapshotOpen && (
-                <div className="animate-accordion flex flex-wrap gap-2 border-t border-[#DFD8CC] px-5 pb-5 pt-4 sm:px-6 sm:pb-6">
+                <div className="animate-accordion flex flex-wrap gap-2 border-t border-[#ECEEF4] px-5 pb-5 pt-4 sm:px-6 sm:pb-6">
                   {frameworkItems.map((item) => (
                     <div
                       key={item.displayCode + item.displayName}
                       className="glass-inset inline-flex max-w-full items-center gap-2 rounded-xl px-3 py-1.5"
                     >
-                      <span className="truncate text-xs font-bold text-[#111114]">
+                      <span className="truncate text-xs font-bold text-[#111827]">
                         {item.displayCode} · {item.displayName}
                       </span>
                       <StatusPill status={item.status} compact />
@@ -1628,13 +1628,13 @@ export function AeBriefStep({
               )}
             </div>
 
-            <div className="no-print flex flex-wrap items-center justify-between gap-2.5 border-t border-[#DFD8CC] pt-5">
+            <div className="no-print flex flex-wrap items-center justify-between gap-2.5 border-t border-[#ECEEF4] pt-5">
               <button
                 type="button"
                 onClick={() => setViewMode('full')}
-                className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2.5 text-xs font-semibold text-[#111114] cursor-pointer"
+                className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2.5 text-xs font-semibold text-[#111827] cursor-pointer"
               >
-                <BookOpen className="h-3.5 w-3.5 text-[#8A6520]" />
+                <BookOpen className="h-3.5 w-3.5 text-[#6D28D9]" />
                 Open Complete Extended Brief (Sections 01–08)
               </button>
               <button
@@ -1663,16 +1663,16 @@ export function AeBriefStep({
           {/* Quick Jump Contents Bar (Over unblurred sunset, Screen Only) */}
           <div className="glass-card no-print rounded-2xl p-4 sm:p-5">
             <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520]">
-                <FileText className="h-3.5 w-3.5 text-[#9A742B]" />
+              <div className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#6D28D9]">
+                <FileText className="h-3.5 w-3.5 text-[#7C3AED]" />
                 Complete Extended Executive Brief · Sections 01–08 &amp; Sources
               </div>
               <button
                 type="button"
                 onClick={handleToggleAllSections}
-                className="btn-parchment compact-pill inline-flex items-center gap-1 rounded-[10px] px-2.5 py-1 text-[11px] font-semibold text-[#111114] cursor-pointer"
+                className="btn-parchment compact-pill inline-flex items-center gap-1 rounded-[10px] px-2.5 py-1 text-[11px] font-semibold text-[#111827] cursor-pointer"
               >
-                <ChevronsUpDown className="h-3.5 w-3.5 text-[#8A6520]" />
+                <ChevronsUpDown className="h-3.5 w-3.5 text-[#6D28D9]" />
                 {allSectionsExpanded ? 'Collapse details' : 'Expand all'}
               </button>
             </div>
@@ -1692,7 +1692,7 @@ export function AeBriefStep({
                   key={nav.id}
                   type="button"
                   onClick={() => handleJumpToAnchor(nav.id)}
-                  className="compact-pill shrink-0 whitespace-nowrap rounded-lg border border-[#C9A45C]/35 bg-[#FAF8F4] px-2.5 py-1.5 text-[11px] font-semibold text-[#3D3529] transition hover:border-[#C9A45C] hover:bg-[#FBF5E8] hover:text-[#8A6520] cursor-pointer"
+                  className="compact-pill shrink-0 whitespace-nowrap rounded-lg border border-[#8B5CF6]/35 bg-[#F8F9FC] px-2.5 py-1.5 text-[11px] font-semibold text-[#272438] transition hover:border-[#8B5CF6] hover:bg-[#F3EFFE] hover:text-[#6D28D9] cursor-pointer"
                 >
                   {nav.label}
                 </button>
@@ -1736,12 +1736,12 @@ export function AeBriefStep({
                     {brief.meetingPlan.blocks.map((blk, i) => (
                       <div
                         key={i}
-                        className="rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] px-3.5 py-3"
+                        className="rounded-xl border border-[#E9E3FC] bg-[#F8F9FC] px-3.5 py-3"
                       >
-                        <div className="text-[11px] font-bold text-[#8A6520] tabular-nums">
+                        <div className="text-[11px] font-bold text-[#6D28D9] tabular-nums">
                           {blk.window}
                         </div>
-                        <div className="mt-0.5 text-[12.5px] font-semibold leading-snug text-[#111114]">
+                        <div className="mt-0.5 text-[12.5px] font-semibold leading-snug text-[#111827]">
                           {blk.phase}
                         </div>
                       </div>
@@ -1749,16 +1749,16 @@ export function AeBriefStep({
                   </div>
 
                   {planOpen && (
-                    <div className="animate-accordion rounded-xl border border-[#E6DFD2] bg-[#FCFBF8] p-4 sm:p-5 divide-y divide-[#ECE6DA]">
+                    <div className="animate-accordion rounded-xl border border-[#ECEEF4] bg-[#F3EFFE] p-4 sm:p-5 divide-y divide-[#ECEEF4]">
                       {brief.meetingPlan.blocks.map((blk, i) => (
                         <div
                           key={i}
                           className="print-avoid-break py-3.5 first:pt-0 last:pb-0 space-y-1.5"
                         >
-                          <div className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#8A6520]">
+                          <div className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#6D28D9]">
                             {blk.window} · {blk.phase}
                           </div>
-                          <div className="text-[13px] font-bold text-[#111114]">
+                          <div className="text-[13px] font-bold text-[#111827]">
                             Goal:{' '}
                             <BriefHighlightText text={blk.goal} sources={resolvedSources} />
                           </div>
@@ -1766,7 +1766,7 @@ export function AeBriefStep({
                             text={blk.guidance}
                             multiline
                             sources={resolvedSources}
-                            className="text-[13px] text-[#3D3529]"
+                            className="text-[13px] text-[#272438]"
                           />
                         </div>
                       ))}
@@ -1776,17 +1776,17 @@ export function AeBriefStep({
               )}
 
               {/* PDF-Style 2-Column Left-Label Editorial Script Grid (PDF Pages 2–4) */}
-              <div className="rounded-2xl border border-[#E5DEC9] bg-[#FFFFFF] px-4 sm:px-6 divide-y divide-[#EAE3D5]">
+              <div className="rounded-2xl border border-[#E9E3FC] bg-[#FFFFFF] px-4 sm:px-6 divide-y divide-[#ECEEF4]">
                 {/* RAPPORT */}
                 {brief.rapportHooks && brief.rapportHooks.length > 0 && (
                   <div className="print-avoid-break grid gap-2.5 py-5 md:grid-cols-[148px_1fr] md:gap-6">
-                    <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520] md:pt-1">
+                    <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#6D28D9] md:pt-1">
                       Rapport
                     </div>
-                    <ul className="space-y-3 text-[13.5px] leading-[1.68] text-[#1F1D1A]">
+                    <ul className="space-y-3 text-[13.5px] leading-[1.68] text-[#272438]">
                       {brief.rapportHooks.map((hook, i) => (
                         <li key={i} className="flex items-start gap-2.5">
-                          <span className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#C9A45C]" />
+                          <span className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#8B5CF6]" />
                           <div className="min-w-0 flex-1 space-y-1">
                             <div>
                               <BriefHighlightText text={hook.text} sources={resolvedSources} />{' '}
@@ -1798,12 +1798,12 @@ export function AeBriefStep({
                                       href={hook.sourceUrl}
                                       target="_blank"
                                       rel="noreferrer"
-                                      className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#8A6520] hover:underline"
+                                      className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#6D28D9] hover:underline"
                                     >
                                       {hook.sourceName} <ExternalLink className="h-2.5 w-2.5" />
                                     </a>
                                   ) : (
-                                    <span className="text-[11px] text-[#787168]">{hook.sourceName}</span>
+                                    <span className="text-[11px] text-[#6B7280]">{hook.sourceName}</span>
                                   ))}
                               </span>
                             </div>
@@ -1816,10 +1816,10 @@ export function AeBriefStep({
 
                 {/* OPEN WITH */}
                 <div className="print-avoid-break grid gap-2.5 py-5 md:grid-cols-[148px_1fr] md:gap-6">
-                  <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#14533C] md:pt-1">
+                  <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#12804A] md:pt-1">
                     Open With
                   </div>
-                  <div className="text-[14px] sm:text-[14.5px] font-semibold leading-[1.68] text-[#111114] break-words">
+                  <div className="text-[14px] sm:text-[14.5px] font-semibold leading-[1.68] text-[#111827] break-words">
                     &ldquo;<BriefHighlightText text={resolvedBridge.openWith} sources={resolvedSources} />&rdquo;
                     {resolvedBridge.openWithLabel && (
                       <span className="ml-2 inline-flex align-middle">
@@ -1831,13 +1831,13 @@ export function AeBriefStep({
 
                 {/* THEN ASK */}
                 <div className="print-avoid-break grid gap-2.5 py-5 md:grid-cols-[148px_1fr] md:gap-6">
-                  <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520] md:pt-1">
+                  <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#6D28D9] md:pt-1">
                     Then Ask
                   </div>
-                  <ol className="space-y-3 text-[13.5px] leading-[1.68] text-[#1F1D1A]">
+                  <ol className="space-y-3 text-[13.5px] leading-[1.68] text-[#272438]">
                     {resolvedBridge.questions.slice(0, 5).map((q, idx) => (
                       <li key={idx} className="flex items-start gap-2.5">
-                        <span className="mt-0.5 shrink-0 font-bold text-[#8A6520] tabular-nums">
+                        <span className="mt-0.5 shrink-0 font-bold text-[#6D28D9] tabular-nums">
                           {idx + 1}.
                         </span>
                         <div className="min-w-0 flex-1 break-words">
@@ -1859,12 +1859,12 @@ export function AeBriefStep({
                     id="brief-m1-proof"
                     className="print-avoid-break scroll-mt-24 grid gap-2.5 py-5 md:grid-cols-[148px_1fr] md:gap-6"
                   >
-                    <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520] md:pt-2">
+                    <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#6D28D9] md:pt-2">
                       Your Proof Point
                     </div>
-                    <div className="rounded-xl border border-dashed border-[#C9A45C]/70 bg-[#FBF6EA] p-4 sm:p-5 space-y-3 text-[13.5px] leading-[1.68]">
+                    <div className="rounded-xl border border-dashed border-[#8B5CF6]/70 bg-[#F3EFFE] p-4 sm:p-5 space-y-3 text-[13.5px] leading-[1.68]">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-[#5C5750]">
+                        <span className="text-xs font-semibold text-[#4B5563]">
                           One similar customer, one problem, one result. Bring it ready to tell in 60 seconds.
                         </span>
                         <ClaimBadge label={brief.proofPoint.label} />
@@ -1873,11 +1873,11 @@ export function AeBriefStep({
                         text={brief.proofPoint.template}
                         multiline
                         sources={resolvedSources}
-                        className="font-medium text-[#111114]"
+                        className="font-medium text-[#111827]"
                       />
                       {brief.proofPoint.publicExample && (
-                        <div className="rounded-lg border border-[#C9A45C]/30 bg-white/85 px-3.5 py-3 text-[13px] leading-[1.66] text-[#2E2A25]">
-                          <strong className="text-[#8A6520]">What is public: </strong>
+                        <div className="rounded-lg border border-[#8B5CF6]/30 bg-white/85 px-3.5 py-3 text-[13px] leading-[1.66] text-[#272438]">
+                          <strong className="text-[#6D28D9]">What is public: </strong>
                           <BriefHighlightText text={brief.proofPoint.publicExample} sources={resolvedSources} />
                           {brief.proofPoint.sourceUrl && (
                             <>
@@ -1886,7 +1886,7 @@ export function AeBriefStep({
                                 href={brief.proofPoint.sourceUrl}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="inline-flex items-center gap-0.5 font-semibold text-[#8A6520] hover:underline"
+                                className="inline-flex items-center gap-0.5 font-semibold text-[#6D28D9] hover:underline"
                               >
                                 Source <ExternalLink className="h-3 w-3" />
                               </a>
@@ -1894,7 +1894,7 @@ export function AeBriefStep({
                           )}
                         </div>
                       )}
-                      <p className="text-xs italic text-[#5C5750]">
+                      <p className="text-xs italic text-[#4B5563]">
                         <BriefHighlightText text={brief.proofPoint.permissionNote} sources={resolvedSources} />
                       </p>
                     </div>
@@ -1905,13 +1905,13 @@ export function AeBriefStep({
                 {brief.objections && brief.objections.length > 0 && (
                   <div className="grid gap-2.5 py-5 md:grid-cols-[148px_1fr] md:gap-6">
                     <div className="space-y-1.5 md:pt-1">
-                      <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520]">
+                      <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#6D28D9]">
                         If They Say
                       </div>
                       <button
                         type="button"
                         onClick={() => setObjectionsOpen((v) => !v)}
-                        className="no-print text-[11px] font-semibold text-[#8A6520] hover:underline cursor-pointer"
+                        className="no-print text-[11px] font-semibold text-[#6D28D9] hover:underline cursor-pointer"
                       >
                         {objectionsOpen ? `Hide (${brief.objections.length})` : `Show ${brief.objections.length}`}
                       </button>
@@ -1921,16 +1921,16 @@ export function AeBriefStep({
                         {brief.objections.map((obj, idx) => (
                           <div
                             key={idx}
-                            className="print-avoid-break space-y-1 border-b border-[#F0EAE0] pb-3.5 last:border-b-0 last:pb-0"
+                            className="print-avoid-break space-y-1 border-b border-[#ECEEF4] pb-3.5 last:border-b-0 last:pb-0"
                           >
-                            <div className="text-[13.5px] sm:text-[14px] font-bold leading-snug text-[#111114]">
+                            <div className="text-[13.5px] sm:text-[14px] font-bold leading-snug text-[#111827]">
                               <BriefHighlightText text={obj.objection} sources={resolvedSources} />
                             </div>
                             <BriefHighlightText
                               text={obj.response}
                               multiline
                               sources={resolvedSources}
-                              className="text-[13.5px] text-[#35312B]"
+                              className="text-[13.5px] text-[#272438]"
                             />
                             <div className="flex flex-wrap items-center gap-2 pt-0.5">
                               <ClaimBadge label={obj.label} />
@@ -1940,19 +1940,19 @@ export function AeBriefStep({
                                     href={obj.sourceUrl}
                                     target="_blank"
                                     rel="noreferrer"
-                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#8A6520] hover:underline"
+                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6D28D9] hover:underline"
                                   >
                                     {obj.sourceName} <ExternalLink className="h-2.5 w-2.5" />
                                   </a>
                                 ) : (
-                                  <span className="text-[11px] text-[#787168]">{obj.sourceName}</span>
+                                  <span className="text-[11px] text-[#6B7280]">{obj.sourceName}</span>
                                 ))}
                             </div>
                           </div>
                         ))}
                       </div>
                     ) : (
-                      <div className="text-xs italic text-[#736C63]">
+                      <div className="text-xs italic text-[#6B7280]">
                         {brief.objections.length} sourced objection counters ready — click Show to expand.
                       </div>
                     )}
@@ -1961,7 +1961,7 @@ export function AeBriefStep({
 
                 {/* CLOSE WITH */}
                 <div className="print-avoid-break grid gap-2.5 py-5 md:grid-cols-[148px_1fr] md:gap-6">
-                  <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#14533C] md:pt-1">
+                  <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#12804A] md:pt-1">
                     Close With
                   </div>
                   <div className="text-[13.5px] sm:text-[14px] font-semibold leading-[1.68] text-[#14392B] break-words">
@@ -1992,33 +1992,33 @@ export function AeBriefStep({
               )}
 
               {/* Identity Header Card (PDF Page 5: Monogram + Name + Role Subtitle + Summary + Title Discrepancy) */}
-              <div className="print-avoid-break rounded-2xl border border-[#E5DEC9] bg-[#FAF8F4] p-5 flex items-start gap-4">
-                <div className="flex h-12 w-12 sm:h-14 sm:w-14 shrink-0 items-center justify-center rounded-full border border-[#C9A45C]/55 bg-[#111114] font-display text-base sm:text-lg font-bold text-[#E6CA8A] shadow-sm">
+              <div className="print-avoid-break rounded-2xl border border-[#E9E3FC] bg-[#F8F9FC] p-5 flex items-start gap-4">
+                <div className="flex h-12 w-12 sm:h-14 sm:w-14 shrink-0 items-center justify-center rounded-full border border-[#8B5CF6]/55 bg-[#111827] font-display text-base sm:text-lg font-bold text-[#C4B5FD] shadow-sm">
                   {personMatchType === 'role_fallback' ? (
-                    <Users className="h-5 w-5 sm:h-6 sm:w-6 text-[#E6CA8A]" />
+                    <Users className="h-5 w-5 sm:h-6 sm:w-6 text-[#C4B5FD]" />
                   ) : (
                     personMonogram
                   )}
                 </div>
                 <div className="min-w-0 flex-1 space-y-2.5">
                   <div>
-                    <div className="font-display flex flex-wrap items-center gap-2 text-lg sm:text-xl font-bold text-[#111114]">
+                    <div className="font-display flex flex-wrap items-center gap-2 text-lg sm:text-xl font-bold text-[#111827]">
                       <span>{personDisplayName}</span>
                       {personMatchType === 'confirmed' ? (
-                        <UserCheck className="h-4 w-4 text-[#8A6520] shrink-0" />
+                        <UserCheck className="h-4 w-4 text-[#6D28D9] shrink-0" />
                       ) : personMatchType === 'suggested' ? (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-[#C9A45C]/45 bg-[#FBF5E8] px-2.5 py-0.5 font-sans text-[11px] font-semibold text-[#7A5716]">
-                          <Sparkles className="h-3 w-3 text-[#9A742B]" />
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[#8B5CF6]/45 bg-[#F3EFFE] px-2.5 py-0.5 font-sans text-[11px] font-semibold text-[#51228C]">
+                          <Sparkles className="h-3 w-3 text-[#7C3AED]" />
                           Suggested contact · confirm attendee
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-[#D8C59B] bg-[#FBF5E8] px-2.5 py-0.5 font-sans text-[11px] font-semibold text-[#7A5716]">
-                          <AlertCircle className="h-3 w-3 text-[#9A742B]" />
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[#C4B5FD] bg-[#F3EFFE] px-2.5 py-0.5 font-sans text-[11px] font-semibold text-[#51228C]">
+                          <AlertCircle className="h-3 w-3 text-[#7C3AED]" />
                           Target role · name to confirm
                         </span>
                       )}
                     </div>
-                    <div className="mt-0.5 text-[13px] font-medium text-[#6B5A3E]">
+                    <div className="mt-0.5 text-[13px] font-medium text-[#6D28D9]">
                       {personRoleSubtitle}
                     </div>
                   </div>
@@ -2027,11 +2027,11 @@ export function AeBriefStep({
                       text={brief.personProfile.summary}
                       multiline
                       sources={resolvedSources}
-                      className="text-[13.5px] text-[#1F1D1A]"
+                      className="text-[13.5px] text-[#272438]"
                     />
                   )}
                   {brief.personProfile?.titleDiscrepancyNote && (
-                    <div className="flex flex-wrap items-start gap-2 border-t border-[#E5DEC9] pt-2.5 text-[12.5px] leading-[1.6] text-[#6B5018]">
+                    <div className="flex flex-wrap items-start gap-2 border-t border-[#E9E3FC] pt-2.5 text-[12.5px] leading-[1.6] text-[#51228C]">
                       <ClaimBadge label="Assumed" />
                       <span className="min-w-0 flex-1">
                         <BriefHighlightText
@@ -2050,26 +2050,26 @@ export function AeBriefStep({
                   {(brief.personProfile.careerTimeline?.length ||
                     brief.personProfile.careerHighlights.length > 0) && (
                     <div className="space-y-3">
-                      <h4 className="font-display text-base font-bold text-[#111114]">
+                      <h4 className="font-display text-base font-bold text-[#111827]">
                         Where they have come from
                       </h4>
-                      <div className="relative space-y-3.5 pl-6 before:absolute before:bottom-3 before:left-[7px] before:top-3 before:w-[2px] before:bg-gradient-to-b before:from-[#C9A45C]/55 before:via-[#C9A45C]/70 before:to-[#C9A45C]">
+                      <div className="relative space-y-3.5 pl-6 before:absolute before:bottom-3 before:left-[7px] before:top-3 before:w-[2px] before:bg-gradient-to-b before:from-[#8B5CF6]/55 before:via-[#8B5CF6]/70 before:to-[#8B5CF6]">
                         {brief.personProfile.careerTimeline &&
                         brief.personProfile.careerTimeline.length > 0
                           ? brief.personProfile.careerTimeline.map((ms, i, arr) => {
                               const isRecent = i >= arr.length - 2;
                               return (
-                                <div key={i} className="print-avoid-break relative text-[13.5px] leading-[1.68] text-[#1F1D1A]">
+                                <div key={i} className="print-avoid-break relative text-[13.5px] leading-[1.68] text-[#272438]">
                                   <span
                                     aria-hidden="true"
                                     className={`absolute -left-[24px] top-1.5 h-3.5 w-3.5 rounded-full ${
                                       isRecent
-                                        ? 'bg-[#C9A45C] ring-4 ring-[#C9A45C]/20'
-                                        : 'border-2 border-[#C9A45C] bg-white'
+                                        ? 'bg-[#8B5CF6] ring-4 ring-[#8B5CF6]/20'
+                                        : 'border-2 border-[#8B5CF6] bg-white'
                                     }`}
                                   />
                                   <div>
-                                    <span className="mr-2 inline-block rounded bg-[#FBF5E8] border border-[#C9A45C]/45 px-1.5 py-0.5 text-[10.5px] font-bold uppercase tracking-[0.1em] text-[#8A6520] align-baseline">
+                                    <span className="mr-2 inline-block rounded bg-[#F3EFFE] border border-[#8B5CF6]/45 px-1.5 py-0.5 text-[10.5px] font-bold uppercase tracking-[0.1em] text-[#6D28D9] align-baseline">
                                       {ms.period}
                                     </span>
                                     <BriefHighlightText text={ms.detail} sources={resolvedSources} />
@@ -2082,12 +2082,12 @@ export function AeBriefStep({
                                               href={ms.sourceUrl}
                                               target="_blank"
                                               rel="noreferrer"
-                                              className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#8A6520] hover:underline"
+                                              className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#6D28D9] hover:underline"
                                             >
                                               {ms.sourceName} <ExternalLink className="h-2.5 w-2.5" />
                                             </a>
                                           ) : (
-                                            <span className="text-[11px] text-[#787168]">{ms.sourceName}</span>
+                                            <span className="text-[11px] text-[#6B7280]">{ms.sourceName}</span>
                                           ))}
                                       </span>
                                     )}
@@ -2098,13 +2098,13 @@ export function AeBriefStep({
                           : brief.personProfile.careerHighlights.map((item, i, arr) => {
                               const isRecent = i >= arr.length - 2;
                               return (
-                                <div key={i} className="print-avoid-break relative text-[13.5px] leading-[1.68] text-[#1F1D1A]">
+                                <div key={i} className="print-avoid-break relative text-[13.5px] leading-[1.68] text-[#272438]">
                                   <span
                                     aria-hidden="true"
                                     className={`absolute -left-[24px] top-1.5 h-3.5 w-3.5 rounded-full ${
                                       isRecent
-                                        ? 'bg-[#C9A45C] ring-4 ring-[#C9A45C]/20'
-                                        : 'border-2 border-[#C9A45C] bg-white'
+                                        ? 'bg-[#8B5CF6] ring-4 ring-[#8B5CF6]/20'
+                                        : 'border-2 border-[#8B5CF6] bg-white'
                                     }`}
                                   />
                                   <BriefHighlightText text={item} sources={resolvedSources} />
@@ -2117,15 +2117,15 @@ export function AeBriefStep({
 
                   {/* NOT NEW IN ROLE Callout Box (PDF Page 5) */}
                   {brief.personProfile.tenureWarning && (
-                    <div className="print-avoid-break rounded-xl border border-[#C9A45C]/45 bg-[#FBF6EA] p-4 sm:p-5 space-y-2">
-                      <div className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#8A6520]">
+                    <div className="print-avoid-break rounded-xl border border-[#8B5CF6]/45 bg-[#F3EFFE] p-4 sm:p-5 space-y-2">
+                      <div className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#6D28D9]">
                         {brief.personProfile.tenureHeading || 'Not New in Role'}
                       </div>
                       <BriefHighlightText
                         text={brief.personProfile.tenureWarning}
                         multiline
                         sources={resolvedSources}
-                        className="text-[13.5px] text-[#18171B]"
+                        className="text-[13.5px] text-[#191626]"
                       />
                     </div>
                   )}
@@ -2133,33 +2133,33 @@ export function AeBriefStep({
                   {/* What they are known for: 2-Column TRACK RECORD & PUBLIC VOICE (PDF Page 5) */}
                   {(brief.personProfile.trackRecord || brief.personProfile.publicVoice) && (
                     <div className="space-y-3">
-                      <h4 className="font-display text-base font-bold text-[#111114]">
+                      <h4 className="font-display text-base font-bold text-[#111827]">
                         What they are known for
                       </h4>
                       <div className="grid gap-3.5 md:grid-cols-2">
                         {brief.personProfile.trackRecord && (
-                          <div className="print-avoid-break rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] p-4 sm:p-5 space-y-1.5">
-                            <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520]">
+                          <div className="print-avoid-break rounded-xl border border-[#E9E3FC] bg-[#F8F9FC] p-4 sm:p-5 space-y-1.5">
+                            <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#6D28D9]">
                               Track Record
                             </div>
                             <BriefHighlightText
                               text={brief.personProfile.trackRecord}
                               multiline
                               sources={resolvedSources}
-                              className="text-[13.5px] text-[#2E2A25]"
+                              className="text-[13.5px] text-[#272438]"
                             />
                           </div>
                         )}
                         {brief.personProfile.publicVoice && (
-                          <div className="print-avoid-break rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] p-4 sm:p-5 space-y-1.5">
-                            <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520]">
+                          <div className="print-avoid-break rounded-xl border border-[#E9E3FC] bg-[#F8F9FC] p-4 sm:p-5 space-y-1.5">
+                            <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#6D28D9]">
                               Public Voice
                             </div>
                             <BriefHighlightText
                               text={brief.personProfile.publicVoice}
                               multiline
                               sources={resolvedSources}
-                              className="text-[13.5px] text-[#2E2A25]"
+                              className="text-[13.5px] text-[#272438]"
                             />
                           </div>
                         )}
@@ -2169,22 +2169,22 @@ export function AeBriefStep({
 
                   {/* WHAT THEY KNOW COLD Callout */}
                   {brief.personProfile.whatTheyKnowCold && (
-                    <div className="print-avoid-break rounded-xl border border-[#C9A45C]/45 bg-[#FCF9F1] p-4 sm:p-5 space-y-1.5">
-                      <div className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#8A6520]">
+                    <div className="print-avoid-break rounded-xl border border-[#8B5CF6]/45 bg-[#F3EFFE] p-4 sm:p-5 space-y-1.5">
+                      <div className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#6D28D9]">
                         What They Know Cold
                       </div>
                       <BriefHighlightText
                         text={brief.personProfile.whatTheyKnowCold}
                         multiline
                         sources={resolvedSources}
-                        className="text-[13.5px] text-[#18171B]"
+                        className="text-[13.5px] text-[#191626]"
                       />
                     </div>
                   )}
 
                   {/* IN THEIR OWN WORDS (PDF Page 5) */}
-                  <div className="print-avoid-break rounded-xl border border-[#C9A45C]/40 bg-[#FAF6EC] p-4 sm:p-5 space-y-2.5">
-                    <div className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#8A6520]">
+                  <div className="print-avoid-break rounded-xl border border-[#8B5CF6]/40 bg-[#F3EFFE] p-4 sm:p-5 space-y-2.5">
+                    <div className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#6D28D9]">
                       In Their Own Words
                     </div>
                     {brief.personProfile.inTheirOwnWords ? (
@@ -2193,20 +2193,20 @@ export function AeBriefStep({
                           text={`"${brief.personProfile.inTheirOwnWords.replace(/^["“”']+/, '').replace(/["“”']+$/, '').trim()}"`}
                           multiline
                           sources={resolvedSources}
-                          className="font-display text-[15px] sm:text-[16px] italic text-[#111114]"
+                          className="font-display text-[15px] sm:text-[16px] italic text-[#111827]"
                         />
                         {brief.personProfile.inTheirOwnWordsSource && (
-                          <div className="text-xs font-semibold text-[#8A6520]">
+                          <div className="text-xs font-semibold text-[#6D28D9]">
                             — {brief.personProfile.inTheirOwnWordsSource}
                           </div>
                         )}
                         {brief.personProfile.inTheirOwnWordsCoaching && (
-                          <div className="border-t border-[#C9A45C]/25 pt-2.5">
+                          <div className="border-t border-[#8B5CF6]/25 pt-2.5">
                             <BriefHighlightText
                               text={brief.personProfile.inTheirOwnWordsCoaching}
                               multiline
                               sources={resolvedSources}
-                              className="text-[13px] font-medium text-[#3D3529]"
+                              className="text-[13px] font-medium text-[#272438]"
                             />
                           </div>
                         )}
@@ -2219,7 +2219,7 @@ export function AeBriefStep({
                         }
                         multiline
                         sources={resolvedSources}
-                        className="text-[13.5px] text-[#3D3529]"
+                        className="text-[13.5px] text-[#272438]"
                       />
                     )}
                   </div>
@@ -2228,7 +2228,7 @@ export function AeBriefStep({
                   {brief.personProfile.traits.length > 0 && (
                     <div className="space-y-3">
                       <div className="flex items-center gap-2">
-                        <h4 className="font-display text-base font-bold text-[#111114]">
+                        <h4 className="font-display text-base font-bold text-[#111827]">
                           Likely persona
                         </h4>
                         <ClaimBadge label="Assumed" />
@@ -2237,9 +2237,9 @@ export function AeBriefStep({
                         {brief.personProfile.traits.map((tr, i) => (
                           <div
                             key={i}
-                            className="print-avoid-break rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] p-4 space-y-1.5"
+                            className="print-avoid-break rounded-xl border border-[#E9E3FC] bg-[#F8F9FC] p-4 space-y-1.5"
                           >
-                            <div className="text-[13.5px] font-bold text-[#111114]">{tr.title}</div>
+                            <div className="text-[13.5px] font-bold text-[#111827]">{tr.title}</div>
                             <p className="text-[13px] leading-[1.64] text-[#4A4640]">
                               <BriefHighlightText text={tr.detail} sources={resolvedSources} />
                             </p>
@@ -2252,8 +2252,8 @@ export function AeBriefStep({
               )}
 
               {/* How to treat them: 4-Quadrant DO / DO NOT / BEFORE YOU GO IN: VERIFY / DO NOT RAISE */}
-              <div className="space-y-3 border-t border-[#E5DEC9] pt-5">
-                <h4 className="font-display text-base font-bold text-[#111114]">
+              <div className="space-y-3 border-t border-[#E9E3FC] pt-5">
+                <h4 className="font-display text-base font-bold text-[#111827]">
                   How to treat them
                 </h4>
                 {renderHowToTreatThemGrid(false)}
@@ -2275,27 +2275,27 @@ export function AeBriefStep({
                   />
                 )}
 
-                <div className="relative space-y-4 pl-6 before:absolute before:bottom-3 before:left-[7px] before:top-3 before:w-[2px] before:bg-gradient-to-b before:from-[#C9A45C] before:via-[#C9A45C]/45 before:to-transparent">
+                <div className="relative space-y-4 pl-6 before:absolute before:bottom-3 before:left-[7px] before:top-3 before:w-[2px] before:bg-gradient-to-b before:from-[#8B5CF6] before:via-[#8B5CF6]/45 before:to-transparent">
                   {brief.yearTimeline.map((item, idx) => (
                     <div
                       key={idx}
-                      className="print-avoid-break relative rounded-xl border border-[#E5DEC9] bg-[#FCFBF8] p-4 space-y-2"
+                      className="print-avoid-break relative rounded-xl border border-[#E9E3FC] bg-[#F3EFFE] p-4 space-y-2"
                     >
                       {/* Solid gold dot for isMajor vs hollow gold ring for standard events (PDF pp. 6–7) */}
                       <span
                         aria-hidden="true"
                         className={`absolute -left-[24px] top-5 h-3.5 w-3.5 rounded-full ${
                           item.isMajor
-                            ? 'bg-[#C9A45C] ring-4 ring-[#C9A45C]/25'
-                            : 'border-2 border-[#C9A45C] bg-white'
+                            ? 'bg-[#8B5CF6] ring-4 ring-[#8B5CF6]/25'
+                            : 'border-2 border-[#8B5CF6] bg-white'
                         }`}
                       />
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span
                           className={`rounded-md px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider tabular-nums ${
                             item.isMajor
-                              ? 'bg-[#111114] text-[#E6CA8A]'
-                              : 'border border-[#C9A45C]/45 bg-[#FBF5E8] text-[#8A6520]'
+                              ? 'bg-[#111827] text-[#C4B5FD]'
+                              : 'border border-[#8B5CF6]/45 bg-[#F3EFFE] text-[#6D28D9]'
                           }`}
                         >
                           {item.date}
@@ -2309,12 +2309,12 @@ export function AeBriefStep({
                                 href={item.sourceUrl}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#8A6520] hover:underline"
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6D28D9] hover:underline"
                               >
                                 {item.sourceName} <ExternalLink className="h-2.5 w-2.5" />
                               </a>
                             ) : (
-                              <span className="text-[11px] text-[#787168]">{item.sourceName}</span>
+                              <span className="text-[11px] text-[#6B7280]">{item.sourceName}</span>
                             ))}
                         </div>
                       </div>
@@ -2322,7 +2322,7 @@ export function AeBriefStep({
                         text={item.event}
                         multiline
                         sources={resolvedSources}
-                        className="text-[13.5px] text-[#18171B]"
+                        className="text-[13.5px] text-[#191626]"
                       />
                     </div>
                   ))}
@@ -2346,7 +2346,7 @@ export function AeBriefStep({
                 {brief.accountAtAGlance && (
                   <div className="space-y-4">
                     {brief.accountAtAGlance.entitySummary && (
-                      <p className="text-[13.5px] leading-[1.68] text-[#2E2A25]">
+                      <p className="text-[13.5px] leading-[1.68] text-[#272438]">
                         <BriefHighlightText
                           text={brief.accountAtAGlance.entitySummary}
                           multiline
@@ -2359,9 +2359,9 @@ export function AeBriefStep({
                         {brief.accountAtAGlance.kpiTiles.map((tile, idx) => (
                           <div
                             key={idx}
-                            className="print-avoid-break rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] p-4 space-y-1.5"
+                            className="print-avoid-break rounded-xl border border-[#E9E3FC] bg-[#F8F9FC] p-4 space-y-1.5"
                           >
-                            <div className="font-display text-xl font-bold text-[#111114] tabular-nums">
+                            <div className="font-display text-xl font-bold text-[#111827] tabular-nums">
                               {tile.value}
                             </div>
                             <div className="text-[12.5px] leading-snug text-[#4A4640]">{tile.label}</div>
@@ -2374,17 +2374,17 @@ export function AeBriefStep({
                     )}
                     {brief.accountAtAGlance.datedExecutiveQuotes &&
                       brief.accountAtAGlance.datedExecutiveQuotes.length > 0 && (
-                        <div className="print-avoid-break rounded-xl border border-[#C9A45C]/40 bg-[#FAF6EC] p-4 sm:p-5 space-y-2.5">
-                          <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520]">
+                        <div className="print-avoid-break rounded-xl border border-[#8B5CF6]/40 bg-[#F3EFFE] p-4 sm:p-5 space-y-2.5">
+                          <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#6D28D9]">
                             Their words, dated · Use two of these and you sound like an insider
                           </div>
                           <div className="space-y-2.5">
                             {brief.accountAtAGlance.datedExecutiveQuotes.map((q, idx) => (
                               <div
                                 key={idx}
-                                className="grid gap-2 sm:grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)] items-baseline border-t border-[#C9A45C]/20 pt-2.5 first:border-t-0 first:pt-0 text-[13px]"
+                                className="grid gap-2 sm:grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)] items-baseline border-t border-[#8B5CF6]/20 pt-2.5 first:border-t-0 first:pt-0 text-[13px]"
                               >
-                                <span className="font-semibold text-[#111114]">
+                                <span className="font-semibold text-[#111827]">
                                   &ldquo;{q.quote.replace(/^["“]|["”]$/g, '')}&rdquo;
                                 </span>
                                 <span className="text-[#4A4640]">
@@ -2403,12 +2403,12 @@ export function AeBriefStep({
                   <div
                     className={`print-avoid-break rounded-xl border p-4 space-y-1.5 ${
                       brief.sellerRelationship.isExistingPartnerOrCustomer
-                        ? 'border-[#C9A45C]/55 bg-[#FBF6EA]'
-                        : 'border-[#E5DEC9] bg-[#FAF8F4]'
+                        ? 'border-[#8B5CF6]/55 bg-[#F3EFFE]'
+                        : 'border-[#E9E3FC] bg-[#F8F9FC]'
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520]">
+                      <span className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#6D28D9]">
                         Relationship With {sellerProfile.companyName}: {stripHighlightMarkup(brief.sellerRelationship.status)}
                       </span>
                       <ClaimBadge label={brief.sellerRelationship.label} />
@@ -2417,7 +2417,7 @@ export function AeBriefStep({
                       text={brief.sellerRelationship.detail}
                       multiline
                       sources={resolvedSources}
-                      className="text-[13px] text-[#2E2A25]"
+                      className="text-[13px] text-[#272438]"
                     />
                   </div>
                 )}
@@ -2428,14 +2428,14 @@ export function AeBriefStep({
                     {brief.fiveAnswers.map((item, idx) => (
                       <div
                         key={idx}
-                        className="print-avoid-break rounded-xl border border-[#E5DEC9] bg-[#FCFBF8] p-4 sm:p-5 flex items-start gap-3.5"
+                        className="print-avoid-break rounded-xl border border-[#E9E3FC] bg-[#F3EFFE] p-4 sm:p-5 flex items-start gap-3.5"
                       >
-                        <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#C9A45C]/50 bg-[#111114] text-xs font-bold text-[#E6CA8A]">
+                        <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#8B5CF6]/50 bg-[#111827] text-xs font-bold text-[#C4B5FD]">
                           {idx + 1}
                         </span>
                         <div className="min-w-0 flex-1 space-y-2">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <h4 className="font-display text-[15px] sm:text-base font-bold text-[#111114]">
+                            <h4 className="font-display text-[15px] sm:text-base font-bold text-[#111827]">
                               {stripLeadingNumber(item.question)}
                             </h4>
                             <div className="flex flex-wrap items-center gap-1.5">
@@ -2446,12 +2446,12 @@ export function AeBriefStep({
                                     href={item.sourceUrl}
                                     target="_blank"
                                     rel="noreferrer"
-                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#8A6520] hover:underline"
+                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6D28D9] hover:underline"
                                   >
                                     {item.sourceName} <ExternalLink className="h-2.5 w-2.5" />
                                   </a>
                                 ) : (
-                                  <span className="text-[11px] text-[#787168]">{item.sourceName}</span>
+                                  <span className="text-[11px] text-[#6B7280]">{item.sourceName}</span>
                                 ))}
                             </div>
                           </div>
@@ -2459,15 +2459,15 @@ export function AeBriefStep({
                             text={item.answer}
                             multiline
                             sources={resolvedSources}
-                            className="text-[13.5px] text-[#2E2A25]"
+                            className="text-[13.5px] text-[#272438]"
                           />
                           {item.implication && (
-                            <div className="border-l-2 border-[#C9A45C] pl-3 pt-0.5 space-y-1">
+                            <div className="border-l-2 border-[#8B5CF6] pl-3 pt-0.5 space-y-1">
                               <BriefHighlightText
                                 text={item.implication}
                                 multiline
                                 sources={resolvedSources}
-                                className="text-[13px] font-medium text-[#5C4618]"
+                                className="text-[13px] font-medium text-[#51228C]"
                               />
                               {item.implicationLabel && (
                                 <div className="pt-0.5">
@@ -2484,10 +2484,10 @@ export function AeBriefStep({
 
                 {/* Their technology, from public sources (PDF Page 8) */}
                 {brief.techEstate && brief.techEstate.tiles.length > 0 && (
-                  <div className="space-y-4 border-t border-[#E5DEC9] pt-5">
+                  <div className="space-y-4 border-t border-[#E9E3FC] pt-5">
                     <div className="flex items-center gap-2">
-                      <Cpu className="h-4 w-4 text-[#8A6520]" />
-                      <h4 className="font-display text-base sm:text-lg font-bold text-[#111114]">
+                      <Cpu className="h-4 w-4 text-[#6D28D9]" />
+                      <h4 className="font-display text-base sm:text-lg font-bold text-[#111827]">
                         Their technology, from public sources
                       </h4>
                     </div>
@@ -2495,13 +2495,13 @@ export function AeBriefStep({
                       {brief.techEstate.tiles.map((tile, i) => (
                         <div
                           key={i}
-                          className="print-avoid-break rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] p-4 space-y-2 flex flex-col justify-between"
+                          className="print-avoid-break rounded-xl border border-[#E9E3FC] bg-[#F8F9FC] p-4 space-y-2 flex flex-col justify-between"
                         >
                           <div className="space-y-2">
-                            <div className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#8A6520]">
+                            <div className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#6D28D9]">
                               {tile.category}
                             </div>
-                            <p className="text-[13px] leading-[1.64] text-[#2E2A25]">
+                            <p className="text-[13px] leading-[1.64] text-[#272438]">
                               <BriefHighlightText text={tile.detail} sources={resolvedSources} />
                             </p>
                           </div>
@@ -2513,12 +2513,12 @@ export function AeBriefStep({
                                   href={tile.sourceUrl}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#8A6520] hover:underline"
+                                  className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#6D28D9] hover:underline"
                                 >
                                   {tile.sourceName} <ExternalLink className="h-2.5 w-2.5" />
                                 </a>
                               ) : (
-                                <span className="text-[10.5px] text-[#787168]">{tile.sourceName}</span>
+                                <span className="text-[10.5px] text-[#6B7280]">{tile.sourceName}</span>
                               ))}
                           </div>
                         </div>
@@ -2526,7 +2526,7 @@ export function AeBriefStep({
                     </div>
 
                     {brief.techEstate.clearOutNote && (
-                      <div className="print-avoid-break rounded-xl border border-[#E5DEC9] bg-[#FAF8F3] px-4 py-3.5 text-[13px] text-[#4A4640]">
+                      <div className="print-avoid-break rounded-xl border border-[#E9E3FC] bg-[#F3EFFE] px-4 py-3.5 text-[13px] text-[#4A4640]">
                         <BriefHighlightText
                           text={brief.techEstate.clearOutNote}
                           multiline
@@ -2535,8 +2535,8 @@ export function AeBriefStep({
                       </div>
                     )}
 
-                    <div className="glass-tint-violet print-avoid-break rounded-xl border-[#C9A45C]/40 p-4 sm:p-5 text-[13.5px] text-[#111114]">
-                      <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520] mb-1">
+                    <div className="glass-tint-violet print-avoid-break rounded-xl border-[#8B5CF6]/40 p-4 sm:p-5 text-[13.5px] text-[#111827]">
+                      <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#6D28D9] mb-1">
                         What it means for you
                       </div>
                       <BriefHighlightText
@@ -2557,53 +2557,53 @@ export function AeBriefStep({
                   '06',
                   'Our point of view',
                   `It sits where three things meet: what ${account.name}'s leaders want, what the numbers allow, and where ${sellerProfile.companyName} fits.`,
-                  <Compass className="h-5 w-5 text-[#8A6520] hidden sm:block" />
+                  <Compass className="h-5 w-5 text-[#6D28D9] hidden sm:block" />
                 )}
 
                 {brief.pointOfView && (
                   <div className="space-y-4">
                     {/* 3 Editorial Pillars: WHAT THEY WANT · WHAT THE NUMBERS ALLOW · WHERE YOU FIT */}
                     <div className="grid gap-3.5 md:grid-cols-3">
-                      <div className="print-avoid-break rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] p-4 sm:p-5 space-y-2">
-                        <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520]">
+                      <div className="print-avoid-break rounded-xl border border-[#E9E3FC] bg-[#F8F9FC] p-4 sm:p-5 space-y-2">
+                        <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#6D28D9]">
                           What They Want
                         </div>
                         <BriefHighlightText
                           text={brief.pointOfView.whatTheyWant}
                           multiline
                           sources={resolvedSources}
-                          className="text-[13.5px] text-[#18171B]"
+                          className="text-[13.5px] text-[#191626]"
                         />
                       </div>
-                      <div className="print-avoid-break rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] p-4 sm:p-5 space-y-2">
-                        <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520]">
+                      <div className="print-avoid-break rounded-xl border border-[#E9E3FC] bg-[#F8F9FC] p-4 sm:p-5 space-y-2">
+                        <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#6D28D9]">
                           What the Numbers Allow
                         </div>
                         <BriefHighlightText
                           text={brief.pointOfView.whatNumbersAllow}
                           multiline
                           sources={resolvedSources}
-                          className="text-[13.5px] text-[#18171B]"
+                          className="text-[13.5px] text-[#191626]"
                         />
                       </div>
-                      <div className="print-avoid-break rounded-xl border border-[#14533C]/22 bg-[#F2F8F5] p-4 sm:p-5 space-y-2">
-                        <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#14533C]">
+                      <div className="print-avoid-break rounded-xl border border-[#12804A]/22 bg-[#F2F8F5] p-4 sm:p-5 space-y-2">
+                        <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#12804A]">
                           Where You Fit
                         </div>
                         <BriefHighlightText
                           text={brief.pointOfView.whereYouFit}
                           multiline
                           sources={resolvedSources}
-                          className="text-[13.5px] text-[#18171B]"
+                          className="text-[13.5px] text-[#191626]"
                         />
                       </div>
                     </div>
 
                     {/* Obsidian OUR POINT OF VIEW & TEST IT (PDF Page 9) */}
-                    <div className="claret-velvet-hero print-avoid-break rounded-2xl p-5 sm:p-6 text-[#FAF8F4] space-y-4">
+                    <div className="claret-velvet-hero print-avoid-break rounded-2xl p-5 sm:p-6 text-[#F8F9FC] space-y-4">
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#E6CA8A]">
+                          <span className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#C4B5FD]">
                             Our Point of View
                           </span>
                           <ClaimBadge label="Hypothesis" />
@@ -2613,22 +2613,22 @@ export function AeBriefStep({
                           dark
                           multiline
                           sources={resolvedSources}
-                          className="font-display text-[15px] sm:text-[17px] font-medium text-[#FAF8F4]"
+                          className="font-display text-[15px] sm:text-[17px] font-medium text-[#F8F9FC]"
                         />
                       </div>
-                      <div className="rounded-xl border border-[#C9A45C]/40 bg-black/45 px-4 py-3.5 space-y-1">
-                        <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#E6CA8A]">
+                      <div className="rounded-xl border border-[#8B5CF6]/40 bg-black/45 px-4 py-3.5 space-y-1">
+                        <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#C4B5FD]">
                           Test It
                         </div>
-                        <p className="text-[13.5px] sm:text-[14.5px] font-semibold leading-[1.66] text-[#FAF8F4]">
+                        <p className="text-[13.5px] sm:text-[14.5px] font-semibold leading-[1.66] text-[#F8F9FC]">
                           <BriefHighlightText text={brief.pointOfView.testQuestion} dark sources={resolvedSources} />
                         </p>
                       </div>
                     </div>
 
                     {brief.pointOfView.fallbackPivot && (
-                      <div className="print-avoid-break rounded-xl border border-[#E5DEC9] bg-[#FAF8F3] px-4 py-3.5 text-[13px] text-[#4A4640]">
-                        <span className="font-bold text-[#111114]">Fallback pivot: </span>
+                      <div className="print-avoid-break rounded-xl border border-[#E9E3FC] bg-[#F3EFFE] px-4 py-3.5 text-[13px] text-[#4A4640]">
+                        <span className="font-bold text-[#111827]">Fallback pivot: </span>
                         <BriefHighlightText
                           text={brief.pointOfView.fallbackPivot}
                           sources={resolvedSources}
@@ -2640,20 +2640,20 @@ export function AeBriefStep({
 
                 {/* From the CEO's goals to your questions — Clean 3-Row 5-Column Table (PDF Pages 9–10) */}
                 {brief.mappingRows && brief.mappingRows.length > 0 && (
-                  <div className="space-y-3 border-t border-[#E5DEC9] pt-5">
+                  <div className="space-y-3 border-t border-[#E9E3FC] pt-5">
                     <div>
-                      <h4 className="font-display text-base sm:text-lg font-bold text-[#111114]">
+                      <h4 className="font-display text-base sm:text-lg font-bold text-[#111827]">
                         From the CEO&apos;s goals to your questions
                       </h4>
-                      <p className="mt-0.5 text-[13px] text-[#5C5750]">
+                      <p className="mt-0.5 text-[13px] text-[#4B5563]">
                         What leadership wants, followed down to {personFirstName}, their likely problem, where you fit, and the question that tests it.
                       </p>
                     </div>
 
-                    <div className="overflow-x-auto rounded-xl border border-[#E5DEC9] bg-white">
+                    <div className="overflow-x-auto rounded-xl border border-[#E9E3FC] bg-white">
                       <table className="w-full min-w-[720px] border-collapse text-left text-[12.5px] leading-[1.6]">
                         <thead>
-                          <tr className="border-b border-[#E5DEC9] bg-[#FAF7F0] text-[10px] font-bold uppercase tracking-[0.14em] text-[#736C63]">
+                          <tr className="border-b border-[#E9E3FC] bg-[#F3EFFE] text-[10px] font-bold uppercase tracking-[0.14em] text-[#6B7280]">
                             <th className="px-4 py-3 w-[20%]">CEO Goal</th>
                             <th className="px-4 py-3 w-[19%]">Buyer Priority</th>
                             <th className="px-4 py-3 w-[21%]">Likely Problem</th>
@@ -2661,15 +2661,15 @@ export function AeBriefStep({
                             <th className="px-4 py-3 w-[21%]">Question to Test It</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#EFEAE0]">
+                        <tbody className="divide-y divide-[#ECEEF4]">
                           {brief.mappingRows.map((row, idx) => (
-                            <tr key={idx} className="print-avoid-break align-top hover:bg-[#FCFBF8]">
+                            <tr key={idx} className="print-avoid-break align-top hover:bg-[#F3EFFE]">
                               <td className="px-4 py-4 space-y-2">
                                 <div className="flex items-start gap-2">
-                                  <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#111114] text-[10px] font-bold text-[#E6CA8A]">
+                                  <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#111827] text-[10px] font-bold text-[#C4B5FD]">
                                     {idx + 1}
                                   </span>
-                                  <span className="font-bold text-[#111114]">
+                                  <span className="font-bold text-[#111827]">
                                     <BriefHighlightText text={row.companyGoal} sources={resolvedSources} />
                                   </span>
                                 </div>
@@ -2677,7 +2677,7 @@ export function AeBriefStep({
                                   <ClaimBadge label={row.goalLabel} />
                                 </div>
                               </td>
-                              <td className="px-4 py-4 space-y-2 text-[#2E2A25]">
+                              <td className="px-4 py-4 space-y-2 text-[#272438]">
                                 <div>
                                   <BriefHighlightText text={row.personaPriority} sources={resolvedSources} />
                                 </div>
@@ -2687,7 +2687,7 @@ export function AeBriefStep({
                                   </div>
                                 )}
                               </td>
-                              <td className="px-4 py-4 space-y-2 text-[#2E2A25]">
+                              <td className="px-4 py-4 space-y-2 text-[#272438]">
                                 <div>
                                   <BriefHighlightText text={row.likelyProblem} sources={resolvedSources} />
                                 </div>
@@ -2700,7 +2700,7 @@ export function AeBriefStep({
                               <td className="px-4 py-4 text-[#14392B]">
                                 <BriefHighlightText text={row.whereYouFit} sources={resolvedSources} />
                               </td>
-                              <td className="px-4 py-4 bg-[#FCF9F1] font-semibold text-[#111114]">
+                              <td className="px-4 py-4 bg-[#F3EFFE] font-semibold text-[#111827]">
                                 &ldquo;
                                 <BriefHighlightText
                                   text={row.questionToTest.replace(/^["“”']+/, '').replace(/["“”']+$/, '').trim()}
@@ -2714,7 +2714,7 @@ export function AeBriefStep({
                       </table>
                     </div>
 
-                    <p className="text-[12.5px] font-medium italic text-[#5C5750]">
+                    <p className="text-[12.5px] font-medium italic text-[#4B5563]">
                       {brief.mappingRows.length > 1
                         ? `Bring row 1 to the meeting. Keep rows 2–${brief.mappingRows.length} for when they open the door.`
                         : brief.pointOfView?.mappingCue ||
@@ -2736,28 +2736,28 @@ export function AeBriefStep({
                 '07',
                 'Who decides',
                 'Buying committee, sponsor path, and what they could choose instead.',
-                <Users className="h-5 w-5 text-[#8A6520] hidden sm:block" />
+                <Users className="h-5 w-5 text-[#6D28D9] hidden sm:block" />
               )}
 
               {/* Buying Committee Table (PDF Page 10) */}
               {brief.decisionMakers && brief.decisionMakers.length > 0 && (
-                <div className="overflow-x-auto rounded-xl border border-[#E5DEC9] bg-white">
+                <div className="overflow-x-auto rounded-xl border border-[#E9E3FC] bg-white">
                   <table className="w-full min-w-[600px] border-collapse text-left text-[13px] leading-[1.64]">
                     <thead>
-                      <tr className="border-b border-[#E5DEC9] bg-[#FAF7F0] text-[10px] font-bold uppercase tracking-[0.14em] text-[#736C63]">
+                      <tr className="border-b border-[#E9E3FC] bg-[#F3EFFE] text-[10px] font-bold uppercase tracking-[0.14em] text-[#6B7280]">
                         <th className="px-4 py-3 w-[30%]">Person</th>
                         <th className="px-4 py-3 w-[50%]">Role in the Decision</th>
                         <th className="px-4 py-3 w-[20%]">Evidence</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#EFEAE0]">
+                    <tbody className="divide-y divide-[#ECEEF4]">
                       {brief.decisionMakers.map((dm, idx) => (
-                        <tr key={idx} className="print-avoid-break align-top hover:bg-[#FCFBF8]">
+                        <tr key={idx} className="print-avoid-break align-top hover:bg-[#F3EFFE]">
                           <td className="px-4 py-3.5 space-y-1">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-bold text-[#111114]">{dm.name}</span>
+                              <span className="font-bold text-[#111827]">{dm.name}</span>
                               {dm.badgeTag && (
-                                <span className="rounded bg-[#111114] px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wider text-[#E6CA8A]">
+                                <span className="rounded bg-[#111827] px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wider text-[#C4B5FD]">
                                   {dm.badgeTag}
                                 </span>
                               )}
@@ -2766,12 +2766,12 @@ export function AeBriefStep({
                               {cleanStakeholderTitle(dm.title, dm.statusNote)}
                             </div>
                             {dm.statusNote && (
-                              <div className="text-[11px] font-semibold text-[#8A6520]">
+                              <div className="text-[11px] font-semibold text-[#6D28D9]">
                                 {dm.statusNote}
                               </div>
                             )}
                           </td>
-                          <td className="px-4 py-3.5 text-[#2E2A25]">
+                          <td className="px-4 py-3.5 text-[#272438]">
                             <BriefHighlightText
                               text={dm.roleInDecision}
                               multiline
@@ -2787,12 +2787,12 @@ export function AeBriefStep({
                                     href={dm.sourceUrl}
                                     target="_blank"
                                     rel="noreferrer"
-                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#8A6520] hover:underline"
+                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6D28D9] hover:underline"
                                   >
                                     {dm.sourceName} <ExternalLink className="h-2.5 w-2.5" />
                                   </a>
                                 ) : (
-                                  <span className="text-[11px] text-[#787168]">{dm.sourceName}</span>
+                                  <span className="text-[11px] text-[#6B7280]">{dm.sourceName}</span>
                                 ))}
                             </div>
                           </td>
@@ -2805,12 +2805,12 @@ export function AeBriefStep({
 
               {/* Who else to reach — Ordered Sponsor-Path List (PDF Pages 10–11) */}
               {brief.whoElseToReach && brief.whoElseToReach.length > 0 && (
-                <div className="space-y-3 border-t border-[#E5DEC9] pt-5">
+                <div className="space-y-3 border-t border-[#E9E3FC] pt-5">
                   <div>
-                    <h4 className="font-display text-base font-bold text-[#111114]">
+                    <h4 className="font-display text-base font-bold text-[#111827]">
                       Who else to reach
                     </h4>
-                    <p className="mt-0.5 text-[13px] text-[#5C5750]">
+                    <p className="mt-0.5 text-[13px] text-[#4B5563]">
                       Keep {personFirstName} as your sponsor and do not go around them. Open these threads with their help, in this order.
                     </p>
                   </div>
@@ -2818,14 +2818,14 @@ export function AeBriefStep({
                     {brief.whoElseToReach.map((w, idx) => (
                       <div
                         key={idx}
-                        className="print-avoid-break flex items-start gap-3.5 rounded-xl border border-[#E5DEC9] bg-[#FCFBF8] px-4 py-3.5"
+                        className="print-avoid-break flex items-start gap-3.5 rounded-xl border border-[#E9E3FC] bg-[#F3EFFE] px-4 py-3.5"
                       >
-                        <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#C9A45C]/45 bg-[#111114] text-xs font-bold text-[#E6CA8A]">
+                        <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#8B5CF6]/45 bg-[#111827] text-xs font-bold text-[#C4B5FD]">
                           {idx + 1}
                         </span>
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-[13.5px] font-bold text-[#111114]">{w.role}</span>
+                            <span className="text-[13.5px] font-bold text-[#111827]">{w.role}</span>
                             <div className="flex flex-wrap items-center gap-1.5">
                               <ClaimBadge label={w.label} />
                               {w.sourceUrl && (
@@ -2833,7 +2833,7 @@ export function AeBriefStep({
                                   href={w.sourceUrl}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#8A6520] hover:underline"
+                                  className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#6D28D9] hover:underline"
                                 >
                                   Source <ExternalLink className="h-2.5 w-2.5" />
                                 </a>
@@ -2854,8 +2854,8 @@ export function AeBriefStep({
               {brief.peopleMapInsights && (
                 <div className="space-y-4">
                   {brief.peopleMapInsights.structuralFact && (
-                    <div className="print-avoid-break rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] px-4 py-3 text-[13px] text-[#2E2A25]">
-                      <strong className="text-[#111114]">The structural fact worth carrying in:</strong>{' '}
+                    <div className="print-avoid-break rounded-xl border border-[#E9E3FC] bg-[#F8F9FC] px-4 py-3 text-[13px] text-[#272438]">
+                      <strong className="text-[#111827]">The structural fact worth carrying in:</strong>{' '}
                       <BriefHighlightText text={brief.peopleMapInsights.structuralFact} sources={resolvedSources} />
                     </div>
                   )}
@@ -2863,18 +2863,18 @@ export function AeBriefStep({
                   {brief.peopleMapInsights.missingRoles &&
                     brief.peopleMapInsights.missingRoles.length > 0 && (
                       <div className="space-y-2.5">
-                        <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#736C63]">
+                        <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#6B7280]">
                           Roles the account must have · names not found (GAP)
                         </div>
                         <div className="grid gap-3 md:grid-cols-2">
                           {brief.peopleMapInsights.missingRoles.map((mr, idx) => (
                             <div
                               key={idx}
-                              className="print-avoid-break rounded-xl border border-dashed border-[#C9A45C]/60 bg-[#FCFBF8] p-4 space-y-1.5"
+                              className="print-avoid-break rounded-xl border border-dashed border-[#8B5CF6]/60 bg-[#F3EFFE] p-4 space-y-1.5"
                             >
                               <div className="flex items-center justify-between gap-2">
-                                <span className="font-bold text-[13.5px] text-[#111114]">{mr.roleTitle}</span>
-                                <span className="rounded bg-[#F5EFE2] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#8A6520]">
+                                <span className="font-bold text-[13.5px] text-[#111827]">{mr.roleTitle}</span>
+                                <span className="rounded bg-[#F3EFFE] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#6D28D9]">
                                   {mr.actionTag || 'ASK'}
                                 </span>
                               </div>
@@ -2886,22 +2886,22 @@ export function AeBriefStep({
                     )}
 
                   {brief.peopleMapInsights.profileVerificationWarning && (
-                    <div className="print-avoid-break rounded-xl border border-[#C9A45C]/50 bg-[#FBF6EA] p-4 space-y-1">
-                      <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520]">
+                    <div className="print-avoid-break rounded-xl border border-[#8B5CF6]/50 bg-[#F3EFFE] p-4 space-y-1">
+                      <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#6D28D9]">
                         Before You Name Anyone · Profile Warning
                       </div>
                       <BriefHighlightText
                         text={brief.peopleMapInsights.profileVerificationWarning}
                         multiline
                         sources={resolvedSources}
-                        className="text-[13px] text-[#2E2A25]"
+                        className="text-[13px] text-[#272438]"
                       />
                     </div>
                   )}
 
                   {brief.peopleMapInsights.internalWarmIntroTip && (
-                    <div className="print-avoid-break rounded-xl border border-[#14533C]/25 bg-[#F3F9F6] p-4 space-y-1">
-                      <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#14533C]">
+                    <div className="print-avoid-break rounded-xl border border-[#12804A]/25 bg-[#F3F9F6] p-4 space-y-1">
+                      <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#12804A]">
                         One For Your Own Side
                       </div>
                       <BriefHighlightText
@@ -2917,11 +2917,11 @@ export function AeBriefStep({
 
               {/* Dark Obsidian ASK [NAME] Verbatim Referral Box (PDF Page 11) */}
               {brief.whoElseToReachReferralAsk && (
-                <div className="claret-velvet-hero print-avoid-break rounded-xl px-5 py-4 text-[#FAF8F4]">
-                  <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#E6CA8A]">
+                <div className="claret-velvet-hero print-avoid-break rounded-xl px-5 py-4 text-[#F8F9FC]">
+                  <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#C4B5FD]">
                     Ask {personFirstName}
                   </div>
-                  <p className="font-display mt-1.5 text-[14.5px] sm:text-[15.5px] font-medium leading-[1.62] text-[#FAF8F4]">
+                  <p className="font-display mt-1.5 text-[14.5px] sm:text-[15.5px] font-medium leading-[1.62] text-[#F8F9FC]">
                     <BriefHighlightText text={brief.whoElseToReachReferralAsk} dark sources={resolvedSources} />
                   </p>
                 </div>
@@ -2929,15 +2929,15 @@ export function AeBriefStep({
 
               {/* What they could choose instead — Competitive Alternatives */}
               {brief.alternatives && brief.alternatives.length > 0 && (
-                <div className="space-y-3 border-t border-[#E5DEC9] pt-5">
+                <div className="space-y-3 border-t border-[#E9E3FC] pt-5">
                   <div className="flex items-center justify-between">
-                    <h4 className="font-display text-base font-bold text-[#111114]">
+                    <h4 className="font-display text-base font-bold text-[#111827]">
                       What they could choose instead
                     </h4>
                     <button
                       type="button"
                       onClick={() => setAlternativesOpen((v) => !v)}
-                      className="no-print text-xs font-semibold text-[#8A6520] hover:underline cursor-pointer"
+                      className="no-print text-xs font-semibold text-[#6D28D9] hover:underline cursor-pointer"
                     >
                       {alternativesOpen ? 'Hide' : `Show ${brief.alternatives.length}`}
                     </button>
@@ -2947,21 +2947,21 @@ export function AeBriefStep({
                       {brief.alternatives.map((alt) => (
                         <div
                           key={alt.name}
-                          className="print-avoid-break rounded-xl border border-[#E5DEC9] bg-[#FAF8F4] p-4 text-[13px] leading-[1.64] space-y-2"
+                          className="print-avoid-break rounded-xl border border-[#E9E3FC] bg-[#F8F9FC] p-4 text-[13px] leading-[1.64] space-y-2"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-bold text-[#111114]">{alt.name}</span>
+                            <span className="font-bold text-[#111827]">{alt.name}</span>
                             <ClaimBadge label={alt.label} />
                           </div>
                           <p className="text-[#4A4640]">
-                            <strong className="text-[#111114]">Why them:</strong>{' '}
+                            <strong className="text-[#111827]">Why them:</strong>{' '}
                             <BriefHighlightText text={alt.whyThem} sources={resolvedSources} />
                           </p>
-                          <p className="text-[#14533C]">
+                          <p className="text-[#12804A]">
                             <strong>Where you win:</strong>{' '}
                             <BriefHighlightText text={alt.whereYouWin} sources={resolvedSources} />
                           </p>
-                          <p className="text-[#8A6520]">
+                          <p className="text-[#6D28D9]">
                             <strong>At risk:</strong>{' '}
                             <BriefHighlightText text={alt.whereAtRisk} sources={resolvedSources} />
                           </p>
@@ -2984,9 +2984,9 @@ export function AeBriefStep({
 
                 {/* Strategic Missing Document Insight (from Account At A Glance) */}
                 {brief.accountAtAGlance?.missingDocumentInsight && (
-                  <div className="print-avoid-break rounded-xl border border-[#C9A45C]/50 bg-[#FBF6EA] p-4 sm:p-5 space-y-1.5">
+                  <div className="print-avoid-break rounded-xl border border-[#8B5CF6]/50 bg-[#F3EFFE] p-4 sm:p-5 space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520]">
+                      <span className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#6D28D9]">
                         A Document That Should Exist and Does Not
                       </span>
                       {brief.accountAtAGlance.missingDocumentLabel && (
@@ -2997,54 +2997,54 @@ export function AeBriefStep({
                       text={brief.accountAtAGlance.missingDocumentInsight}
                       multiline
                       sources={resolvedSources}
-                      className="text-[13px] text-[#2E2A25]"
+                      className="text-[13px] text-[#272438]"
                     />
                   </div>
                 )}
 
                 {/* Pre-Meeting Qualification as Evidence Table (MEDDPICC / BANT) */}
                 {brief.qualificationEvidence && brief.qualificationEvidence.length > 0 && (
-                  <div className="space-y-3 border-t border-[#E5DEC9] pt-5">
+                  <div className="space-y-3 border-t border-[#E9E3FC] pt-5">
                     <div>
-                      <h4 className="font-display text-base sm:text-lg font-bold text-[#111114]">
+                      <h4 className="font-display text-base sm:text-lg font-bold text-[#111827]">
                         Qualification, as evidence ({activeFrameworkLabel})
                       </h4>
-                      <p className="mt-0.5 text-[12.5px] text-[#5C5750]">
+                      <p className="mt-0.5 text-[12.5px] text-[#4B5563]">
                         Before the meeting, nothing can be higher than Hypothesis. The right column is what must be true before commit.
                       </p>
                     </div>
-                    <div className="overflow-x-auto rounded-xl border border-[#E5DEC9] bg-white">
+                    <div className="overflow-x-auto rounded-xl border border-[#E9E3FC] bg-white">
                       <table className="w-full min-w-[640px] border-collapse text-left text-[12.5px] leading-[1.6]">
                         <thead>
-                          <tr className="border-b border-[#E5DEC9] bg-[#FAF7F0] text-[10px] font-bold uppercase tracking-[0.14em] text-[#736C63]">
+                          <tr className="border-b border-[#E9E3FC] bg-[#F3EFFE] text-[10px] font-bold uppercase tracking-[0.14em] text-[#6B7280]">
                             <th className="px-4 py-3 w-[18%]">Element</th>
                             <th className="px-4 py-3 w-[54%]">Where it stands now &amp; the question that moves it</th>
                             <th className="px-4 py-3 w-[28%]">Evidence needed before commit</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#EFEAE0]">
+                        <tbody className="divide-y divide-[#ECEEF4]">
                           {brief.qualificationEvidence.map((row, idx) => (
-                            <tr key={idx} className="print-avoid-break align-top hover:bg-[#FCFBF8]">
+                            <tr key={idx} className="print-avoid-break align-top hover:bg-[#F3EFFE]">
                               <td className="px-4 py-3.5 space-y-1.5">
-                                <div className="font-bold text-[#111114]">{row.element}</div>
+                                <div className="font-bold text-[#111827]">{row.element}</div>
                                 <span
                                   className={`inline-block rounded px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wider ${
                                     row.status === 'HYPOTHESIS'
-                                      ? 'bg-[#FBF5E8] text-[#8A6520] border border-[#C9A45C]/40'
+                                      ? 'bg-[#F3EFFE] text-[#6D28D9] border border-[#8B5CF6]/40'
                                       : row.status === 'KNOWN'
-                                        ? 'bg-[#EAF4EF] text-[#14533C] border border-[#14533C]/25'
-                                        : 'bg-[#F5F1EA] text-[#5C5750] border border-[#DFD8CC]'
+                                        ? 'bg-[#E7F8EE] text-[#12804A] border border-[#12804A]/25'
+                                        : 'bg-[#F3EFFE] text-[#4B5563] border border-[#ECEEF4]'
                                   }`}
                                 >
                                   {row.status}
                                 </span>
                               </td>
-                              <td className="px-4 py-3.5 space-y-1.5 text-[#2E2A25]">
+                              <td className="px-4 py-3.5 space-y-1.5 text-[#272438]">
                                 <div>
                                   <BriefHighlightText text={row.whereItStands} sources={resolvedSources} />
                                 </div>
                                 {row.questionToMoveIt && (
-                                  <div className="text-[#111114]">
+                                  <div className="text-[#111827]">
                                     <strong className="font-semibold">Ask:</strong> &ldquo;
                                     {row.questionToMoveIt.replace(/^["“]|["”]$/g, '')}&rdquo;
                                   </div>
@@ -3060,8 +3060,8 @@ export function AeBriefStep({
                 )}
 
                 <div className="space-y-3 print-avoid-break">
-                  <div className="rounded-xl border border-[#E5DEC9] bg-[#FCFBF8] p-4 sm:p-5 space-y-2">
-                    <div className="text-[14px] font-bold text-[#111114]">
+                  <div className="rounded-xl border border-[#E9E3FC] bg-[#F3EFFE] p-4 sm:p-5 space-y-2">
+                    <div className="text-[14px] font-bold text-[#111827]">
                       1. The pain, in their words
                     </div>
                     <BriefHighlightText
@@ -3070,11 +3070,11 @@ export function AeBriefStep({
                       sources={resolvedSources}
                       className="text-[13px] text-[#4A4640]"
                     />
-                    <div aria-hidden="true" className="pt-2 border-b border-dashed border-[#D8CEBC]" />
+                    <div aria-hidden="true" className="pt-2 border-b border-dashed border-[#C4B5FD]" />
                   </div>
 
-                  <div className="rounded-xl border border-[#E5DEC9] bg-[#FCFBF8] p-4 sm:p-5 space-y-2">
-                    <div className="text-[14px] font-bold text-[#111114]">
+                  <div className="rounded-xl border border-[#E9E3FC] bg-[#F3EFFE] p-4 sm:p-5 space-y-2">
+                    <div className="text-[14px] font-bold text-[#111827]">
                       2. Who owns the budget and who signs
                     </div>
                     <BriefHighlightText
@@ -3083,12 +3083,12 @@ export function AeBriefStep({
                       sources={resolvedSources}
                       className="text-[13px] text-[#4A4640]"
                     />
-                    <div aria-hidden="true" className="pt-2 border-b border-dashed border-[#D8CEBC]" />
+                    <div aria-hidden="true" className="pt-2 border-b border-dashed border-[#C4B5FD]" />
                   </div>
 
-                  <div className="rounded-xl border border-[#E5DEC9] bg-[#FCFBF8] p-4 sm:p-5 space-y-2">
+                  <div className="rounded-xl border border-[#E9E3FC] bg-[#F3EFFE] p-4 sm:p-5 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="text-[14px] font-bold text-[#111114]">3. When it lands</div>
+                      <div className="text-[14px] font-bold text-[#111827]">3. When it lands</div>
                       {brief.postMeetingCheck.timingLabel && (
                         <ClaimBadge label={brief.postMeetingCheck.timingLabel} />
                       )}
@@ -3099,21 +3099,21 @@ export function AeBriefStep({
                       sources={resolvedSources}
                       className="text-[13px] text-[#4A4640]"
                     />
-                    <div aria-hidden="true" className="pt-2 border-b border-dashed border-[#D8CEBC]" />
+                    <div aria-hidden="true" className="pt-2 border-b border-dashed border-[#C4B5FD]" />
                   </div>
                 </div>
 
                 {/* Pursue / Nurture / Drop for now Verdict Cards */}
                 <div className="grid gap-3.5 md:grid-cols-3 text-[13px] leading-[1.64]">
-                  <div className="print-avoid-break rounded-xl border border-[#14533C]/25 bg-[#EFF7F3] p-4">
-                    <div className="font-bold text-[#14533C]">Pursue</div>
+                  <div className="print-avoid-break rounded-xl border border-[#12804A]/25 bg-[#EFF7F3] p-4">
+                    <div className="font-bold text-[#12804A]">Pursue</div>
                     <p className="mt-1.5 text-[#14392B]">
                       <BriefHighlightText text={brief.postMeetingCheck.pursueCriteria} sources={resolvedSources} />
                     </p>
                   </div>
-                  <div className="print-avoid-break rounded-xl border border-[#C9A45C]/40 bg-[#FBF5E8] p-4">
-                    <div className="font-bold text-[#8A6520]">Nurture</div>
-                    <p className="mt-1.5 text-[#5C4514]">
+                  <div className="print-avoid-break rounded-xl border border-[#8B5CF6]/40 bg-[#F3EFFE] p-4">
+                    <div className="font-bold text-[#6D28D9]">Nurture</div>
+                    <p className="mt-1.5 text-[#51228C]">
                       <BriefHighlightText text={brief.postMeetingCheck.nurtureCriteria} sources={resolvedSources} />
                     </p>
                   </div>
@@ -3129,9 +3129,9 @@ export function AeBriefStep({
 
             {/* SOURCES · EVERY CLAIM, WITH ITS SOURCE (PDF Page 13) */}
             <section id="brief-sources" className="glass-card scroll-mt-24 rounded-2xl p-5 sm:p-7 space-y-5">
-              <div className="border-b border-[#C9A45C]/30 pb-3.5">
-                <h3 className="font-display flex flex-wrap items-baseline gap-2.5 text-xl sm:text-[23px] font-bold tracking-tight text-[#111114]">
-                  <span className="text-[11.5px] font-bold uppercase tracking-[0.18em] text-[#8A6520]">
+              <div className="border-b border-[#8B5CF6]/30 pb-3.5">
+                <h3 className="font-display flex flex-wrap items-baseline gap-2.5 text-xl sm:text-[23px] font-bold tracking-tight text-[#111827]">
+                  <span className="text-[11.5px] font-bold uppercase tracking-[0.18em] text-[#6D28D9]">
                     Sources
                   </span>
                   <span>Every claim, with its source</span>
@@ -3144,9 +3144,9 @@ export function AeBriefStep({
                     <li
                       key={src.number + src.url}
                       id={`source-${src.number}`}
-                      className="print-avoid-break flex items-start gap-2.5 text-[13px] leading-[1.6] border-b border-[#F2ECE1] pb-2.5 last:border-b-0 last:pb-0"
+                      className="print-avoid-break flex items-start gap-2.5 text-[13px] leading-[1.6] border-b border-[#F3EFFE] pb-2.5 last:border-b-0 last:pb-0"
                     >
-                      <span className="shrink-0 font-bold text-[#8A6520] tabular-nums w-7">
+                      <span className="shrink-0 font-bold text-[#6D28D9] tabular-nums w-7">
                         {src.number}.
                       </span>
                       <div className="min-w-0 flex-1 space-y-0.5">
@@ -3155,19 +3155,19 @@ export function AeBriefStep({
                             href={src.url}
                             target="_blank"
                             rel="noreferrer"
-                            className="font-semibold text-[#111114] underline decoration-[#C9A45C]/65 underline-offset-2 hover:text-[#8A6520] break-words"
+                            className="font-semibold text-[#111827] underline decoration-[#8B5CF6]/65 underline-offset-2 hover:text-[#6D28D9] break-words"
                           >
                             {src.title}
                           </a>
-                          <span className="text-[#736C63]">· {src.sourceName}</span>
+                          <span className="text-[#6B7280]">· {src.sourceName}</span>
                           <SourceTypeBadge sourceType={src.sourceType} />
-                          <span className="text-[#736C63]">· {src.publishedDate}</span>
+                          <span className="text-[#6B7280]">· {src.publishedDate}</span>
                         </div>
                         <a
                           href={src.url}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] text-[#8A6520] hover:underline break-all"
+                          className="inline-flex items-center gap-1 text-[11px] text-[#6D28D9] hover:underline break-all"
                         >
                           <span>{src.url}</span>
                           <ExternalLink className="h-2.5 w-2.5 shrink-0" />
@@ -3180,29 +3180,29 @@ export function AeBriefStep({
 
               {/* Searched and not found Honesty Log (PDF Pages 13–14) */}
               {brief.searchedNotFound && brief.searchedNotFound.length > 0 && (
-                <div className="print-avoid-break rounded-xl border border-[#E5DEC9] bg-[#F7F3EA] p-4 sm:p-5 space-y-2.5">
+                <div className="print-avoid-break rounded-xl border border-[#E9E3FC] bg-[#F3EFFE] p-4 sm:p-5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em] text-[#111114]">
-                      <SearchX className="h-4 w-4 text-[#8A6520]" />
+                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em] text-[#111827]">
+                      <SearchX className="h-4 w-4 text-[#6D28D9]" />
                       Searched and not found
                     </div>
                     <button
                       type="button"
                       onClick={() => setSearchedNotFoundOpen((v) => !v)}
-                      className="no-print text-[11.5px] font-semibold text-[#8A6520] hover:underline cursor-pointer"
+                      className="no-print text-[11.5px] font-semibold text-[#6D28D9] hover:underline cursor-pointer"
                     >
                       {searchedNotFoundOpen ? 'Hide' : 'Show'}
                     </button>
                   </div>
                   {searchedNotFoundOpen && (
-                    <div className="space-y-1.5 text-[12.5px] leading-[1.64] text-[#5C5750]">
-                      <p className="text-[12px] text-[#736C63]">
+                    <div className="space-y-1.5 text-[12.5px] leading-[1.64] text-[#4B5563]">
+                      <p className="text-[12px] text-[#6B7280]">
                         Directory and contact-database sites were not used as evidence.
                       </p>
                       <ul className="space-y-1.5">
                         {brief.searchedNotFound.map((item, i) => (
                           <li key={i} className="flex items-start gap-2">
-                            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#B38A3E]" />
+                            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#8B5CF6]" />
                             <span>
                               <BriefHighlightText text={item} sources={resolvedSources} />
                             </span>
@@ -3224,16 +3224,16 @@ export function AeBriefStep({
                 type="button"
                 aria-expanded={claimsEvidenceOpen}
                 onClick={() => setClaimsEvidenceOpen((v) => !v)}
-                className="flex w-full items-center justify-between gap-3 px-5 py-4 sm:px-7 sm:py-5 text-left transition hover:bg-[#FAF8F4]/70 cursor-pointer"
+                className="flex w-full items-center justify-between gap-3 px-5 py-4 sm:px-7 sm:py-5 text-left transition hover:bg-[#F8F9FC]/70 cursor-pointer"
               >
                 <div>
                   <div className="flex items-center gap-2">
-                    <Layers className="h-4 w-4 text-[#8A6520]" />
-                    <h3 className="font-display text-base sm:text-lg font-bold text-[#111114]">
+                    <Layers className="h-4 w-4 text-[#6D28D9]" />
+                    <h3 className="font-display text-base sm:text-lg font-bold text-[#111827]">
                       Categorized Evidence Log ({brief.sections.length} Sections)
                     </h3>
                   </div>
-                  <p className="mt-1 text-xs text-[#787168]">
+                  <p className="mt-1 text-xs text-[#6B7280]">
                     Inspect every individual claim grouped by section with verification label, source category, date, and direct link.
                   </p>
                 </div>
@@ -3244,15 +3244,15 @@ export function AeBriefStep({
               </button>
 
               {claimsEvidenceOpen && (
-                <div className="animate-accordion space-y-2.5 border-t border-[#DFD8CC] p-4 sm:p-6">
+                <div className="animate-accordion space-y-2.5 border-t border-[#ECEEF4] p-4 sm:p-6">
                   {brief.sections.map((sec) => {
                     const isSectionOpen = Boolean(expandedSections[sec.id]);
                     return (
                       <div
                         key={sec.id}
                         id={sec.id}
-                        className={`rounded-xl border border-[#DFD8CC] bg-[#FAF8F4]/90 overflow-hidden transition ${
-                          isSectionOpen ? 'ring-1 ring-[#C9A45C]/35 border-[#C9A45C]/45' : ''
+                        className={`rounded-xl border border-[#ECEEF4] bg-[#F8F9FC]/90 overflow-hidden transition ${
+                          isSectionOpen ? 'ring-1 ring-[#8B5CF6]/35 border-[#8B5CF6]/45' : ''
                         }`}
                       >
                         <button
@@ -3265,33 +3265,33 @@ export function AeBriefStep({
                             <span
                               className={`compact-pill inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-xs font-bold ${
                                 isSectionOpen
-                                  ? 'bg-[#18171B] text-[#E6CA8A]'
-                                  : 'border border-[#C9A45C]/35 bg-[#FBF5E8] text-[#8A6520]'
+                                  ? 'bg-[#191626] text-[#C4B5FD]'
+                                  : 'border border-[#8B5CF6]/35 bg-[#F3EFFE] text-[#6D28D9]'
                               }`}
                             >
                               {sec.number}
                             </span>
                             <div className="min-w-0 flex-1">
-                              <div className="font-display text-sm font-bold text-[#111114] truncate">{sec.title}</div>
-                              <div className="text-[11px] text-[#787168] truncate">
+                              <div className="font-display text-sm font-bold text-[#111827] truncate">{sec.title}</div>
+                              <div className="text-[11px] text-[#6B7280] truncate">
                                 {stripHighlightMarkup(sec.summary)}
                               </div>
                             </div>
                           </div>
                           <div className="flex shrink-0 items-center gap-1.5">
-                            <span className="rounded-md border border-[#DFD8CC] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#5C5750]">
+                            <span className="rounded-md border border-[#ECEEF4] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#4B5563]">
                               {sec.claims.length} {sec.claims.length === 1 ? 'claim' : 'claims'}
                             </span>
                             {isSectionOpen ? (
-                              <ChevronUp className="h-4 w-4 text-[#8A6520]" />
+                              <ChevronUp className="h-4 w-4 text-[#6D28D9]" />
                             ) : (
-                              <ChevronDown className="h-4 w-4 text-[#787168]" />
+                              <ChevronDown className="h-4 w-4 text-[#6B7280]" />
                             )}
                           </div>
                         </button>
 
                         {isSectionOpen && (
-                          <div className="space-y-2.5 border-t border-[#DFD8CC] p-4">
+                          <div className="space-y-2.5 border-t border-[#ECEEF4] p-4">
                             {sec.claims.map((claim) => {
                               const isOpen = !!expandedClaims[claim.id];
                               return (
@@ -3306,7 +3306,7 @@ export function AeBriefStep({
                                             href={claim.sourceUrl}
                                             target="_blank"
                                             rel="noreferrer"
-                                            className="inline-flex min-w-0 max-w-full items-center gap-1 text-[11px] font-semibold text-[#8A6520] hover:text-[#111114] hover:underline break-words"
+                                            className="inline-flex min-w-0 max-w-full items-center gap-1 text-[11px] font-semibold text-[#6D28D9] hover:text-[#111827] hover:underline break-words"
                                           >
                                             <span className="break-words">
                                               {claim.sourceName} {claim.sourceDate ? `(${claim.sourceDate})` : ''}
@@ -3314,7 +3314,7 @@ export function AeBriefStep({
                                             <ExternalLink className="h-3 w-3 shrink-0" />
                                           </a>
                                         ) : (
-                                          <span className="min-w-0 break-words text-[11px] font-medium text-[#787168]">
+                                          <span className="min-w-0 break-words text-[11px] font-medium text-[#6B7280]">
                                             {claim.sourceName} {claim.sourceDate ? `(${claim.sourceDate})` : ''}
                                           </span>
                                         ))}
@@ -3323,7 +3323,7 @@ export function AeBriefStep({
                                       <button
                                         type="button"
                                         onClick={() => toggleClaimDetail(claim.id)}
-                                        className="compact-pill shrink-0 inline-flex items-center gap-1 rounded-md border border-[#DFD8CC] bg-[#FAF8F4] px-2 py-0.5 text-[11px] font-semibold text-[#5C5750] hover:border-[#C9A45C]/45 hover:text-[#8A6520] cursor-pointer"
+                                        className="compact-pill shrink-0 inline-flex items-center gap-1 rounded-md border border-[#ECEEF4] bg-[#F8F9FC] px-2 py-0.5 text-[11px] font-semibold text-[#4B5563] hover:border-[#8B5CF6]/45 hover:text-[#6D28D9] cursor-pointer"
                                       >
                                         More {isOpen ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
                                       </button>
@@ -3335,12 +3335,12 @@ export function AeBriefStep({
                                       text={claim.text}
                                       multiline
                                       sources={resolvedSources}
-                                      className="text-[13px] text-[#111114]"
+                                      className="text-[13px] text-[#111827]"
                                     />
                                   </div>
 
                                   {isOpen && claim.moreDetail && (
-                                    <div className="mt-2 rounded-lg border border-[#C9A45C]/28 bg-[#FAF8F4] p-3 text-xs text-[#5C5750] break-words">
+                                    <div className="mt-2 rounded-lg border border-[#8B5CF6]/28 bg-[#F8F9FC] p-3 text-xs text-[#4B5563] break-words">
                                       <BriefHighlightText text={claim.moreDetail} multiline sources={resolvedSources} />
                                     </div>
                                   )}
@@ -3356,13 +3356,13 @@ export function AeBriefStep({
               )}
             </section>
 
-            <div className="no-print flex flex-wrap items-center justify-between gap-2.5 border-t border-[#D8CEBC] pt-5">
+            <div className="no-print flex flex-wrap items-center justify-between gap-2.5 border-t border-[#C4B5FD] pt-5">
               <button
                 type="button"
                 onClick={() => setViewMode('light')}
-                className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2.5 text-xs font-semibold text-[#111114] cursor-pointer"
+                className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2.5 text-xs font-semibold text-[#111827] cursor-pointer"
               >
-                <Zap className="h-3.5 w-3.5 text-[#8A6520]" />
+                <Zap className="h-3.5 w-3.5 text-[#6D28D9]" />
                 Back to 60-Sec Brief
               </button>
               <button
@@ -3388,44 +3388,44 @@ export function AeBriefStep({
           {(brief.mappingRows || []).map((row, idx) => (
             <div key={idx} className="glass-inset rounded-xl p-4 text-xs space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-[#8A6520]">Row {idx + 1} · CEO Goal</span>
+                <span className="font-bold text-[#6D28D9]">Row {idx + 1} · CEO Goal</span>
                 <ClaimBadge label={row.goalLabel} />
               </div>
-              <p className="text-sm font-semibold leading-relaxed text-[#111114]">
+              <p className="text-sm font-semibold leading-relaxed text-[#111827]">
                 <BriefHighlightText text={row.companyGoal} sources={resolvedSources} />
               </p>
               <div className="grid gap-2.5 pt-1 sm:grid-cols-2">
-                <div className="rounded-lg border border-[#DFD8CC] bg-[#FAF8F4] p-3 space-y-1">
+                <div className="rounded-lg border border-[#ECEEF4] bg-[#F8F9FC] p-3 space-y-1">
                   <div className="flex items-center justify-between gap-1.5">
-                    <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#787168]">
+                    <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#6B7280]">
                       Buyer Priority
                     </span>
                     {row.personaPriorityLabel && <ClaimBadge label={row.personaPriorityLabel} />}
                   </div>
-                  <p className="leading-relaxed text-[#18171B]">
+                  <p className="leading-relaxed text-[#191626]">
                     <BriefHighlightText text={row.personaPriority} sources={resolvedSources} />
                   </p>
                 </div>
-                <div className="rounded-lg border border-[#C9A45C]/30 bg-[#FBF5E8]/75 p-3 space-y-1">
+                <div className="rounded-lg border border-[#8B5CF6]/30 bg-[#F3EFFE]/75 p-3 space-y-1">
                   <div className="flex items-center justify-between gap-1.5">
-                    <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#8A6520]">
+                    <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#6D28D9]">
                       Likely Problem
                     </span>
                     {row.likelyProblemLabel && <ClaimBadge label={row.likelyProblemLabel} />}
                   </div>
-                  <p className="leading-relaxed text-[#18171B]">
+                  <p className="leading-relaxed text-[#191626]">
                     <BriefHighlightText text={row.likelyProblem} sources={resolvedSources} />
                   </p>
                 </div>
-                <div className="rounded-lg border border-[#14533C]/25 bg-[#EAF4EF]/80 p-3 space-y-1">
-                  <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#14533C]">Where You Fit</div>
+                <div className="rounded-lg border border-[#12804A]/25 bg-[#E7F8EE]/80 p-3 space-y-1">
+                  <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#12804A]">Where You Fit</div>
                   <p className="leading-relaxed text-[#14392B]">
                     <BriefHighlightText text={row.whereYouFit} sources={resolvedSources} />
                   </p>
                 </div>
-                <div className="rounded-lg border border-[#C9A45C]/40 bg-[#FBF5E8] p-3 space-y-1">
-                  <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#8A6520]">Question to Test It</div>
-                  <p className="font-semibold leading-relaxed text-[#111114]">
+                <div className="rounded-lg border border-[#8B5CF6]/40 bg-[#F3EFFE] p-3 space-y-1">
+                  <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#6D28D9]">Question to Test It</div>
+                  <p className="font-semibold leading-relaxed text-[#111827]">
                     &ldquo;<BriefHighlightText text={row.questionToTest} sources={resolvedSources} />&rdquo;
                   </p>
                 </div>

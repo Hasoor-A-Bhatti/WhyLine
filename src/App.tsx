@@ -3,7 +3,12 @@ import {
   Activity,
   ArrowLeft,
   ArrowRight,
-  Briefcase,
+  Asterisk,
+  Bell,
+  Menu,
+  Plug,
+  Plus,
+  X,
   CalendarClock,
   Check,
   CheckCircle2,
@@ -54,11 +59,14 @@ import {
   getStoredConnections,
   hasLiveExa,
   hasLiveLlm,
+  saveStoredConnections,
 } from './services/liveApiClient';
 import {
   AccountLogo,
   GlassModal,
 } from './components/shared/UiPrimitives';
+import { isApproachNowVerdict } from './services/frameworkMapper';
+import { ConnectionsModal } from './components/shared/ConnectionsModal';
 import { SetupWizard } from './components/setup/SetupWizard';
 import { AeAccountsStep, type AePortfolioTab } from './components/ae/AeAccountsStep';
 import { AeBriefStep } from './components/ae/AeBriefStep';
@@ -126,11 +134,11 @@ const ROLE_TABS: Array<{
   label: string;
   navLabel: string;
   short: string;
-  icon: typeof Briefcase;
+  icon: typeof LayoutGrid;
   managerOnly?: boolean;
 }> = [
-  { id: 'ae', label: 'Accounts · AE / BD', navLabel: 'Accounts', short: 'Accounts', icon: Briefcase },
-  { id: 'sdr', label: 'Contacts · SDR', navLabel: 'Contacts', short: 'Contacts', icon: PhoneCall },
+  { id: 'ae', label: 'Accounts · AE / BD', navLabel: 'Accounts', short: 'Accounts', icon: LayoutGrid },
+  { id: 'sdr', label: 'Contacts · SDR', navLabel: 'Contacts', short: 'Contacts', icon: Users },
   {
     id: 'leader',
     label: 'Team & Pipeline · Sales Manager',
@@ -227,7 +235,7 @@ export function App() {
   });
 
   // Live API Connections (server-managed env vars), Profile Menu & Reset Confirmation
-  const [connections] = useState<ApiConnectionsConfig>(() => getStoredConnections());
+  const [connections, setConnections] = useState<ApiConnectionsConfig>(() => getStoredConnections());
   const [, setServerKeysReady] = useState(true);
 
   useEffect(() => {
@@ -237,6 +245,11 @@ export function App() {
   }, []);
   const [phonePreview] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [connectionsOpen, setConnectionsOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [accountView, setAccountView] = useState<'accounts' | 'signals_feed'>('accounts');
+  const researchButtonRef = useRef<HTMLButtonElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [cloudSyncState, setCloudSyncState] = useState<CloudSyncState>('idle');
   const [cloudStorageEnabled, setCloudStorageEnabled] = useState(false);
@@ -428,6 +441,23 @@ export function App() {
     }
   }, [activeMode, currentNonAeStep, openedDealId, aeStage, aeAfterMeetingTab]);
 
+  useEffect(() => {
+    const handleShortcut = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        const searchInput = searchInputRef.current?.getClientRects().length
+          ? searchInputRef.current
+          : mainScrollRef.current?.querySelector<HTMLInputElement>('input[type="search"]');
+        if (searchInput) {
+          event.preventDefault();
+          searchInput.focus();
+        }
+      }
+      if (event.key === 'Escape') setMobileMenuOpen(false);
+    };
+    document.addEventListener('keydown', handleShortcut);
+    return () => document.removeEventListener('keydown', handleShortcut);
+  }, []);
+
   // Close profile settings dropdown on outside click or Escape key
   useEffect(() => {
     if (!profileMenuOpen) return;
@@ -475,7 +505,7 @@ export function App() {
   };
 
   const handleUpdateOpenedAccount = (updater: (acc: AccountRecord) => AccountRecord) => {
-    const targetId = openedAccount?.id || selectedAccount.id;
+    const targetId = openedAccount?.id || selectedAccount?.id;
     setAccounts((prev) => prev.map((a) => (a.id === targetId ? updater(a) : a)));
   };
 
@@ -602,6 +632,8 @@ export function App() {
     setAuthUser(null);
     setAvatarFailed(false);
     setProfileMenuOpen(false);
+    setMobileMenuOpen(false);
+    setConnectionsOpen(false);
     setOpenedDealId(null);
     setInSetup(false);
     setConfirmReset(false);
@@ -647,7 +679,7 @@ export function App() {
               className={`compact-pill flex min-h-[44px] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full px-2 py-2.5 text-[11.5px] font-semibold transition active:scale-95 cursor-pointer ${
                 active
                   ? 'btn-claret'
-                  : 'text-[#5C5750] hover:text-[#111114]'
+                  : 'text-[#4B5563] hover:text-[#111827]'
               }`}
             >
               <Icon className="h-4 w-4 shrink-0" />
@@ -663,7 +695,7 @@ export function App() {
           className={`compact-pill flex min-h-[44px] shrink-0 items-center justify-center rounded-full px-3 py-2.5 text-[11.5px] font-semibold transition active:scale-95 cursor-pointer ${
             inSetup
               ? 'btn-claret'
-              : 'text-[#5C5750] hover:text-[#111114]'
+              : 'text-[#4B5563] hover:text-[#111827]'
           }`}
         >
           <SlidersHorizontal className="h-4 w-4" />
@@ -672,306 +704,377 @@ export function App() {
     </nav>
   );
 
-  /* ============================================================================
-     GONG-INSPIRED DARK FROSTED OBSIDIAN TOP NAVIGATION BAR
-  ============================================================================ */
-  const renderTopNavBar = (compactPhone: boolean) => (
-    <header
-      className={`no-print gong-topbar sticky top-0 z-40 text-[#FAF8F4] ${
-        compactPhone ? 'px-3 py-2' : 'px-4 sm:px-5'
-      }`}
-    >
-      <div
-        className={`flex items-center justify-between ${
-          compactPhone ? 'w-full gap-2' : 'h-14 w-full gap-4'
-        }`}
+  const renderProfileMenu = () => (
+    authUser && (
+      <div ref={profileMenuRef} className="relative">
+        <button
+          type="button"
+          onClick={() => setProfileMenuOpen((v) => !v)}
+          aria-expanded={profileMenuOpen}
+          aria-haspopup="menu"
+          aria-label="Account and workspace settings"
+          title={`${authUser.name} · ${authUser.email}`}
+          className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-2 text-left text-white hover:bg-white/10"
+        >
+          {authUser.picture && !avatarFailed ? (
+            <img
+              src={authUser.picture}
+              alt={authUser.name}
+              referrerPolicy="no-referrer"
+              onError={() => setAvatarFailed(true)}
+              className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-[#C4B5FD]/55"
+            />
+          ) : (
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#C4B5FD]/50 bg-[#242327] text-[9.5px] font-bold tracking-tight text-[#C4B5FD]">
+              {getUserInitials(authUser)}
+            </span>
+          )}
+
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-xs font-semibold">{authUser.name}</span>
+            <span className="mt-0.5 block truncate text-[11px] text-[#B3B0BF]">{authUser.email}</span>
+          </span>
+          <ChevronDown
+            className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${
+              profileMenuOpen ? 'rotate-180 text-[#C4B5FD]' : 'text-[#A1A1AA]'
+            }`}
+          />
+        </button>
+
+        {profileMenuOpen && (
+          <div
+            role="menu"
+            aria-label="Workspace settings menu"
+            className="glass-surface animate-glass-in absolute bottom-full left-0 z-50 mb-2 w-full rounded-xl p-1.5 text-[#111827]"
+          >
+            {/* Signed-in user header */}
+            <div className="flex items-center gap-2.5 border-b border-[#8B5CF6]/20 px-2.5 pb-2.5 pt-2">
+              {authUser.picture && !avatarFailed ? (
+                <img
+                  src={authUser.picture}
+                  alt={authUser.name}
+                  referrerPolicy="no-referrer"
+                  onError={() => setAvatarFailed(true)}
+                  className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-[#8B5CF6]/50"
+                />
+              ) : (
+                <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#8B5CF6]/50 bg-[#111827] text-xs font-bold tracking-tight text-[#C4B5FD]">
+                  {getUserInitials(authUser)}
+                </span>
+              )}
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-xs font-semibold leading-tight text-[#111827]">
+                  {authUser.name}
+                </div>
+                <div className="mt-0.5 truncate text-[11px] leading-tight text-[#6B7280]">
+                  {authUser.email}
+                </div>
+                <div className="mt-1 flex items-center gap-1.5 text-[10.5px] font-medium leading-tight">
+                  <span
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                      cloudSyncState === 'loading' || cloudSyncState === 'saving'
+                        ? 'animate-pulse bg-[#8B5CF6]'
+                        : cloudSyncState === 'synced' && cloudStorageEnabled
+                          ? 'bg-[#12804A]'
+                          : cloudSyncState === 'offline'
+                            ? 'bg-[#6D28D9]'
+                            : 'bg-[#A1A1AA]'
+                    }`}
+                  />
+                  <span
+                    className={`truncate ${
+                      cloudSyncState === 'synced' && cloudStorageEnabled
+                        ? 'text-[#12804A]'
+                        : cloudSyncState === 'loading' || cloudSyncState === 'saving'
+                          ? 'text-[#6D28D9]'
+                          : 'text-[#6B7280]'
+                    }`}
+                  >
+                    {cloudSyncState === 'loading' || cloudSyncState === 'saving'
+                      ? 'Syncing to Google Cloud…'
+                      : cloudSyncState === 'synced' && cloudStorageEnabled
+                        ? 'Cloud Storage synced'
+                        : cloudSyncState === 'offline'
+                          ? 'Local cache (cloud offline)'
+                          : 'Local cache'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Settings actions */}
+            <div className="space-y-0.5 py-1">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setInSetup(true);
+                  setProfileMenuOpen(false);
+                  setMobileMenuOpen(false);
+                }}
+                className={`group flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition cursor-pointer ${
+                  inSetup
+                    ? 'bg-[#F3EFFE]/90 text-[#111827] ring-1 ring-[#8B5CF6]/35'
+                    : 'text-[#111827] hover:bg-white/80'
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-[#7C3AED]" />
+                  <span className="truncate">Company &amp; ICP Setup</span>
+                </span>
+                {inSetup && (
+                  <span className="shrink-0 rounded-md border border-[#8B5CF6]/45 bg-white/90 px-1.5 py-0.5 text-[10px] font-semibold text-[#5B21B6]">
+                    Active
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setProfile((prev) => ({ ...prev, isSalesManager: !prev.isSalesManager }));
+                }}
+                className="group flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-[#111827] transition hover:bg-white/80 cursor-pointer"
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <LineChart className="h-3.5 w-3.5 shrink-0 text-[#7C3AED]" />
+                  <span className="truncate">Sales Manager Mode (Team)</span>
+                </span>
+                <span
+                  className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                    profile.isSalesManager
+                      ? 'border border-[#12804A]/30 bg-[#E7F8EE] text-[#12804A]'
+                      : 'border border-[#ECEEF4] bg-[#F3EFFE] text-[#6B7280]'
+                  }`}
+                >
+                  {profile.isSalesManager ? 'On' : 'Off'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setProfileMenuOpen(false);
+                  setConnectionsOpen(true);
+                }}
+                className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold hover:bg-[#F3EFFE]"
+              >
+                <Plug className="h-3.5 w-3.5 text-[#7C3AED]" /> Connections
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setConfirmReset(true);
+                  setProfileMenuOpen(false);
+                }}
+                className="group flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-[#111827] transition hover:bg-white/80 cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5 shrink-0 text-[#6B7280] transition group-hover:text-[#111827]" />
+                <span className="truncate">Reset Workspace</span>
+              </button>
+            </div>
+
+            {/* Divider */}
+            <div className="my-1 border-t border-[#8B5CF6]/20" />
+
+            {/* Sign out */}
+            <button
+              type="button"
+              role="menuitem"
+              onClick={handleSignOut}
+              className="group flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-[#6D28D9] transition hover:bg-[#F3EFFE]/80 cursor-pointer"
+            >
+              <LogOut className="h-3.5 w-3.5 shrink-0 text-[#6D28D9]" />
+              <span>Sign out</span>
+            </button>
+          </div>
+        )}
+      </div>
+    )
+  );
+
+  const onAccountsPage = !inSetup && role === 'ae' && !isAeDealView;
+  const workspaceTitle = inSetup
+    ? 'Workspace Setup'
+    : isAeDealView
+      ? openedAccount?.name
+      : visibleRoleTabs.find((tab) => tab.id === role)?.navLabel || 'Accounts';
+  const readyAccounts = accounts.filter((account) => isApproachNowVerdict(account.timingVerdict)).length;
+  const readinessSegments = accounts.length ? Math.round((readyAccounts / accounts.length) * 16) : 0;
+  const launchResearch = () => researchButtonRef.current?.click();
+
+  const renderSidebar = (compactPhone = false) => (
+    <>
+      {mobileMenuOpen && (
+        <button
+          type="button"
+          aria-label="Close workspace navigation"
+          onClick={() => setMobileMenuOpen(false)}
+          className={`fixed inset-0 z-50 bg-[#110F18]/45 ${compactPhone ? '' : 'lg:hidden'}`}
+        />
+      )}
+      <aside
+        aria-label="Workspace navigation"
+        className={`workspace-sidebar no-print w-[244px] shrink-0 flex-col text-white
+          ${mobileMenuOpen ? 'fixed inset-y-0 left-0 z-[60] flex' : 'hidden'}
+          ${compactPhone ? '' : 'lg:sticky lg:top-0 lg:z-auto lg:flex lg:h-screen'}`}
       >
-        {/* Left: Brand Mark + Gong-Style Uppercase Nav Links with Champagne Gold Underline */}
-        <div className="flex min-w-0 items-center gap-6">
+        <div className="flex h-20 shrink-0 items-center justify-between px-5">
           <button
             type="button"
+            onClick={() => {
+              setRole('ae');
+              setInSetup(false);
+              setOpenedDealId(null);
+              setMobileMenuOpen(false);
+            }}
+            className="flex cursor-pointer items-center gap-2.5 font-display text-[22px] font-bold"
+          >
+            <span className="grid size-8 place-items-center rounded-[10px] bg-[#A78BFA]/20 text-[#DDD6FE]">
+              <Asterisk className="size-5" strokeWidth={2.75} />
+            </span>
+            WhyLine
+          </button>
+          <button type="button" aria-label="Close menu" onClick={() => setMobileMenuOpen(false)} className={compactPhone ? '' : 'lg:hidden'}>
+            <X className="size-5" />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-3">
+          <nav aria-label="Primary navigation" className="space-y-1">
+            {visibleRoleTabs.map(({ id, navLabel, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                aria-current={!inSetup && role === id ? 'page' : undefined}
+                onClick={() => {
+                  setInSetup(false);
+                  setRole(id);
+                  setOpenedDealId(null);
+                  if (id === 'ae') setAccountView('accounts');
+                  setMobileMenuOpen(false);
+                }}
+                className="workspace-nav-item"
+              >
+                <Icon className="size-[18px]" /> {navLabel}
+              </button>
+            ))}
+            <button
+              type="button"
+              aria-current={inSetup ? 'page' : undefined}
+              onClick={() => { setInSetup(true); setMobileMenuOpen(false); }}
+              className="workspace-nav-item"
+            >
+              <SlidersHorizontal className="size-[18px]" /> Setup
+            </button>
+            <button type="button" onClick={() => setConnectionsOpen(true)} className="workspace-nav-item">
+              <Plug className="size-[18px]" /> Connections
+            </button>
+          </nav>
+          {renderDealNavigation()}
+        </div>
+        <div className="shrink-0 space-y-2 px-3 pb-3 pt-3">
+          <section className="rounded-2xl border border-white/15 bg-[#A78BFA]/10 p-3.5">
+            <h2 className="font-display text-sm font-bold">Account Readiness</h2>
+            <p className="mt-1 text-[11px] text-[#D1CBDF]">{readyAccounts}/{accounts.length} accounts act now</p>
+            <div className="my-3 grid h-4 grid-cols-[repeat(16,minmax(0,1fr))] gap-[3px]" aria-hidden="true">
+              {Array.from({ length: 16 }, (_, index) => (
+                <span key={index} className={`rounded-full ${index < readinessSegments ? 'bg-[#A78BFA]' : 'bg-white/15'}`} />
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (onAccountsPage) launchResearch();
+                else setInSetup(true);
+                setMobileMenuOpen(false);
+              }}
+              className="cursor-pointer rounded-lg border border-white/15 bg-white/8 px-2.5 py-1.5 text-[11px] font-semibold transition hover:bg-white/15"
+            >
+              {onAccountsPage ? '+ Research Account' : 'Manage Setup'}
+            </button>
+          </section>
+          {renderProfileMenu()}
+        </div>
+      </aside>
+    </>
+  );
+
+  const renderTopNavBar = (compactPhone: boolean) => (
+    <header className="no-print sticky top-0 z-30 border-b border-[#ECEEF4] bg-white/95 backdrop-blur-md">
+      <div className={`flex items-center justify-between gap-2 sm:gap-4 ${compactPhone ? 'min-h-12 px-3' : 'h-16 px-4 sm:px-6'}`}>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <button
+            type="button"
+            aria-label="Open workspace navigation"
+            aria-expanded={mobileMenuOpen}
+            onClick={() => setMobileMenuOpen(true)}
+            className={`grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-[#F3EFFE] ${compactPhone ? '' : 'lg:hidden'}`}
+          >
+            <Menu className="size-5" />
+          </button>
+          {isAeDealView && (
+            <button type="button" aria-label="Back to Accounts" onClick={handleCloseDeal} className="hidden size-8 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-[#F3EFFE] lg:grid">
+              <ArrowLeft className="size-4" />
+            </button>
+          )}
+          <h1 className="truncate font-display text-xl font-bold sm:text-2xl">{workspaceTitle}</h1>
+        </div>
+        <div className={`relative w-full max-w-[350px] ${compactPhone ? 'hidden' : 'hidden md:block'}`}>
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#6B7280]" />
+          <input
+            ref={searchInputRef}
+            type="search"
+            aria-label="Search workspace"
+            value={globalSearch}
+            onChange={(event) => setGlobalSearch(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && (inSetup || isAeDealView || role === 'leader')) {
+                setInSetup(false);
+                setRole('ae');
+                setOpenedDealId(null);
+              }
+            }}
+            placeholder={!inSetup && role === 'sdr' ? 'Search contacts' : 'Search accounts and signals'}
+            className="h-10 w-full rounded-xl border border-[#E8EAF0] bg-[#F5F6FA] pl-9 pr-14 text-sm text-[#111827] placeholder:text-[#6B7280]"
+          />
+          <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md border border-[#ECEEF4] bg-white px-1.5 py-0.5 text-[11px] text-[#6B7280]">⌘ K</kbd>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            aria-label="Live Signals Feed"
+            title="Live Signals Feed"
             onClick={() => {
               setInSetup(false);
               setRole('ae');
               setOpenedDealId(null);
+              setAccountView('signals_feed');
             }}
-            className="compact-pill flex shrink-0 items-center gap-2.5 text-left cursor-pointer"
+            className="grid size-9 cursor-pointer place-items-center rounded-xl text-[#4B5563] hover:bg-[#F3EFFE] hover:text-[#6D28D9]"
           >
-            <div
-              className={`wl-monogram-plaque flex items-center justify-center border border-[#E6CA8A]/55 bg-[#1B1A1F] text-[#E6CA8A] ${
-                compactPhone ? 'h-7 w-7 rounded-[8px]' : 'h-8 w-8 rounded-[9px]'
-              }`}
-            >
-              <span
-                className={`font-display font-semibold leading-none tracking-tight ${
-                  compactPhone ? 'text-[11px]' : 'text-[12px]'
-                }`}
-              >
-                WL
-              </span>
-            </div>
-            <span
-              className={`font-display font-semibold uppercase tracking-[0.16em] text-[#FAF8F4] leading-none ${
-                compactPhone ? 'text-[14px]' : 'text-[15px]'
-              }`}
-            >
-              WHYLINE
-            </span>
+            <Bell className="size-[18px]" />
           </button>
-
-          {!compactPhone && (
-            <nav
-              aria-label="Primary navigation"
-              className="hidden lg:flex h-14 items-stretch gap-1"
-            >
-              {visibleRoleTabs.map(({ id, label, navLabel }) => {
-                const active = !inSetup && role === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    title={label}
-                    onClick={() => {
-                      setInSetup(false);
-                      setRole(id);
-                      if (id !== 'ae') setOpenedDealId(null);
-                    }}
-                    className={`compact-pill relative inline-flex items-center px-3.5 text-[11.5px] uppercase tracking-[0.12em] transition cursor-pointer ${
-                      active
-                        ? 'font-semibold text-[#FAF8F4]'
-                        : 'font-medium text-[#B8B0A4] hover:text-[#FAF8F4]'
-                    }`}
-                  >
-                    <span>{navLabel}</span>
-                    {active && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-x-2 bottom-0 h-[3px] rounded-t-full bg-[#E6CA8A]"
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
-          )}
-        </div>
-
-        {/* Right: Gong-Style Dark Frosted Global Search + User Dropdown + Setup */}
-        <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
-          {!compactPhone && (
-            <div className="relative hidden md:block w-52 xl:w-68">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A8A095]" />
-              <input
-                type="search"
-                value={globalSearch}
-                onChange={(e) => setGlobalSearch(e.target.value)}
-                placeholder="Search Accounts"
-                className="h-8 w-full rounded-full border border-white/14 bg-white/[0.08] pl-8.5 pr-3 text-xs text-[#FAF8F4] placeholder:text-[#9E968B] backdrop-blur-md outline-none transition focus:border-[#E6CA8A]/65 focus:bg-white/[0.12]"
-              />
-            </div>
-          )}
-
-          {authUser && (
-            <div ref={profileMenuRef} className="relative">
-              <button
-                type="button"
-                onClick={() => setProfileMenuOpen((v) => !v)}
-                aria-expanded={profileMenuOpen}
-                aria-haspopup="menu"
-                aria-label="Account and workspace settings"
-                title={`${authUser.name} · ${authUser.email}`}
-                className={`compact-pill inline-flex items-center rounded-full border bg-white/[0.07] text-[#FAF8F4] backdrop-blur-md transition hover:border-[#E6CA8A]/50 hover:bg-white/[0.12] cursor-pointer ${
-                  profileMenuOpen ? 'border-[#E6CA8A]/65 bg-white/[0.14]' : 'border-white/14'
-                } ${
-                  compactPhone
-                    ? 'h-7 gap-1 pl-1 pr-1.5'
-                    : 'h-8 gap-1.5 pl-1.5 pr-2.5'
-                }`}
-              >
-                {authUser.picture && !avatarFailed ? (
-                  <img
-                    src={authUser.picture}
-                    alt={authUser.name}
-                    referrerPolicy="no-referrer"
-                    onError={() => setAvatarFailed(true)}
-                    className="h-5 w-5 shrink-0 rounded-full object-cover ring-1 ring-[#E6CA8A]/55"
-                  />
-                ) : (
-                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[#E6CA8A]/50 bg-[#242327] text-[9.5px] font-bold tracking-tight text-[#E6CA8A]">
-                    {getUserInitials(authUser)}
-                  </span>
-                )}
-
-                {!compactPhone && (
-                  <span className="hidden max-w-[104px] truncate text-xs font-medium text-[#FAF8F4] sm:inline">
-                    {getUserDisplayFirstName(authUser)}
-                  </span>
-                )}
-
-                <ChevronDown
-                  className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${
-                    profileMenuOpen ? 'rotate-180 text-[#E6CA8A]' : 'text-[#B8B0A4]'
-                  }`}
-                />
-              </button>
-
-              {profileMenuOpen && (
-                <div
-                  role="menu"
-                  aria-label="Workspace settings menu"
-                  className={`glass-surface animate-glass-in absolute right-0 top-full z-50 mt-2 origin-top-right rounded-2xl p-1.5 text-[#111114] ${
-                    compactPhone ? 'w-60' : 'w-64 sm:w-72'
-                  }`}
-                >
-                  {/* Signed-in user header */}
-                  <div className="flex items-center gap-2.5 border-b border-[#C9A45C]/20 px-2.5 pb-2.5 pt-2">
-                    {authUser.picture && !avatarFailed ? (
-                      <img
-                        src={authUser.picture}
-                        alt={authUser.name}
-                        referrerPolicy="no-referrer"
-                        onError={() => setAvatarFailed(true)}
-                        className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-[#C9A45C]/50"
-                      />
-                    ) : (
-                      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#C9A45C]/50 bg-[#111114] text-xs font-bold tracking-tight text-[#E6CA8A]">
-                        {getUserInitials(authUser)}
-                      </span>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-semibold leading-tight text-[#111114]">
-                        {authUser.name}
-                      </div>
-                      <div className="mt-0.5 truncate text-[11px] leading-tight text-[#736C63]">
-                        {authUser.email}
-                      </div>
-                      <div className="mt-1 flex items-center gap-1.5 text-[10.5px] font-medium leading-tight">
-                        <span
-                          className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                            cloudSyncState === 'loading' || cloudSyncState === 'saving'
-                              ? 'animate-pulse bg-[#C9A45C]'
-                              : cloudSyncState === 'synced' && cloudStorageEnabled
-                                ? 'bg-[#14533C]'
-                                : cloudSyncState === 'offline'
-                                  ? 'bg-[#A16207]'
-                                  : 'bg-[#A8A095]'
-                          }`}
-                        />
-                        <span
-                          className={`truncate ${
-                            cloudSyncState === 'synced' && cloudStorageEnabled
-                              ? 'text-[#14533C]'
-                              : cloudSyncState === 'loading' || cloudSyncState === 'saving'
-                                ? 'text-[#8A6520]'
-                                : 'text-[#787168]'
-                          }`}
-                        >
-                          {cloudSyncState === 'loading' || cloudSyncState === 'saving'
-                            ? 'Syncing to Google Cloud…'
-                            : cloudSyncState === 'synced' && cloudStorageEnabled
-                              ? 'Cloud Storage synced'
-                              : cloudSyncState === 'offline'
-                                ? 'Local cache (cloud offline)'
-                                : 'Local cache'}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Settings actions */}
-                  <div className="space-y-0.5 py-1">
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setInSetup(true);
-                        setProfileMenuOpen(false);
-                      }}
-                      className={`group flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition cursor-pointer ${
-                        inSetup
-                          ? 'bg-[#FBF5E8]/90 text-[#111114] ring-1 ring-[#C9A45C]/35'
-                          : 'text-[#111114] hover:bg-white/80'
-                      }`}
-                    >
-                      <span className="flex min-w-0 items-center gap-2.5">
-                        <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-[#9A742B]" />
-                        <span className="truncate">Company &amp; ICP Setup</span>
-                      </span>
-                      {inSetup && (
-                        <span className="shrink-0 rounded-md border border-[#C9A45C]/45 bg-white/90 px-1.5 py-0.5 text-[10px] font-semibold text-[#7D5E22]">
-                          Active
-                        </span>
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setProfile((prev) => ({ ...prev, isSalesManager: !prev.isSalesManager }));
-                      }}
-                      className="group flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-[#111114] transition hover:bg-white/80 cursor-pointer"
-                    >
-                      <span className="flex min-w-0 items-center gap-2.5">
-                        <LineChart className="h-3.5 w-3.5 shrink-0 text-[#9A742B]" />
-                        <span className="truncate">Sales Manager Mode (Team)</span>
-                      </span>
-                      <span
-                        className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
-                          profile.isSalesManager
-                            ? 'border border-[#14533C]/30 bg-[#EAF4EF] text-[#14533C]'
-                            : 'border border-[#DFD8CC] bg-[#F5F1EA] text-[#787168]'
-                        }`}
-                      >
-                        {profile.isSalesManager ? 'On' : 'Off'}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setConfirmReset(true);
-                        setProfileMenuOpen(false);
-                      }}
-                      className="group flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-[#111114] transition hover:bg-white/80 cursor-pointer"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5 shrink-0 text-[#787168] transition group-hover:text-[#111114]" />
-                      <span className="truncate">Reset Workspace</span>
-                    </button>
-                  </div>
-
-                  {/* Divider */}
-                  <div className="my-1 border-t border-[#C9A45C]/20" />
-
-                  {/* Sign out */}
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={handleSignOut}
-                    className="group flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-[#7A4420] transition hover:bg-[#F5ECE4]/80 cursor-pointer"
-                  >
-                    <LogOut className="h-3.5 w-3.5 shrink-0 text-[#7A4420]" />
-                    <span>Sign out</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Far-Right Setup Pill (Gong "? Help" slot) */}
-          {!compactPhone && (
+          {profile.isSalesManager && (
             <button
               type="button"
-              onClick={() => setInSetup((v) => !v)}
-              className={`compact-pill hidden sm:inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[11.5px] font-semibold transition cursor-pointer ${
-                inSetup
-                  ? 'border-[#E6CA8A]/70 bg-[#E6CA8A] text-[#111114]'
-                  : 'border-white/18 bg-white/[0.08] text-[#FAF8F4] hover:border-[#E6CA8A]/45 hover:bg-white/[0.14]'
-              }`}
+              aria-pressed={!inSetup && role === 'leader'}
+              onClick={() => {
+                setRole(!inSetup && role === 'leader' ? 'ae' : 'leader');
+                setOpenedDealId(null);
+                setInSetup(false);
+              }}
+              className="hidden cursor-pointer rounded-lg bg-[#F3EFFE] px-2.5 py-2 text-xs font-semibold text-[#6D28D9] lg:inline-flex"
             >
-              <SlidersHorizontal className="h-3 w-3 shrink-0" />
-              <span>Setup</span>
+              Team
+            </button>
+          )}
+          {onAccountsPage && (
+            <button type="button" onClick={launchResearch} className={`btn-champagne cursor-pointer items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold ${compactPhone ? 'hidden' : 'hidden lg:inline-flex'}`}>
+              <Plus className="size-4" /> Research Account
             </button>
           )}
         </div>
@@ -984,11 +1087,11 @@ export function App() {
             <button
               type="button"
               onClick={handleCloseDeal}
-              className="compact-pill btn-parchment inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold text-[#111114] cursor-pointer active:scale-95"
+              className="compact-pill btn-parchment inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold text-[#111827] cursor-pointer active:scale-95"
             >
-              <ArrowLeft className="h-3 w-3 text-[#9A742B]" /> Portfolio
+              <ArrowLeft className="h-3 w-3 text-[#7C3AED]" /> Portfolio
             </button>
-            <span className="min-w-0 flex-1 truncate text-right font-display text-[13px] font-semibold leading-tight text-[#111114]">
+            <span className="min-w-0 flex-1 truncate text-right font-display text-[13px] font-semibold leading-tight text-[#111827]">
               {openedAccount.name}
             </span>
           </div>
@@ -1012,21 +1115,21 @@ export function App() {
                     active
                       ? 'btn-claret'
                       : isDone
-                        ? 'bg-[#EAF4EF]/90 text-[#14533C]'
+                        ? 'bg-[#E7F8EE]/90 text-[#12804A]'
                         : isAttention
-                          ? 'bg-[#FBF5E8]/90 text-[#7D5E22]'
-                          : 'text-[#5C5750] hover:bg-white/75'
+                          ? 'bg-[#F3EFFE]/90 text-[#5B21B6]'
+                          : 'text-[#4B5563] hover:bg-white/75'
                   }`}
                 >
                   <span
                     className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[4px] text-[9px] font-bold ${
                       active
-                        ? 'bg-[#C9A45C]/25 text-[#E6CA8A]'
+                        ? 'bg-[#8B5CF6]/25 text-[#C4B5FD]'
                         : isDone
-                          ? 'bg-gradient-to-b from-[#19674B] to-[#14533C] text-white shadow-2xs'
+                          ? 'bg-gradient-to-b from-[#19674B] to-[#12804A] text-white shadow-2xs'
                           : isAttention
-                            ? 'border border-[#C9A45C] bg-[#FBF5E8] text-[#9A742B]'
-                            : 'bg-[#ECE8E0] text-[#5C5750]'
+                            ? 'border border-[#8B5CF6] bg-[#F3EFFE] text-[#7C3AED]'
+                            : 'bg-[#ECEEF4] text-[#4B5563]'
                     }`}
                   >
                     {isDone ? <Check className="h-2 w-2 stroke-[3]" /> : wf.stage}
@@ -1036,12 +1139,12 @@ export function App() {
               );
             })}
           </div>
-          <div className="flex items-center justify-between gap-2 px-0.5 text-[10.5px] leading-tight text-[#5C5750]">
-            <span className="truncate font-semibold text-[#111114]">
+          <div className="flex items-center justify-between gap-2 px-0.5 text-[10.5px] leading-tight text-[#4B5563]">
+            <span className="truncate font-semibold text-[#111827]">
               {activeWorkflowStage.stage}. {activeWorkflowStage.title}
-              <span className="font-normal text-[#787168]"> · {activeWorkflowStage.purpose}</span>
+              <span className="font-normal text-[#6B7280]"> · {activeWorkflowStage.purpose}</span>
             </span>
-            <span className="shrink-0 font-semibold text-[#14533C] tabular-nums">
+            <span className="shrink-0 font-semibold text-[#12804A] tabular-nums">
               {completedStagesCount}/4 done
             </span>
           </div>
@@ -1064,17 +1167,17 @@ export function App() {
                     active
                       ? 'btn-claret'
                       : done
-                        ? 'bg-[#EAF4EF] text-[#14533C]'
-                        : 'text-[#5C5750]'
+                        ? 'bg-[#E7F8EE] text-[#12804A]'
+                        : 'text-[#4B5563]'
                   }`}
                 >
                   <span
                     className={`inline-flex h-4 w-4 items-center justify-center rounded-[4px] text-[10px] font-bold ${
                       active
-                        ? 'bg-[#C9A45C]/25 text-[#E6CA8A]'
+                        ? 'bg-[#8B5CF6]/25 text-[#C4B5FD]'
                         : done
-                          ? 'bg-[#14533C] text-white'
-                          : 'bg-[#ECE8E0] text-[#5C5750]'
+                          ? 'bg-[#12804A] text-white'
+                          : 'bg-[#ECEEF4] text-[#4B5563]'
                     }`}
                   >
                     {done ? <Check className="h-2.5 w-2.5" /> : st.num}
@@ -1096,7 +1199,7 @@ export function App() {
     if (phonePreview || inSetup || role === 'ae' || role === 'sdr') return null;
     const nextStepObj = nonAeStepsList.find((s) => s.num === currentNonAeStep + 1);
     return (
-      <div className="no-print mb-5 hidden lg:flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#C9A45C]/30 bg-[#FAF8F4]/85 px-4 py-2.5 backdrop-blur-xl">
+      <div className="no-print mb-5 hidden lg:flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#8B5CF6]/30 bg-[#F8F9FC]/85 px-4 py-2.5 backdrop-blur-xl">
         <div className="flex flex-wrap items-center gap-2">
           <span className="eyebrow-rule mr-1">
             {role === 'leader' ? 'SALES LEADER' : 'PARTNER ECOSYSTEM'}
@@ -1114,17 +1217,17 @@ export function App() {
                     active
                       ? 'btn-claret'
                       : done
-                        ? 'bg-[#EAF4EF] text-[#14533C]'
-                        : 'text-[#5C5750] hover:text-[#111114]'
+                        ? 'bg-[#E7F8EE] text-[#12804A]'
+                        : 'text-[#4B5563] hover:text-[#111827]'
                   }`}
                 >
                   <span
                     className={`inline-flex h-4 w-4 items-center justify-center rounded-[4px] text-[10px] font-bold ${
                       active
-                        ? 'bg-[#C9A45C]/25 text-[#E6CA8A]'
+                        ? 'bg-[#8B5CF6]/25 text-[#C4B5FD]'
                         : done
-                          ? 'bg-[#14533C] text-white'
-                          : 'bg-[#ECE8E0] text-[#5C5750]'
+                          ? 'bg-[#12804A] text-white'
+                          : 'bg-[#ECEEF4] text-[#4B5563]'
                     }`}
                   >
                     {done ? <Check className="h-2.5 w-2.5" /> : st.num}
@@ -1167,16 +1270,16 @@ export function App() {
             <button
               type="button"
               onClick={handleCloseDeal}
-              className="btn-parchment compact-pill inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[#111114] cursor-pointer"
+              className="btn-parchment compact-pill inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[#111827] cursor-pointer"
             >
-              <ArrowLeft className="h-3 w-3 text-[#9A742B]" /> Accounts
+              <ArrowLeft className="h-3 w-3 text-[#7C3AED]" /> Accounts
             </button>
             <AccountLogo name={openedAccount.name} domain={openedAccount.domain} size="sm" />
-            <span className="truncate font-display text-sm font-semibold text-[#111114]">
+            <span className="truncate font-display text-sm font-semibold text-[#111827]">
               {openedAccount.name}
             </span>
           </div>
-          <span className="shrink-0 rounded-md border border-[#14533C]/25 bg-[#EAF4EF]/90 px-2 py-0.5 text-[11px] font-semibold text-[#14533C] tabular-nums">
+          <span className="shrink-0 rounded-md border border-[#12804A]/25 bg-[#E7F8EE]/90 px-2 py-0.5 text-[11px] font-semibold text-[#12804A] tabular-nums">
             {completedStagesCount}/4 done
           </span>
         </div>
@@ -1210,9 +1313,13 @@ export function App() {
         !openedAccount ? (
           <AeAccountsStep
             accounts={accounts}
-            selectedAccountId={selectedAccount.id}
+            selectedAccountId={selectedAccount?.id}
             onSelectAccount={setSelectedAccountId}
             sellerProfile={profile}
+            firstName={authUser ? getUserDisplayFirstName(authUser) : undefined}
+            researchButtonRef={researchButtonRef}
+            viewMode={accountView}
+            onChangeViewMode={setAccountView}
             connections={connections}
             exaApiKey={exaApiKey}
             isCompactPhone={phonePreview}
@@ -1329,7 +1436,7 @@ export function App() {
       ) : (
         <AeAccountsStep
           accounts={accounts}
-          selectedAccountId={selectedAccount.id}
+          selectedAccountId={selectedAccount?.id}
           onSelectAccount={setSelectedAccountId}
           sellerProfile={profile}
           connections={connections}
@@ -1348,12 +1455,7 @@ export function App() {
     </div>
   );
 
-  /* ============================================================================
-     CONTEXT-OPENED LEFT DEAL NAVBAR (Opens ONLY when an Account is clicked)
-     Shows Account Identity, Deal Progress, and 1-Click Menus for:
-     60-Sec Overview · Full Brief · Debrief · Recap · Buyer Reply · Qualify · CRM
-  ============================================================================ */
-  const renderDealLeftDrawer = () => {
+  function renderDealNavigation() {
     if (!isAeDealView || !openedAccount || !openedDealProgress) return null;
 
     const dealValueUsd = openedAccount.qualification?.dealValueUsd || 0;
@@ -1383,9 +1485,9 @@ export function App() {
       onClick: () => void;
     };
 
-    const menuSections: Array<{ title: string; stageNum: number; items: DealMenuItem[] }> = [
+    const menuSections: Array<{ title: string; stageNum: DealStageNumber; items: DealMenuItem[] }> = [
       {
-        title: 'Before Meeting',
+        title: 'Brief',
         stageNum: 1,
         items: [
           {
@@ -1474,7 +1576,7 @@ export function App() {
         ],
       },
       {
-        title: 'Qualify & Sync',
+        title: 'Qualification',
         stageNum: 3,
         items: [
           {
@@ -1491,6 +1593,12 @@ export function App() {
                   : 'neutral',
             onClick: () => setAeStage(3),
           },
+        ],
+      },
+      {
+        title: 'Update CRM',
+        stageNum: 4,
+        items: [
           {
             id: 'stage-crm',
             label: 'Update CRM',
@@ -1515,7 +1623,7 @@ export function App() {
     return (
       <aside
         aria-label="Deal navigation and progress"
-        className="no-print gong-deal-drawer hidden lg:flex w-[278px] shrink-0 flex-col justify-between overflow-y-auto px-3.5 py-4 text-[#FAF8F4] select-none"
+        className="no-print mt-4 flex flex-col gap-4 border-t border-white/10 py-4 text-[#F8F9FC]"
       >
         <div className="space-y-4">
           {/* Top Bar: Back to Accounts + Quick Account Switcher */}
@@ -1523,20 +1631,21 @@ export function App() {
             <button
               type="button"
               onClick={handleCloseDeal}
-              className="compact-pill inline-flex items-center gap-1.5 rounded-lg border border-white/14 bg-white/[0.07] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#EFEAE0] transition hover:border-[#E6CA8A]/45 hover:bg-white/[0.12] hover:text-white cursor-pointer"
+              className="compact-pill inline-flex items-center gap-1.5 rounded-lg border border-white/14 bg-white/[0.07] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#ECEEF4] transition hover:border-[#C4B5FD]/45 hover:bg-white/[0.12] hover:text-white cursor-pointer"
             >
-              <ArrowLeft className="h-3.5 w-3.5 text-[#E6CA8A]" />
-              <span>All Accounts</span>
+              <ArrowLeft className="h-3.5 w-3.5 text-[#C4B5FD]" />
+              <span>Back to Accounts</span>
             </button>
 
             <select
+              title="Switch opened account"
               aria-label="Switch opened account"
               value={openedAccount.id}
               onChange={(e) => handleOpenDeal(e.target.value, aeStage)}
-              className="max-w-[140px] truncate rounded-lg border border-white/12 bg-white/[0.06] px-2 py-1.5 text-[11px] font-medium text-[#D6CFC2] outline-none transition hover:border-[#E6CA8A]/40 focus:border-[#E6CA8A]/65 cursor-pointer"
+              className="min-w-0 max-w-[87px] truncate rounded-lg border border-white/12 bg-white/[0.06] px-2 py-1.5 text-[11px] font-medium text-[#ECEEF4] outline-none transition hover:border-[#C4B5FD]/40 focus:border-[#C4B5FD]/65 cursor-pointer"
             >
               {accounts.map((acc) => (
-                <option key={acc.id} value={acc.id} className="bg-[#18171B] text-[#FAF8F4]">
+                <option key={acc.id} value={acc.id} className="bg-[#191626] text-[#F8F9FC]">
                   {acc.name}
                 </option>
               ))}
@@ -1553,23 +1662,23 @@ export function App() {
                 dark
               />
               <div className="min-w-0 flex-1">
-                <div className="font-display truncate text-[15px] font-semibold leading-tight text-[#FAF8F4]">
+                <div className="font-display truncate text-[15px] font-semibold leading-tight text-[#F8F9FC]">
                   {openedAccount.name}
                 </div>
-                <div className="mt-0.5 truncate text-[11px] text-[#B8B0A4]">
+                <div className="mt-0.5 truncate text-[11px] text-[#A1A1AA]">
                   {resolveSafeHqCity(openedAccount.hqCity, openedAccount.region)}, {openedAccount.region}
                 </div>
               </div>
             </div>
 
             <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-[11px]">
-              <span className="font-semibold text-[#E6CA8A] tabular-nums">
+              <span className="font-semibold text-[#C4B5FD] tabular-nums">
                 {formattedValue}
-                <span className="ml-1 font-normal text-[#A8A095]">
+                <span className="ml-1 font-normal text-[#A1A1AA]">
                   · {openedAccount.qualification?.targetCloseQuarter || 'Open'}
                 </span>
               </span>
-              <span className="rounded-md border border-[#19674B]/50 bg-[#14533C]/45 px-2 py-0.5 text-[10px] font-semibold text-[#B9E8D3] tabular-nums">
+              <span className="rounded-md border border-[#19674B]/50 bg-[#12804A]/45 px-2 py-0.5 text-[10px] font-semibold text-[#B9E8D3] tabular-nums">
                 {completedStagesCount}/4 stages
               </span>
             </div>
@@ -1589,9 +1698,9 @@ export function App() {
                         st.status === 'done'
                           ? 'bg-[#29A377]'
                           : isCurrent
-                            ? 'bg-[#E6CA8A]'
+                            ? 'bg-[#C4B5FD]'
                             : st.status === 'attention'
-                              ? 'bg-[#C9A45C]/75'
+                              ? 'bg-[#8B5CF6]/75'
                               : 'bg-white/18 hover:bg-white/30'
                       }`}
                     />
@@ -1599,15 +1708,15 @@ export function App() {
                 })}
               </div>
 
-              <div className="flex items-center justify-between text-[10.5px] text-[#B8B0A4] tabular-nums">
+              <div className="flex items-center justify-between text-[10.5px] text-[#A1A1AA] tabular-nums">
                 <span>Qualification</span>
-                <span className="font-semibold text-[#FAF8F4]">
+                <span className="font-semibold text-[#F8F9FC]">
                   {openedDealProgress.confirmedLettersCount}/{openedDealProgress.totalLettersCount} ({qualPct}%)
                 </span>
               </div>
               <div className="h-1 w-full overflow-hidden rounded-full bg-white/12">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-[#C9A45C] via-[#E6CA8A] to-[#29A377] transition-all duration-300"
+                  className="h-full rounded-full bg-gradient-to-r from-[#8B5CF6] via-[#C4B5FD] to-[#29A377] transition-all duration-300"
                   style={{ width: `${Math.max(qualPct > 0 ? 8 : 0, qualPct)}%` }}
                 />
               </div>
@@ -1618,27 +1727,36 @@ export function App() {
           <nav aria-label="Deal workspace sections" className="space-y-3.5">
             {menuSections.map((section) => (
               <div key={section.title} className="space-y-1">
-                <div className="px-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#9E9589]">
-                  {section.title}
-                </div>
-                <div className="space-y-1">
+                <button
+                  type="button"
+                  aria-current={aeStage === section.stageNum ? 'page' : undefined}
+                  onClick={() => {
+                    section.items[0].onClick();
+                    setMobileMenuOpen(false);
+                  }}
+                  className="workspace-nav-item"
+                >
+                  <span className="text-xs tabular-nums text-[#C4B5FD]">{section.stageNum}.</span>
+                  <span className="truncate">{section.title}</span>
+                </button>
+                <div className={`space-y-1 ${aeStage === section.stageNum ? "" : "hidden"}`}>
                   {section.items.map((item) => {
                     const Icon = item.icon;
                     return (
                       <button
                         key={item.id}
                         type="button"
-                        onClick={item.onClick}
+                        onClick={() => { item.onClick(); setMobileMenuOpen(false); }}
                         className={`compact-pill flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition cursor-pointer ${
                           item.active
-                            ? 'border border-[#E6CA8A]/50 bg-gradient-to-r from-[#C9A45C]/26 to-[#C9A45C]/12 font-semibold text-[#FAF8F4] shadow-[inset_0_1px_0_rgba(246,234,202,0.22)]'
-                            : 'border border-transparent font-medium text-[#C8C1B6] hover:bg-white/[0.07] hover:text-[#FAF8F4]'
+                            ? 'border border-[#C4B5FD]/50 bg-gradient-to-r from-[#8B5CF6]/26 to-[#8B5CF6]/12 font-semibold text-[#F8F9FC] shadow-[inset_0_1px_0_rgba(233,227,252,0.22)]'
+                            : 'border border-transparent font-medium text-[#A1A1AA] hover:bg-white/[0.07] hover:text-[#F8F9FC]'
                         }`}
                       >
                         <span className="flex min-w-0 items-center gap-2.5">
                           <Icon
                             className={`h-3.5 w-3.5 shrink-0 ${
-                              item.active ? 'text-[#E6CA8A]' : 'text-[#9E9589]'
+                              item.active ? 'text-[#C4B5FD]' : 'text-[#6B7280]'
                             }`}
                           />
                           <span className="truncate">{item.label}</span>
@@ -1648,10 +1766,10 @@ export function App() {
                           <span
                             className={`inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
                               item.statusTone === 'done'
-                                ? 'bg-[#14533C]/55 text-[#AEE6CD] border border-[#29A377]/30'
+                                ? 'bg-[#12804A]/55 text-[#AEE6CD] border border-[#29A377]/30'
                                 : item.statusTone === 'attention'
-                                  ? 'bg-[#C9A45C]/24 text-[#E6CA8A] border border-[#E6CA8A]/35'
-                                  : 'bg-white/[0.07] text-[#A8A095]'
+                                  ? 'bg-[#8B5CF6]/24 text-[#C4B5FD] border border-[#C4B5FD]/35'
+                                  : 'bg-white/[0.07] text-[#A1A1AA]'
                             }`}
                           >
                             {item.statusTone === 'done' && <Check className="h-2.5 w-2.5 stroke-[2.8]" />}
@@ -1669,7 +1787,7 @@ export function App() {
 
         {/* Footer: Next Recommended Action CTA */}
         <div className="mt-4 border-t border-white/10 pt-3.5">
-          <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#9E9589]">
+          <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#6B7280]">
             Next Recommended Step
           </div>
           <button
@@ -1686,7 +1804,7 @@ export function App() {
             <span className="truncate">{openedDealProgress.nextAction.label}</span>
             <ArrowRight className="h-3.5 w-3.5 shrink-0" />
           </button>
-          <p className="mt-1.5 text-[10.5px] leading-snug text-[#9E9589]">
+          <p className="mt-1.5 text-[10.5px] leading-snug text-[#6B7280]">
             {openedDealProgress.nextAction.subHint}
           </p>
         </div>
@@ -1708,11 +1826,8 @@ export function App() {
   return (
     <div
       ref={shellRef}
-      className="parchment-canvas relative flex h-[100dvh] flex-col overflow-hidden text-[#111114]"
+      className="parchment-canvas relative flex h-[100dvh] flex-col overflow-hidden text-[#111827]"
     >
-      {/* Geography-Neutral Subtle Editorial Grain */}
-      <div className="pearl-grain pointer-events-none fixed inset-0 z-0 no-print [contain:strict]" aria-hidden="true" />
-
       {phonePreview ? (
         /* ============================================================
            AUTHENTIC iPHONE 16 PRO MAX (430×932) PREVIEW BEZEL
@@ -1720,36 +1835,37 @@ export function App() {
         <div className="relative z-10 flex min-h-0 flex-1 items-center justify-center p-4">
           <div
             aria-label="iPhone 16 Pro Max preview"
-            className="iphone-preview-shell phone-preview-shell parchment-canvas animate-glass-in relative flex h-[min(92dvh,880px)] w-[430px] max-w-full flex-col overflow-hidden rounded-[52px] border-[8px] border-[#1A191D] shadow-[0_28px_72px_-16px_rgba(17,17,20,0.38)] ring-1 ring-[#C9A45C]/30 [transform:translateZ(0)]"
+            className="iphone-preview-shell phone-preview-shell parchment-canvas animate-glass-in relative flex h-[min(92dvh,880px)] w-[430px] max-w-full flex-col overflow-hidden rounded-[52px] border-[8px] border-[#1A191D] shadow-[0_28px_72px_-16px_rgba(17,24,39,0.38)] ring-1 ring-[#8B5CF6]/30 [transform:translateZ(0)]"
           >
 
             {/* Compact iOS Dynamic Island Status Strip */}
-            <div className="no-print relative z-40 flex h-11 shrink-0 items-center justify-between bg-[#FAF8F4]/75 px-7 backdrop-blur-2xl select-none">
-              <span className="text-[12px] font-bold tracking-tight text-[#111114] tabular-nums">
+            <div className="no-print relative z-40 flex h-11 shrink-0 items-center justify-between bg-[#F8F9FC]/75 px-7 backdrop-blur-2xl select-none">
+              <span className="text-[12px] font-bold tracking-tight text-[#111827] tabular-nums">
                 9:41
               </span>
               <div
                 aria-hidden="true"
-                className="flex h-[24px] w-[108px] items-center justify-end rounded-full bg-[#111114] pr-2.5 shadow-inner ring-1 ring-[#C9A45C]/25"
+                className="flex h-[24px] w-[108px] items-center justify-end rounded-full bg-[#111827] pr-2.5 shadow-inner ring-1 ring-[#8B5CF6]/25"
               >
-                <span className="h-2.5 w-2.5 rounded-full bg-[#1C1B20] ring-1 ring-[#C9A45C]/45" />
+                <span className="h-2.5 w-2.5 rounded-full bg-[#1C1B20] ring-1 ring-[#8B5CF6]/45" />
               </div>
-              <div className="flex items-center gap-1.5 text-[#111114]" aria-hidden="true">
+              <div className="flex items-center gap-1.5 text-[#111827]" aria-hidden="true">
                 <span className="flex items-end gap-[1.5px] h-2.5">
-                  <span className="w-[2px] h-1 rounded-full bg-[#111114]" />
-                  <span className="w-[2px] h-1.5 rounded-full bg-[#111114]" />
-                  <span className="w-[2px] h-2 rounded-full bg-[#111114]" />
-                  <span className="w-[2px] h-2.5 rounded-full bg-[#111114]" />
+                  <span className="w-[2px] h-1 rounded-full bg-[#111827]" />
+                  <span className="w-[2px] h-1.5 rounded-full bg-[#111827]" />
+                  <span className="w-[2px] h-2 rounded-full bg-[#111827]" />
+                  <span className="w-[2px] h-2.5 rounded-full bg-[#111827]" />
                 </span>
                 <Wifi className="h-3.5 w-3.5 stroke-[2.2]" />
-                <span className="relative inline-flex h-[11px] w-[20px] items-center rounded-[3px] border border-[#111114]/80 p-[1.5px]">
-                  <span className="h-full w-full rounded-[1.5px] bg-[#111114]" />
-                  <span className="absolute -right-[2.5px] top-1/2 h-1.5 w-[1.5px] -translate-y-1/2 rounded-r bg-[#111114]/75" />
+                <span className="relative inline-flex h-[11px] w-[20px] items-center rounded-[3px] border border-[#111827]/80 p-[1.5px]">
+                  <span className="h-full w-full rounded-[1.5px] bg-[#111827]" />
+                  <span className="absolute -right-[2.5px] top-1/2 h-1.5 w-[1.5px] -translate-y-1/2 rounded-r bg-[#111827]/75" />
                 </span>
               </div>
             </div>
 
             {renderTopNavBar(true)}
+            {renderSidebar(true)}
 
             <div
               ref={mainScrollRef}
@@ -1764,27 +1880,22 @@ export function App() {
             {/* Subtle iOS Home Indicator */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute bottom-1 left-1/2 z-40 h-1 w-28 -translate-x-1/2 rounded-full bg-[#111114]/20"
+              className="pointer-events-none absolute bottom-1 left-1/2 z-40 h-1 w-28 -translate-x-1/2 rounded-full bg-[#111827]/20"
             />
           </div>
         </div>
       ) : (
-        /* ============================================================
-           GONG-INSPIRED DESKTOP & RESPONSIVE GLASSED WORKSPACE SHELL
-        ============================================================ */
-        <>
-          {renderTopNavBar(false)}
-
-          <div className="relative z-10 flex min-h-0 flex-1 overflow-hidden">
-            {/* Context-Opened Left Deal Navigation & Progress Drawer (opens when an account is clicked) */}
-            {renderDealLeftDrawer()}
+        <div className="relative flex min-h-0 flex-1">
+          {renderSidebar()}
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-white">
+            {renderTopNavBar(false)}
 
             <div
               ref={mainScrollRef}
-              className="relative min-h-0 flex-1 overflow-y-auto overflow-x-clip overscroll-contain [will-change:scroll-position] pb-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:pb-14"
+              className="relative min-h-0 flex-1 overflow-y-auto overflow-x-clip overscroll-contain pb-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:pb-14"
             >
               <div
-                className={`mx-auto flex w-full items-start transition-all duration-200 calm-space ${
+                className={`mx-auto flex w-full items-start ${
                   !inSetup && role === 'ae'
                     ? isAeDealView
                       ? 'max-w-[1160px] gap-6 px-4 py-4 sm:px-6 sm:py-5 lg:px-8 lg:py-6'
@@ -1799,8 +1910,18 @@ export function App() {
 
           {/* Floating Mobile Frosted Parchment Bottom Dock (< lg) */}
           {renderBottomDock(false)}
-        </>
+        </div>
       )}
+
+      <ConnectionsModal
+        open={connectionsOpen}
+        config={connections}
+        onClose={() => setConnectionsOpen(false)}
+        onSaveConfig={(next) => {
+          saveStoredConnections(next);
+          setConnections(next);
+        }}
+      />
 
       {/* Reset Workspace Confirmation Modal */}
       <GlassModal
@@ -1819,7 +1940,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setConfirmReset(false)}
-              className="btn-parchment rounded-xl px-4 py-2 text-xs font-semibold text-[#111114] cursor-pointer"
+              className="btn-parchment rounded-xl px-4 py-2 text-xs font-semibold text-[#111827] cursor-pointer"
             >
               Cancel
             </button>

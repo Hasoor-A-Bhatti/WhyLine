@@ -103,12 +103,12 @@ function getStageBadgeClass(stage: 'Commit' | 'Best case' | 'Pipeline', isUnveri
   if (stage === 'Commit') {
     return isUnverifiedCommit
       ? 'border-[#8C2434]/22 bg-[#FAF0F1] text-[#8C2434]'
-      : 'border-[#14533C]/25 bg-[#EAF4EF] text-[#14533C]';
+      : 'border-[#12804A]/25 bg-[#E7F8EE] text-[#12804A]';
   }
   if (stage === 'Best case') {
-    return 'border-[#C9A45C]/40 bg-[#FBF5E8] text-[#8A6520]';
+    return 'border-[#8B5CF6]/40 bg-[#F3EFFE] text-[#6D28D9]';
   }
-  return 'border-[#DFD8CC] bg-[#F5F1EA] text-[#5C5750]';
+  return 'border-[#ECEEF4] bg-[#F3EFFE] text-[#4B5563]';
 }
 
 /**
@@ -279,17 +279,17 @@ export function LeaderWorkspace({
                   isActive
                     ? 'btn-claret shadow-sm'
                     : isDone
-                      ? 'border border-[#14533C]/25 bg-[#EAF4EF]/85 text-[#14533C] hover:bg-[#E1F0E8]'
-                      : 'border border-transparent bg-white/55 text-[#5C5750] hover:border-[#DFD8CC] hover:bg-white/90'
+                      ? 'border border-[#12804A]/25 bg-[#E7F8EE]/85 text-[#12804A] hover:bg-[#E1F0E8]'
+                      : 'border border-transparent bg-white/55 text-[#4B5563] hover:border-[#ECEEF4] hover:bg-white/90'
                 }`}
               >
                 <span
                   className={`inline-flex h-5 w-5 sm:h-6 sm:w-6 shrink-0 items-center justify-center rounded-md text-[10px] sm:text-xs font-bold tabular-nums ${
                     isActive
-                      ? 'bg-[#E6CA8A] text-[#111114]'
+                      ? 'bg-[#C4B5FD] text-[#111827]'
                       : isDone
                         ? 'bg-[#19674B] text-white'
-                        : 'border border-[#DFD8CC] bg-[#F5F1EA] text-[#5C5750]'
+                        : 'border border-[#ECEEF4] bg-[#F3EFFE] text-[#4B5563]'
                   }`}
                 >
                   {isDone ? <Check className="h-3 w-3 sm:h-3.5 sm:w-3.5" /> : flowStep.num}
@@ -297,7 +297,7 @@ export function LeaderWorkspace({
                 <div className="min-w-0 flex-1">
                   <div
                     className={`truncate text-[11px] sm:text-xs font-bold leading-tight ${
-                      isActive ? 'text-[#FAF8F4]' : isDone ? 'text-[#14533C]' : 'text-[#111114]'
+                      isActive ? 'text-[#F8F9FC]' : isDone ? 'text-[#12804A]' : 'text-[#111827]'
                     }`}
                   >
                     <span className="desktop-only-view">{flowStep.title}</span>
@@ -305,7 +305,7 @@ export function LeaderWorkspace({
                   </div>
                   <div
                     className={`desktop-only-view mt-0.5 truncate text-[11px] leading-tight ${
-                      isActive ? 'text-[#E6CA8A]/90' : isDone ? 'text-[#19674B]' : 'text-[#787168]'
+                      isActive ? 'text-[#C4B5FD]/90' : isDone ? 'text-[#19674B]' : 'text-[#6B7280]'
                     }`}
                   >
                     {flowStep.hint}
@@ -315,9 +315,9 @@ export function LeaderWorkspace({
             );
           })}
         </div>
-        <div className="flex items-center justify-between gap-2 px-2 pb-0.5 text-[11px] text-[#5C5750]">
+        <div className="flex items-center justify-between gap-2 px-2 pb-0.5 text-[11px] text-[#4B5563]">
           <span>Sales Manager View · Click any number or deal row to inspect underlying buyer proof.</span>
-          <span className="desktop-only-view shrink-0 rounded-md border border-[#C9A45C]/40 bg-[#FBF5E8] px-2 py-0.5 text-[10px] font-semibold text-[#8A6520]">
+          <span className="desktop-only-view shrink-0 rounded-md border border-[#8B5CF6]/40 bg-[#F3EFFE] px-2 py-0.5 text-[10px] font-semibold text-[#6D28D9]">
             {activeFrameworkLabel}
           </span>
         </div>
@@ -328,56 +328,56 @@ export function LeaderWorkspace({
         aria-label="Manager pipeline and qualification rollup"
         className="gong-glass-sheet overflow-hidden rounded-2xl"
       >
-        <div className="grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 divide-x divide-[#E7DEC9]/80">
+        <div className="grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 divide-x divide-[#E9E3FC]/80">
           <div className="flex flex-col justify-center px-4 py-3.5">
-            <span className="text-[11px] font-semibold text-[#5C5750]">Total Pipeline</span>
-            <span className="mt-1 text-lg font-semibold leading-none text-[#111114] tabular-nums">
+            <span className="text-[11px] font-semibold text-[#4B5563]">Total Pipeline</span>
+            <span className="mt-1 text-lg font-semibold leading-none text-[#111827] tabular-nums">
               {formatCompactUsd(managerPipelineRollup.totalPipelineUsd)}
             </span>
-            <span className="mt-1 text-[11px] text-[#787168] tabular-nums">
+            <span className="mt-1 text-[11px] text-[#6B7280] tabular-nums">
               {accounts.length} active accounts
             </span>
           </div>
 
           <div className="flex flex-col justify-center px-4 py-3.5">
             <div className="flex items-baseline justify-between gap-2">
-              <span className="text-[11px] font-semibold text-[#5C5750]">Team Qualification</span>
-              <span className="text-[10.5px] font-medium text-[#787168] tabular-nums">
+              <span className="text-[11px] font-semibold text-[#4B5563]">Team Qualification</span>
+              <span className="text-[10.5px] font-medium text-[#6B7280] tabular-nums">
                 {managerPipelineRollup.total} criteria
               </span>
             </div>
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#E9E2D4]">
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#ECEEF4]">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-[#C9A45C] to-[#14533C]"
+                className="h-full rounded-full bg-gradient-to-r from-[#A78BFA] to-[#7C3AED]"
                 style={{ width: `${Math.min(100, Math.max(4, managerPipelineRollup.qualPct))}%` }}
               />
             </div>
             <div className="mt-1.5 flex items-baseline gap-1.5 text-[11px] tabular-nums">
-              <span className="font-semibold text-[#111114]">
+              <span className="font-semibold text-[#111827]">
                 {managerPipelineRollup.confirmed} verified
               </span>
-              <span className="font-semibold text-[#14533C]">
+              <span className="font-semibold text-[#12804A]">
                 ({managerPipelineRollup.qualPct}%)
               </span>
             </div>
           </div>
 
           <div className="flex flex-col justify-center px-4 py-3.5">
-            <span className="text-[11px] font-semibold text-[#5C5750]">Meetings &amp; Calls</span>
-            <span className="mt-1 text-lg font-semibold leading-none text-[#111114] tabular-nums">
+            <span className="text-[11px] font-semibold text-[#4B5563]">Meetings &amp; Calls</span>
+            <span className="mt-1 text-lg font-semibold leading-none text-[#111827] tabular-nums">
               {totalMeetingsBooked} booked
             </span>
-            <span className="mt-1 text-[11px] text-[#787168] tabular-nums">
+            <span className="mt-1 text-[11px] text-[#6B7280] tabular-nums">
               {totalCallsMade} calls · {totalHoursBack}h saved
             </span>
           </div>
 
           <div className="flex flex-col justify-center px-4 py-3.5">
-            <span className="text-[11px] font-semibold text-[#5C5750]">Pending CRM Queue</span>
-            <span className="mt-1 text-lg font-semibold leading-none text-[#111114] tabular-nums">
+            <span className="text-[11px] font-semibold text-[#4B5563]">Pending CRM Queue</span>
+            <span className="mt-1 text-lg font-semibold leading-none text-[#111827] tabular-nums">
               {managerPipelineRollup.pendingCrm}
             </span>
-            <span className="mt-1 text-[11px] text-[#787168]">
+            <span className="mt-1 text-[11px] text-[#6B7280]">
               fields awaiting rep approval
             </span>
           </div>
@@ -394,14 +394,14 @@ export function LeaderWorkspace({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="eyebrow-rule">Step 1 · Team Activity &amp; Pipeline</span>
-                <span className="rounded-md border border-[#DFD8CC] bg-white/85 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#5C5750]">
+                <span className="rounded-md border border-[#ECEEF4] bg-white/85 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#4B5563]">
                   Live buyer proof
                 </span>
               </div>
-              <h2 className="font-display mt-2 text-3xl sm:text-4xl font-bold leading-tight text-[#111114]">
+              <h2 className="font-display mt-2 text-3xl sm:text-4xl font-bold leading-tight text-[#111827]">
                 Team Activity &amp; Pipeline
               </h2>
-              <p className="mt-1 text-xs sm:text-sm text-[#5C5750]">
+              <p className="mt-1 text-xs sm:text-sm text-[#4B5563]">
                 Every team metric and seller figure is interactive — click to open the underlying deals and verified buyer evidence.
               </p>
             </div>
@@ -416,7 +416,7 @@ export function LeaderWorkspace({
 
           {/* Glossy Liquid Glass KPI Strip (Every metric clickable — Behaviour 9) */}
           <div className="glass-card rounded-2xl px-4 py-3.5 md:px-6 md:py-4">
-            <div className="grid grid-cols-2 keep-2-col gap-3 lg:grid-cols-5 lg:gap-0 lg:divide-x lg:divide-[#DFD8CC]">
+            <div className="grid grid-cols-2 keep-2-col gap-3 lg:grid-cols-5 lg:gap-0 lg:divide-x lg:divide-[#ECEEF4]">
               {[
                 {
                   label: 'Hours Back',
@@ -424,7 +424,7 @@ export function LeaderWorkspace({
                   sub: `This week · team of ${reps.length}`,
                   deals: activeDeals,
                   icon: Clock,
-                  accent: 'text-[#111114]',
+                  accent: 'text-[#111827]',
                 },
                 {
                   label: 'Calls Made',
@@ -432,7 +432,7 @@ export function LeaderWorkspace({
                   sub: 'From ranked call list',
                   deals: activeDeals,
                   icon: Users,
-                  accent: 'text-[#111114]',
+                  accent: 'text-[#111827]',
                 },
                 {
                   label: 'Meetings Booked',
@@ -440,7 +440,7 @@ export function LeaderWorkspace({
                   sub: 'With voice debriefs',
                   deals: activeDeals,
                   icon: Layers,
-                  accent: 'text-[#111114]',
+                  accent: 'text-[#111827]',
                 },
                 {
                   label: 'Pipeline Added',
@@ -448,7 +448,7 @@ export function LeaderWorkspace({
                   sub: `${activeDeals.length} active deals`,
                   deals: activeDeals,
                   icon: TrendingUp,
-                  accent: 'text-[#14533C]',
+                  accent: 'text-[#12804A]',
                 },
                 {
                   label: 'Commit Backed',
@@ -456,7 +456,7 @@ export function LeaderWorkspace({
                   sub: `of ${formatCompactUsd(totalCommitValue || totalPipeline)} in commit`,
                   deals: commitBackedDeals,
                   icon: ShieldCheck,
-                  accent: 'text-[#9A742B]',
+                  accent: 'text-[#7C3AED]',
                   focal: true,
                 },
               ].map((tile, idx) => {
@@ -472,25 +472,25 @@ export function LeaderWorkspace({
                         deals: tile.deals,
                       })
                     }
-                    className={`group rounded-xl lg:rounded-none px-2.5 py-2 lg:py-0.5 text-left transition hover:bg-[#FAF7F2]/80 lg:hover:bg-transparent cursor-pointer min-w-0 ${
+                    className={`group rounded-xl lg:rounded-none px-2.5 py-2 lg:py-0.5 text-left transition hover:bg-[#F3EFFE]/80 lg:hover:bg-transparent cursor-pointer min-w-0 ${
                       idx === 0 ? 'lg:pl-0 lg:pr-5' : idx === 4 ? 'lg:pl-5 lg:pr-0' : 'lg:px-5'
-                    } ${tile.focal ? 'col-span-2 lg:col-span-1 iphone-span-2 border-t border-[#DFD8CC] pt-3 lg:border-t-0 lg:pt-0.5' : ''}`}
+                    } ${tile.focal ? 'col-span-2 lg:col-span-1 iphone-span-2 border-t border-[#ECEEF4] pt-3 lg:border-t-0 lg:pt-0.5' : ''}`}
                   >
                     <div className="flex items-center justify-between gap-1.5">
-                      <span className="truncate text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.12em] text-[#787168]">
+                      <span className="truncate text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.12em] text-[#6B7280]">
                         {tile.label}
                       </span>
-                      <Icon className="h-3.5 w-3.5 shrink-0 text-[#968E83] group-hover:text-[#9A742B] transition-colors" />
+                      <Icon className="h-3.5 w-3.5 shrink-0 text-[#6B7280] group-hover:text-[#7C3AED] transition-colors" />
                     </div>
                     <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 lg:block">
                       <div className={`font-display kpi-numeral text-3xl sm:text-4xl font-bold leading-none tabular-nums ${tile.accent}`}>
                         {tile.value}
                       </div>
-                      <div className="text-[10.5px] sm:text-[11px] text-[#5C5750] leading-snug lg:mt-1.5">
+                      <div className="text-[10.5px] sm:text-[11px] text-[#4B5563] leading-snug lg:mt-1.5">
                         {tile.sub}
                       </div>
                     </div>
-                    <div className="desktop-only-view mt-1.5 inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#8A6520] group-hover:translate-x-0.5 transition-transform">
+                    <div className="desktop-only-view mt-1.5 inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#6D28D9] group-hover:translate-x-0.5 transition-transform">
                       Inspect deals <ArrowRight className="h-3 w-3" />
                     </div>
                   </button>
@@ -503,8 +503,8 @@ export function LeaderWorkspace({
           <div className="desktop-only-view glass-card overflow-hidden rounded-2xl">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-[#DFD8CC] text-[10px] font-bold uppercase tracking-[0.14em] text-[#787168]">
+                <thead className="bg-[#F6F7FB]">
+                  <tr className="border-b border-[#ECEEF4] text-[10px] font-bold uppercase tracking-[0.14em] text-[#6B7280]">
                     <th className="px-5 py-3.5">Seller</th>
                     <th className="px-5 py-3.5 text-right">Calls</th>
                     <th className="px-5 py-3.5 text-right">Meetings</th>
@@ -515,14 +515,14 @@ export function LeaderWorkspace({
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#DFD8CC] text-xs">
+                <tbody className="divide-y divide-[#ECEEF4] text-xs">
                   {reps.map((r) => {
                     const ratio =
                       r.totalPossibleLetters > 0
                         ? Math.min(100, Math.round((r.confirmedLetters / r.totalPossibleLetters) * 100))
                         : 0;
                     return (
-                      <tr key={r.owner} className="hover:bg-[#FAF7F2]/70 transition-colors">
+                      <tr key={r.owner} className="hover:bg-[#F3EFFE]/70 transition-colors">
                         <td className="px-5 py-3.5 align-middle">
                           <button
                             type="button"
@@ -533,7 +533,7 @@ export function LeaderWorkspace({
                                 deals: r.deals,
                               })
                             }
-                            className="font-display text-sm font-bold text-[#111114] hover:text-[#8A6520] hover:underline cursor-pointer"
+                            className="font-display text-sm font-bold text-[#111827] hover:text-[#6D28D9] hover:underline cursor-pointer"
                           >
                             {r.owner}
                           </button>
@@ -548,7 +548,7 @@ export function LeaderWorkspace({
                                 deals: r.deals,
                               })
                             }
-                            className="font-semibold text-[#2A2724] hover:text-[#8A6520] cursor-pointer tabular-nums"
+                            className="font-semibold text-[#2A2724] hover:text-[#6D28D9] cursor-pointer tabular-nums"
                           >
                             {r.callsMade}
                           </button>
@@ -563,7 +563,7 @@ export function LeaderWorkspace({
                                 deals: r.deals,
                               })
                             }
-                            className="font-semibold text-[#2A2724] hover:text-[#8A6520] cursor-pointer tabular-nums"
+                            className="font-semibold text-[#2A2724] hover:text-[#6D28D9] cursor-pointer tabular-nums"
                           >
                             {r.meetingsBooked}
                           </button>
@@ -578,7 +578,7 @@ export function LeaderWorkspace({
                                 deals: r.deals,
                               })
                             }
-                            className="font-semibold text-[#2A2724] hover:text-[#8A6520] cursor-pointer tabular-nums"
+                            className="font-semibold text-[#2A2724] hover:text-[#6D28D9] cursor-pointer tabular-nums"
                           >
                             {r.hoursBack} h
                           </button>
@@ -593,7 +593,7 @@ export function LeaderWorkspace({
                                 deals: r.deals,
                               })
                             }
-                            className="font-bold text-[#9A742B] hover:underline cursor-pointer tabular-nums"
+                            className="font-bold text-[#7C3AED] hover:underline cursor-pointer tabular-nums"
                           >
                             {formatCompactUsd(r.pipeline)}
                           </button>
@@ -610,13 +610,13 @@ export function LeaderWorkspace({
                             }
                             className="flex w-full items-center gap-3 text-left group cursor-pointer"
                           >
-                            <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#EAE3D7]">
+                            <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#ECEEF4]">
                               <div
                                 className="h-full rounded-full bg-[#19674B] transition-all duration-300"
                                 style={{ width: `${ratio}%` }}
                               />
                             </div>
-                            <span className="shrink-0 text-[11px] font-semibold text-[#111114] group-hover:text-[#8A6520] group-hover:underline tabular-nums">
+                            <span className="shrink-0 text-[11px] font-semibold text-[#111827] group-hover:text-[#6D28D9] group-hover:underline tabular-nums">
                               {r.confirmedLetters} of {r.totalPossibleLetters} across {r.deals.length}{' '}
                               deal{r.deals.length > 1 ? 's' : ''}
                             </span>
@@ -653,7 +653,7 @@ export function LeaderWorkspace({
                             deals: r.deals,
                           })
                         }
-                        className="min-w-0 truncate font-display text-sm sm:text-base font-bold text-[#111114] hover:text-[#8A6520] hover:underline cursor-pointer text-left"
+                        className="min-w-0 truncate font-display text-sm sm:text-base font-bold text-[#111827] hover:text-[#6D28D9] hover:underline cursor-pointer text-left"
                       >
                         {r.owner}
                       </button>
@@ -667,7 +667,7 @@ export function LeaderWorkspace({
                               deals: r.deals,
                             })
                           }
-                          className="compact-pill rounded-md bg-[#FBF5E8] border border-[#C9A45C]/40 px-2 py-0.5 text-[11px] font-bold text-[#8A6520] tabular-nums cursor-pointer"
+                          className="compact-pill rounded-md bg-[#F3EFFE] border border-[#8B5CF6]/40 px-2 py-0.5 text-[11px] font-bold text-[#6D28D9] tabular-nums cursor-pointer"
                         >
                           {formatCompactUsd(r.pipeline)}
                         </button>
@@ -676,7 +676,7 @@ export function LeaderWorkspace({
                           onClick={() => toggleRepCard(r.owner, defaultOpen)}
                           aria-expanded={isOpen}
                           aria-label={isOpen ? `Collapse ${r.owner}` : `Expand ${r.owner}`}
-                          className="compact-pill rounded-lg p-1 text-[#787168] hover:text-[#111114] cursor-pointer"
+                          className="compact-pill rounded-lg p-1 text-[#6B7280] hover:text-[#111827] cursor-pointer"
                         >
                           {isOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                         </button>
@@ -695,14 +695,14 @@ export function LeaderWorkspace({
                       className="w-full space-y-1 text-left cursor-pointer"
                     >
                       <div className="flex items-center justify-between text-[11px]">
-                        <span className="font-semibold text-[#5C5750]">
+                        <span className="font-semibold text-[#4B5563]">
                           {activeFrameworkLabel} confirmed
                         </span>
-                        <span className="font-bold text-[#8A6520] tabular-nums">
+                        <span className="font-bold text-[#6D28D9] tabular-nums">
                           {r.confirmedLetters}/{r.totalPossibleLetters} ({r.deals.length} deal{r.deals.length > 1 ? 's' : ''})
                         </span>
                       </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#EAE3D7]">
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#ECEEF4]">
                         <div
                           className="h-full rounded-full bg-[#19674B] transition-all duration-300"
                           style={{ width: `${ratio}%` }}
@@ -723,10 +723,10 @@ export function LeaderWorkspace({
                           }
                           className="glass-inset rounded-xl px-2.5 py-2 text-left cursor-pointer"
                         >
-                          <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#787168]">
+                          <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#6B7280]">
                             Calls
                           </div>
-                          <div className="mt-0.5 text-xs font-bold text-[#111114] tabular-nums">
+                          <div className="mt-0.5 text-xs font-bold text-[#111827] tabular-nums">
                             {r.callsMade}
                           </div>
                         </button>
@@ -741,10 +741,10 @@ export function LeaderWorkspace({
                           }
                           className="glass-inset rounded-xl px-2.5 py-2 text-left cursor-pointer"
                         >
-                          <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#787168]">
+                          <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#6B7280]">
                             Meetings
                           </div>
-                          <div className="mt-0.5 text-xs font-bold text-[#111114] tabular-nums">
+                          <div className="mt-0.5 text-xs font-bold text-[#111827] tabular-nums">
                             {r.meetingsBooked}
                           </div>
                         </button>
@@ -759,10 +759,10 @@ export function LeaderWorkspace({
                           }
                           className="glass-inset rounded-xl px-2.5 py-2 text-left cursor-pointer"
                         >
-                          <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#787168]">
+                          <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#6B7280]">
                             Hours back
                           </div>
-                          <div className="mt-0.5 text-xs font-bold text-[#111114] tabular-nums">
+                          <div className="mt-0.5 text-xs font-bold text-[#111827] tabular-nums">
                             {r.hoursBack} h / wk
                           </div>
                         </button>
@@ -785,15 +785,15 @@ export function LeaderWorkspace({
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="min-w-0">
               <span className="eyebrow-rule">Step 2 · Deal Evidence Review</span>
-              <h2 className="font-display mt-2 text-3xl sm:text-4xl font-bold leading-tight text-[#111114]">
+              <h2 className="font-display mt-2 text-3xl sm:text-4xl font-bold leading-tight text-[#111827]">
                 Deal Evidence Review
               </h2>
-              <p className="mt-1 text-xs sm:text-sm text-[#5C5750]">
+              <p className="mt-1 text-xs sm:text-sm text-[#4B5563]">
                 Review every deal letter by letter — click any colored square or row to read the buyer&rsquo;s exact words and coaching prompts.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-md border border-[#C9A45C]/40 bg-[#FBF5E8] px-3 py-1.5 text-xs font-semibold text-[#8A6520]">
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-[#8B5CF6]/40 bg-[#F3EFFE] px-3 py-1.5 text-xs font-semibold text-[#6D28D9]">
                 Methodology: {activeFrameworkLabel}
               </span>
               <button
@@ -808,7 +808,7 @@ export function LeaderWorkspace({
 
           {/* Glossy Liquid Glass KPI Strip (Every number clickable — Behaviour 9) */}
           <div className="glass-card rounded-2xl px-4 py-3.5 md:px-6 md:py-4">
-            <div className="grid grid-cols-3 keep-3-col divide-x divide-[#DFD8CC]">
+            <div className="grid grid-cols-3 keep-3-col divide-x divide-[#ECEEF4]">
               <button
                 type="button"
                 onClick={() =>
@@ -820,14 +820,14 @@ export function LeaderWorkspace({
                 }
                 className="group min-w-0 pr-2 sm:pr-6 text-left cursor-pointer"
               >
-                <div className="truncate text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.12em] text-[#787168]">
+                <div className="truncate text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.12em] text-[#6B7280]">
                   Active Deals
                 </div>
                 <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                  <span className="font-display kpi-numeral text-3xl sm:text-4xl font-bold leading-none text-[#111114] tabular-nums group-hover:text-[#9A742B] transition-colors">
+                  <span className="font-display kpi-numeral text-3xl sm:text-4xl font-bold leading-none text-[#111827] tabular-nums group-hover:text-[#7C3AED] transition-colors">
                     {activeDeals.length}
                   </span>
-                  <span className="text-[10.5px] sm:text-xs text-[#5C5750] leading-tight">
+                  <span className="text-[10.5px] sm:text-xs text-[#4B5563] leading-tight">
                     {formatCompactUsd(totalPipeline)}
                   </span>
                 </div>
@@ -844,18 +844,18 @@ export function LeaderWorkspace({
                 }
                 className="group min-w-0 px-2 sm:px-6 text-left cursor-pointer"
               >
-                <div className="truncate text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.12em] text-[#787168]">
+                <div className="truncate text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.12em] text-[#6B7280]">
                   Need Proof
                 </div>
                 <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                   <span
                     className={`font-display kpi-numeral text-3xl sm:text-4xl font-bold leading-none tabular-nums ${
-                      commitAtRiskDeals.length > 0 ? 'text-[#8C2434]' : 'text-[#111114]'
+                      commitAtRiskDeals.length > 0 ? 'text-[#8C2434]' : 'text-[#111827]'
                     }`}
                   >
                     {commitAtRiskDeals.length}
                   </span>
-                  <span className="text-[10.5px] sm:text-xs text-[#5C5750] leading-tight">&lt;6/8 letters</span>
+                  <span className="text-[10.5px] sm:text-xs text-[#4B5563] leading-tight">&lt;6/8 letters</span>
                 </div>
               </button>
 
@@ -870,14 +870,14 @@ export function LeaderWorkspace({
                 }
                 className="group min-w-0 pl-2 sm:pl-6 text-left cursor-pointer"
               >
-                <div className="truncate text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.12em] text-[#787168]">
+                <div className="truncate text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.12em] text-[#6B7280]">
                   Backed Commit
                 </div>
                 <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                  <span className="font-display kpi-numeral text-3xl sm:text-4xl font-bold leading-none text-[#14533C] tabular-nums">
+                  <span className="font-display kpi-numeral text-3xl sm:text-4xl font-bold leading-none text-[#12804A] tabular-nums">
                     {commitBackedDeals.length}
                   </span>
-                  <span className="text-[10.5px] sm:text-xs text-[#5C5750] leading-tight">
+                  <span className="text-[10.5px] sm:text-xs text-[#4B5563] leading-tight">
                     {formatCompactUsd(commitBackedValue)}
                   </span>
                 </div>
@@ -933,7 +933,7 @@ export function LeaderWorkspace({
 
           {/* "SEE EVERY DEAL ON ONE LETTER" Architectural Filter Bar — Sleek 1-row horizontal scroll on phone */}
           <div className="glass-card flex items-center gap-2 rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3">
-            <span className="shrink-0 text-[10px] font-bold uppercase tracking-[0.14em] text-[#787168]">
+            <span className="shrink-0 text-[10px] font-bold uppercase tracking-[0.14em] text-[#6B7280]">
               Filter
             </span>
             <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap py-0.5">
@@ -941,7 +941,7 @@ export function LeaderWorkspace({
                 type="button"
                 onClick={() => setSelectedLetterFilter(null)}
                 className={`compact-pill shrink-0 rounded-lg px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
-                  selectedLetterFilter === null ? 'btn-claret' : 'btn-parchment text-[#5C5750]'
+                  selectedLetterFilter === null ? 'btn-claret' : 'btn-parchment text-[#4B5563]'
                 }`}
               >
                 All
@@ -961,7 +961,7 @@ export function LeaderWorkspace({
                   >
                     <span>{it.displayCode}</span>
                     {active && (
-                      <span className="ml-1.5 text-[11px] font-semibold text-[#E6CA8A]">
+                      <span className="ml-1.5 text-[11px] font-semibold text-[#C4B5FD]">
                         · {it.displayName}
                       </span>
                     )}
@@ -975,8 +975,8 @@ export function LeaderWorkspace({
           <div className="desktop-only-view glass-card overflow-hidden rounded-2xl">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-[#DFD8CC] text-[10px] font-bold uppercase tracking-[0.14em] text-[#787168]">
+                <thead className="bg-[#F6F7FB]">
+                  <tr className="border-b border-[#ECEEF4] text-[10px] font-bold uppercase tracking-[0.14em] text-[#6B7280]">
                     <th className="px-5 py-3.5">Deal</th>
                     <th className="px-5 py-3.5 text-right">Value</th>
                     <th className="px-5 py-3.5">Stage</th>
@@ -986,7 +986,7 @@ export function LeaderWorkspace({
                     <th className="px-5 py-3.5">Biggest gap</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#DFD8CC]">
+                <tbody className="divide-y divide-[#ECEEF4]">
                   {orderedDeals.map((acc) => {
                     const items = mapQualificationToFramework(
                       acc.qualification.letters,
@@ -1015,7 +1015,7 @@ export function LeaderWorkspace({
                             highlightLetter: selectedLetterFilter || undefined,
                           })
                         }
-                        className={`cursor-pointer transition-colors hover:bg-[#FAF7F2]/75 ${
+                        className={`cursor-pointer transition-colors hover:bg-[#F3EFFE]/75 ${
                           isLeave ? 'opacity-70' : ''
                         }`}
                       >
@@ -1024,23 +1024,23 @@ export function LeaderWorkspace({
                             <div
                               className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-display text-xs font-bold ${
                                 isLeave
-                                  ? 'border border-[#DFD8CC] bg-[#EAE3D7] text-[#5C5750]'
-                                  : 'border border-[#C9A45C]/45 bg-[#111114] text-[#E6CA8A] shadow-sm'
+                                  ? 'border border-[#ECEEF4] bg-[#ECEEF4] text-[#4B5563]'
+                                  : 'border border-[#8B5CF6]/45 bg-[#111827] text-[#C4B5FD] shadow-sm'
                               }`}
                             >
                               {getCompanyInitials(acc.name)}
                             </div>
                             <div className="min-w-0">
-                              <div className="font-display text-sm font-bold text-[#111114] hover:text-[#8A6520] hover:underline">
+                              <div className="font-display text-sm font-bold text-[#111827] hover:text-[#6D28D9] hover:underline">
                                 {acc.name}
                               </div>
-                              <div className="mt-0.5 text-[11px] text-[#5C5750]">
+                              <div className="mt-0.5 text-[11px] text-[#4B5563]">
                                 {acc.qualification.ownerName}
                               </div>
                             </div>
                           </div>
                         </td>
-                        <td className="px-5 py-3.5 align-middle text-right whitespace-nowrap text-xs font-bold text-[#111114] tabular-nums">
+                        <td className="px-5 py-3.5 align-middle text-right whitespace-nowrap text-xs font-bold text-[#111827] tabular-nums">
                           {formatCompactUsd(acc.qualification.dealValueUsd)}
                         </td>
                         <td className="px-5 py-3.5 align-middle whitespace-nowrap">
@@ -1074,7 +1074,7 @@ export function LeaderWorkspace({
                                 <div className="flex items-center gap-1.5">
                                   <StatusPill status={filteredSingle.status} compact />
                                 </div>
-                                <p className="mt-0.5 line-clamp-1 text-[11px] text-[#5C5750]">
+                                <p className="mt-0.5 line-clamp-1 text-[11px] text-[#4B5563]">
                                   {filteredSingle.evidence}
                                 </p>
                               </div>
@@ -1109,7 +1109,7 @@ export function LeaderWorkspace({
                             </div>
                           )}
                         </td>
-                        <td className="px-5 py-3.5 align-middle text-xs leading-snug text-[#5C5750] min-w-[215px]">
+                        <td className="px-5 py-3.5 align-middle text-xs leading-snug text-[#4B5563] min-w-[215px]">
                           {deriveBiggestGap(acc, framework, customCriteria)}
                         </td>
                       </tr>
@@ -1120,7 +1120,7 @@ export function LeaderWorkspace({
             </div>
 
             {/* Bottom Legend Strip */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#DFD8CC] bg-[#F5F1EA]/70 px-5 py-3 text-[11px] text-[#5C5750]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#ECEEF4] bg-[#F3EFFE]/70 px-5 py-3 text-[11px] text-[#4B5563]">
               <div className="flex flex-wrap items-center gap-3.5">
                 {(
                   ['Confirmed', 'Confirmed verbal', 'Buyer stated', 'Hypothesis', 'Unknown'] as const
@@ -1134,7 +1134,7 @@ export function LeaderWorkspace({
                   </span>
                 ))}
               </div>
-              <span className="text-[#787168]">Backed by buyer evidence — no arbitrary percentage score</span>
+              <span className="text-[#6B7280]">Backed by buyer evidence — no arbitrary percentage score</span>
             </div>
           </div>
 
@@ -1172,17 +1172,17 @@ export function LeaderWorkspace({
                         <div
                           className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl font-display text-[11px] font-bold ${
                             isLeave
-                              ? 'border border-[#DFD8CC] bg-[#EAE3D7] text-[#5C5750]'
-                              : 'border border-[#C9A45C]/45 bg-[#111114] text-[#E6CA8A] shadow-sm'
+                              ? 'border border-[#ECEEF4] bg-[#ECEEF4] text-[#4B5563]'
+                              : 'border border-[#8B5CF6]/45 bg-[#111827] text-[#C4B5FD] shadow-sm'
                           }`}
                         >
                           {getCompanyInitials(acc.name)}
                         </div>
                         <div className="min-w-0">
-                          <span className="font-display block truncate text-sm sm:text-base font-bold text-[#111114]">
+                          <span className="font-display block truncate text-sm sm:text-base font-bold text-[#111827]">
                             {acc.name}
                           </span>
-                          <div className="mt-0.5 truncate text-[11px] text-[#5C5750]">
+                          <div className="mt-0.5 truncate text-[11px] text-[#4B5563]">
                             {acc.qualification.ownerName} · {acc.qualification.targetCloseQuarter}
                           </div>
                         </div>
@@ -1199,7 +1199,7 @@ export function LeaderWorkspace({
                               highlightLetter: selectedLetterFilter || undefined,
                             });
                           }}
-                          className="compact-pill rounded-md px-1.5 py-0.5 text-xs font-bold text-[#111114] hover:text-[#8A6520] hover:underline tabular-nums cursor-pointer"
+                          className="compact-pill rounded-md px-1.5 py-0.5 text-xs font-bold text-[#111827] hover:text-[#6D28D9] hover:underline tabular-nums cursor-pointer"
                         >
                           {formatCompactUsd(acc.qualification.dealValueUsd)}
                         </button>
@@ -1213,7 +1213,7 @@ export function LeaderWorkspace({
                           onClick={() => toggleDealCard(acc.id, defaultOpen)}
                           aria-expanded={isOpen}
                           aria-label={isOpen ? `Collapse ${acc.name}` : `Expand ${acc.name}`}
-                          className="compact-pill rounded-lg p-1 text-[#787168] hover:text-[#111114] cursor-pointer"
+                          className="compact-pill rounded-lg p-1 text-[#6B7280] hover:text-[#111827] cursor-pointer"
                         >
                           {isOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                         </button>
@@ -1278,7 +1278,7 @@ export function LeaderWorkspace({
                               deals: [acc],
                             });
                           }}
-                          className="compact-pill shrink-0 rounded-md bg-white border border-[#DFD8CC] px-2 py-0.5 text-[10.5px] font-bold text-[#2A2724] hover:border-[#C9A45C]/50 hover:text-[#8A6520] tabular-nums cursor-pointer"
+                          className="compact-pill shrink-0 rounded-md bg-white border border-[#ECEEF4] px-2 py-0.5 text-[10.5px] font-bold text-[#2A2724] hover:border-[#8B5CF6]/50 hover:text-[#6D28D9] tabular-nums cursor-pointer"
                         >
                           {confirmedCount}/{items.length}
                         </button>
@@ -1287,9 +1287,9 @@ export function LeaderWorkspace({
 
                     {/* Collapsible Detail Section */}
                     {isOpen && (
-                      <div className="animate-accordion space-y-2.5 border-t border-[#DFD8CC] pt-2.5">
+                      <div className="animate-accordion space-y-2.5 border-t border-[#ECEEF4] pt-2.5">
                         <div className="glass-tint-violet rounded-xl p-3 text-xs">
-                          <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#8A6520]">
+                          <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6D28D9]">
                             Biggest gap
                           </div>
                           <p className="mt-0.5 font-medium text-[#2A2724] leading-snug">
@@ -1318,7 +1318,7 @@ export function LeaderWorkspace({
             })}
 
             {/* Mobile Legend Pill Strip */}
-            <div className="glass-inset flex flex-wrap items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-[11px] text-[#5C5750]">
+            <div className="glass-inset flex flex-wrap items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-[11px] text-[#4B5563]">
               {(
                 ['Confirmed', 'Confirmed verbal', 'Buyer stated', 'Hypothesis', 'Unknown'] as const
               ).map((st) => (
@@ -1341,24 +1341,24 @@ export function LeaderWorkspace({
       {drawer && (
         <div
           onClick={() => setDrawer(null)}
-          className="fixed inset-0 z-50 flex justify-end bg-[#111114]/45 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex justify-end bg-[#111827]/45 backdrop-blur-md"
         >
           <div
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
-            className="glass-dock animate-glass-in h-full w-full max-w-md overflow-y-auto p-6 sm:p-7 text-[#111114]"
+            className="glass-dock animate-glass-in h-full w-full max-w-md overflow-y-auto p-6 sm:p-7 text-[#111827]"
           >
-            <div className="flex items-start justify-between gap-3 border-b border-[#DFD8CC] pb-4">
+            <div className="flex items-start justify-between gap-3 border-b border-[#ECEEF4] pb-4">
               <div className="min-w-0">
                 <span className="eyebrow-rule">Evidence &amp; Coaching Review</span>
-                <h3 className="font-display mt-1 text-xl font-bold leading-snug text-[#111114]">{drawer.title}</h3>
-                <p className="mt-1 text-xs text-[#5C5750]">{drawer.subtitle}</p>
+                <h3 className="font-display mt-1 text-xl font-bold leading-snug text-[#111827]">{drawer.title}</h3>
+                <p className="mt-1 text-xs text-[#4B5563]">{drawer.subtitle}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setDrawer(null)}
-                className="btn-parchment compact-pill shrink-0 rounded-lg p-1.5 text-[#5C5750] hover:text-[#111114] cursor-pointer"
+                className="btn-parchment compact-pill shrink-0 rounded-lg p-1.5 text-[#4B5563] hover:text-[#111827] cursor-pointer"
                 aria-label="Close drawer"
               >
                 <X className="h-4 w-4" />
@@ -1367,7 +1367,7 @@ export function LeaderWorkspace({
 
             <div className="mt-5 space-y-4">
               {drawer.deals.length === 0 ? (
-                <div className="glass-inset rounded-xl p-6 text-center text-xs text-[#5C5750]">
+                <div className="glass-inset rounded-xl p-6 text-center text-xs text-[#4B5563]">
                   No deals currently meet this criteria. Confirm buyer evidence in the AE
                   Qualification Wheel to back Commit with proof.
                 </div>
@@ -1387,18 +1387,18 @@ export function LeaderWorkspace({
                     <div key={deal.id} className="glass-inset rounded-2xl p-4 space-y-3">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#C9A45C]/45 bg-[#111114] font-display text-xs font-bold text-[#E6CA8A] shadow-sm">
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#8B5CF6]/45 bg-[#111827] font-display text-xs font-bold text-[#C4B5FD] shadow-sm">
                             {getCompanyInitials(deal.name)}
                           </div>
-                          <div className="font-display truncate text-base font-bold text-[#111114]">
+                          <div className="font-display truncate text-base font-bold text-[#111827]">
                             {deal.name}
                           </div>
                         </div>
-                        <span className="text-xs font-bold text-[#9A742B] tabular-nums">
+                        <span className="text-xs font-bold text-[#7C3AED] tabular-nums">
                           {formatCompactUsd(deal.qualification.dealValueUsd)}
                         </span>
                       </div>
-                      <div className="text-xs text-[#5C5750]">
+                      <div className="text-xs text-[#4B5563]">
                         Owner: {deal.qualification.ownerName} · Stage: {getEffectiveStage(deal)} ·{' '}
                         {deal.qualification.targetCloseQuarter}
                       </div>
@@ -1412,22 +1412,22 @@ export function LeaderWorkspace({
                               className={`rounded-xl p-3 text-xs ${
                                 needsCoaching
                                   ? 'glass-tint-violet'
-                                  : 'border border-[#DFD8CC] bg-white'
+                                  : 'border border-[#ECEEF4] bg-white'
                               }`}
                             >
                               <div className="flex items-center justify-between gap-2">
-                                <span className="font-bold text-[#111114]">
+                                <span className="font-bold text-[#111827]">
                                   {it.displayCode} · {it.displayName}
                                 </span>
                                 <StatusPill status={it.status} compact />
                               </div>
                               <p className="mt-1.5 text-[#2A2724] leading-relaxed">{it.evidence}</p>
                               {needsCoaching && (
-                                <div className="mt-2 space-y-1 border-t border-[#C9A45C]/30 pt-2 text-[11px]">
-                                  <p className="font-semibold text-[#8A6520]">
+                                <div className="mt-2 space-y-1 border-t border-[#8B5CF6]/30 pt-2 text-[11px]">
+                                  <p className="font-semibold text-[#6D28D9]">
                                     Missing: {it.whatIsMissing}
                                   </p>
-                                  <p className="font-medium text-[#111114]">
+                                  <p className="font-medium text-[#111827]">
                                     Coach rep to ask: &ldquo;{it.closingQuestion}&rdquo;
                                   </p>
                                 </div>

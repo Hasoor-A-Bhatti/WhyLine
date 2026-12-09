@@ -10,11 +10,11 @@ interface QualificationWheelProps {
 }
 
 export const EDITORIAL_WHEEL_COLORS: Record<QualificationStatus, string> = {
-  Confirmed: '#14533C',
+  Confirmed: '#12804A',
   'Confirmed verbal': '#1B1A1F',
-  'Buyer stated': '#C49A45',
-  Hypothesis: '#8A5634',
-  Unknown: '#C7BFA9',
+  'Buyer stated': '#8B5CF6',
+  Hypothesis: '#6D28D9',
+  Unknown: '#A1A1AA',
 };
 
 export const STATUS_PLAIN_ENGLISH: Record<QualificationStatus, string> = {
@@ -71,26 +71,26 @@ export function QualificationWheel({
     <div className="flex w-full max-w-full flex-col items-center">
       <svg
         viewBox={`0 0 ${size} ${size}`}
-        className="mx-auto h-auto w-full max-w-[236px] sm:max-w-[280px] drop-shadow-[0_14px_28px_rgba(17,17,20,0.14)]"
+        className="mx-auto h-auto w-full max-w-[236px] sm:max-w-[280px] drop-shadow-[0_14px_28px_rgba(17,24,39,0.14)]"
         role="img"
         aria-label={`Qualification wheel: ${confirmedCount} of ${items.length} confirmed`}
       >
         <defs>
           <radialGradient id="whyline-ivory-sheen" cx="35%" cy="25%" r="75%">
             <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="68%" stopColor="#FAF8F4" />
-            <stop offset="100%" stopColor="#F3EDE2" />
+            <stop offset="68%" stopColor="#F8F9FC" />
+            <stop offset="100%" stopColor="#F3EFFE" />
           </radialGradient>
           <linearGradient id="whyline-wedge-gloss" x1="0%" y1="0%" x2="0%" y2="100%">
             <stop offset="0%" stopColor="#ffffff" stopOpacity="0.20" />
             <stop offset="45%" stopColor="#ffffff" stopOpacity="0.04" />
-            <stop offset="100%" stopColor="#111114" stopOpacity="0.12" />
+            <stop offset="100%" stopColor="#111827" stopOpacity="0.12" />
           </linearGradient>
           <linearGradient id="whyline-gold-ring" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#E6CA8A" />
-            <stop offset="42%" stopColor="#C9A45C" />
-            <stop offset="72%" stopColor="#9A742B" />
-            <stop offset="100%" stopColor="#E6CA8A" />
+            <stop offset="0%" stopColor="#C4B5FD" />
+            <stop offset="42%" stopColor="#8B5CF6" />
+            <stop offset="72%" stopColor="#7C3AED" />
+            <stop offset="100%" stopColor="#C4B5FD" />
           </linearGradient>
         </defs>
 
@@ -109,7 +109,7 @@ export function QualificationWheel({
           cy={cy}
           r={outerR + 4.5}
           fill="none"
-          stroke="#C9A45C"
+          stroke="#8B5CF6"
           strokeOpacity={0.22}
           strokeWidth={0.75}
         />
@@ -149,9 +149,9 @@ export function QualificationWheel({
                 stroke={
                   isSelected
                     ? item.status === 'Confirmed verbal'
-                      ? '#C9A45C'
-                      : '#111114'
-                    : '#FAF8F4'
+                      ? '#8B5CF6'
+                      : '#111827'
+                    : '#F8F9FC'
                 }
                 strokeWidth={isSelected ? 2.6 : 2}
               />
@@ -167,7 +167,7 @@ export function QualificationWheel({
                 textAnchor="middle"
                 dominantBaseline="central"
                 className={`pointer-events-none select-none text-[13px] font-bold tracking-tight ${
-                  item.status === 'Unknown' ? 'fill-[#18171B]' : 'fill-[#FAF8F4]'
+                  item.status === 'Unknown' ? 'fill-[#191626]' : 'fill-[#F8F9FC]'
                 }`}
               >
                 {item.displayCode}
@@ -182,7 +182,7 @@ export function QualificationWheel({
           cy={cy}
           r={innerR - 4}
           fill="url(#whyline-ivory-sheen)"
-          stroke="#C9A45C"
+          stroke="#8B5CF6"
           strokeOpacity={0.55}
           strokeWidth={1.35}
         />
@@ -191,7 +191,7 @@ export function QualificationWheel({
           cy={cy}
           r={innerR - 8}
           fill="none"
-          stroke="#C9A45C"
+          stroke="#8B5CF6"
           strokeOpacity={0.22}
           strokeWidth={0.9}
         />
@@ -199,7 +199,7 @@ export function QualificationWheel({
           x={cx}
           y={cy - 10}
           textAnchor="middle"
-          className="font-display fill-[#111114] text-[22px] font-bold tabular-nums"
+          className="font-display fill-[#111827] text-[22px] font-bold tabular-nums"
         >
           {confirmedCount} / {items.length}
         </text>
@@ -207,7 +207,7 @@ export function QualificationWheel({
           x={cx}
           y={cy + 8}
           textAnchor="middle"
-          className="fill-[#787168] text-[9.5px] font-bold uppercase tracking-[0.14em]"
+          className="fill-[#6B7280] text-[9.5px] font-bold uppercase tracking-[0.14em]"
         >
           Confirmed
         </text>
@@ -215,7 +215,7 @@ export function QualificationWheel({
           x={cx}
           y={cy + 23}
           textAnchor="middle"
-          className="fill-[#8A6520] text-[10.5px] font-semibold tabular-nums"
+          className="fill-[#6D28D9] text-[10.5px] font-semibold tabular-nums"
         >
           +{verbalCount} verbal
         </text>
@@ -224,7 +224,7 @@ export function QualificationWheel({
       {showLegend && (
         <div className="mt-2.5 flex flex-wrap justify-center gap-x-2.5 gap-y-1 text-[10.5px] sm:text-[11px]">
           {(['Unknown', 'Hypothesis', 'Buyer stated', 'Confirmed verbal', 'Confirmed'] as const).map((st) => (
-            <span key={st} className="inline-flex items-center gap-1 font-medium text-[#5C5750]">
+            <span key={st} className="inline-flex items-center gap-1 font-medium text-[#4B5563]">
               <span
                 className="h-2.5 w-2.5 shrink-0 rounded-[3px] ring-1 ring-black/10"
                 style={{ backgroundColor: EDITORIAL_WHEEL_COLORS[st] }}

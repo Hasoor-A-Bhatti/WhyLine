@@ -1,164 +1,76 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: 'Inter', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+}
+
 @layer base {
   :root {
-    --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
-    --font-display: 'Outfit', 'DM Sans', -apple-system, sans-serif;
-    --font-arabic: 'IBM Plex Sans Arabic', 'DM Sans', sans-serif;
-
-    /* Dubai Ultra-Luxury Palette: Obsidian Onyx, Travertine Silk, 18K Brushed Gold & Sovereign Emerald */
-    --alabaster-bg: #f7f4ee;
-    --alabaster-silk: #efeae0;
-    --alabaster-card: #fcfbf8;
-    --obsidian-950: #070709;
-    --obsidian-900: #0e0e10;
-    --obsidian-850: #161518;
-    --obsidian-800: #242327;
-    --gold-100: #faf3e1;
-    --gold-200: #f0ddb0;
-    --gold-300: #dec07c;
-    --gold-400: #c9a45c;
-    --gold-500: #b38a3e;
-    --gold-700: #8f6b29;
-    --hairline-gold: rgba(201, 164, 92, 0.28);
-    --hairline-gold-strong: rgba(201, 164, 92, 0.56);
-    --emerald-500: #1c694d;
-    --emerald-600: #14533c;
-    --emerald-700: #0e3d2c;
-    --bronze-600: #8a5634;
-    --ink-900: #141316;
-    --ink-600: #4a4640;
-    --ink-500: #736c63;
-
-    /* Legacy token aliases (100% API-compatible) */
-    --claret-950: var(--obsidian-950);
-    --claret-900: var(--obsidian-900);
-    --claret-800: var(--obsidian-850);
-    --parchment-bg: var(--alabaster-bg);
-    --parchment-card: var(--alabaster-card);
-    --parchment-border: var(--hairline-gold);
-    --champagne-300: var(--gold-300);
-    --champagne-400: var(--gold-400);
-    --champagne-700: var(--gold-700);
-    --sage-600: var(--emerald-600);
-    --sage-700: var(--emerald-700);
+    --font-display: 'Plus Jakarta Sans', 'Inter', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+    --font-arabic: 'IBM Plex Sans Arabic', 'Inter', sans-serif;
+    --workspace: #f8f9fc;
+    --ink: #111827;
+    --muted: #6b7280;
+    --line: #eceef4;
+    --violet: #7c3aed;
+    --lavender: #f3effe;
+    --plum: #110f18;
+    --panel-shadow: 0 8px 24px -15px rgb(17 24 39 / 16%);
+    --plum-glow:
+      radial-gradient(ellipse at top left, rgb(139 92 246 / 24%), transparent 50%),
+      radial-gradient(ellipse at bottom left, rgb(124 58 237 / 18%), transparent 55%),
+      linear-gradient(155deg, #110f18, #0d0c12);
   }
 
-  html,
-  body,
-  #root {
+  html, body, #root {
     height: 100%;
-    height: 100dvh;
     font-family: var(--font-sans);
-    background-color: var(--alabaster-bg);
-    color: var(--ink-900);
+    color: var(--ink);
+    background: var(--workspace);
     overflow-x: clip;
     overscroll-behavior-y: none;
-    -webkit-tap-highlight-color: transparent;
-    font-feature-settings: "kern" 1, "liga" 1;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
   }
 
-  button,
-  [role='button'],
-  a,
-  input,
-  select,
-  textarea {
+  button, [role='button'], a, input, select, textarea {
     touch-action: manipulation;
   }
+
+  :focus-visible {
+    outline: 2px solid #8b5cf6;
+    outline-offset: 2px;
+  }
 }
 
-/* ============================================================================
-   BESPOKE THEME: Dubai Ultra-Luxury — Obsidian Onyx, Travertine Silk & 18K Gold
-   Inspired by Rolls-Royce Bespoke, Binghatti, Patek Philippe & Lombard Odier.
-   Sculptural Outfit display sans + refined DM Sans body typography,
-   sun-drenched Travertine limestone silk, Piano-Lacquer Obsidian Onyx,
-   18K Brushed Gold hairlines & Sovereign Emerald accents.
-   ============================================================================ */
-
-.font-display {
+.font-display, .hero-clock-time, .kpi-numeral {
   font-family: var(--font-display);
-  font-weight: 500;
   letter-spacing: -0.025em;
-  font-feature-settings: "kern" 1, "liga" 1, "lnum" 1;
 }
 
-h1.font-display.font-bold,
-h2.font-display.font-bold {
-  font-weight: 500;
-}
-
-h3.font-display.font-bold {
-  font-weight: 600;
-}
-
-.hero-clock-time {
-  font-family: var(--font-display);
-  font-weight: 300;
+.kpi-numeral, .hero-clock-time {
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.04em;
 }
 
-.kpi-numeral {
-  font-family: var(--font-display);
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.03em;
+.pearl-canvas, .parchment-canvas {
+  background: var(--workspace);
 }
 
-/* Clean Geography-Neutral Atmospheric Frosted Glass Canvas
-   Rich soft warm champagne, alabaster silk & mist-emerald light fields behind every frosted pane
-   so backdrop-filter visibly refracts dimensional warmth without any city imagery or gimmicks. */
-.pearl-canvas,
-.parchment-canvas {
-  background:
-    radial-gradient(48% 42% at 8% 10%, rgba(201, 164, 92, 0.34) 0%, rgba(226, 198, 134, 0.14) 44%, transparent 72%),
-    radial-gradient(44% 40% at 92% 14%, rgba(20, 83, 60, 0.18) 0%, rgba(25, 103, 75, 0.06) 46%, transparent 72%),
-    radial-gradient(46% 42% at 52% 48%, rgba(230, 202, 138, 0.22) 0%, transparent 66%),
-    radial-gradient(50% 44% at 84% 88%, rgba(201, 164, 92, 0.28) 0%, rgba(214, 180, 110, 0.09) 48%, transparent 74%),
-    radial-gradient(46% 42% at 14% 86%, rgba(20, 83, 60, 0.14) 0%, transparent 68%),
-    linear-gradient(148deg, #f3ede0 0%, #e9e0cf 46%, #e2d8c5 100%);
-  background-attachment: fixed;
+.auth-canvas, .workspace-sidebar {
+  background: var(--plum-glow);
 }
 
-.pearl-grain {
-  background-image: radial-gradient(rgba(17, 17, 20, 0.018) 0.5px, transparent 0.5px);
-  background-size: 8px 8px;
-}
-
-/* Geography-neutral subtle architectural glass backdrop (replaces city-specific skylines) */
-.dubai-skyline-stage,
-.dubai-skyline-backdrop,
-.dubai-skyline-backdrop-blurred,
-.dubai-skyline-mobile-frame,
-.dubai-skyline-mobile-frame-blurred,
-.dubai-skyline-veil,
-.dubai-sunbeam-sweep,
-.cursor-gold-aura {
+.dubai-skyline-stage, .dubai-skyline-backdrop, .dubai-skyline-backdrop-blurred,
+.dubai-skyline-mobile-frame, .dubai-skyline-mobile-frame-blurred, .dubai-skyline-veil,
+.dubai-sunbeam-sweep, .cursor-gold-aura, .pearl-grain,
+.hero-orbit-ring, .luxury-starlight-mote, .hero-rail-pulse {
   display: none;
 }
 
 .eyebrow-rule {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-family: var(--font-display);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.16em;
+  color: #6d28d9;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: .08em;
   text-transform: uppercase;
-  color: #8f6b29;
-}
-
-.eyebrow-rule::before {
-  content: '';
-  display: inline-block;
-  width: 14px;
-  height: 1px;
-  background: rgba(201, 164, 92, 0.55);
-  flex-shrink: 0;
 }
 
 .luxury-divider {
@@ -166,670 +78,189 @@ h3.font-display.font-bold {
   width: 100%;
   height: 1px;
   border: 0;
-  background: rgba(201, 164, 92, 0.24);
+  background: var(--line);
 }
 
 @layer components {
-  /* TONE 1: High-Clarity Frosted Silk Glass Panel */
-  .glass-panel {
-    position: relative;
-    background: linear-gradient(
-      152deg,
-      rgba(255, 255, 255, 0.56) 0%,
-      rgba(252, 249, 243, 0.42) 54%,
-      rgba(248, 243, 234, 0.36) 100%
-    );
-    backdrop-filter: blur(36px) saturate(200%);
-    -webkit-backdrop-filter: blur(36px) saturate(200%);
-    border: 1px solid rgba(255, 255, 255, 0.72);
-    box-shadow:
-      inset 0 1.5px 1px rgba(255, 255, 255, 0.94),
-      inset 0 -1px 0 rgba(201, 164, 92, 0.24),
-      0 0 0 1px rgba(201, 164, 92, 0.20),
-      0 22px 54px -22px rgba(14, 14, 16, 0.16),
-      0 2px 8px -2px rgba(14, 14, 16, 0.05);
+  .glass-panel, .glass-card, .glass-card-travertine, .portfolio-compartment,
+  .gong-subbar, .gong-glass-sheet, .signal-feed-card {
+    background: white;
+    border: 1px solid var(--line);
+    box-shadow: var(--panel-shadow);
   }
 
-  /* TONE 2: Elevated Frosted Glass Dock & Modals */
-  .glass-dock,
-  .glass-surface {
-    background: linear-gradient(
-      158deg,
-      rgba(255, 255, 255, 0.66) 0%,
-      rgba(252, 249, 243, 0.54) 52%,
-      rgba(248, 244, 236, 0.48) 100%
-    );
-    backdrop-filter: blur(42px) saturate(210%);
-    -webkit-backdrop-filter: blur(42px) saturate(210%);
-    border: 1px solid rgba(255, 255, 255, 0.78);
-    box-shadow:
-      inset 0 1.5px 1px rgba(255, 255, 255, 0.98),
-      inset 0 -1px 0 rgba(201, 164, 92, 0.26),
-      0 0 0 1px rgba(201, 164, 92, 0.24),
-      0 30px 68px -22px rgba(14, 14, 16, 0.22),
-      0 6px 20px -8px rgba(14, 14, 16, 0.08);
+  .glass-dock, .glass-surface {
+    background: rgb(255 255 255 / 97%);
+    backdrop-filter: blur(14px);
+    border: 1px solid var(--line);
+    box-shadow: 0 16px 45px -18px rgb(17 15 24 / 26%);
   }
 
-  /* GONG-INSPIRED EXECUTIVE GLASS SHELL & COMPARTMENTALIZED SURFACES */
   .gong-topbar {
-    background: linear-gradient(
-      180deg,
-      rgba(20, 19, 25, 0.80) 0%,
-      rgba(13, 13, 17, 0.86) 100%
-    );
-    backdrop-filter: blur(36px) saturate(190%);
-    -webkit-backdrop-filter: blur(36px) saturate(190%);
-    border-bottom: 1px solid rgba(230, 202, 138, 0.30);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.10),
-      inset 0 -1px 0 rgba(201, 164, 92, 0.16),
-      0 10px 30px -12px rgba(7, 7, 9, 0.44);
-  }
-
-  .gong-rail {
-    background: linear-gradient(
-      180deg,
-      rgba(19, 18, 24, 0.82) 0%,
-      rgba(12, 12, 16, 0.88) 100%
-    );
-    backdrop-filter: blur(34px) saturate(185%);
-    -webkit-backdrop-filter: blur(34px) saturate(185%);
-    border-right: 1px solid rgba(230, 202, 138, 0.26);
-    box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.06);
-  }
-
-  /* Context-Opened Left Deal Navigation & Progress Drawer (Smoked Frosted Obsidian Glass) */
-  .gong-deal-drawer {
-    background: linear-gradient(
-      168deg,
-      rgba(23, 22, 29, 0.82) 0%,
-      rgba(15, 15, 20, 0.86) 54%,
-      rgba(17, 29, 25, 0.82) 100%
-    );
-    backdrop-filter: blur(42px) saturate(200%);
-    -webkit-backdrop-filter: blur(42px) saturate(200%);
-    border-right: 1px solid rgba(230, 202, 138, 0.30);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.14),
-      inset -1px 0 0 rgba(255, 255, 255, 0.06),
-      14px 0 42px -18px rgba(10, 10, 14, 0.34);
-    animation: dealDrawerSlideIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    background: var(--plum-glow);
+    border-bottom: 1px solid rgb(196 181 253 / 16%);
   }
 
   .gong-deal-glass-card {
-    background: linear-gradient(
-      155deg,
-      rgba(255, 255, 255, 0.09) 0%,
-      rgba(255, 255, 255, 0.04) 100%
-    );
-    backdrop-filter: blur(20px) saturate(165%);
-    -webkit-backdrop-filter: blur(20px) saturate(165%);
-    border: 1px solid rgba(230, 202, 138, 0.22);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.15),
-      0 10px 24px -14px rgba(0, 0, 0, 0.45);
+    background: rgb(255 255 255 / 6%);
+    border: 1px solid rgb(196 181 253 / 17%);
   }
 
-  .gong-subbar {
-    background: linear-gradient(
-      165deg,
-      rgba(255, 255, 255, 0.52) 0%,
-      rgba(251, 248, 241, 0.38) 100%
-    );
-    backdrop-filter: blur(36px) saturate(200%);
-    -webkit-backdrop-filter: blur(36px) saturate(200%);
-    border: 1px solid rgba(255, 255, 255, 0.72);
-    box-shadow:
-      inset 0 1.5px 1px rgba(255, 255, 255, 0.94),
-      inset 0 -1px 0 rgba(201, 164, 92, 0.22),
-      0 0 0 1px rgba(201, 164, 92, 0.22),
-      0 14px 34px -20px rgba(14, 14, 16, 0.14);
+  .gong-rollup-header, .glass-inset, .glass-pill {
+    background: #f6f7fb;
+    border: 1px solid var(--line);
   }
 
-  .gong-glass-sheet {
-    position: relative;
-    background: linear-gradient(
-      155deg,
-      rgba(255, 255, 255, 0.48) 0%,
-      rgba(253, 250, 244, 0.36) 55%,
-      rgba(249, 245, 236, 0.32) 100%
-    );
-    backdrop-filter: blur(38px) saturate(205%);
-    -webkit-backdrop-filter: blur(38px) saturate(205%);
-    border: 1px solid rgba(255, 255, 255, 0.74);
-    box-shadow:
-      inset 0 1.5px 1px rgba(255, 255, 255, 0.95),
-      inset 0 -1px 0 rgba(201, 164, 92, 0.20),
-      0 0 0 1px rgba(201, 164, 92, 0.24),
-      0 20px 48px -22px rgba(14, 14, 16, 0.17),
-      0 3px 10px -2px rgba(14, 14, 16, 0.05);
-  }
-
-  .gong-rollup-header {
-    background: linear-gradient(
-      180deg,
-      rgba(244, 232, 202, 0.50) 0%,
-      rgba(237, 222, 186, 0.34) 100%
-    );
-    backdrop-filter: blur(26px) saturate(185%);
-    -webkit-backdrop-filter: blur(26px) saturate(185%);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.82);
-  }
-
-  .gong-cell-flag-gold {
-    position: relative;
-  }
-  .gong-cell-flag-gold::after {
-    content: '';
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: 0;
-    height: 0;
-    border-style: solid;
-    border-width: 0 9px 9px 0;
-    border-color: transparent #c9a45c transparent transparent;
-    opacity: 0.85;
-    pointer-events: none;
-  }
-
-  .gong-cell-flag-emerald {
-    position: relative;
-  }
-  .gong-cell-flag-emerald::after {
-    content: '';
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: 0;
-    height: 0;
-    border-style: solid;
-    border-width: 0 9px 9px 0;
-    border-color: transparent #14533c transparent transparent;
-    opacity: 0.85;
-    pointer-events: none;
-  }
-
-  /* TONE 3: Lush Translucent Frosted Ivory Glass Card */
-  .glass-card {
-    position: relative;
-    background: linear-gradient(
-      155deg,
-      rgba(255, 255, 255, 0.52) 0%,
-      rgba(252, 249, 242, 0.38) 100%
-    );
-    backdrop-filter: blur(34px) saturate(195%);
-    -webkit-backdrop-filter: blur(34px) saturate(195%);
-    border: 1px solid rgba(255, 255, 255, 0.74);
-    box-shadow:
-      inset 0 1.5px 1px rgba(255, 255, 255, 0.94),
-      inset 0 -1px 0 rgba(201, 164, 92, 0.20),
-      0 0 0 1px rgba(186, 152, 92, 0.22),
-      0 14px 36px -18px rgba(14, 14, 16, 0.14),
-      0 2px 6px rgba(14, 14, 16, 0.04);
-    transition: background 180ms ease,
-      box-shadow 180ms ease,
-      border-color 180ms ease;
-  }
-
-  .glass-card:hover {
-    background: linear-gradient(
-      155deg,
-      rgba(255, 255, 255, 0.64) 0%,
-      rgba(253, 250, 244, 0.50) 100%
-    );
-    border-color: rgba(255, 255, 255, 0.88);
-    box-shadow:
-      inset 0 1.5px 1px rgba(255, 255, 255, 0.98),
-      inset 0 -1px 0 rgba(201, 164, 92, 0.28),
-      0 0 0 1px rgba(186, 152, 92, 0.36),
-      0 18px 42px -18px rgba(14, 14, 16, 0.17),
-      0 2px 8px rgba(14, 14, 16, 0.05);
-  }
-
-  /* High-throughput Signal Feed card: preserves warm ivory luxury finish without per-card backdrop-filter GPU scroll glitches */
   .signal-feed-card {
-    position: relative;
-    background: linear-gradient(
-      155deg,
-      rgba(255, 255, 255, 0.92) 0%,
-      rgba(251, 248, 241, 0.88) 100%
-    );
-    border: 1px solid rgba(201, 164, 92, 0.28);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.95),
-      0 10px 26px -18px rgba(14, 14, 16, 0.14),
-      0 2px 5px rgba(14, 14, 16, 0.035);
     contain: layout style paint;
-    transition: background-color 160ms ease,
-      box-shadow 160ms ease,
-      border-color 160ms ease;
+    transition: border-color 160ms ease, background-color 160ms ease;
   }
 
-  .signal-feed-card:hover {
-    background: linear-gradient(
-      155deg,
-      rgba(255, 255, 255, 0.97) 0%,
-      rgba(253, 250, 244, 0.94) 100%
-    );
-    border-color: rgba(201, 164, 92, 0.5);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.98),
-      0 14px 32px -18px rgba(14, 14, 16, 0.18),
-      0 2px 8px rgba(14, 14, 16, 0.05);
+  .signal-feed-card:hover, .glass-card-travertine:hover {
+    border-color: #ddd6fe;
   }
 
-  /* TONE 3B: Translucent Frosted Warm Champagne Surface */
-  .glass-card-travertine {
-    position: relative;
-    background: linear-gradient(
-      158deg,
-      rgba(252, 247, 236, 0.52) 0%,
-      rgba(246, 239, 224, 0.38) 100%
-    );
-    backdrop-filter: blur(30px) saturate(185%);
-    -webkit-backdrop-filter: blur(30px) saturate(185%);
-    border: 1px solid rgba(255, 255, 255, 0.68);
-    box-shadow:
-      inset 0 1.5px 1px rgba(255, 255, 255, 0.90),
-      0 0 0 1px rgba(186, 152, 92, 0.22),
-      0 12px 30px -16px rgba(14, 14, 16, 0.12);
-    transition: background 180ms ease,
-      box-shadow 180ms ease,
-      border-color 180ms ease;
+  .glass-tint-indigo, .glass-tint-violet {
+    background: var(--lavender);
+    border: 1px solid #e9e3fc;
   }
 
-  .glass-card-travertine:hover {
-    background: linear-gradient(
-      158deg,
-      rgba(254, 250, 240, 0.66) 0%,
-      rgba(248, 241, 228, 0.50) 100%
-    );
-    border-color: rgba(255, 255, 255, 0.84);
-  }
-
-  /* CLEAN FROSTED PIPELINE CONTAINER */
-  .portfolio-compartment {
-    position: relative;
-    background: linear-gradient(
-      158deg,
-      rgba(255, 255, 255, 0.48) 0%,
-      rgba(252, 248, 240, 0.34) 100%
-    );
-    backdrop-filter: blur(36px) saturate(200%);
-    -webkit-backdrop-filter: blur(36px) saturate(200%);
-    border: 1px solid rgba(255, 255, 255, 0.72);
-    box-shadow:
-      inset 0 1.5px 1px rgba(255, 255, 255, 0.95),
-      0 0 0 1px rgba(186, 152, 92, 0.24),
-      0 18px 44px -20px rgba(14, 14, 16, 0.15),
-      0 2px 6px rgba(14, 14, 16, 0.04);
-  }
-
-  /* Recessed Frosted Glass Well (Inner Steps, Signal Strips & Metadata Blocks) */
-  .glass-inset {
-    background: linear-gradient(
-      162deg,
-      rgba(255, 255, 255, 0.44) 0%,
-      rgba(244, 238, 226, 0.34) 100%
-    );
-    backdrop-filter: blur(26px) saturate(180%);
-    -webkit-backdrop-filter: blur(26px) saturate(180%);
-    border: 1px solid rgba(255, 255, 255, 0.65);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.88),
-      0 0 0 1px rgba(186, 152, 92, 0.18),
-      0 6px 18px -10px rgba(14, 14, 16, 0.08);
-  }
-
-  /* Frosted Glass Segmented Tab Tray */
-  .glass-pill {
-    background: linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.56) 0%,
-      rgba(246, 241, 231, 0.44) 100%
-    );
-    backdrop-filter: blur(28px) saturate(185%);
-    -webkit-backdrop-filter: blur(28px) saturate(185%);
-    border: 1px solid rgba(255, 255, 255, 0.72);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.94),
-      0 0 0 1px rgba(186, 152, 92, 0.22),
-      0 8px 20px -10px rgba(14, 14, 16, 0.10);
-  }
-
-  /* Frosted Glass Silk Button Control */
-  .glass-control,
-  .btn-parchment {
-    background: linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.68) 0%,
-      rgba(250, 246, 238, 0.50) 100%
-    );
-    backdrop-filter: blur(22px) saturate(180%);
-    -webkit-backdrop-filter: blur(22px) saturate(180%);
-    color: #141316;
-    border: 1px solid rgba(255, 255, 255, 0.78);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.96),
-      inset 0 -1px 0 rgba(186, 152, 92, 0.16),
-      0 0 0 1px rgba(186, 152, 92, 0.24),
-      0 6px 16px -8px rgba(14, 14, 16, 0.12),
-      0 1px 3px rgba(14, 14, 16, 0.04);
-    transition: background 240ms cubic-bezier(0.16, 1, 0.3, 1),
-      border-color 240ms cubic-bezier(0.16, 1, 0.3, 1),
-      box-shadow 240ms cubic-bezier(0.16, 1, 0.3, 1),
-      transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
-  }
-
-  .glass-control:hover,
-  .btn-parchment:hover {
-    background: linear-gradient(
-      180deg,
-      #ffffff 0%,
-      #fdfbf6 100%
-    );
-    border-color: rgba(201, 164, 92, 0.62);
-    transform: translateY(-1px);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 1),
-      inset 0 -1px 0 rgba(201, 164, 92, 0.22),
-      0 12px 26px -10px rgba(14, 14, 16, 0.16),
-      0 2px 8px rgba(201, 164, 92, 0.12);
-  }
-
-  .glass-control:active,
-  .btn-parchment:active {
-    transform: scale(0.985);
-  }
-
-  /* TONE 4: Soft Brushed-Gold Champagne Silk (Focal Context, Highlighted Banners) */
-  .glass-tint-indigo {
-    background: linear-gradient(
-      148deg,
-      rgba(252, 247, 236, 0.88) 0%,
-      rgba(255, 253, 248, 0.82) 100%
-    );
-    backdrop-filter: blur(32px) saturate(170%);
-    -webkit-backdrop-filter: blur(32px) saturate(170%);
-    border: 1px solid rgba(201, 164, 92, 0.30);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.96),
-      inset 0 -1px 0 rgba(201, 164, 92, 0.14),
-      0 14px 32px -18px rgba(14, 14, 16, 0.12);
-  }
-
-  /* TONE 5: Warm Amber-Gold Atelier Crystal (Confirmation Ladder, Pending Notices) */
-  .glass-tint-violet {
-    background: linear-gradient(
-      148deg,
-      rgba(250, 242, 224, 0.88) 0%,
-      rgba(255, 252, 245, 0.82) 100%
-    );
-    backdrop-filter: blur(32px) saturate(170%);
-    -webkit-backdrop-filter: blur(32px) saturate(170%);
-    border: 1px solid rgba(182, 138, 56, 0.32);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.96),
-      inset 0 -1px 0 rgba(182, 138, 56, 0.16),
-      0 14px 30px -18px rgba(143, 107, 41, 0.14);
-  }
-
-  /* TONE 6: Sovereign Emerald Silk Crystal (Latest Signal Rail Card, Verified Rules) */
   .glass-tint-sky {
-    background: linear-gradient(
-      148deg,
-      rgba(234, 244, 239, 0.86) 0%,
-      rgba(248, 252, 250, 0.84) 100%
-    );
-    backdrop-filter: blur(32px) saturate(170%);
-    -webkit-backdrop-filter: blur(32px) saturate(170%);
-    border: 1px solid rgba(20, 83, 60, 0.22);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.96),
-      inset 0 -1px 0 rgba(20, 83, 60, 0.10),
-      0 14px 30px -18px rgba(14, 61, 44, 0.13);
+    background: #f0f9ff;
+    border: 1px solid #e0f2fe;
   }
 
-  /* TONE 7: Executive Obsidian Onyx Surface (Calm, refined dark glass — zero orbiting rings or motes) */
-  .glass-dark-sapphire,
-  .claret-velvet-hero {
-    position: relative;
-    isolation: isolate;
-    background: linear-gradient(155deg, rgba(24, 23, 27, 0.96) 0%, rgba(15, 15, 18, 0.98) 100%);
-    backdrop-filter: blur(18px) saturate(135%);
-    -webkit-backdrop-filter: blur(18px) saturate(135%);
-    border: 1px solid rgba(201, 164, 92, 0.32);
-    box-shadow:
-      inset 0 1px 0 rgba(246, 234, 202, 0.14),
-      0 14px 36px -18px rgba(7, 7, 9, 0.45);
-    transition: border-color 200ms ease, box-shadow 200ms ease;
+  .glass-dark-sapphire, .claret-velvet-hero {
+    background: var(--plum-glow);
+    color: #f8f9fc;
   }
 
-  .glass-dark-sapphire:hover,
-  .claret-velvet-hero:hover {
-    border-color: rgba(201, 164, 92, 0.48);
-  }
-
-  /* Decorative flashy layers disabled for clean corporate B2B aesthetic */
-  .hero-orbit-ring,
-  .luxury-starlight-mote,
-  .hero-rail-pulse {
-    display: none;
-  }
-
-  .glass-dark-sapphire > :not(.hero-orbit-ring):not(.luxury-starlight-mote):not(.absolute),
-  .claret-velvet-hero > :not(.hero-orbit-ring):not(.luxury-starlight-mote):not(.absolute) {
-    position: relative;
-    z-index: 2;
-  }
-
-  /* Smoked-Obsidian Frosted Capsule inside Dark Header */
   .claret-refracted-bar {
-    background: rgba(255, 255, 255, 0.05);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    border: 1px solid rgba(222, 192, 124, 0.20);
+    background: #201a33;
+    border: 1px solid rgb(196 181 253 / 18%);
+    color: #f8f9fc;
   }
 
-  /* Signature Primary Button: Crisp Obsidian with subtle brushed-gold edge */
-  .btn-obsidian,
-  .btn-claret {
-    position: relative;
-    background: linear-gradient(180deg, #1f1e22 0%, #111114 100%);
-    color: #faf8f4;
-    border: 1px solid rgba(201, 164, 92, 0.38);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.10),
-      0 2px 8px -2px rgba(7, 7, 9, 0.28);
-    transition: background 160ms ease,
-      box-shadow 160ms ease,
-      border-color 160ms ease,
-      transform 140ms ease;
+  .glass-control, .btn-parchment, .btn-claret, .btn-obsidian, .btn-champagne,
+  .btn-aegean, .btn-sage {
+    border: 1px solid transparent;
+    transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
   }
 
-  .btn-obsidian:hover,
-  .btn-claret:hover {
-    background: linear-gradient(180deg, #27262b 0%, #16161a 100%);
-    border-color: rgba(222, 192, 124, 0.65);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.14),
-      0 4px 12px -4px rgba(7, 7, 9, 0.36);
+  .glass-control, .btn-parchment {
+    background: white;
+    border-color: #e5e7ef;
+    color: var(--ink);
   }
 
-  .btn-obsidian:active,
-  .btn-claret:active {
-    transform: scale(0.985);
+  .glass-control:hover, .btn-parchment:hover {
+    background: #faf8ff;
+    border-color: #ddd6fe;
   }
 
-  /* Secondary Positive Button: Sovereign Emerald */
-  .btn-aegean,
-  .btn-sage {
-    background: linear-gradient(180deg, #1b644a 0%, #14533c 100%);
-    color: #faf8f4;
-    border: 1px solid rgba(20, 83, 60, 0.45);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.14),
-      0 2px 8px -2px rgba(14, 61, 44, 0.26);
-    transition: background 160ms ease,
-      box-shadow 160ms ease,
-      border-color 160ms ease,
-      transform 140ms ease;
+  .btn-claret, .btn-obsidian {
+    background: var(--ink);
+    color: white;
   }
 
-  .btn-aegean:hover,
-  .btn-sage:hover {
-    background: linear-gradient(180deg, #1f7053 0%, #165d43 100%);
-    border-color: rgba(201, 164, 92, 0.45);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.18),
-      0 4px 12px -4px rgba(14, 61, 44, 0.34);
+  .btn-claret:hover, .btn-obsidian:hover {
+    background: #27203b;
   }
 
-  .btn-aegean:active,
-  .btn-sage:active {
-    transform: scale(0.985);
-  }
-
-  /* Featured Accent CTA: Brushed Champagne Gold (Clean, non-flashy) */
   .btn-champagne {
-    position: relative;
-    background: linear-gradient(180deg, #ecd8a6 0%, #d2ae64 100%);
-    color: #111114;
-    border: 1px solid rgba(186, 146, 68, 0.65);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 252, 244, 0.65),
-      0 2px 8px -2px rgba(14, 14, 16, 0.18);
-    transition: filter 160ms ease, box-shadow 160ms ease, transform 140ms ease;
+    background: var(--violet);
+    color: white;
   }
 
   .btn-champagne:hover {
-    filter: brightness(1.03);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 253, 248, 0.8),
-      0 4px 12px -3px rgba(14, 14, 16, 0.24);
+    background: #6d28d9;
   }
 
-  .btn-champagne:active {
-    transform: scale(0.985);
+  .btn-aegean, .btn-sage {
+    background: #12804a;
+    color: white;
   }
 
-  .glass-elevate {
-    transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 280ms ease;
+  .btn-aegean:hover, .btn-sage:hover {
+    background: #11623c;
   }
+
   .glass-elevate:hover {
-    transform: translateY(-1.5px);
+    border-color: #ddd6fe;
+  }
+
+  .gong-cell-flag-gold {
+    box-shadow: inset 2px 0 #a78bfa;
+  }
+
+  .gong-cell-flag-emerald {
+    box-shadow: inset 2px 0 #16a34a;
   }
 }
 
-/* ============================================================================
-   APPLE G2 CONTINUOUS SQUIRCLE CURVATURE (All Cards, Docks, Heroes & Insets)
-   Native CSS `corner-shape: squircle` renders true G2 superellipse curvature
-   while preserving 1px metallic borders, specular inset rims, & backdrop blur.
-   Radii are optically scaled (+25%) inside @supports so squircles match Apple
-   HIG visual weight; older engines gracefully keep refined circular corners.
-   ============================================================================ */
-.glass-panel,
-.glass-dock,
-.glass-surface,
-.glass-card,
-.glass-card-travertine,
-.glass-inset,
-.glass-pill,
-.glass-tint-indigo,
-.glass-tint-violet,
-.glass-tint-sky,
-.claret-velvet-hero,
-.glass-dark-sapphire,
-.claret-refracted-bar,
-.btn-claret,
-.btn-obsidian,
-.btn-champagne,
-.btn-sage,
-.btn-aegean,
-.btn-parchment,
-.glass-control,
-.g2-curve {
-  corner-shape: squircle;
+.accounts-overview {
+  background:
+    repeating-linear-gradient(-45deg, rgb(17 24 39 / 2.2%) 0 1px, transparent 1px 6px),
+    linear-gradient(135deg, #f5f6fa, #f4f1fd);
+  border: 1px solid var(--line);
 }
 
-@supports (corner-shape: squircle) {
-  .claret-velvet-hero,
-  .glass-dark-sapphire {
-    border-radius: 28px;
-  }
-
-  .glass-dock,
-  .glass-surface,
-  .glass-panel,
-  .portfolio-compartment {
-    border-radius: 26px;
-  }
-
-  .glass-card,
-  .glass-card-travertine,
-  .glass-tint-indigo,
-  .glass-tint-violet,
-  .glass-tint-sky,
-  .claret-refracted-bar {
-    border-radius: 22px;
-  }
-
-  .glass-inset,
-  .glass-pill {
-    border-radius: 16px;
-  }
-
-  .btn-claret,
-  .btn-obsidian,
-  .btn-champagne,
-  .btn-sage,
-  .btn-aegean,
-  .btn-parchment,
-  .glass-control {
-    border-radius: 13px;
-  }
-
-  .iphone-preview-shell .claret-velvet-hero,
-  .iphone-preview-shell .glass-dark-sapphire {
-    border-radius: 22px !important;
-  }
-
-  .iphone-preview-shell .glass-card,
-  .iphone-preview-shell .glass-card-travertine {
-    border-radius: 20px !important;
-  }
+.accounts-metric {
+  background: rgb(255 255 255 / 88%);
+  backdrop-filter: blur(8px);
+  border: 1px solid white;
+  box-shadow: var(--panel-shadow);
 }
 
-/* ============================================================================
-   CALM SPACE (WHITE-SPACE MODE) — Desktop Editorial Breathing Room
-   Applied site-wide when Calm Space is active (default ON) so every page
-   can be understood at a quick glance without crowding mobile 430px layouts.
-   ============================================================================ */
-@media (min-width: 768px) {
-  .calm-space:not(.iphone-preview-shell) .space-y-5 > :not([hidden]) ~ :not([hidden]),
-  .calm-space:not(.iphone-preview-shell) .space-y-6 > :not([hidden]) ~ :not([hidden]),
-  .calm-space:not(.iphone-preview-shell) .space-y-7 > :not([hidden]) ~ :not([hidden]) {
-    margin-top: 1.75rem;
-  }
-
-  .calm-space:not(.iphone-preview-shell) .glass-card {
-    border-color: rgba(186, 152, 92, 0.22);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.96),
-      inset 0 -1px 0 rgba(186, 152, 92, 0.12),
-      0 12px 32px -18px rgba(14, 14, 16, 0.10),
-      0 2px 6px rgba(14, 14, 16, 0.03);
-  }
-
-  .calm-space:not(.iphone-preview-shell) .glass-card:hover {
-    border-color: rgba(201, 164, 92, 0.56);
-  }
-
-  .calm-space:not(.iphone-preview-shell) .claret-velvet-hero {
-    padding: 1.75rem 2rem;
-  }
+.workspace-nav-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: .75rem;
+  border: 1px solid transparent;
+  border-radius: .75rem;
+  padding: .65rem .75rem;
+  color: #b3b0bf;
+  font-size: .875rem;
+  font-weight: 550;
+  text-align: left;
+  cursor: pointer;
 }
+
+.workspace-nav-item:hover, .workspace-nav-item[aria-current='page'] {
+  background: rgb(255 255 255 / 8%);
+  color: white;
+}
+
+.workspace-nav-item[aria-current='page'] {
+  border-color: rgb(196 181 253 / 22%);
+  box-shadow: inset 2px 0 #a78bfa, inset 0 1px rgb(255 255 255 / 8%);
+}
+
+.workspace-nav-item[aria-current='page'] svg {
+  color: #c4b5fd;
+}
+
+.status-pill {
+  color: var(--pill-text);
+  background: var(--pill-bg);
+}
+
+.status-pill-dark {
+  color: #f8f9fc;
+  background: rgb(255 255 255 / 10%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 10%);
+}
+
+.status-pill > .status-dot {
+  background: var(--pill-dot);
+}
+
+.status-positive { --pill-bg: #e7f8ee; --pill-text: #12804a; --pill-dot: #16a34a; }
+.status-caution { --pill-bg: #fef5df; --pill-text: #986108; --pill-dot: #f59e0b; }
+.status-alert { --pill-bg: #feecef; --pill-text: #b52738; --pill-dot: #ef4444; }
+.status-info { --pill-bg: #f3effe; --pill-text: #6d28d9; --pill-dot: #8b5cf6; }
+.status-neutral { --pill-bg: #f3f4f6; --pill-text: #4b5563; --pill-dot: #9ca3af; }
 
 /* ============================================================================
    iPhone 16 Pro Max (430px x 932px) Preview & Real Mobile Ergonomics
@@ -1016,7 +447,7 @@ h3.font-display.font-bold {
   letter-spacing: 0 !important;
 }
 
-/* Warm brushed-gold scrollbars */
+/* Scrollbars */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
@@ -1027,12 +458,12 @@ h3.font-display.font-bold {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(186, 152, 92, 0.28);
+  background: rgba(139,92,246, 0.28);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(186, 152, 92, 0.50);
+  background: rgba(139,92,246, 0.50);
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -1041,153 +472,6 @@ h3.font-display.font-bold {
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
-}
-
-/* ============================================================================
-   CINEMATIC LUXURY MOTION ENGINE (Apple VisionOS × Rolls-Royce × Patek)
-   ============================================================================ */
-
-@keyframes dubai-skyline-breathe {
-  0% {
-    transform: scale(1.03) translate3d(0px, 0px, 0);
-  }
-  50% {
-    transform: scale(1.065) translate3d(-8px, -4px, 0);
-  }
-  100% {
-    transform: scale(1.045) translate3d(8px, -2px, 0);
-  }
-}
-
-@keyframes dubai-sunbeam-glide {
-  0% {
-    transform: translate3d(-38%, -6%, 0) rotate(-3deg);
-    opacity: 0;
-  }
-  18% {
-    opacity: 0.92;
-  }
-  55% {
-    opacity: 0.72;
-  }
-  84% {
-    opacity: 0.18;
-  }
-  100% {
-    transform: translate3d(42%, 4%, 0) rotate(2deg);
-    opacity: 0;
-  }
-}
-
-@keyframes luxury-border-orbit {
-  to {
-    --luxury-angle: 360deg;
-  }
-}
-
-@keyframes starlight-float {
-  0%,
-  100% {
-    transform: translate3d(0, 6px, 0) scale(0.75);
-    opacity: 0.16;
-  }
-  50% {
-    transform: translate3d(6px, -14px, 0) scale(1.25);
-    opacity: 0.88;
-  }
-}
-
-@keyframes hero-rail-flow {
-  0% {
-    left: -28%;
-    opacity: 0;
-  }
-  12% {
-    opacity: 1;
-  }
-  85% {
-    opacity: 1;
-  }
-  100% {
-    left: 105%;
-    opacity: 0;
-  }
-}
-
-@keyframes luxury-divider-scan {
-  0% {
-    left: -30%;
-    opacity: 0;
-  }
-  15% {
-    opacity: 1;
-  }
-  85% {
-    opacity: 1;
-  }
-  100% {
-    left: 105%;
-    opacity: 0;
-  }
-}
-
-@keyframes luxury-orb-drift {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(18px, -12px, 0) scale(1.12);
-  }
-}
-
-@keyframes card-spring-cascade {
-  0% {
-    opacity: 0;
-    transform: perspective(1100px) translate3d(0, 22px, 0) rotateX(6deg) scale(0.982);
-  }
-  65% {
-    opacity: 1;
-    transform: perspective(1100px) translate3d(0, -2px, 0) rotateX(-0.6deg) scale(1.003);
-  }
-  100% {
-    opacity: 1;
-    transform: perspective(1100px) translate3d(0, 0, 0) rotateX(0deg) scale(1);
-  }
-}
-
-@keyframes wl-plaque-gleam {
-  0%,
-  72%,
-  100% {
-    transform: translateX(-160%) skewX(-18deg);
-  }
-  88% {
-    transform: translateX(160%) skewX(-18deg);
-  }
-}
-
-@keyframes luxury-aura {
-  0% {
-    opacity: 0.38;
-    transform: scale(1);
-  }
-  100% {
-    opacity: 0.88;
-    transform: scale(1.03);
-  }
-}
-
-@keyframes luxury-pulse {
-  0%,
-  100% {
-    opacity: 1;
-    box-shadow: 0 0 0 0 rgba(201, 164, 92, 0.55);
-  }
-  50% {
-    opacity: 0.84;
-    box-shadow: 0 0 0 6px rgba(201, 164, 92, 0);
-  }
 }
 
 @keyframes glass-fade-in {
@@ -1217,7 +501,8 @@ h3.font-display.font-bold {
 }
 
 .animate-glass-in {
-  animation: glass-fade-in 200ms ease-out backwards;
+  animation: glass-fade-in 200ms ease-out;
+  animation-fill-mode: backwards;
 }
 
 .animate-accordion {
@@ -1239,7 +524,7 @@ h3.font-display.font-bold {
   transition: border-color 180ms ease;
 }
 
-/* Expanding 18K gold magnetic underline for interactive KPI filter tiles */
+/* Active KPI filter indicator */
 .kpi-gold-tile {
   position: relative;
   overflow: hidden;
@@ -1253,7 +538,7 @@ h3.font-display.font-bold {
   bottom: 0;
   height: 2px;
   border-radius: 9999px;
-  background: linear-gradient(90deg, transparent, #c9a45c 30%, #e6ca8a 50%, #c9a45c 70%, transparent);
+  background: linear-gradient(90deg, transparent, #8B5CF6 30%, #C4B5FD 50%, #8B5CF6 70%, transparent);
   transform: scaleX(0);
   opacity: 0;
   transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease;
@@ -1265,147 +550,38 @@ h3.font-display.font-bold {
   opacity: 1;
 }
 
-/* ============================================================================
-   ROLLS-ROYCE DUBAI ARCHITECTURAL SCROLL-CURTAIN BANDS
-   Full-bleed cut-off white/ivory & champagne-travertine surfaces that rise
-   cleanly over the blurred sunset backdrop as you scroll for ultra-clear reading,
-   then reveal the unblurred 4K Dubai skyline when scrolling back to the top.
-   ============================================================================ */
-@keyframes dealDrawerSlideIn {
-  from {
-    opacity: 0;
-    transform: translateX(-14px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-/* ============================================================================
-   FROSTED TRANSLUCENT READING BANDS (Preserve Real Glassmorphism Everywhere)
-   ============================================================================ */
-.rr-band-white {
+/* Reading sections use a quiet background behind white evidence cards. */
+.rr-band-white, .rr-band-champagne {
   position: relative;
-  z-index: 0;
+  isolation: isolate;
 }
 
-.rr-band-white::before {
+.rr-band-white::before, .rr-band-champagne::before {
   content: '';
   position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -50vw;
-  right: -50vw;
-  background: rgba(252, 249, 243, 0.26);
-  border-top: 1px solid rgba(255, 255, 255, 0.62);
-  box-shadow: inset 0 1px 0 rgba(201, 164, 92, 0.20);
+  inset: 0 -50vw;
   z-index: -1;
   pointer-events: none;
-}
-
-.rr-band-champagne {
-  position: relative;
-  z-index: 0;
+  border-block: 1px solid var(--line);
+  background: #f8f9fc;
 }
 
 .rr-band-champagne::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -50vw;
-  right: -50vw;
-  background: rgba(242, 234, 218, 0.30);
-  border-top: 1px solid rgba(201, 164, 92, 0.28);
-  border-bottom: 1px solid rgba(201, 164, 92, 0.20);
-  z-index: -1;
-  pointer-events: none;
+  background: #f8f6ff;
 }
 
-.rr-band-white .glass-card,
-.rr-band-champagne .glass-card {
-  background: linear-gradient(
-    155deg,
-    rgba(255, 255, 255, 0.56) 0%,
-    rgba(252, 249, 243, 0.42) 100%
-  );
-  backdrop-filter: blur(32px) saturate(195%);
-  -webkit-backdrop-filter: blur(32px) saturate(195%);
-  border: 1px solid rgba(255, 255, 255, 0.74);
-  box-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.94),
-    0 0 0 1px rgba(186, 152, 92, 0.22),
-    0 14px 34px -18px rgba(14, 14, 16, 0.14);
-}
-
-.rr-band-white .glass-card:hover,
-.rr-band-champagne .glass-card:hover {
-  background: linear-gradient(
-    155deg,
-    rgba(255, 255, 255, 0.66) 0%,
-    rgba(253, 250, 244, 0.52) 100%
-  );
-  box-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.98),
-    0 0 0 1px rgba(186, 152, 92, 0.34),
-    0 16px 38px -18px rgba(14, 14, 16, 0.16);
-}
-
-.rr-band-white .glass-card-travertine,
-.rr-band-champagne .glass-card-travertine {
-  background: linear-gradient(
-    158deg,
-    rgba(252, 247, 236, 0.54) 0%,
-    rgba(246, 238, 222, 0.40) 100%
-  );
-  backdrop-filter: blur(28px) saturate(185%);
-  -webkit-backdrop-filter: blur(28px) saturate(185%);
-}
-
-.rr-band-white .glass-inset,
-.rr-band-champagne .glass-inset {
-  background: rgba(255, 255, 255, 0.46);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-}
-
-.rr-band-white .glass-tint-indigo,
-.rr-band-champagne .glass-tint-indigo {
-  background: rgba(253, 248, 236, 0.58);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-}
-
-.rr-band-white .glass-tint-violet,
-.rr-band-champagne .glass-tint-violet {
-  background: rgba(251, 243, 224, 0.58);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-}
-
-.rr-band-white .glass-tint-sky,
-.rr-band-champagne .glass-tint-sky {
-  background: rgba(235, 246, 241, 0.60);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-}
-
-/* ============================================================================
-   FLAGSHIP BRIEF GOLD KEY-POINT HIGHLIGHTS (Light Travertine + Dark Obsidian)
-   ============================================================================ */
 .gold-keypoint {
   display: inline;
   background: linear-gradient(
     180deg,
-    rgba(246, 228, 178, 0.42) 0%,
-    rgba(232, 198, 114, 0.56) 100%
+    rgba(233,227,252, 0.42) 0%,
+    rgba(196,181,253, 0.56) 100%
   );
-  color: #3d2804;
+  color: #51228C;
   font-weight: 600;
   padding: 0.05em 0.34em;
   border-radius: 5px;
-  border-bottom: 1.5px solid rgba(186, 140, 48, 0.72);
+  border-bottom: 1.5px solid rgba(109,40,217, 0.72);
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
@@ -1414,21 +590,18 @@ h3.font-display.font-bold {
   display: inline;
   background: linear-gradient(
     180deg,
-    rgba(201, 164, 92, 0.20) 0%,
-    rgba(230, 202, 138, 0.30) 100%
+    rgba(139,92,246, 0.20) 0%,
+    rgba(196,181,253, 0.30) 100%
   );
-  color: #f9e4ae;
+  color: #E9E3FC;
   font-weight: 600;
   padding: 0.05em 0.34em;
   border-radius: 5px;
-  border-bottom: 1.5px solid rgba(230, 202, 138, 0.72);
+  border-bottom: 1.5px solid rgba(196,181,253, 0.72);
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
 
-/* ============================================================================
-   SIGNAL DETAIL SLIDE-OVER DRAWER (Salesmotion-Inspired Frosted Ivory Glass)
-   ============================================================================ */
 @keyframes signalDrawerSlideIn {
   from {
     opacity: 0;
@@ -1436,7 +609,7 @@ h3.font-display.font-bold {
   }
   to {
     opacity: 1;
-    transform: translateX(0);
+    transform: none;
   }
 }
 
@@ -1450,64 +623,27 @@ h3.font-display.font-bold {
 }
 
 .signal-detail-backdrop {
-  background: rgba(17, 17, 20, 0.36);
+  background: rgba(17,24,39, 0.36);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   animation: signalBackdropFadeIn 180ms ease-out both;
 }
 
 .signal-detail-drawer {
-  background: linear-gradient(
-    165deg,
-    rgba(255, 255, 255, 0.92) 0%,
-    rgba(250, 248, 244, 0.90) 55%,
-    rgba(245, 240, 230, 0.88) 100%
-  );
-  backdrop-filter: blur(44px) saturate(210%);
-  -webkit-backdrop-filter: blur(44px) saturate(210%);
-  border-left: 1px solid rgba(201, 164, 92, 0.38);
-  box-shadow:
-    inset 1px 0 0 rgba(255, 255, 255, 0.96),
-    -24px 0 64px -20px rgba(17, 17, 20, 0.28),
-    -4px 0 18px -6px rgba(17, 17, 20, 0.10);
+  background: rgb(255 255 255 / 97%);
+  backdrop-filter: blur(14px);
+  border-left: 1px solid #ddd6fe;
+  box-shadow: -20px 0 48px -20px rgb(17 24 39 / 26%);
   animation: signalDrawerSlideIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .signal-detail-drawer,
-  .signal-detail-backdrop,
-  .animate-glass-in,
-  .animate-accordion,
-  .luxury-pulse,
-  .luxury-stagger-item,
-  .luxury-orb-float,
-  .luxury-orb-float-slow,
-  .dubai-skyline-backdrop,
-  .dubai-skyline-mobile-frame,
-  .dubai-sunbeam-sweep,
-  .hero-orbit-ring,
-  .hero-rail-pulse::after,
-  .luxury-starlight-mote,
-  .luxury-divider::after,
-  .wl-monogram-plaque::after,
-  .glass-dark-sapphire::after,
-  .claret-velvet-hero::after {
-    animation: none !important;
+  .signal-detail-drawer, .signal-detail-backdrop, .animate-glass-in, .animate-accordion {
+    animation: none;
   }
-  .dubai-skyline-stage {
-    transform: none !important;
-  }
-  .btn-champagne::after,
-  .btn-obsidian::after,
-  .btn-claret::after,
-  .glass-card,
-  .glass-card::before,
-  .glass-card-travertine,
-  .glass-card-travertine::before,
-  .glass-control,
-  .btn-parchment,
-  .kpi-gold-tile::after {
-    transition: none !important;
+
+  .signal-feed-card, .kpi-gold-tile::after {
+    transition: none;
   }
 }
 
@@ -1557,13 +693,13 @@ h3.font-display.font-bold {
     background: #ffffff !important;
     backdrop-filter: none !important;
     box-shadow: none !important;
-    border: 1px solid #dfd8cb !important;
+    border: 1px solid #ECEEF4 !important;
   }
   .claret-velvet-hero,
   .glass-dark-sapphire {
-    background: #111114 !important;
-    color: #faf8f4 !important;
-    border: 1px solid #c9a45c !important;
+    background: #111827 !important;
+    color: #F8F9FC !important;
+    border: 1px solid #8B5CF6 !important;
     box-shadow: none !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;

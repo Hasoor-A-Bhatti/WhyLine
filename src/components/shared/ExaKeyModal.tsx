@@ -70,18 +70,18 @@ export function ExaKeyModal({ open, onClose, apiKey, onSaveKey }: ExaKeyModalPro
             Exa API Key (stored locally in browser)
           </label>
           <div className="relative">
-            <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8a7972]" />
+            <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B7280]" />
             <input
               type="password"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               placeholder="exa-xxxxxxxxxxxxxxxxxxxxxxxx"
-              className="w-full rounded-xl border border-[#ded5c7] bg-[#fffdf9] py-2.5 pl-10 pr-4 text-sm text-[#1c1013] placeholder:text-[#a69890] outline-none transition focus:border-[#541625]/50 focus:ring-4 focus:ring-[#541625]/10"
+              className="w-full rounded-xl border border-[#ECEEF4] bg-[#F3EFFE] py-2.5 pl-10 pr-4 text-sm text-[#1c1013] placeholder:text-[#A1A1AA] outline-none transition focus:border-[#541625]/50 focus:ring-4 focus:ring-[#541625]/10"
             />
           </div>
-          <p className="mt-1.5 text-[11px] text-[#6c5b55]">
+          <p className="mt-1.5 text-[11px] text-[#6B7280]">
             Leave blank to run in full interactive Demo Mode, or paste your key from dashboard.exa.ai for live searches
-            via the built-in Vite <code className="rounded bg-[#f2ede4] px-1 py-0.5 text-[#491120]">/api/exa</code> proxy.
+            via the built-in Vite <code className="rounded bg-[#F3EFFE] px-1 py-0.5 text-[#491120]">/api/exa</code> proxy.
           </p>
         </div>
 
@@ -102,7 +102,7 @@ export function ExaKeyModal({ open, onClose, apiKey, onSaveKey }: ExaKeyModalPro
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#e3dace] pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#ECEEF4] pt-3">
           <button
             type="button"
             onClick={handleTest}
@@ -123,7 +123,7 @@ export function ExaKeyModal({ open, onClose, apiKey, onSaveKey }: ExaKeyModalPro
                   onSaveKey('');
                   setTestResult(null);
                 }}
-                className="rounded-[10px] px-3 py-2 text-xs font-semibold text-[#6c5b55] hover:bg-[#efe9df] hover:text-[#1c1013] cursor-pointer"
+                className="rounded-[10px] px-3 py-2 text-xs font-semibold text-[#6B7280] hover:bg-[#ECEEF4] hover:text-[#1c1013] cursor-pointer"
               >
                 Clear Key
               </button>

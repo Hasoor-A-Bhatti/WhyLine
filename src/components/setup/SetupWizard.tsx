@@ -137,7 +137,7 @@ const DEAL_PROCESS_META: Array<{ key: DealProcessType; label: string; badge: str
 ];
 
 const PARCHMENT_INPUT_CLASS =
-  'w-full rounded-xl border border-[#D9CEBC] bg-white/92 px-4 py-2.5 text-sm text-[#111114] placeholder:text-[#948C82] shadow-xs outline-none transition focus:border-[#C9A45C] focus:bg-white focus:ring-4 focus:ring-[#C9A45C]/18';
+  'w-full rounded-xl border border-[#C4B5FD] bg-white/92 px-4 py-2.5 text-sm text-[#111827] placeholder:text-[#948C82] shadow-xs outline-none transition focus:border-[#8B5CF6] focus:bg-white focus:ring-4 focus:ring-[#8B5CF6]/18';
 
 const VALID_TIMING_VERDICTS: TimingVerdict[] = [
   'Approach now: sit alongside',
@@ -846,16 +846,16 @@ export function SetupWizard({
           hasExaKey
             ? dark
               ? 'border-[#52B788]/35 bg-[#19674B]/30 text-[#A7E8C9]'
-              : 'border-[#14533C]/25 bg-[#EAF4EF] text-[#14533C]'
+              : 'border-[#12804A]/25 bg-[#E7F8EE] text-[#12804A]'
             : dark
-              ? 'border-[#E6CA8A]/35 bg-[#C9A45C]/15 text-[#E6CA8A]'
-              : 'border-[#C9A45C]/40 bg-[#FBF5E8] text-[#8A6520]'
+              ? 'border-[#C4B5FD]/35 bg-[#8B5CF6]/15 text-[#C4B5FD]'
+              : 'border-[#8B5CF6]/40 bg-[#F3EFFE] text-[#6D28D9]'
         }`}
       >
         {hasExaKey ? (
           <CheckCircle2 className={`h-3.5 w-3.5 ${dark ? 'text-[#6ED4A6]' : 'text-[#19674B]'}`} />
         ) : (
-          <AlertTriangle className={`h-3.5 w-3.5 ${dark ? 'text-[#E6CA8A]' : 'text-[#9A742B]'}`} />
+          <AlertTriangle className={`h-3.5 w-3.5 ${dark ? 'text-[#C4B5FD]' : 'text-[#7C3AED]'}`} />
         )}
         <span>{hasExaKey ? 'Deep Search · Ready' : 'Deep Search · Connecting'}</span>
       </div>
@@ -866,16 +866,16 @@ export function SetupWizard({
           hasLlmKey
             ? dark
               ? 'border-[#52B788]/35 bg-[#19674B]/30 text-[#A7E8C9]'
-              : 'border-[#14533C]/25 bg-[#EAF4EF] text-[#14533C]'
+              : 'border-[#12804A]/25 bg-[#E7F8EE] text-[#12804A]'
             : dark
-              ? 'border-white/18 bg-white/[0.06] text-[#C8C2B8]'
-              : 'border-[#DFD8CC] bg-[#FAF8F4] text-[#5C5750]'
+              ? 'border-white/18 bg-white/[0.06] text-[#A1A1AA]'
+              : 'border-[#ECEEF4] bg-[#F8F9FC] text-[#4B5563]'
         }`}
       >
         {hasLlmKey ? (
           <CheckCircle2 className={`h-3.5 w-3.5 ${dark ? 'text-[#6ED4A6]' : 'text-[#19674B]'}`} />
         ) : (
-          <Sparkles className={`h-3.5 w-3.5 ${dark ? 'text-[#C8C2B8]' : 'text-[#8A6520]'}`} />
+          <Sparkles className={`h-3.5 w-3.5 ${dark ? 'text-[#A1A1AA]' : 'text-[#6D28D9]'}`} />
         )}
         <span>{hasLlmKey ? `${llmProviderName} · Ready` : `${llmProviderName} · Active`}</span>
       </div>
@@ -899,39 +899,39 @@ export function SetupWizard({
       {/* ====================================================================
           OBSIDIAN LACQUER 4-STEP PROGRESS HEADER (Rounded-Square Stepper)
          ==================================================================== */}
-      <div className="claret-velvet-hero relative overflow-hidden rounded-2xl p-5 sm:p-6 text-[#FAF8F4]">
+      <div className="claret-velvet-hero relative overflow-hidden rounded-2xl p-5 sm:p-6 text-[#F8F9FC]">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute right-6 bottom-0 h-36 w-48 rounded-full bg-[#19674B]/24 blur-3xl"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute left-1/3 bottom-0 h-28 w-44 rounded-full bg-[#C9A45C]/18 blur-3xl"
+          className="pointer-events-none absolute left-1/3 bottom-0 h-28 w-44 rounded-full bg-[#8B5CF6]/18 blur-3xl"
         />
 
         <div className="relative space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="eyebrow-rule text-[#E6CA8A]">
+                <span className="eyebrow-rule text-[#C4B5FD]">
                   Admin · One-Time Workspace Setup
                 </span>
-                <span className="rounded-md border border-[#C9A45C]/30 bg-white/[0.07] px-2 py-0.5 text-[10.5px] font-semibold text-[#C8C2B8]">
+                <span className="rounded-md border border-[#8B5CF6]/30 bg-white/[0.07] px-2 py-0.5 text-[10.5px] font-semibold text-[#A1A1AA]">
                   Sales Ops &amp; Founders
                 </span>
               </div>
-              <h1 className="font-display mt-1.5 text-2xl sm:text-3xl font-bold leading-tight text-[#FAF8F4]">
+              <h1 className="font-display mt-1.5 text-2xl sm:text-3xl font-bold leading-tight text-[#F8F9FC]">
                 {profile.companyName || 'WhyLine Workspace'}
               </h1>
-              <p className="mt-1 text-xs text-[#C8C2B8]">
+              <p className="mt-1 text-xs text-[#A1A1AA]">
                 Configured once for the whole team — individual reps jump straight into daily selling.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-md border border-white/18 bg-white/[0.07] px-2.5 py-1 text-[11px] font-semibold text-[#FAF8F4] backdrop-blur-md">
+              <span className="rounded-md border border-white/18 bg-white/[0.07] px-2.5 py-1 text-[11px] font-semibold text-[#F8F9FC] backdrop-blur-md">
                 {FRAMEWORK_LABELS[profile.framework]}
               </span>
-              <span className="rounded-md border border-[#E6CA8A]/45 bg-[#C9A45C]/15 px-2.5 py-1 text-[11px] font-semibold text-[#E6CA8A]">
+              <span className="rounded-md border border-[#C4B5FD]/45 bg-[#8B5CF6]/15 px-2.5 py-1 text-[11px] font-semibold text-[#C4B5FD]">
                 {activeStepObj.label}
               </span>
             </div>
@@ -950,7 +950,7 @@ export function SetupWizard({
                     disabled={isGenerating}
                     onClick={() => setStep(st.num)}
                     className={`compact-pill group flex min-w-0 flex-col items-center justify-start gap-1 rounded-lg px-1 py-1.5 sm:px-2 text-center transition cursor-pointer disabled:opacity-60 ${
-                      isActive ? 'bg-white/[0.11] ring-1 ring-[#E6CA8A]/40' : 'hover:bg-white/[0.06]'
+                      isActive ? 'bg-white/[0.11] ring-1 ring-[#C4B5FD]/40' : 'hover:bg-white/[0.06]'
                     }`}
                   >
                     <span
@@ -958,8 +958,8 @@ export function SetupWizard({
                         isDone
                           ? 'bg-[#19674B] text-white shadow-xs'
                           : isActive
-                            ? 'bg-[#E6CA8A] text-[#111114] shadow-sm ring-2 ring-[#E6CA8A]/35'
-                            : 'border border-white/25 bg-white/[0.08] text-[#C8C2B8] group-hover:bg-white/15'
+                            ? 'bg-[#C4B5FD] text-[#111827] shadow-sm ring-2 ring-[#C4B5FD]/35'
+                            : 'border border-white/25 bg-white/[0.08] text-[#A1A1AA] group-hover:bg-white/15'
                       }`}
                     >
                       {isDone ? <Check className="h-3 w-3 sm:h-3.5 sm:w-3.5" /> : st.num}
@@ -967,16 +967,16 @@ export function SetupWizard({
                     <span
                       className={`max-w-full truncate whitespace-nowrap text-[10px] sm:text-[11px] font-bold leading-tight ${
                         isActive
-                          ? 'text-[#E6CA8A]'
+                          ? 'text-[#C4B5FD]'
                           : isDone
-                            ? 'text-[#FAF8F4]'
-                            : 'text-[#C8C2B8]/85'
+                            ? 'text-[#F8F9FC]'
+                            : 'text-[#A1A1AA]/85'
                       }`}
                     >
                       <span className="desktop-only-view">{st.label}</span>
                       <span className="mobile-only-view">{st.short}</span>
                     </span>
-                    <span className="desktop-only-view max-w-full truncate text-[10px] leading-tight text-[#C8C2B8]/70">
+                    <span className="desktop-only-view max-w-full truncate text-[10px] leading-tight text-[#A1A1AA]/70">
                       {st.hint}
                     </span>
                   </button>
@@ -995,10 +995,10 @@ export function SetupWizard({
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <span className="eyebrow-rule">1. Company · Your company, services &amp; pitch</span>
-              <h2 className="font-display mt-1.5 text-3xl font-bold leading-tight text-[#111114]">
+              <h2 className="font-display mt-1.5 text-3xl font-bold leading-tight text-[#111827]">
                 Your Company
               </h2>
-              <p className="mt-1 text-xs sm:text-sm text-[#5C5750]">
+              <p className="mt-1 text-xs sm:text-sm text-[#4B5563]">
                 Enter any company name and the services you sell — Deep Analysis will tailor every discovered account and sales brief to your exact offering.
               </p>
             </div>
@@ -1007,12 +1007,12 @@ export function SetupWizard({
                 type="button"
                 onClick={handleStartBlankCompany}
                 title="Clear the pre-filled sample company details so you can enter your own from scratch"
-                className="btn-parchment compact-pill inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-[#5C5750] hover:text-[#111114] cursor-pointer"
+                className="btn-parchment compact-pill inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-[#4B5563] hover:text-[#111827] cursor-pointer"
               >
-                <Trash2 className="h-3.5 w-3.5 text-[#8A6520]" />
+                <Trash2 className="h-3.5 w-3.5 text-[#6D28D9]" />
                 Start Blank
               </button>
-              <span className="rounded-md border border-[#C9A45C]/40 bg-[#FBF5E8] px-3 py-1 text-xs font-semibold text-[#8A6520]">
+              <span className="rounded-md border border-[#8B5CF6]/40 bg-[#F3EFFE] px-3 py-1 text-xs font-semibold text-[#6D28D9]">
                 Manual or Deep Search-assisted
               </span>
             </div>
@@ -1022,8 +1022,8 @@ export function SetupWizard({
             {/* 1. Company Website FIRST — Primary Source Auto-Extract */}
             <div>
               <div className="mb-1.5 flex items-center justify-between gap-2">
-                <label className="block text-xs font-bold text-[#111114]">
-                  Company Website <span className="font-normal text-[#8A6520]">(Primary Source)</span>
+                <label className="block text-xs font-bold text-[#111827]">
+                  Company Website <span className="font-normal text-[#6D28D9]">(Primary Source)</span>
                 </label>
                 <button
                   type="button"
@@ -1043,7 +1043,7 @@ export function SetupWizard({
                 </button>
               </div>
               <div className="relative">
-                <Globe className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#787168]" />
+                <Globe className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B7280]" />
                 <input
                   value={profile.website}
                   onChange={(e) => setProfile((p) => ({ ...p, website: e.target.value }))}
@@ -1062,7 +1062,7 @@ export function SetupWizard({
                 />
               </div>
               {(websiteEnrichNote || profile.websiteSummary) && (
-                <p className="mt-1.5 text-[11px] font-medium text-[#14533C]">
+                <p className="mt-1.5 text-[11px] font-medium text-[#12804A]">
                   {websiteEnrichNote ||
                     'Website intelligence loaded — briefs and outreach will pull primarily from your company website.'}
                 </p>
@@ -1071,7 +1071,7 @@ export function SetupWizard({
 
             {/* 2. Prominent Company Name */}
             <div>
-              <label className="mb-1.5 block text-xs font-bold text-[#111114]">
+              <label className="mb-1.5 block text-xs font-bold text-[#111827]">
                 Company Name
               </label>
               <input
@@ -1083,16 +1083,16 @@ export function SetupWizard({
             </div>
 
             {/* Collapsible Optional Manual Overrides (auto-filled from Company Website) */}
-            <div className="md:col-span-2 rounded-xl border border-[#E5DEC9] bg-[#FAF8F4]/80 p-3.5 sm:p-4">
+            <div className="md:col-span-2 rounded-xl border border-[#E9E3FC] bg-[#F8F9FC]/80 p-3.5 sm:p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-xs font-bold text-[#111114]">
+                  <div className="text-xs font-bold text-[#111827]">
                     {profile.websiteSummary
                       ? 'Website-extracted services & value proposition'
                       : 'Services & value proposition (auto-filled from website or edit manually)'}
                   </div>
                   {!manualDetailsOpen && profile.servicesProvided && (
-                    <p className="mt-1 line-clamp-2 text-xs text-[#5C5750]">
+                    <p className="mt-1 line-clamp-2 text-xs text-[#4B5563]">
                       {profile.servicesProvided}
                     </p>
                   )}
@@ -1100,7 +1100,7 @@ export function SetupWizard({
                 <button
                   type="button"
                   onClick={() => setManualDetailsOpen((v) => !v)}
-                  className="btn-parchment compact-pill inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-[#5C5750] hover:text-[#111114] cursor-pointer"
+                  className="btn-parchment compact-pill inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-[#4B5563] hover:text-[#111827] cursor-pointer"
                 >
                   <span>{manualDetailsOpen ? 'Hide details' : 'Edit extracted details'}</span>
                   <ChevronDown
@@ -1110,13 +1110,13 @@ export function SetupWizard({
               </div>
 
               {manualDetailsOpen && (
-                <div className="mt-4 space-y-4 border-t border-[#E6DEC9] pt-4">
+                <div className="mt-4 space-y-4 border-t border-[#E9E3FC] pt-4">
                   <div>
                     <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2">
-                      <label className="block text-xs font-bold text-[#111114]">
+                      <label className="block text-xs font-bold text-[#111827]">
                         Services Provided
                       </label>
-                      <span className="text-[11px] text-[#5C5750]">
+                      <span className="text-[11px] text-[#4B5563]">
                         Auto-extracted from your website (edit to refine)
                       </span>
                     </div>
@@ -1131,10 +1131,10 @@ export function SetupWizard({
 
                   <div>
                     <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2">
-                      <label className="block text-xs font-bold text-[#111114]">
+                      <label className="block text-xs font-bold text-[#111827]">
                         Additional Services You May Provide
                       </label>
-                      <span className="text-[11px] text-[#5C5750]">
+                      <span className="text-[11px] text-[#4B5563]">
                         Optional secondary or cross-sell offerings
                       </span>
                     </div>
@@ -1148,7 +1148,7 @@ export function SetupWizard({
                   </div>
 
                   <div>
-                    <label className="mb-1.5 block text-xs font-semibold text-[#18171B]">
+                    <label className="mb-1.5 block text-xs font-semibold text-[#191626]">
                       Product spec &amp; value proposition
                     </label>
                     <textarea
@@ -1163,21 +1163,21 @@ export function SetupWizard({
             </div>
 
             <div>
-              <label className="mb-2 block text-xs font-semibold text-[#18171B]">
+              <label className="mb-2 block text-xs font-semibold text-[#191626]">
                 Primary competitors
               </label>
               <div className="flex flex-wrap gap-2">
                 {profile.competitors.map((comp) => (
                   <span
                     key={comp}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-[#DFD8CC] bg-[#F5F1EA] px-2.5 py-1 text-xs font-medium text-[#2A2724]"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-[#ECEEF4] bg-[#F3EFFE] px-2.5 py-1 text-xs font-medium text-[#2A2724]"
                   >
                     <span>{comp}</span>
                     <button
                       type="button"
                       onClick={() => handleRemoveCompetitor(comp)}
                       aria-label={`Remove ${comp}`}
-                      className="compact-pill rounded p-0.5 text-[#787168] transition hover:bg-white/80 hover:text-[#8C2434] cursor-pointer"
+                      className="compact-pill rounded p-0.5 text-[#6B7280] transition hover:bg-white/80 hover:text-[#8C2434] cursor-pointer"
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -1195,7 +1195,7 @@ export function SetupWizard({
                     }
                   }}
                   placeholder="Add competitor (press Enter)..."
-                  className="flex-1 rounded-xl border border-[#D9CEBC] bg-white/92 px-3 py-1.5 text-xs text-[#111114] placeholder:text-[#8F877D] outline-none transition focus:border-[#C9A45C] focus:ring-2 focus:ring-[#C9A45C]/20"
+                  className="flex-1 rounded-xl border border-[#C4B5FD] bg-white/92 px-3 py-1.5 text-xs text-[#111827] placeholder:text-[#8F877D] outline-none transition focus:border-[#8B5CF6] focus:ring-2 focus:ring-[#8B5CF6]/20"
                 />
                 <button
                   type="button"
@@ -1210,11 +1210,11 @@ export function SetupWizard({
             </div>
 
             <div>
-              <label className="mb-2 block text-xs font-semibold text-[#18171B]">
+              <label className="mb-2 block text-xs font-semibold text-[#191626]">
                 Sales collateral drop (optional)
               </label>
-              <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#C9A45C]/50 bg-[#FBF5E8]/75 px-4 py-3 text-xs font-semibold text-[#8A6520] transition hover:border-[#C9A45C] hover:bg-[#FBF5E8]">
-                <UploadCloud className="h-4 w-4 text-[#9A742B]" />
+              <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#8B5CF6]/50 bg-[#F3EFFE]/75 px-4 py-3 text-xs font-semibold text-[#6D28D9] transition hover:border-[#8B5CF6] hover:bg-[#F3EFFE]">
+                <UploadCloud className="h-4 w-4 text-[#7C3AED]" />
                 {uploadedFileName ? `Attached: ${uploadedFileName}` : 'Drop pitch deck or case study PDF'}
                 <input
                   type="file"
@@ -1234,13 +1234,13 @@ export function SetupWizard({
                 onClick={handleAddPickReason}
                 className="btn-parchment compact-pill inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
               >
-                <Plus className="h-3 w-3 text-[#8A6520]" />
+                <Plus className="h-3 w-3 text-[#6D28D9]" />
                 Add reason
               </button>
             </div>
             {profile.whyCustomersPickUs.length === 0 ? (
-              <p className="mt-2 text-xs text-[#787168]">
-                No differentiators added yet — click <strong className="text-[#111114]">Add reason</strong> to include why buyers choose your company.
+              <p className="mt-2 text-xs text-[#6B7280]">
+                No differentiators added yet — click <strong className="text-[#111827]">Add reason</strong> to include why buyers choose your company.
               </p>
             ) : (
               <div className="mt-2.5 grid gap-2.5 md:grid-cols-3">
@@ -1255,7 +1255,7 @@ export function SetupWizard({
                       value={reason}
                       onChange={(e) => handleUpdatePickReason(idx, e.target.value)}
                       placeholder="e.g. Fast deployment with full GCC data residency..."
-                      className="min-w-0 flex-1 resize-none bg-transparent text-xs leading-relaxed text-[#111114] placeholder:text-[#8F877D] outline-none"
+                      className="min-w-0 flex-1 resize-none bg-transparent text-xs leading-relaxed text-[#111827] placeholder:text-[#8F877D] outline-none"
                     />
                     <button
                       type="button"
@@ -1280,13 +1280,13 @@ export function SetupWizard({
                 onClick={handleAddWin}
                 className="btn-parchment compact-pill inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
               >
-                <Plus className="h-3 w-3 text-[#8A6520]" />
+                <Plus className="h-3 w-3 text-[#6D28D9]" />
                 Add customer win
               </button>
             </div>
             {profile.wins.length === 0 ? (
-              <p className="mt-2 text-xs text-[#787168]">
-                No customer wins added yet — click <strong className="text-[#111114]">Add customer win</strong> if you have proof points to reference in briefs.
+              <p className="mt-2 text-xs text-[#6B7280]">
+                No customer wins added yet — click <strong className="text-[#111827]">Add customer win</strong> if you have proof points to reference in briefs.
               </p>
             ) : (
               <div className="mt-3 grid gap-3 md:grid-cols-3">
@@ -1297,7 +1297,7 @@ export function SetupWizard({
                         value={win.customer}
                         onChange={(e) => handleUpdateWin(win.id, { customer: e.target.value })}
                         placeholder="Customer name..."
-                        className="font-display min-w-0 flex-1 bg-transparent text-sm font-semibold text-[#111114] placeholder:text-[#8F877D] outline-none"
+                        className="font-display min-w-0 flex-1 bg-transparent text-sm font-semibold text-[#111827] placeholder:text-[#8F877D] outline-none"
                       />
                       <div className="flex shrink-0 items-center gap-1">
                         <button
@@ -1306,10 +1306,10 @@ export function SetupWizard({
                           title="Click to cycle permission: Public → Named in meeting → Anonymised"
                           className={`compact-pill rounded-md border px-2 py-0.5 text-[10px] font-semibold transition hover:brightness-95 cursor-pointer ${
                             win.permission === 'Public'
-                              ? 'border-[#14533C]/25 bg-[#EAF4EF] text-[#14533C]'
+                              ? 'border-[#12804A]/25 bg-[#E7F8EE] text-[#12804A]'
                               : win.permission === 'Named in meeting'
-                                ? 'border-[#C9A45C]/40 bg-[#FBF5E8] text-[#8A6520]'
-                                : 'border-[#DFD8CC] bg-[#F5F1EA] text-[#5C5750]'
+                                ? 'border-[#8B5CF6]/40 bg-[#F3EFFE] text-[#6D28D9]'
+                                : 'border-[#ECEEF4] bg-[#F3EFFE] text-[#4B5563]'
                           }`}
                         >
                           {win.permission}
@@ -1329,7 +1329,7 @@ export function SetupWizard({
                       value={win.outcome}
                       onChange={(e) => handleUpdateWin(win.id, { outcome: e.target.value })}
                       placeholder="Measurable outcome achieved for this customer..."
-                      className="w-full resize-none bg-transparent text-xs leading-relaxed text-[#5C5750] placeholder:text-[#8F877D] outline-none"
+                      className="w-full resize-none bg-transparent text-xs leading-relaxed text-[#4B5563] placeholder:text-[#8F877D] outline-none"
                     />
                   </div>
                 ))}
@@ -1347,18 +1347,18 @@ export function SetupWizard({
             >
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-bold uppercase tracking-[0.12em] text-[#8A6520]">
+                  <span className="text-xs font-bold uppercase tracking-[0.12em] text-[#6D28D9]">
                     Sales Process by Deal Type
                   </span>
-                  <span className="rounded-md border border-[#C9A45C]/40 bg-[#FBF5E8] px-2.5 py-0.5 text-[10px] font-semibold text-[#8A6520]">
+                  <span className="rounded-md border border-[#8B5CF6]/40 bg-[#F3EFFE] px-2.5 py-0.5 text-[10px] font-semibold text-[#6D28D9]">
                     New business · Add-on · Renewal
                   </span>
                 </div>
-                <p className="mt-0.5 text-xs text-[#5C5750]">
+                <p className="mt-0.5 text-xs text-[#4B5563]">
                   Define stages, exit criteria, and approvers per deal type so WhyLine tailors Pre-Call Briefs and commit checks.
                 </p>
               </div>
-              <span className="btn-parchment compact-pill inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#5C5750]">
+              <span className="btn-parchment compact-pill inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#4B5563]">
                 <ChevronDown
                   className={`h-4 w-4 transition-transform duration-200 ${salesProcessOpen ? 'rotate-180' : ''}`}
                 />
@@ -1366,50 +1366,50 @@ export function SetupWizard({
             </button>
 
             {salesProcessOpen && (
-              <div className="animate-accordion mt-4 grid gap-3 border-t border-[#DFD8CC] pt-4 lg:grid-cols-3">
+              <div className="animate-accordion mt-4 grid gap-3 border-t border-[#ECEEF4] pt-4 lg:grid-cols-3">
                 {DEAL_PROCESS_META.map(({ key, label, badge }) => {
                   const proc = salesProcesses[key] || DEFAULT_SALES_PROCESSES[key];
                   return (
                     <div
                       key={key}
-                      className="rounded-xl border border-[#DFD8CC] bg-white p-3.5 space-y-2.5"
+                      className="rounded-xl border border-[#ECEEF4] bg-white p-3.5 space-y-2.5"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-[#111114]">{label}</span>
-                        <span className="rounded-md bg-[#FBF5E8] border border-[#C9A45C]/40 px-2 py-0.5 text-[10px] font-semibold text-[#8A6520]">
+                        <span className="text-xs font-bold text-[#111827]">{label}</span>
+                        <span className="rounded-md bg-[#F3EFFE] border border-[#8B5CF6]/40 px-2 py-0.5 text-[10px] font-semibold text-[#6D28D9]">
                           {badge}
                         </span>
                       </div>
                       <div>
-                        <label className="mb-1 block text-[10px] font-bold uppercase tracking-[0.14em] text-[#787168]">
+                        <label className="mb-1 block text-[10px] font-bold uppercase tracking-[0.14em] text-[#6B7280]">
                           Stages
                         </label>
                         <textarea
                           rows={2}
                           value={proc.stages}
                           onChange={(e) => updateSalesProcess(key, 'stages', e.target.value)}
-                          className="w-full rounded-lg border border-[#D9CEBC] bg-white/92 px-2.5 py-1.5 text-xs leading-snug text-[#111114] outline-none focus:border-[#C9A45C] focus:ring-4 focus:ring-[#C9A45C]/18"
+                          className="w-full rounded-lg border border-[#C4B5FD] bg-white/92 px-2.5 py-1.5 text-xs leading-snug text-[#111827] outline-none focus:border-[#8B5CF6] focus:ring-4 focus:ring-[#8B5CF6]/18"
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block text-[10px] font-bold uppercase tracking-[0.14em] text-[#787168]">
+                        <label className="mb-1 block text-[10px] font-bold uppercase tracking-[0.14em] text-[#6B7280]">
                           Exit Criteria
                         </label>
                         <textarea
                           rows={2}
                           value={proc.exitCriteria}
                           onChange={(e) => updateSalesProcess(key, 'exitCriteria', e.target.value)}
-                          className="w-full rounded-lg border border-[#D9CEBC] bg-white/92 px-2.5 py-1.5 text-xs leading-snug text-[#111114] outline-none focus:border-[#C9A45C] focus:ring-4 focus:ring-[#C9A45C]/18"
+                          className="w-full rounded-lg border border-[#C4B5FD] bg-white/92 px-2.5 py-1.5 text-xs leading-snug text-[#111827] outline-none focus:border-[#8B5CF6] focus:ring-4 focus:ring-[#8B5CF6]/18"
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block text-[10px] font-bold uppercase tracking-[0.14em] text-[#787168]">
+                        <label className="mb-1 block text-[10px] font-bold uppercase tracking-[0.14em] text-[#6B7280]">
                           Approver
                         </label>
                         <input
                           value={proc.approver}
                           onChange={(e) => updateSalesProcess(key, 'approver', e.target.value)}
-                          className="w-full rounded-lg border border-[#D9CEBC] bg-white/92 px-2.5 py-1.5 text-xs text-[#111114] outline-none focus:border-[#C9A45C] focus:ring-4 focus:ring-[#C9A45C]/18"
+                          className="w-full rounded-lg border border-[#C4B5FD] bg-white/92 px-2.5 py-1.5 text-xs text-[#111827] outline-none focus:border-[#8B5CF6] focus:ring-4 focus:ring-[#8B5CF6]/18"
                         />
                       </div>
                     </div>
@@ -1419,8 +1419,8 @@ export function SetupWizard({
             )}
           </div>
 
-          <div className="mt-6 flex items-center justify-between border-t border-[#DFD8CC] pt-5">
-            <span className="text-xs font-medium text-[#787168]">Step 1 of 4</span>
+          <div className="mt-6 flex items-center justify-between border-t border-[#ECEEF4] pt-5">
+            <span className="text-xs font-medium text-[#6B7280]">Step 1 of 4</span>
             <button
               type="button"
               onClick={() => setStep(2)}
@@ -1442,21 +1442,21 @@ export function SetupWizard({
               <span className="eyebrow-rule">
                 2. Target ICP &amp; Accounts · Regions, sectors, methodology &amp; account source
               </span>
-              <h2 className="font-display mt-1.5 text-3xl font-bold leading-tight text-[#111114]">
+              <h2 className="font-display mt-1.5 text-3xl font-bold leading-tight text-[#111827]">
                 Target ICP &amp; Accounts
               </h2>
-              <p className="mt-1 text-xs sm:text-sm text-[#5C5750]">
+              <p className="mt-1 text-xs sm:text-sm text-[#4B5563]">
                 Choose your ideal regions, sectors, and methodology — then upload a target list or let Deep Search discover 10 live accounts.
               </p>
             </div>
             {aiDiscoverySelected ? (
-              <span className="inline-flex items-center gap-1.5 rounded-md border border-[#14533C]/25 bg-[#EAF4EF] px-3 py-1 text-xs font-semibold text-[#14533C]">
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-[#12804A]/25 bg-[#E7F8EE] px-3 py-1 text-xs font-semibold text-[#12804A]">
                 <Sparkles className="h-3.5 w-3.5 text-[#19674B]" />
                 AI 10-Account Discovery ON
               </span>
             ) : hasUploadedList ? (
-              <span className="inline-flex items-center gap-1.5 rounded-md border border-[#C9A45C]/40 bg-[#FBF5E8] px-3 py-1 text-xs font-semibold text-[#8A6520]">
-                <FileSpreadsheet className="h-3.5 w-3.5 text-[#9A742B]" />
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-[#8B5CF6]/40 bg-[#F3EFFE] px-3 py-1 text-xs font-semibold text-[#6D28D9]">
+                <FileSpreadsheet className="h-3.5 w-3.5 text-[#7C3AED]" />
                 {uploadedAccounts.length} Uploaded Accounts
               </span>
             ) : null}
@@ -1478,8 +1478,8 @@ export function SetupWizard({
                           idx === 4 ? 'col-span-2 lg:col-span-1 iphone-span-2' : ''
                         } ${
                           active
-                            ? 'btn-claret border-[#C9A45C]/60'
-                            : 'border-[#DFD8CC] bg-white text-[#111114] hover:border-[#C9A45C]/50'
+                            ? 'btn-claret border-[#8B5CF6]/60'
+                            : 'border-[#ECEEF4] bg-white text-[#111827] hover:border-[#8B5CF6]/50'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-1">
@@ -1487,11 +1487,11 @@ export function SetupWizard({
                             {FRAMEWORK_LABELS[fw]}
                           </span>
                           {active && (
-                            <CheckCircle2 className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 text-[#E6CA8A]" />
+                            <CheckCircle2 className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 text-[#C4B5FD]" />
                           )}
                         </div>
                         <p
-                          className={`mt-1 text-[11px] sm:text-xs leading-snug ${active ? 'text-[#C8C2B8]' : 'text-[#5C5750]'}`}
+                          className={`mt-1 text-[11px] sm:text-xs leading-snug ${active ? 'text-[#A1A1AA]' : 'text-[#4B5563]'}`}
                         >
                           {fw === 'MEDDPICC'
                             ? 'Full 8-letter enterprise rigor'
@@ -1522,8 +1522,8 @@ export function SetupWizard({
                       onClick={() => toggleChip('icpIndustries', ind)}
                       className={`compact-pill truncate rounded-lg border px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-semibold text-left sm:text-center transition cursor-pointer ${
                         on
-                          ? 'border-[#C9A45C]/55 bg-[#FBF5E8] text-[#111114] ring-1 ring-[#C9A45C]/20 shadow-xs'
-                          : 'border-[#DFD8CC] bg-white text-[#5C5750] hover:border-[#C9A45C]/45'
+                          ? 'border-[#8B5CF6]/55 bg-[#F3EFFE] text-[#111827] ring-1 ring-[#8B5CF6]/20 shadow-xs'
+                          : 'border-[#ECEEF4] bg-white text-[#4B5563] hover:border-[#8B5CF6]/45'
                       }`}
                     >
                       {ind}
@@ -1545,8 +1545,8 @@ export function SetupWizard({
                       onClick={() => toggleChip('icpRegions', reg)}
                       className={`compact-pill truncate rounded-lg border px-2 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-semibold text-center transition cursor-pointer ${
                         on
-                          ? 'border-[#C9A45C]/55 bg-[#FBF5E8] text-[#111114] ring-1 ring-[#C9A45C]/20 shadow-xs'
-                          : 'border-[#DFD8CC] bg-white text-[#5C5750] hover:border-[#C9A45C]/45'
+                          ? 'border-[#8B5CF6]/55 bg-[#F3EFFE] text-[#111827] ring-1 ring-[#8B5CF6]/20 shadow-xs'
+                          : 'border-[#ECEEF4] bg-white text-[#4B5563] hover:border-[#8B5CF6]/45'
                       }`}
                     >
                       {reg}
@@ -1568,8 +1568,8 @@ export function SetupWizard({
                       onClick={() => toggleChip('icpRoles', role)}
                       className={`compact-pill truncate rounded-lg border px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-semibold text-left sm:text-center transition cursor-pointer ${
                         on
-                          ? 'border-[#C9A45C]/55 bg-[#FBF5E8] text-[#111114] ring-1 ring-[#C9A45C]/20 shadow-xs'
-                          : 'border-[#DFD8CC] bg-white text-[#5C5750] hover:border-[#C9A45C]/45'
+                          ? 'border-[#8B5CF6]/55 bg-[#F3EFFE] text-[#111827] ring-1 ring-[#8B5CF6]/20 shadow-xs'
+                          : 'border-[#ECEEF4] bg-white text-[#4B5563] hover:border-[#8B5CF6]/45'
                       }`}
                     >
                       {role}
@@ -1579,7 +1579,7 @@ export function SetupWizard({
               </div>
             </div>
 
-            <div className="grid gap-5 md:grid-cols-3 border-t border-[#DFD8CC] pt-5">
+            <div className="grid gap-5 md:grid-cols-3 border-t border-[#ECEEF4] pt-5">
               <div>
                 <h3 className="eyebrow-rule mb-2.5">Company Size</h3>
                 <div className="flex flex-wrap gap-1.5">
@@ -1592,8 +1592,8 @@ export function SetupWizard({
                         onClick={() => toggleChip('icpSizes', sz)}
                         className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
                           on
-                            ? 'border-[#C9A45C]/55 bg-[#FBF5E8] text-[#111114] ring-1 ring-[#C9A45C]/20'
-                            : 'border-[#DFD8CC] bg-white text-[#5C5750] hover:border-[#C9A45C]/45'
+                            ? 'border-[#8B5CF6]/55 bg-[#F3EFFE] text-[#111827] ring-1 ring-[#8B5CF6]/20'
+                            : 'border-[#ECEEF4] bg-white text-[#4B5563] hover:border-[#8B5CF6]/45'
                         }`}
                       >
                         {sz}
@@ -1613,8 +1613,8 @@ export function SetupWizard({
                       onClick={() => setProfile((p) => ({ ...p, salesCycle: cy }))}
                       className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
                         profile.salesCycle === cy
-                          ? 'border-[#C9A45C]/55 bg-[#FBF5E8] text-[#111114] ring-1 ring-[#C9A45C]/20'
-                          : 'border-[#DFD8CC] bg-white text-[#5C5750] hover:border-[#C9A45C]/45'
+                          ? 'border-[#8B5CF6]/55 bg-[#F3EFFE] text-[#111827] ring-1 ring-[#8B5CF6]/20'
+                          : 'border-[#ECEEF4] bg-white text-[#4B5563] hover:border-[#8B5CF6]/45'
                       }`}
                     >
                       {cy}
@@ -1633,8 +1633,8 @@ export function SetupWizard({
                       onClick={() => setProfile((p) => ({ ...p, goToMarket: gtm }))}
                       className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
                         profile.goToMarket === gtm
-                          ? 'border-[#C9A45C]/55 bg-[#FBF5E8] text-[#111114] ring-1 ring-[#C9A45C]/20'
-                          : 'border-[#DFD8CC] bg-white text-[#5C5750] hover:border-[#C9A45C]/45'
+                          ? 'border-[#8B5CF6]/55 bg-[#F3EFFE] text-[#111827] ring-1 ring-[#8B5CF6]/20'
+                          : 'border-[#ECEEF4] bg-white text-[#4B5563] hover:border-[#8B5CF6]/45'
                       }`}
                     >
                       {gtm}
@@ -1647,15 +1647,15 @@ export function SetupWizard({
             {/* ================================================================
                 PROMINENT TARGET ACCOUNT LIST (CHOOSE ONE) CARD
                ================================================================ */}
-            <div className="rounded-2xl border border-[#C9A45C]/35 bg-gradient-to-br from-[#FAF8F4] via-[#FFFDF9] to-[#FBF5E8]/75 p-4 sm:p-5 shadow-xs">
+            <div className="rounded-2xl border border-[#8B5CF6]/35 bg-gradient-to-br from-[#F8F9FC] via-[#F3EFFE] to-[#F3EFFE]/75 p-4 sm:p-5 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <span className="eyebrow-rule text-[#8A6520]">Target Account List (Choose One)</span>
-                  <h3 className="font-display mt-1 text-xl font-bold text-[#111114]">
+                  <span className="eyebrow-rule text-[#6D28D9]">Target Account List (Choose One)</span>
+                  <h3 className="font-display mt-1 text-xl font-bold text-[#111827]">
                     How should WhyLine populate your Dashboard accounts?
                   </h3>
                 </div>
-                <span className="rounded-md border border-[#C9A45C]/40 bg-[#FBF5E8] px-2.5 py-1 text-[11px] font-semibold text-[#8A6520]">
+                <span className="rounded-md border border-[#8B5CF6]/40 bg-[#F3EFFE] px-2.5 py-1 text-[11px] font-semibold text-[#6D28D9]">
                   Replaces sample accounts on launch
                 </span>
               </div>
@@ -1665,17 +1665,17 @@ export function SetupWizard({
                 <div
                   className={`rounded-xl border p-4 transition ${
                     hasUploadedList
-                      ? 'border-[#C9A45C] bg-white shadow-sm ring-2 ring-[#C9A45C]/20'
-                      : 'border-[#DFD8CC] bg-white/85'
+                      ? 'border-[#8B5CF6] bg-white shadow-sm ring-2 ring-[#8B5CF6]/20'
+                      : 'border-[#ECEEF4] bg-white/85'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#787168]">
+                      <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6B7280]">
                         Option 1 · Bring Your List
                       </span>
-                      <div className="mt-0.5 flex items-center gap-1.5 font-display text-base font-bold text-[#111114]">
-                        <FileSpreadsheet className="h-4 w-4 text-[#9A742B]" />
+                      <div className="mt-0.5 flex items-center gap-1.5 font-display text-base font-bold text-[#111827]">
+                        <FileSpreadsheet className="h-4 w-4 text-[#7C3AED]" />
                         Upload Account List (.csv or .txt)
                       </div>
                     </div>
@@ -1683,23 +1683,23 @@ export function SetupWizard({
                       <button
                         type="button"
                         onClick={handleClearUploadedAccounts}
-                        className="compact-pill inline-flex items-center gap-1 rounded-lg border border-[#DFD8CC] bg-[#FAF8F4] px-2.5 py-1 text-[11px] font-semibold text-[#5C5750] hover:border-[#8C2434]/40 hover:text-[#8C2434] cursor-pointer"
+                        className="compact-pill inline-flex items-center gap-1 rounded-lg border border-[#ECEEF4] bg-[#F8F9FC] px-2.5 py-1 text-[11px] font-semibold text-[#4B5563] hover:border-[#8C2434]/40 hover:text-[#8C2434] cursor-pointer"
                       >
                         <Trash2 className="h-3 w-3" /> Clear
                       </button>
                     )}
                   </div>
 
-                  <p className="mt-1.5 text-xs text-[#5C5750]">
+                  <p className="mt-1.5 text-xs text-[#4B5563]">
                     Supports{' '}
-                    <code className="rounded bg-[#F5F1EA] px-1 py-0.5 text-[11px] text-[#2A2724]">
+                    <code className="rounded bg-[#F3EFFE] px-1 py-0.5 text-[11px] text-[#2A2724]">
                       Company Name, domain.com, Industry, Region
                     </code>{' '}
                     or one company name per line.
                   </p>
 
-                  <label className="mt-3 flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#C9A45C]/50 bg-[#FBF5E8]/75 px-4 py-3 text-xs font-semibold text-[#8A6520] transition hover:border-[#C9A45C] hover:bg-[#FBF5E8]">
-                    <UploadCloud className="h-4 w-4 shrink-0 text-[#9A742B]" />
+                  <label className="mt-3 flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#8B5CF6]/50 bg-[#F3EFFE]/75 px-4 py-3 text-xs font-semibold text-[#6D28D9] transition hover:border-[#8B5CF6] hover:bg-[#F3EFFE]">
+                    <UploadCloud className="h-4 w-4 shrink-0 text-[#7C3AED]" />
                     <span className="truncate">
                       {accountListFileName
                         ? `Uploaded: ${accountListFileName} (${uploadedAccounts.length})`
@@ -1725,26 +1725,26 @@ export function SetupWizard({
                   )}
 
                   {uploadedAccounts.length > 0 && (
-                    <div className="mt-3 rounded-xl border border-[#DFD8CC] bg-[#FAF8F4] p-2.5">
-                      <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-[#8A6520]">
+                    <div className="mt-3 rounded-xl border border-[#ECEEF4] bg-[#F8F9FC] p-2.5">
+                      <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-[#6D28D9]">
                         <span>
                           Parsed {uploadedAccounts.length} target compan
                           {uploadedAccounts.length === 1 ? 'y' : 'ies'}
                           {uploadedAccounts.length > 10 ? ' (first 10 briefed on launch)' : ''}
                         </span>
                         {aiDiscoverySelected && (
-                          <span className="text-[10px] text-[#787168]">Paused (AI Discovery ticked)</span>
+                          <span className="text-[10px] text-[#6B7280]">Paused (AI Discovery ticked)</span>
                         )}
                       </div>
                       <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
                         {uploadedAccounts.map((acc) => (
                           <span
                             key={`${acc.name}-${acc.domain}`}
-                            className="inline-flex items-center gap-1 rounded-md border border-[#DFD8CC] bg-white px-2 py-0.5 text-[11px] text-[#111114]"
+                            className="inline-flex items-center gap-1 rounded-md border border-[#ECEEF4] bg-white px-2 py-0.5 text-[11px] text-[#111827]"
                           >
                             <span className="font-semibold">{acc.name}</span>
                             {acc.domain && (
-                              <span className="text-[10px] text-[#787168]">· {acc.domain}</span>
+                              <span className="text-[10px] text-[#6B7280]">· {acc.domain}</span>
                             )}
                           </span>
                         ))}
@@ -1757,11 +1757,11 @@ export function SetupWizard({
                 <div
                   className={`rounded-xl border p-4 transition ${
                     aiDiscoverySelected
-                      ? 'border-[#14533C]/50 bg-white shadow-sm ring-2 ring-[#14533C]/15'
-                      : 'border-[#DFD8CC] bg-white/85'
+                      ? 'border-[#12804A]/50 bg-white shadow-sm ring-2 ring-[#12804A]/15'
+                      : 'border-[#ECEEF4] bg-white/85'
                   }`}
                 >
-                  <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#14533C]">
+                  <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#12804A]">
                     Option 2 · Deep Search Live Discovery
                   </span>
 
@@ -1776,34 +1776,34 @@ export function SetupWizard({
                           skipAccountListForAiDiscovery: checked,
                         }));
                       }}
-                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#D9CEBC] accent-[#111114] cursor-pointer"
+                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#C4B5FD] accent-[#111827] cursor-pointer"
                     />
-                    <span className="text-sm font-bold leading-snug text-[#111114]">
+                    <span className="text-sm font-bold leading-snug text-[#111827]">
                       We are not providing an account list (Demo / AI Discovery)
                     </span>
                   </label>
 
                   {aiDiscoverySelected ? (
-                    <div className="glass-tint-sky mt-3 space-y-3 rounded-xl border border-[#14533C]/25 p-3.5">
-                      <p className="text-xs leading-relaxed text-[#14533C]">
+                    <div className="glass-tint-sky mt-3 space-y-3 rounded-xl border border-[#12804A]/25 p-3.5">
+                      <p className="text-xs leading-relaxed text-[#12804A]">
                         At the end of setup, WhyLine will use{' '}
                         <strong>Deep Search</strong> (verified public primary sources
                         only) to identify <strong>10 real target companies</strong> that fit your
                         services and build 10 tailored 60-Sec &amp; Extended sales briefs — only your Deep Search key is required.{' '}
                         Deep Analysis is optional (for post-meeting voice debriefs, EN/AR recaps &amp; reply verification).
                       </p>
-                      <div className="border-t border-[#14533C]/20 pt-2.5">
-                        <div className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#14533C]">
+                      <div className="border-t border-[#12804A]/20 pt-2.5">
+                        <div className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#12804A]">
                           Live API Readiness
                         </div>
                         {renderApiReadinessPills()}
                       </div>
                     </div>
                   ) : (
-                    <p className="mt-2.5 text-xs leading-relaxed text-[#5C5750]">
+                    <p className="mt-2.5 text-xs leading-relaxed text-[#4B5563]">
                       Tick this box if you don&apos;t have a CSV handy — WhyLine will automatically
                       discover <strong>10 real target companies</strong> matched to{' '}
-                      <strong className="text-[#111114]">
+                      <strong className="text-[#111827]">
                         {profile.companyName || 'your company'}
                       </strong>{' '}
                       and build full briefs using Deep Search.
@@ -1814,7 +1814,7 @@ export function SetupWizard({
             </div>
           </div>
 
-          <div className="mt-6 flex items-center justify-between border-t border-[#DFD8CC] pt-5">
+          <div className="mt-6 flex items-center justify-between border-t border-[#ECEEF4] pt-5">
             <button
               type="button"
               onClick={() => setStep(1)}
@@ -1840,18 +1840,18 @@ export function SetupWizard({
         <div className="space-y-5">
           {/* Reflect Step 2 Account Source Choice */}
           {aiDiscoverySelected && (
-            <div className="glass-tint-sky rounded-2xl border border-[#14533C]/25 p-4 sm:p-5">
+            <div className="glass-tint-sky rounded-2xl border border-[#12804A]/25 p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-md bg-[#14533C] px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-white">
+                    <span className="inline-flex items-center gap-1.5 rounded-md bg-[#12804A] px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-white">
                       <Sparkles className="h-3 w-3" /> Active Selection
                     </span>
-                    <span className="text-xs font-bold text-[#14533C]">
+                    <span className="text-xs font-bold text-[#12804A]">
                       AI 10-Company Discovery Selected (Deep Search · Primary Sources Only)
                     </span>
                   </div>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#14533C]">
+                  <p className="mt-1.5 text-xs leading-relaxed text-[#12804A]">
                     In Step 4, WhyLine will discover <strong>10 real target companies</strong> for{' '}
                     <strong>{profile.companyName || 'your company'}</strong> strictly from verified
                     Deep Search public sources, build 10 tailored 60-Sec &amp; Extended Brief v12 records, and load them onto
@@ -1862,7 +1862,7 @@ export function SetupWizard({
                 <button
                   type="button"
                   onClick={() => setStep(2)}
-                  className="btn-parchment compact-pill shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold text-[#111114] cursor-pointer"
+                  className="btn-parchment compact-pill shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold text-[#111827] cursor-pointer"
                 >
                   Change in Step 2
                 </button>
@@ -1871,14 +1871,14 @@ export function SetupWizard({
           )}
 
           {hasUploadedList && (
-            <div className="rounded-2xl border border-[#C9A45C]/40 bg-[#FBF5E8]/80 p-4 sm:p-5">
+            <div className="rounded-2xl border border-[#8B5CF6]/40 bg-[#F3EFFE]/80 p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-md border border-[#C9A45C]/45 bg-[#111114] px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-[#E6CA8A]">
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-[#8B5CF6]/45 bg-[#111827] px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-[#C4B5FD]">
                       <FileSpreadsheet className="h-3 w-3" /> Uploaded List Ready
                     </span>
-                    <span className="text-xs font-bold text-[#111114]">
+                    <span className="text-xs font-bold text-[#111827]">
                       {uploadedAccounts.length} Uploaded Target Account
                       {uploadedAccounts.length === 1 ? '' : 's'} Queued for Deep Search Briefs
                     </span>
@@ -1887,16 +1887,16 @@ export function SetupWizard({
                     {uploadedAccounts.slice(0, 12).map((acc) => (
                       <span
                         key={`${acc.name}-${acc.domain}`}
-                        className="inline-flex items-center gap-1 rounded-md border border-[#DFD8CC] bg-white px-2.5 py-0.5 text-[11px] text-[#111114]"
+                        className="inline-flex items-center gap-1 rounded-md border border-[#ECEEF4] bg-white px-2.5 py-0.5 text-[11px] text-[#111827]"
                       >
                         <span className="font-semibold">{acc.name}</span>
                         {acc.domain && (
-                          <span className="text-[10px] text-[#787168]">· {acc.domain}</span>
+                          <span className="text-[10px] text-[#6B7280]">· {acc.domain}</span>
                         )}
                       </span>
                     ))}
                     {uploadedAccounts.length > 12 && (
-                      <span className="rounded-md border border-[#C9A45C]/35 bg-white px-2 py-0.5 text-[11px] font-semibold text-[#8A6520]">
+                      <span className="rounded-md border border-[#8B5CF6]/35 bg-white px-2 py-0.5 text-[11px] font-semibold text-[#6D28D9]">
                         +{uploadedAccounts.length - 12} more
                       </span>
                     )}
@@ -1906,14 +1906,14 @@ export function SetupWizard({
                   <button
                     type="button"
                     onClick={() => setStep(2)}
-                    className="btn-parchment compact-pill rounded-lg px-3 py-1.5 text-xs font-semibold text-[#111114] cursor-pointer"
+                    className="btn-parchment compact-pill rounded-lg px-3 py-1.5 text-xs font-semibold text-[#111827] cursor-pointer"
                   >
                     Edit in Step 2
                   </button>
                   <button
                     type="button"
                     onClick={handleClearUploadedAccounts}
-                    className="compact-pill inline-flex items-center gap-1 rounded-lg border border-[#DFD8CC] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#5C5750] hover:text-[#8C2434] cursor-pointer"
+                    className="compact-pill inline-flex items-center gap-1 rounded-lg border border-[#ECEEF4] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#4B5563] hover:text-[#8C2434] cursor-pointer"
                   >
                     <Trash2 className="h-3.5 w-3.5" /> Clear
                   </button>
@@ -1928,10 +1928,10 @@ export function SetupWizard({
                 <span className="eyebrow-rule">
                   3. Discovery · AI discovery &amp; outreach
                 </span>
-                <h2 className="font-display mt-1.5 text-3xl font-bold leading-tight text-[#111114]">
+                <h2 className="font-display mt-1.5 text-3xl font-bold leading-tight text-[#111827]">
                   Account Discovery
                 </h2>
-                <p className="mt-1 text-xs sm:text-sm text-[#5C5750]">
+                <p className="mt-1 text-xs sm:text-sm text-[#4B5563]">
                   Find target companies via Deep Search — every brief, debrief, and recap stays tied to one company record.
                 </p>
               </div>
@@ -1941,12 +1941,12 @@ export function SetupWizard({
             <div className="glass-tint-indigo mt-5 rounded-xl p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h3 className="flex items-center gap-1.5 font-display text-base font-bold text-[#111114]">
-                    <Sparkles className="h-4 w-4 text-[#9A742B]" />
+                  <h3 className="flex items-center gap-1.5 font-display text-base font-bold text-[#111827]">
+                    <Sparkles className="h-4 w-4 text-[#7C3AED]" />
                     Find target companies via Deep Search
                   </h3>
-                  <p className="mt-0.5 text-xs text-[#5C5750]">
-                    Uses <span className="font-semibold text-[#111114]">{profile.website}</span> + GCC ICP regions to discover high-fit enterprise accounts.
+                  <p className="mt-0.5 text-xs text-[#4B5563]">
+                    Uses <span className="font-semibold text-[#111827]">{profile.website}</span> + GCC ICP regions to discover high-fit enterprise accounts.
                   </p>
                 </div>
                 <button
@@ -1967,14 +1967,14 @@ export function SetupWizard({
               </div>
 
               {suggestionError && (
-                <div className="mt-3 rounded-xl border border-[#C9A45C]/40 bg-[#FBF5E8] px-3.5 py-2.5 text-xs font-medium text-[#8A6520]">
+                <div className="mt-3 rounded-xl border border-[#8B5CF6]/40 bg-[#F3EFFE] px-3.5 py-2.5 text-xs font-medium text-[#6D28D9]">
                   {suggestionError}
                 </div>
               )}
 
               {suggestions.length > 0 && (
                 <div className="mt-4 space-y-2.5">
-                  <div className="text-[11px] font-semibold text-[#8A6520]">
+                  <div className="text-[11px] font-semibold text-[#6D28D9]">
                     {suggestionMode === 'live_exa'
                       ? 'Live Deep Search domain discovery results:'
                       : 'Curated GCC suggestions (add Deep Search API key in header for live web results):'}
@@ -1983,14 +1983,14 @@ export function SetupWizard({
                     {suggestions.map((s) => (
                       <div
                         key={s.domain}
-                        className="rounded-xl border border-[#DFD8CC] bg-white p-3.5"
+                        className="rounded-xl border border-[#ECEEF4] bg-white p-3.5"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div>
-                            <div className="font-display text-sm font-bold text-[#111114]">
+                            <div className="font-display text-sm font-bold text-[#111827]">
                               {s.name}
                             </div>
-                            <div className="text-[11px] text-[#5C5750]">{s.domain}</div>
+                            <div className="text-[11px] text-[#4B5563]">{s.domain}</div>
                           </div>
                           <button
                             type="button"
@@ -2013,7 +2013,7 @@ export function SetupWizard({
                             }}
                             className={`compact-pill inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
                               addedDomains[s.domain]
-                                ? 'border border-[#14533C]/25 bg-[#EAF4EF] text-[#14533C]'
+                                ? 'border border-[#12804A]/25 bg-[#E7F8EE] text-[#12804A]'
                                 : 'btn-claret'
                             }`}
                           >
@@ -2027,7 +2027,7 @@ export function SetupWizard({
                             {addedDomains[s.domain] ? 'Added' : 'Add'}
                           </button>
                         </div>
-                        <p className="mt-2 text-xs leading-relaxed text-[#5C5750]">{s.reason}</p>
+                        <p className="mt-2 text-xs leading-relaxed text-[#4B5563]">{s.reason}</p>
                       </div>
                     ))}
                   </div>
@@ -2040,11 +2040,11 @@ export function SetupWizard({
           <div className="glass-card rounded-2xl p-5 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h3 className="flex items-center gap-2 font-display text-xl font-bold text-[#111114]">
-                  <Users className="h-5 w-5 text-[#9A742B]" />
+                <h3 className="flex items-center gap-2 font-display text-xl font-bold text-[#111827]">
+                  <Users className="h-5 w-5 text-[#7C3AED]" />
                   SDR People Finder &amp; Contact Reveal
                 </h3>
-                <p className="mt-1 text-xs text-[#5C5750]">
+                <p className="mt-1 text-xs text-[#4B5563]">
                   Outreach contacts only — never added to Account Briefs. Direct email/phone reveal is opt-in and billed at cost.
                 </p>
               </div>
@@ -2055,8 +2055,8 @@ export function SetupWizard({
               <div className="glass-inset rounded-xl p-4">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <div className="text-sm font-bold text-[#111114]">People Discovery</div>
-                    <div className="text-xs text-[#5C5750]">
+                    <div className="text-sm font-bold text-[#111827]">People Discovery</div>
+                    <div className="text-xs text-[#4B5563]">
                       Included · Finds likely decision makers via public profiles
                     </div>
                   </div>
@@ -2068,13 +2068,13 @@ export function SetupWizard({
                     className={`compact-pill rounded-lg px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
                       profile.peopleFinderEnabled
                         ? 'btn-sage'
-                        : 'border border-[#DFD8CC] bg-[#EAE3D7] text-[#5C5750]'
+                        : 'border border-[#ECEEF4] bg-[#ECEEF4] text-[#4B5563]'
                     }`}
                   >
                     {profile.peopleFinderEnabled ? 'Enabled' : 'Off'}
                   </button>
                 </div>
-                <p className="mt-3 text-xs leading-relaxed text-[#5C5750]">
+                <p className="mt-3 text-xs leading-relaxed text-[#4B5563]">
                   Ranks CISO/CIO/CFO candidates per account using persona title + company domain queries. Stored strictly in the isolated Outreach store.
                 </p>
               </div>
@@ -2082,10 +2082,10 @@ export function SetupWizard({
               <div className="glass-inset rounded-xl p-4">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <div className="text-sm font-bold text-[#111114]">
+                    <div className="text-sm font-bold text-[#111827]">
                       Contact Enrichment Add-on
                     </div>
-                    <div className="text-xs text-[#5C5750]">
+                    <div className="text-xs text-[#4B5563]">
                       Opt-in · Masked until reveal · Billed at cost
                     </div>
                   </div>
@@ -2100,7 +2100,7 @@ export function SetupWizard({
                     className={`compact-pill rounded-lg px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
                       profile.contactEnrichmentEnabled
                         ? 'btn-sage'
-                        : 'border border-[#DFD8CC] bg-[#EAE3D7] text-[#5C5750]'
+                        : 'border border-[#ECEEF4] bg-[#ECEEF4] text-[#4B5563]'
                     }`}
                   >
                     {profile.contactEnrichmentEnabled ? 'Opt-in ON' : 'Opt-in OFF'}
@@ -2108,7 +2108,7 @@ export function SetupWizard({
                 </div>
 
                 {profile.contactEnrichmentEnabled && (
-                  <div className="mt-3 space-y-3 border-t border-[#DFD8CC] pt-3">
+                  <div className="mt-3 space-y-3 border-t border-[#ECEEF4] pt-3">
                     <div className="flex flex-wrap items-center gap-2">
                       {(['Lusha', 'Apollo', 'Other'] as EnrichmentProvider[]).map((prov) => (
                         <button
@@ -2124,8 +2124,8 @@ export function SetupWizard({
                           }
                           className={`rounded-lg border px-3 py-1 text-xs font-semibold transition cursor-pointer ${
                             profile.enrichmentProvider === prov
-                              ? 'border-[#C9A45C]/55 bg-[#FBF5E8] text-[#111114] ring-1 ring-[#C9A45C]/20'
-                              : 'border-[#DFD8CC] bg-white text-[#5C5750]'
+                              ? 'border-[#8B5CF6]/55 bg-[#F3EFFE] text-[#111827] ring-1 ring-[#8B5CF6]/20'
+                              : 'border-[#ECEEF4] bg-white text-[#4B5563]'
                           }`}
                         >
                           {prov}{' '}
@@ -2137,19 +2137,19 @@ export function SetupWizard({
                         </button>
                       ))}
                     </div>
-                    <div className="rounded-xl border border-[#C9A45C]/40 bg-[#FBF5E8] px-3 py-2 text-[11px] text-[#5C4415]">
-                      <strong className="text-[#111114]">Cost transparency:</strong> Estimated reveal rate is{' '}
-                      <strong className="text-[#111114]">${profile.enrichmentUnitCostUsd.toFixed(2)}/contact</strong> via{' '}
+                    <div className="rounded-xl border border-[#8B5CF6]/40 bg-[#F3EFFE] px-3 py-2 text-[11px] text-[#51228C]">
+                      <strong className="text-[#111827]">Cost transparency:</strong> Estimated reveal rate is{' '}
+                      <strong className="text-[#111827]">${profile.enrichmentUnitCostUsd.toFixed(2)}/contact</strong> via{' '}
                       {profile.enrichmentProvider}. Contacts stay masked (
                       <code className="font-mono">t***@domain</code>) until a rep clicks{' '}
-                      <strong className="text-[#111114]">Reveal</strong>.
+                      <strong className="text-[#111827]">Reveal</strong>.
                     </div>
                   </div>
                 )}
               </div>
             </div>
 
-            <div className="mt-6 flex items-center justify-between border-t border-[#DFD8CC] pt-5">
+            <div className="mt-6 flex items-center justify-between border-t border-[#ECEEF4] pt-5">
               <button
                 type="button"
                 onClick={() => setStep(2)}
@@ -2174,13 +2174,13 @@ export function SetupWizard({
          ==================================================================== */}
       {currentStep === 4 && (
         <div className="glass-card rounded-2xl p-5 sm:p-6">
-          <span className="eyebrow-rule text-[#14533C]">
+          <span className="eyebrow-rule text-[#12804A]">
             4. Ready · Live account discovery &amp; workspace launch
           </span>
-          <h2 className="font-display mt-1.5 text-3xl font-bold leading-tight text-[#111114]">
+          <h2 className="font-display mt-1.5 text-3xl font-bold leading-tight text-[#111827]">
             Your Workspace is Ready
           </h2>
-          <p className="mt-1 text-xs sm:text-sm text-[#5C5750]">
+          <p className="mt-1 text-xs sm:text-sm text-[#4B5563]">
             {aiDiscoverySelected
               ? 'Generate 10 real target accounts & Deep Search Brief v12 packs for your company, or jump straight into any workspace below.'
               : hasUploadedList
@@ -2192,10 +2192,10 @@ export function SetupWizard({
               FLAGSHIP DARK PIANO-LACQUER OBSIDIAN LIVE DISCOVERY STUDIO
              ================================================================ */}
           {aiDiscoverySelected || hasUploadedList ? (
-            <div className="claret-velvet-hero relative mt-5 overflow-hidden rounded-2xl p-5 sm:p-6 text-[#FAF8F4]">
+            <div className="claret-velvet-hero relative mt-5 overflow-hidden rounded-2xl p-5 sm:p-6 text-[#F8F9FC]">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full bg-[#C9A45C]/18 blur-3xl"
+                className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full bg-[#8B5CF6]/18 blur-3xl"
               />
               <div
                 aria-hidden="true"
@@ -2206,7 +2206,7 @@ export function SetupWizard({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1.5 rounded-md border border-[#E6CA8A]/45 bg-[#C9A45C]/20 px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-[#E6CA8A]">
+                      <span className="inline-flex items-center gap-1.5 rounded-md border border-[#C4B5FD]/45 bg-[#8B5CF6]/20 px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-[#C4B5FD]">
                         <Wand2 className="h-3 w-3" />
                         {aiDiscoverySelected
                           ? 'AI 10-Account Discovery Studio'
@@ -2216,12 +2216,12 @@ export function SetupWizard({
                         Verified Public Primary Sources Only
                       </span>
                     </div>
-                    <h3 className="font-display mt-2.5 text-xl sm:text-2xl font-bold text-[#FAF8F4]">
+                    <h3 className="font-display mt-2.5 text-xl sm:text-2xl font-bold text-[#F8F9FC]">
                       {aiDiscoverySelected
                         ? `Discover 10 Target Accounts for ${profile.companyName || 'Your Company'}`
                         : `Generate Briefs for ${Math.min(uploadedAccounts.length, 10)} Uploaded Accounts`}
                     </h3>
-                    <p className="mt-1 text-xs leading-relaxed text-[#C8C2B8]">
+                    <p className="mt-1 text-xs leading-relaxed text-[#A1A1AA]">
                       {aiDiscoverySelected
                         ? 'Runs Deep Search to find 10 real companies matching your services, builds 10 tailored 60-Sec & Extended Brief v12 packs in parallel batches of 2, and replaces the sample accounts on your Dashboard. Deep Analysis is optional (for post-meeting voice debriefs, EN/AR recaps & reply verification).'
                         : 'Researches each uploaded company via Deep Search in parallel batches of 2 to build 60-Sec & Extended Brief v12 packs, then replaces the sample accounts on your Dashboard. Deep Analysis is optional (for post-meeting voice debriefs, EN/AR recaps & reply verification).'}
@@ -2251,19 +2251,19 @@ export function SetupWizard({
 
                 {/* Live Progress & Streaming Chips (Animated Gold-to-Emerald Bar) */}
                 {(isGenerating || genState.status === 'done') && (
-                  <div className="mt-4 rounded-xl border border-[#C9A45C]/30 bg-[#18171B]/85 p-4 space-y-3 backdrop-blur-md">
+                  <div className="mt-4 rounded-xl border border-[#8B5CF6]/30 bg-[#191626]/85 p-4 space-y-3 backdrop-blur-md">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         {genState.status === 'done' ? (
                           <CheckCircle2 className="h-4 w-4 shrink-0 text-[#6ED4A6]" />
                         ) : (
-                          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#E6CA8A]" />
+                          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#C4B5FD]" />
                         )}
-                        <span className="text-xs sm:text-sm font-bold text-[#FAF8F4]">
+                        <span className="text-xs sm:text-sm font-bold text-[#F8F9FC]">
                           {genState.phaseLabel}
                         </span>
                       </div>
-                      <span className="rounded-md border border-[#E6CA8A]/40 bg-[#C9A45C]/20 px-2 py-0.5 text-[11px] font-bold text-[#E6CA8A] tabular-nums">
+                      <span className="rounded-md border border-[#C4B5FD]/40 bg-[#8B5CF6]/20 px-2 py-0.5 text-[11px] font-bold text-[#C4B5FD] tabular-nums">
                         {progressPct}%
                       </span>
                     </div>
@@ -2274,13 +2274,13 @@ export function SetupWizard({
                         className={`h-full rounded-full transition-all duration-500 ${
                           genState.status === 'done'
                             ? 'bg-gradient-to-r from-[#19674B] to-[#34A879]'
-                            : 'animate-pulse bg-gradient-to-r from-[#C9A45C] via-[#E6CA8A] to-[#278A64]'
+                            : 'animate-pulse bg-gradient-to-r from-[#8B5CF6] via-[#C4B5FD] to-[#278A64]'
                         }`}
                         style={{ width: `${progressPct}%` }}
                       />
                     </div>
 
-                    <p className="text-xs text-[#C8C2B8]">{genState.currentStepDetail}</p>
+                    <p className="text-xs text-[#A1A1AA]">{genState.currentStepDetail}</p>
 
                     {genState.discoveryNote && (
                       <div className="rounded-lg border border-[#52B788]/30 bg-[#19674B]/25 px-3 py-1.5 text-[11px] font-medium text-[#A7E8C9]">
@@ -2290,7 +2290,7 @@ export function SetupWizard({
 
                     {genState.completedAccounts.length > 0 && (
                       <div className="pt-1">
-                        <div className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#E6CA8A]">
+                        <div className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#C4B5FD]">
                           Completed Accounts ({genState.completedAccounts.length} /{' '}
                           {genState.totalCount})
                         </div>
@@ -2298,7 +2298,7 @@ export function SetupWizard({
                           {genState.completedAccounts.map((acc) => (
                             <span
                               key={acc.id}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-[#52B788]/35 bg-[#19674B]/30 px-2.5 py-1 text-[11px] font-semibold text-[#FAF8F4]"
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-[#52B788]/35 bg-[#19674B]/30 px-2.5 py-1 text-[11px] font-semibold text-[#F8F9FC]"
                             >
                               <CheckCircle2 className="h-3 w-3 shrink-0 text-[#6ED4A6]" />
                               <span>{acc.name}</span>
@@ -2319,7 +2319,7 @@ export function SetupWizard({
                     <div className="flex items-start gap-2.5">
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#F2A7B3]" />
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-bold text-[#FAF8F4]">
+                        <p className="text-xs font-bold text-[#F8F9FC]">
                           Live Account Discovery Error
                         </p>
                         <p className="mt-1 text-xs text-[#FCECEE]">{genState.errorMessage}</p>
@@ -2341,9 +2341,9 @@ export function SetupWizard({
               </div>
             </div>
           ) : (
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DFD8CC] bg-[#FAF8F4] px-4 py-3">
-              <div className="text-xs text-[#5C5750]">
-                <strong className="text-[#111114]">Want 10 fresh target accounts?</strong> Enable
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#ECEEF4] bg-[#F8F9FC] px-4 py-3">
+              <div className="text-xs text-[#4B5563]">
+                <strong className="text-[#111827]">Want 10 fresh target accounts?</strong> Enable
                 Deep Search 10-company discovery or upload a CSV in Step 2.
               </div>
               <button
@@ -2351,9 +2351,9 @@ export function SetupWizard({
                 onClick={() => {
                   setProfile((p) => ({ ...p, skipAccountListForAiDiscovery: true }));
                 }}
-                className="btn-parchment compact-pill inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-[#111114] hover:text-[#8A6520] cursor-pointer"
+                className="btn-parchment compact-pill inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-[#111827] hover:text-[#6D28D9] cursor-pointer"
               >
-                <Sparkles className="h-3.5 w-3.5 text-[#9A742B]" />
+                <Sparkles className="h-3.5 w-3.5 text-[#7C3AED]" />
                 Enable 10-Account AI Discovery
               </button>
             </div>
@@ -2361,32 +2361,32 @@ export function SetupWizard({
 
           <div className="mt-5 grid gap-4 md:grid-cols-2">
             <div className="glass-inset rounded-xl p-4 space-y-2">
-              <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[#787168]">
-                <Building2 className="h-4 w-4 text-[#9A742B]" /> Seller Profile
+              <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[#6B7280]">
+                <Building2 className="h-4 w-4 text-[#7C3AED]" /> Seller Profile
               </div>
-              <p className="font-display text-base font-bold text-[#111114]">
+              <p className="font-display text-base font-bold text-[#111827]">
                 {profile.companyName}
               </p>
               {profile.servicesProvided && (
                 <p className="text-xs leading-relaxed text-[#2A2724]">
-                  <span className="font-semibold text-[#8A6520]">Core services:</span>{' '}
+                  <span className="font-semibold text-[#6D28D9]">Core services:</span>{' '}
                   {profile.servicesProvided}
                 </p>
               )}
               {profile.additionalServices && (
-                <p className="text-xs leading-relaxed text-[#5C5750]">
+                <p className="text-xs leading-relaxed text-[#4B5563]">
                   <span className="font-semibold text-[#2A2724]">Additional:</span>{' '}
                   {profile.additionalServices}
                 </p>
               )}
               {!profile.servicesProvided && (
-                <p className="text-xs leading-relaxed text-[#5C5750]">{profile.productSpec}</p>
+                <p className="text-xs leading-relaxed text-[#4B5563]">{profile.productSpec}</p>
               )}
               <div className="flex flex-wrap gap-1.5 pt-1">
                 {profile.icpRegions.map((r) => (
                   <span
                     key={r}
-                    className="rounded-md bg-[#FBF5E8] border border-[#C9A45C]/40 px-2.5 py-0.5 text-[11px] font-semibold text-[#8A6520]"
+                    className="rounded-md bg-[#F3EFFE] border border-[#8B5CF6]/40 px-2.5 py-0.5 text-[11px] font-semibold text-[#6D28D9]"
                   >
                     {r}
                   </span>
@@ -2395,10 +2395,10 @@ export function SetupWizard({
             </div>
 
             <div className="glass-tint-sky rounded-xl p-4 space-y-2.5">
-              <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[#14533C]">
+              <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[#12804A]">
                 <Layers className="h-4 w-4 text-[#19674B]" /> Active Rules &amp; Guardrails
               </div>
-              <ul className="space-y-1.5 text-xs text-[#18171B]">
+              <ul className="space-y-1.5 text-xs text-[#191626]">
                 <li className="flex items-center gap-2">
                   <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#19674B]" />
                   <span>
@@ -2473,17 +2473,17 @@ export function SetupWizard({
                 disabled={isGenerating}
                 onClick={() => onStartRole(btn.role)}
                 className={`min-w-0 rounded-xl p-3 sm:p-4 text-left transition cursor-pointer disabled:opacity-50 ${
-                  btn.primary ? 'btn-claret' : 'btn-parchment hover:border-[#C9A45C]/50'
+                  btn.primary ? 'btn-claret' : 'btn-parchment hover:border-[#8B5CF6]/50'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1 font-display text-sm sm:text-base font-bold">
                   <span className="truncate">{btn.title}</span>
                   <ArrowRight
-                    className={`h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 ${btn.primary ? 'text-[#E6CA8A]' : 'text-[#9A742B]'}`}
+                    className={`h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 ${btn.primary ? 'text-[#C4B5FD]' : 'text-[#7C3AED]'}`}
                   />
                 </div>
                 <p
-                  className={`mt-1 text-[11px] sm:text-xs leading-snug ${btn.primary ? 'text-[#C8C2B8]' : 'text-[#5C5750]'}`}
+                  className={`mt-1 text-[11px] sm:text-xs leading-snug ${btn.primary ? 'text-[#A1A1AA]' : 'text-[#4B5563]'}`}
                 >
                   {btn.desc}
                 </p>
@@ -2491,7 +2491,7 @@ export function SetupWizard({
             ))}
           </div>
 
-          <div className="mt-6 flex items-center justify-between border-t border-[#DFD8CC] pt-5">
+          <div className="mt-6 flex items-center justify-between border-t border-[#ECEEF4] pt-5">
             <button
               type="button"
               disabled={isGenerating}

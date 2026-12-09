@@ -27,26 +27,7 @@ export function SignalScoreBadge({
 }: SignalScoreBadgeProps) {
   const { score, tier, matchedCategoryCount, tierLabel, summaryLine } = signalScore;
 
-  const toneClass = dark
-    ? tier === 'high_convergence'
-      ? 'border-[#29A377]/50 bg-[#14533C]/45 text-[#B9ECD5] hover:border-[#29A377]'
-      : tier === 'emerging'
-        ? 'border-[#E6CA8A]/45 bg-[#C9A45C]/22 text-[#F3DDA8] hover:border-[#E6CA8A]'
-        : 'border-white/15 bg-white/[0.08] text-[#C8C2B8] hover:border-white/30'
-    : tier === 'high_convergence'
-      ? 'border-[#14533C]/30 bg-[#E7F4EE]/85 text-[#14533C] hover:border-[#14533C]/55'
-      : tier === 'emerging'
-        ? 'border-[#C9A45C]/45 bg-[#FBF4E4]/90 text-[#7D5E22] hover:border-[#C9A45C]'
-        : 'border-[#D8D0C4] bg-white/70 text-[#5C5750] hover:border-[#C9A45C]/50';
-
-  const dotClass =
-    tier === 'high_convergence'
-      ? dark
-        ? 'bg-[#3DD29D]'
-        : 'bg-[#14533C]'
-      : tier === 'emerging'
-        ? 'bg-[#C9A45C]'
-        : 'bg-[#9E9589]';
+  const toneClass = tier === 'parked' ? 'status-alert' : 'status-info';
 
   const triggerText =
     tier === 'parked'
@@ -55,7 +36,7 @@ export function SignalScoreBadge({
 
   const content = (
     <>
-      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`} aria-hidden="true" />
+      <span className="status-dot size-1.5 shrink-0 rounded-full" aria-hidden="true" />
       <span className="font-bold tabular-nums">{score}</span>
       {!compact && (
         <>
@@ -66,7 +47,7 @@ export function SignalScoreBadge({
     </>
   );
 
-  const baseClass = `compact-pill inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] leading-tight backdrop-blur-md transition ${toneClass}`;
+  const baseClass = `compact-pill inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] leading-tight status-pill transition hover:brightness-95 ${toneClass} ${dark ? 'status-pill-dark' : ''}`;
 
   if (onClick) {
     return (
@@ -118,10 +99,10 @@ export function SignalScoreModal({
 
   const barGradient =
     signalScore.tier === 'high_convergence'
-      ? 'from-[#C9A45C] to-[#14533C]'
+      ? 'from-[#8B5CF6] to-[#12804A]'
       : signalScore.tier === 'emerging'
-        ? 'from-[#C9A45C] to-[#E6CA8A]'
-        : 'from-[#B8B0A4] to-[#8F877C]';
+        ? 'from-[#8B5CF6] to-[#C4B5FD]'
+        : 'from-[#A1A1AA] to-[#8F877C]';
 
   return (
     <GlassModal
@@ -135,52 +116,52 @@ export function SignalScoreModal({
         <div className="glass-inset rounded-xl p-4 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-baseline gap-2.5">
-              <span className="font-display text-3xl font-semibold tracking-tight text-[#111114] tabular-nums">
+              <span className="font-display text-3xl font-semibold tracking-tight text-[#111827] tabular-nums">
                 {signalScore.score}
               </span>
-              <span className="text-xs font-medium text-[#787168]">/ 100</span>
+              <span className="text-xs font-medium text-[#6B7280]">/ 100</span>
               <SignalScoreBadge signalScore={signalScore} />
             </div>
-            <span className="inline-flex items-center gap-1 rounded-md border border-[#C9A45C]/35 bg-[#FBF5E8]/85 px-2 py-0.5 text-[10.5px] font-semibold text-[#7D5E22]">
+            <span className="inline-flex items-center gap-1 rounded-md border border-[#8B5CF6]/35 bg-[#F3EFFE]/85 px-2 py-0.5 text-[10.5px] font-semibold text-[#5B21B6]">
               <Layers className="h-3 w-3" />
               {signalScore.verticalLabel}
             </span>
           </div>
 
-          <div className="h-2 w-full overflow-hidden rounded-full bg-[#E5DDD0]">
+          <div className="h-2 w-full overflow-hidden rounded-full bg-[#ECEEF4]">
             <div
               className={`h-full rounded-full bg-gradient-to-r ${barGradient} transition-all duration-300`}
               style={{ width: `${Math.max(4, signalScore.score)}%` }}
             />
           </div>
 
-          <p className="text-xs leading-relaxed text-[#5C5750]">
+          <p className="text-xs leading-relaxed text-[#4B5563]">
             {signalScore.summaryLine}
           </p>
 
           {/* Transparent Formula Breakdown */}
           <div className="grid grid-cols-3 gap-2 pt-1 text-center">
             <div className="rounded-lg border border-white/70 bg-white/60 px-2.5 py-1.5">
-              <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#787168]">
+              <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#6B7280]">
                 Trigger Weight
               </div>
-              <div className="mt-0.5 text-sm font-bold text-[#111114] tabular-nums">
+              <div className="mt-0.5 text-sm font-bold text-[#111827] tabular-nums">
                 +{signalScore.basePoints}
               </div>
             </div>
             <div className="rounded-lg border border-white/70 bg-white/60 px-2.5 py-1.5">
-              <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#787168]">
+              <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#6B7280]">
                 Convergence
               </div>
-              <div className="mt-0.5 text-sm font-bold text-[#14533C] tabular-nums">
+              <div className="mt-0.5 text-sm font-bold text-[#12804A] tabular-nums">
                 {signalScore.convergenceBonus > 0 ? `+${signalScore.convergenceBonus}` : '0 (capped)'}
               </div>
             </div>
             <div className="rounded-lg border border-white/70 bg-white/60 px-2.5 py-1.5">
-              <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#787168]">
+              <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#6B7280]">
                 ICP Fit
               </div>
-              <div className="mt-0.5 text-sm font-bold text-[#8F6B29] tabular-nums">
+              <div className="mt-0.5 text-sm font-bold text-[#6D28D9] tabular-nums">
                 +{signalScore.icpFitBonus}
               </div>
             </div>
@@ -195,21 +176,21 @@ export function SignalScoreModal({
               return (
                 <div
                   key={cat.id}
-                  className="rounded-xl border border-[#DFD8CC] bg-white/75 p-3 backdrop-blur-md"
+                  className="rounded-xl border border-[#ECEEF4] bg-white/75 p-3 backdrop-blur-md"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      <Activity className="h-3.5 w-3.5 shrink-0 text-[#14533C]" />
-                      <span className="truncate text-xs font-semibold text-[#111114]">
+                      <Activity className="h-3.5 w-3.5 shrink-0 text-[#12804A]" />
+                      <span className="truncate text-xs font-semibold text-[#111827]">
                         {cat.label}
                       </span>
                       {cat.corroborated && (
-                        <span className="shrink-0 rounded-md border border-[#14533C]/25 bg-[#EAF4EF] px-1.5 py-0.5 text-[9.5px] font-semibold text-[#14533C]">
+                        <span className="shrink-0 rounded-md border border-[#12804A]/25 bg-[#E7F8EE] px-1.5 py-0.5 text-[9.5px] font-semibold text-[#12804A]">
                           {cat.signals.length} signals
                         </span>
                       )}
                     </div>
-                    <span className="shrink-0 rounded-md border border-[#C9A45C]/35 bg-[#FBF5E8] px-2 py-0.5 text-[11px] font-bold text-[#7D5E22] tabular-nums">
+                    <span className="shrink-0 rounded-md border border-[#8B5CF6]/35 bg-[#F3EFFE] px-2 py-0.5 text-[11px] font-bold text-[#5B21B6] tabular-nums">
                       +{cat.pointsEarned} pts
                     </span>
                   </div>
@@ -219,7 +200,7 @@ export function SignalScoreModal({
                       <p className="text-xs leading-snug text-[#3D3A35]">
                         {topEvidence.title}
                       </p>
-                      <div className="flex flex-wrap items-center gap-2 text-[10.5px] text-[#787168]">
+                      <div className="flex flex-wrap items-center gap-2 text-[10.5px] text-[#6B7280]">
                         <ClaimBadge label={topEvidence.label} />
                         <span>{topEvidence.recencyLabel}</span>
                         {topEvidence.sourceUrl ? (
@@ -227,7 +208,7 @@ export function SignalScoreModal({
                             href={topEvidence.sourceUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 font-semibold text-[#8F6B29] hover:text-[#111114] hover:underline"
+                            className="inline-flex items-center gap-1 font-semibold text-[#6D28D9] hover:text-[#111827] hover:underline"
                           >
                             {topEvidence.sourceName}
                             <ExternalLink className="h-2.5 w-2.5" />
@@ -243,19 +224,19 @@ export function SignalScoreModal({
             })}
           </div>
         ) : (
-          <div className="glass-inset rounded-xl p-4 text-xs text-[#5C5750]">
+          <div className="glass-inset rounded-xl p-4 text-xs text-[#4B5563]">
             No active converging triggers detected yet. Run a Deep Brief refresh to gather fresh public signals.
           </div>
         )}
 
         {/* Unobserved Categories */}
         {signalScore.unobservedCategories.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-[#787168]">
+          <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-[#6B7280]">
             <span className="font-semibold uppercase tracking-[0.08em]">Not detected:</span>
             {signalScore.unobservedCategories.map((cat) => (
               <span
                 key={cat.id}
-                className="rounded-md border border-[#E5DDD0] bg-[#FAF8F4]/80 px-2 py-0.5"
+                className="rounded-md border border-[#ECEEF4] bg-[#F8F9FC]/80 px-2 py-0.5"
               >
                 {cat.shortLabel}
               </span>
@@ -265,7 +246,7 @@ export function SignalScoreModal({
 
         {/* Behaviour 12 Internal Awareness Footer */}
         {signalScore.sensitiveSignals.length > 0 && (
-          <div className="flex items-start gap-2 rounded-xl border border-[#C9A45C]/35 bg-[#FDF7EC] px-3 py-2 text-[11px] text-[#7D5E22]">
+          <div className="flex items-start gap-2 rounded-xl border border-[#8B5CF6]/35 bg-[#F3EFFE] px-3 py-2 text-[11px] text-[#5B21B6]">
             <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>
               <strong>{signalScore.sensitiveSignals.length}</strong> sensitive{' '}
@@ -275,11 +256,11 @@ export function SignalScoreModal({
         )}
 
         {/* Action Footer */}
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#C9A45C]/20 pt-3">
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#8B5CF6]/20 pt-3">
           <button
             type="button"
             onClick={onClose}
-            className="btn-parchment rounded-[10px] px-3.5 py-1.5 text-xs font-semibold text-[#5C5750] cursor-pointer"
+            className="btn-parchment rounded-[10px] px-3.5 py-1.5 text-xs font-semibold text-[#4B5563] cursor-pointer"
           >
             Close
           </button>
@@ -306,7 +287,7 @@ export function SignalScoreModal({
               }}
               className="btn-claret inline-flex items-center gap-1.5 rounded-[10px] px-4 py-1.5 text-xs font-semibold cursor-pointer"
             >
-              <Sparkles className="h-3 w-3 text-[#E6CA8A]" />
+              <Sparkles className="h-3 w-3 text-[#C4B5FD]" />
               Full Signals Breakdown
               <ArrowRight className="h-3.5 w-3.5" />
             </button>

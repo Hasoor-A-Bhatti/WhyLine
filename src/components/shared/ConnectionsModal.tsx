@@ -45,14 +45,14 @@ function SecretInput({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <label className="text-xs font-semibold text-[#18171B]">{label}</label>
+        <label className="text-xs font-semibold text-[#191626]">{label}</label>
         {value.trim() ? (
-          <span className="inline-flex items-center gap-1 rounded-md border border-[#14533C]/25 bg-[#EAF4EF] px-2 py-0.5 text-[10px] font-semibold text-[#14533C]">
+          <span className="inline-flex items-center gap-1 rounded-md border border-[#12804A]/25 bg-[#E7F8EE] px-2 py-0.5 text-[10px] font-semibold text-[#12804A]">
             <span className="h-1.5 w-1.5 rounded-full bg-[#19674B]" />
             Key set
           </span>
         ) : (
-          <span className="text-[10px] font-medium text-[#787168]">Preview fallback</span>
+          <span className="text-[10px] font-medium text-[#6B7280]">Preview fallback</span>
         )}
       </div>
       <div className="relative">
@@ -63,18 +63,18 @@ function SecretInput({
           placeholder={placeholder}
           autoComplete="off"
           spellCheck={false}
-          className="w-full rounded-xl border border-[#D9CEBC] bg-white/92 py-2.5 pl-3.5 pr-10 text-xs font-medium text-[#111114] placeholder:text-[#948C82] shadow-xs backdrop-blur-md transition focus:border-[#C9A45C] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#C9A45C]/18"
+          className="w-full rounded-xl border border-[#C4B5FD] bg-white/92 py-2.5 pl-3.5 pr-10 text-xs font-medium text-[#111827] placeholder:text-[#948C82] shadow-xs backdrop-blur-md transition focus:border-[#8B5CF6] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#8B5CF6]/18"
         />
         <button
           type="button"
           onClick={() => setVisible((v) => !v)}
-          className="compact-pill absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[#787168] hover:text-[#111114] cursor-pointer"
+          className="compact-pill absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[#6B7280] hover:text-[#111827] cursor-pointer"
           aria-label={visible ? 'Hide key' : 'Show key'}
         >
           {visible ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
         </button>
       </div>
-      {hint && <p className="text-[11px] leading-relaxed text-[#5C5750]">{hint}</p>}
+      {hint && <p className="text-[11px] leading-relaxed text-[#4B5563]">{hint}</p>}
     </div>
   );
 }
@@ -150,7 +150,7 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
                 className={`compact-pill flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] font-semibold transition cursor-pointer ${
                   isSelected
                     ? 'btn-claret'
-                    : 'text-[#5C5750] hover:bg-white/75 hover:text-[#111114]'
+                    : 'text-[#4B5563] hover:bg-white/75 hover:text-[#111827]'
                 }`}
               >
                 {item.icon}
@@ -163,7 +163,7 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
                         : 'bg-[#19674B]'
                       : isSelected
                         ? 'bg-white/35'
-                        : 'bg-[#C9C0B4]'
+                        : 'bg-[#A1A1AA]'
                   }`}
                 />
               </button>
@@ -173,10 +173,10 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
 
         {/* Admin-Only API Quota / Provider Diagnostics (Hidden from client screens) */}
         {diagnostics.length > 0 && (
-          <div className="rounded-xl border border-[#8A5634]/35 bg-[#FDF4EE]/95 px-3.5 py-2.5 space-y-1.5">
+          <div className="rounded-xl border border-[#6D28D9]/35 bg-[#F3EFFE]/95 px-3.5 py-2.5 space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#6E3B1D]">
-                <AlertTriangle className="h-3.5 w-3.5 text-[#8A5634]" />
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#51228C]">
+                <AlertTriangle className="h-3.5 w-3.5 text-[#6D28D9]" />
                 Recent API Diagnostics ({diagnostics.length})
               </span>
               <button
@@ -185,15 +185,15 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
                   clearApiDiagnostics();
                   setDiagnostics([]);
                 }}
-                className="text-[10.5px] font-semibold text-[#8A5634] underline underline-offset-2 hover:text-[#111114] cursor-pointer"
+                className="text-[10.5px] font-semibold text-[#6D28D9] underline underline-offset-2 hover:text-[#111827] cursor-pointer"
               >
                 Clear
               </button>
             </div>
             <div className="max-h-24 space-y-1 overflow-y-auto pr-1">
               {diagnostics.slice(0, 3).map((d) => (
-                <div key={d.id} className="text-[11px] leading-snug text-[#6E3B1D]">
-                  <span className="font-mono text-[10px] font-semibold text-[#8A5634]">
+                <div key={d.id} className="text-[11px] leading-snug text-[#51228C]">
+                  <span className="font-mono text-[10px] font-semibold text-[#6D28D9]">
                     {d.endpoint}
                   </span>{' '}
                   — {d.message}
@@ -204,11 +204,11 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
         )}
 
         {/* 1-Line "What this unlocks" Note for the Active Tab */}
-        <div className="glass-tint-violet flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-xs text-[#5C4415]">
-          <span className="shrink-0 rounded-md border border-[#C9A45C]/40 bg-white/85 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.1em] text-[#8A6520]">
+        <div className="glass-tint-violet flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-xs text-[#51228C]">
+          <span className="shrink-0 rounded-md border border-[#8B5CF6]/40 bg-white/85 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.1em] text-[#6D28D9]">
             What this unlocks
           </span>
-          <span className="font-medium leading-snug text-[#463413]">{activeTabMeta.unlocks}</span>
+          <span className="font-medium leading-snug text-[#51228C]">{activeTabMeta.unlocks}</span>
         </div>
 
         {/* Tab Body */}
@@ -217,8 +217,8 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
             <div className="space-y-4">
               <div className="glass-inset rounded-2xl p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-[#111114]">Exa.ai Public Signals</span>
-                  <span className="rounded-md border border-[#14533C]/25 bg-[#EAF4EF] px-2 py-0.5 text-[10px] font-semibold text-[#14533C]">
+                  <span className="text-xs font-bold text-[#111827]">Exa.ai Public Signals</span>
+                  <span className="rounded-md border border-[#12804A]/25 bg-[#E7F8EE] px-2 py-0.5 text-[10px] font-semibold text-[#12804A]">
                     Public sources only
                   </span>
                 </div>
@@ -233,8 +233,8 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
 
               <div className="glass-inset rounded-2xl p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-[#111114]">LLM Intelligence Engine</span>
-                  <span className="text-[10px] font-medium text-[#5C5750]">Briefs · Recaps · Reply Parsing · OCR</span>
+                  <span className="text-xs font-bold text-[#111827]">LLM Intelligence Engine</span>
+                  <span className="text-[10px] font-medium text-[#4B5563]">Briefs · Recaps · Reply Parsing · OCR</span>
                 </div>
 
                 <div className="grid grid-cols-3 gap-1.5">
@@ -253,12 +253,12 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
                         onClick={() => setDraft((d) => ({ ...d, llmProvider: opt.id }))}
                         className={`rounded-xl border px-2.5 py-2 text-left transition cursor-pointer ${
                           selected
-                            ? 'border-[#C9A45C]/55 bg-[#FBF5E8] text-[#111114] ring-1 ring-[#C9A45C]/25'
-                            : 'border-[#DFD8CC] bg-white/75 text-[#5C5750] hover:border-[#C9A45C]/40 hover:bg-white'
+                            ? 'border-[#8B5CF6]/55 bg-[#F3EFFE] text-[#111827] ring-1 ring-[#8B5CF6]/25'
+                            : 'border-[#ECEEF4] bg-white/75 text-[#4B5563] hover:border-[#8B5CF6]/40 hover:bg-white'
                         }`}
                       >
                         <div className="text-xs font-bold">{opt.label}</div>
-                        <div className="text-[10px] text-[#787168]">{opt.sub}</div>
+                        <div className="text-[10px] text-[#6B7280]">{opt.sub}</div>
                       </button>
                     );
                   })}
@@ -290,8 +290,8 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
           {tab === 'voice' && (
             <div className="glass-inset rounded-2xl p-4 space-y-3.5">
               <div>
-                <div className="text-xs font-bold text-[#111114]">Gulf Arabic + Mixed AR/EN Speech-to-Text</div>
-                <p className="mt-0.5 text-[11px] text-[#5C5750]">
+                <div className="text-xs font-bold text-[#111827]">Gulf Arabic + Mixed AR/EN Speech-to-Text</div>
+                <p className="mt-0.5 text-[11px] text-[#4B5563]">
                   Used when recording post-meeting voice debriefs directly in the browser.
                 </p>
               </div>
@@ -312,12 +312,12 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
                       onClick={() => setDraft((d) => ({ ...d, sttProvider: opt.id }))}
                       className={`rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
                         selected
-                          ? 'border-[#C9A45C]/55 bg-[#FBF5E8] text-[#111114] ring-1 ring-[#C9A45C]/25'
-                          : 'border-[#DFD8CC] bg-white/75 text-[#5C5750] hover:border-[#C9A45C]/40 hover:bg-white'
+                          ? 'border-[#8B5CF6]/55 bg-[#F3EFFE] text-[#111827] ring-1 ring-[#8B5CF6]/25'
+                          : 'border-[#ECEEF4] bg-white/75 text-[#4B5563] hover:border-[#8B5CF6]/40 hover:bg-white'
                       }`}
                     >
                       <div className="text-xs font-bold">{opt.label}</div>
-                      <div className="text-[10px] text-[#787168]">{opt.sub}</div>
+                      <div className="text-[10px] text-[#6B7280]">{opt.sub}</div>
                     </button>
                   );
                 })}
@@ -353,13 +353,13 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
           {tab === 'enrichment' && (
             <div className="glass-inset rounded-2xl p-4 space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#111114]">Contact Enrichment (Outreach Only)</span>
+                <span className="text-xs font-bold text-[#111827]">Contact Enrichment (Outreach Only)</span>
                 <Behaviour13Badge context="outreach" />
               </div>
 
-              <div className="glass-tint-indigo rounded-xl p-3 text-[11px] leading-relaxed text-[#5C4415]">
-                <strong className="text-[#111114]">Outreach contacts only:</strong> Contact details revealed via Lusha or Apollo stay
-                strictly inside the SDR Outreach drawer and are <strong className="text-[#111114]">never</strong> added to Account Briefs or
+              <div className="glass-tint-indigo rounded-xl p-3 text-[11px] leading-relaxed text-[#51228C]">
+                <strong className="text-[#111827]">Outreach contacts only:</strong> Contact details revealed via Lusha or Apollo stay
+                strictly inside the SDR Outreach drawer and are <strong className="text-[#111827]">never</strong> added to Account Briefs or
                 qualification evidence.
               </div>
 
@@ -378,12 +378,12 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
                       onClick={() => setDraft((d) => ({ ...d, enrichmentProvider: opt.id }))}
                       className={`rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
                         selected
-                          ? 'border-[#C9A45C]/55 bg-[#FBF5E8] text-[#111114] ring-1 ring-[#C9A45C]/25'
-                          : 'border-[#DFD8CC] bg-white/75 text-[#5C5750] hover:border-[#C9A45C]/40 hover:bg-white'
+                          ? 'border-[#8B5CF6]/55 bg-[#F3EFFE] text-[#111827] ring-1 ring-[#8B5CF6]/25'
+                          : 'border-[#ECEEF4] bg-white/75 text-[#4B5563] hover:border-[#8B5CF6]/40 hover:bg-white'
                       }`}
                     >
                       <div className="text-xs font-bold">{opt.label}</div>
-                      <div className="text-[10px] text-[#787168]">{opt.sub}</div>
+                      <div className="text-[10px] text-[#6B7280]">{opt.sub}</div>
                     </button>
                   );
                 })}
@@ -401,15 +401,15 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
         </div>
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-between gap-3 border-t border-[#DFD8CC] pt-3.5">
-          <p className="text-[11px] text-[#5C5750]">
+        <div className="flex items-center justify-between gap-3 border-t border-[#ECEEF4] pt-3.5">
+          <p className="text-[11px] text-[#4B5563]">
             Unconfigured services fall back cleanly to preview mode.
           </p>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="btn-parchment rounded-[10px] px-3.5 py-2 text-xs font-semibold text-[#5C5750] hover:text-[#111114] cursor-pointer"
+              className="btn-parchment rounded-[10px] px-3.5 py-2 text-xs font-semibold text-[#4B5563] hover:text-[#111827] cursor-pointer"
             >
               Cancel
             </button>

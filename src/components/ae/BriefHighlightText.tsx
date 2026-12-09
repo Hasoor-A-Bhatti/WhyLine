@@ -56,8 +56,8 @@ function renderInlineCitations(
     const src = sourceMap.get(num);
     if (!src) return null; // Drop unverified/out-of-range citation numbers cleanly
     const badgeClass = dark
-      ? 'inline-flex items-center align-super ml-0.5 px-1 py-0 text-[9.5px] font-bold leading-none rounded bg-[#C9A45C]/25 text-[#F6DFA2] border border-[#E6CA8A]/45 hover:bg-[#E6CA8A] hover:text-[#111114] transition'
-      : 'inline-flex items-center align-super ml-0.5 px-1 py-0 text-[9.5px] font-bold leading-none rounded bg-[#FBF5E8] text-[#8A6520] border border-[#C9A45C]/50 hover:bg-[#111114] hover:text-[#E6CA8A] transition';
+      ? 'inline-flex items-center align-super ml-0.5 px-1 py-0 text-[9.5px] font-bold leading-none rounded bg-[#8B5CF6]/25 text-[#E9E3FC] border border-[#C4B5FD]/45 hover:bg-[#C4B5FD] hover:text-[#111827] transition'
+      : 'inline-flex items-center align-super ml-0.5 px-1 py-0 text-[9.5px] font-bold leading-none rounded bg-[#F3EFFE] text-[#6D28D9] border border-[#8B5CF6]/50 hover:bg-[#111827] hover:text-[#C4B5FD] transition';
     return (
       <a
         key={`${keyPrefix}-cit-${idx}`}
@@ -100,7 +100,7 @@ function renderFormattedInline(
         return (
           <strong
             key={`${keyPrefix}-${idx}`}
-            className={dark ? 'font-bold text-[#FAF8F4]' : 'font-bold text-[#111114]'}
+            className={dark ? 'font-bold text-[#F8F9FC]' : 'font-bold text-[#111827]'}
           >
             {renderInlineCitations(inner, dark, sourceMap, `${keyPrefix}-b-${idx}`)}
           </strong>
