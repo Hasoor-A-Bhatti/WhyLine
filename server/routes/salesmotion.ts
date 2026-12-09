@@ -557,6 +557,11 @@ export async function fetchSalesmotionAccountDossier(opts: {
         citationUrl = firstValid || '';
       }
       if (!text) return;
+      const isMetaNoise =
+        /^(?:the\s+(?:most\s+recently\s+available|supplied|provided|given|available)\s+(?:financial|content|text|document|source|sources|data|information)|based\s+on\s+the\s+(?:supplied|provided)\s+(?:sources|content)|no\s+(?:explicit|public|recent)\s+(?:mention|information|data|disclosure)|not\s+(?:disclosed|mentioned|specified|available)\s+in\s+the|there\s+is\s+no\s+(?:mention|explicit|public))/i.test(
+          text
+        );
+      if (isMetaNoise) return;
       insightItemsCount += 1;
       lines.push(`- ${text}${citationUrl ? ` (source: ${citationUrl})` : ''}`);
 

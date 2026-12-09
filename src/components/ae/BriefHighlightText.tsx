@@ -6,6 +6,7 @@ export function stripHighlightMarkup(text?: string | null): string {
   return text
     .replace(/==([^=]+)==/g, '$1')
     .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\s*\[(?:ProductSpec|Wins|Profile|Services|SellerProfile|RepContext)\]/gi, '')
     .replace(/\s*\[\d{1,2}\]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -30,7 +31,8 @@ interface BriefHighlightTextProps {
 function normalizeNestedMarkup(raw: string): string {
   return raw
     .replace(/\*\*==([^=]+)==\*\*/g, '==$1==')
-    .replace(/==\*\*([^*]+)\*\*==/g, '==$1==');
+    .replace(/==\*\*([^*]+)\*\*==/g, '==$1==')
+    .replace(/\s*\[(?:ProductSpec|Wins|Profile|Services|SellerProfile|RepContext)\]/gi, '');
 }
 
 function renderInlineCitations(

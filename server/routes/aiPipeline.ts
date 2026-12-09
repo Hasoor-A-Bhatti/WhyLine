@@ -698,10 +698,17 @@ async function callGemini(opts: LlmCallOptions): Promise<string> {
 
   const tried = new Set<string>();
   const errors: string[] = [];
+  const totalBudgetMs = Math.max(10000, opts.timeoutMs || 48000);
+  const deadlineAt = Date.now() + totalBudgetMs;
 
   const tryModels = async (modelList: string[]): Promise<string | null> => {
     for (const model of modelList) {
       if (tried.has(model)) continue;
+      const remainingMs = deadlineAt - Date.now();
+      if (remainingMs < 6000) {
+        errors.push(`budget exhausted before ${model}`);
+        break;
+      }
       tried.add(model);
 
       // Gemini 3.5 / 3.1-flash-lite support thinkingLevel 'MINIMAL'; newer 3.6+/3.8/Pro models
@@ -725,29 +732,46 @@ async function callGemini(opts: LlmCallOptions): Promise<string> {
         },
       };
 
+      // Reserve room for a fallback model when multiple candidates exist and total budget allows
+      const perAttemptTimeoutMs =
+        modelList.length > 1 && tried.size === 1 && remainingMs > 34000
+          ? Math.min(remainingMs - 10000, 34000)
+          : remainingMs;
+
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
         opts.apiKey
       )}`;
-      let res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(modelBody),
-        signal: AbortSignal.timeout(opts.timeoutMs || 48000),
-      });
+      let res: Response;
+      try {
+        res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(modelBody),
+          signal: AbortSignal.timeout(Math.max(5000, perAttemptTimeoutMs)),
+        });
 
-      if (res.status === 400 && Object.keys(thinkingOverride).length > 0) {
-        const errBody = await res.text().catch(() => '');
-        if (/thinking/i.test(errBody)) {
-          res = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-            signal: AbortSignal.timeout(opts.timeoutMs || 48000),
-          });
-        } else {
-          errors.push(`${model} rejected (400)`);
+        if (res.status === 400 && Object.keys(thinkingOverride).length > 0) {
+          const errBody = await res.text().catch(() => '');
+          const retryLeft = deadlineAt - Date.now();
+          if (/thinking/i.test(errBody) && retryLeft >= 6000) {
+            res = await fetch(url, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(body),
+              signal: AbortSignal.timeout(retryLeft),
+            });
+          } else {
+            errors.push(`${model} rejected (400)`);
+            continue;
+          }
+        }
+      } catch (fetchErr) {
+        const msg = fetchErr instanceof Error ? fetchErr.message : String(fetchErr);
+        errors.push(`${model} timeout/network (${msg.slice(0, 60)})`);
+        if (deadlineAt - Date.now() >= 10000) {
           continue;
         }
+        throw fetchErr;
       }
 
       if (res.status === 404 || res.status === 503 || res.status === 429) {
@@ -775,25 +799,28 @@ async function callGemini(opts: LlmCallOptions): Promise<string> {
   const initialResult = await tryModels(initialCandidates);
   if (initialResult !== null) return initialResult;
 
-  // If models failed due to transient 429/503 burst, pause briefly and retry the top 2 candidates once
+  // If models failed due to transient 429/503 burst and enough budget remains, pause briefly and retry top 2 once
   const hadTransientLimit = errors.some((e) => /\(429\)|\(503\)/.test(e));
-  if (hadTransientLimit && (opts.timeoutMs || 48000) >= 16000) {
-    await new Promise((r) => setTimeout(r, 2500));
+  if (hadTransientLimit && deadlineAt - Date.now() >= 14000) {
+    await new Promise((r) => setTimeout(r, 2000));
     tried.clear();
     const retryTop = await tryModels(initialCandidates.slice(0, 2));
     if (retryTop !== null) return retryTop;
   }
 
-  // All initial models returned 404 — auto-discover live supported models for this key & retry
-  try {
-    const discovered = await discoverSupportedGeminiModels(opts.apiKey);
-    if (discovered.length > 0) {
-      discoveredGeminiModelsCache.set(cacheKey, discovered);
-      const retryResult = await tryModels(discovered);
-      if (retryResult !== null) return retryResult;
+  // Only auto-discover if models returned 404 AND enough budget remains
+  const had404 = errors.some((e) => /\(404\)/.test(e));
+  if (had404 && deadlineAt - Date.now() >= 12000) {
+    try {
+      const discovered = await discoverSupportedGeminiModels(opts.apiKey);
+      if (discovered.length > 0) {
+        discoveredGeminiModelsCache.set(cacheKey, discovered);
+        const retryResult = await tryModels(discovered);
+        if (retryResult !== null) return retryResult;
+      }
+    } catch {
+      // Fall through to structured error below
     }
-  } catch {
-    // Fall through to structured error below
   }
 
   throw new Error(
@@ -973,6 +1000,118 @@ interface RawExaResultItem {
   _group?: PublicSignal['group'];
 }
 
+function cleanExaSignalText(raw: string): string {
+  if (!raw) return '';
+  let text = raw
+    // Strip markdown links [label](url) -> label
+    .replace(/\[([^\]]+)\]\((?:https?:\/\/[^)]+)\)/g, '$1')
+    // Strip raw markdown headings/bullets/bold markers
+    .replace(/(?:^|\s)#{1,6}\s+/g, ' ')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+  // Strip LLM/Exa meta-refusal lead-in sentences ("The supplied content does not mention...")
+  text = text
+    .replace(
+      /^(?:The\s+(?:supplied|provided|given|available)\s+(?:content|text|document|source|sources|excerpt|page|article)|Based\s+on\s+the\s+(?:supplied|provided)\s+(?:content|sources)|There\s+is\s+no\s+(?:mention|information|explicit\s+mention)|This\s+(?:page|document|source|excerpt)\s+does\s+not\s+(?:mention|contain|specify))[^.!?]*[.!?]\s*(?:—\s*|-\s*)?/i,
+      ''
+    )
+    .trim();
+  return text;
+}
+
+interface RegionalSearchContext {
+  isRegionalSubsidiary: boolean;
+  baseBrand: string;
+  regionalSearchClause: string;
+  regionalTerms: string[];
+  domainPathPrefix: string;
+}
+
+function buildRegionalSearchContext(
+  companyName: string,
+  domain: string,
+  region?: string
+): RegionalSearchContext {
+  const cleanName = companyName.trim();
+  const rawDomain = domain
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .replace(/^www\./, '')
+    .replace(/[?#].*$/, '')
+    .replace(/\/+$/, '');
+  const slashIdx = rawDomain.indexOf('/');
+  const domainPathPrefix = slashIdx > 0 ? rawDomain : '';
+
+  const regionLower = `${cleanName} ${region || ''} ${rawDomain}`.toLowerCase();
+  const suffixMatch = cleanName.match(
+    /\s+(ksa|saudi(?:\s+arabia)?|uae|dubai|abu\s+dhabi|me|middle\s+east|mena|qatar|bahrain|kuwait|oman|uk|europe|emea|egypt|india|singapore|apac)\b$/i
+  );
+  const baseBrand = suffixMatch ? cleanName.slice(0, suffixMatch.index).trim() : cleanName;
+  const isKsa = /\b(ksa|saudi|riyadh)\b/i.test(regionLower) || /\/sa(\/|$)/i.test(rawDomain);
+  const isUae = /\b(uae|united arab emirates|dubai|abu dhabi)\b/i.test(regionLower) || /\/ae(\/|$)/i.test(rawDomain);
+  const isMiddleEast = isKsa || isUae || /\b(middle east|mena|qatar|bahrain|kuwait|oman|gcc)\b/i.test(regionLower) || /\/(m1|me|qa)(\/|$)/i.test(rawDomain);
+  const isRegionalSubsidiary = Boolean(suffixMatch || domainPathPrefix);
+
+  const aliases = new Set<string>([cleanName]);
+  const regionalTerms: string[] = [];
+  if (isKsa) {
+    if (baseBrand && baseBrand !== cleanName) {
+      aliases.add(`${baseBrand} Saudi Arabia`);
+      aliases.add(`${baseBrand} Middle East`);
+      if (/^kpmg$/i.test(baseBrand)) aliases.add('KPMG Al Fozan');
+    }
+    regionalTerms.push('Saudi Arabia', 'KSA', 'Riyadh', 'Middle East');
+  } else if (isUae) {
+    if (baseBrand && baseBrand !== cleanName) {
+      aliases.add(`${baseBrand} UAE`);
+      aliases.add(`${baseBrand} Middle East`);
+    }
+    regionalTerms.push('UAE', 'Dubai', 'Abu Dhabi', 'Middle East');
+  } else if (isMiddleEast && baseBrand && baseBrand !== cleanName) {
+    aliases.add(`${baseBrand} Middle East`);
+    regionalTerms.push('Middle East', 'GCC');
+  } else if (region && region.trim()) {
+    regionalTerms.push(region.trim());
+  }
+
+  const regionalSearchClause =
+    aliases.size > 1
+      ? `(${Array.from(aliases)
+          .slice(0, 4)
+          .map((a) => `"${a}"`)
+          .join(' OR ')})`
+      : `"${cleanName}"`;
+
+  return {
+    isRegionalSubsidiary,
+    baseBrand,
+    regionalSearchClause,
+    regionalTerms,
+    domainPathPrefix,
+  };
+}
+
+function isForeignSubsidiaryNoise(
+  sig: { title?: string; summary?: string; sourceUrl?: string },
+  regionalCtx: RegionalSearchContext
+): boolean {
+  if (!regionalCtx.isRegionalSubsidiary || regionalCtx.regionalTerms.length === 0) return false;
+  const hay = `${sig.title || ''} ${sig.summary || ''} ${sig.sourceUrl || ''}`.toLowerCase();
+  const matchesTargetRegion = regionalCtx.regionalTerms.some((t) => hay.includes(t.toLowerCase()));
+  if (matchesTargetRegion) return false;
+  if (regionalCtx.domainPathPrefix && hay.includes(regionalCtx.domainPathPrefix)) return false;
+  // Keep global alliance/platform relationship articles even without local city tag
+  if (/\b(global elite|alliance|servicenow|partner of the year|partnership)\b/i.test(hay)) return false;
+  // Drop clearly unrelated country-office stories (US/UK/Scotland/Belgium/Malaysia/Canada/Australia)
+  const foreignOfficeRe =
+    /\b(kpmg\s+u\.?s\.?|united states|u\.s\.\s+chair|paul knopp|tim walsh|arizona|new york|washington|scotland|scottish|uk\s+budget|belgium|belgian|malaysia|lhdn|canada|canadian|australia|australian|ireland|german|germany|france|french|japan|japanese|brazil|india\s+budget)\b/i;
+  const foreignPathRe = /\/(us|uk|xx|be|my|ca|au|de|fr|jp|ie|ch|nl|in)\//i;
+  return foreignOfficeRe.test(hay) || foreignPathRe.test(String(sig.sourceUrl || ''));
+}
+
 function mapRawExaResultsToSignals(
   results: RawExaResultItem[],
   companyName: string,
@@ -991,15 +1130,17 @@ function mapRawExaResultsToSignals(
     if (EXCLUDED_PUBLIC_DOMAINS.some((ex) => host === ex || host.endsWith(`.${ex}`))) continue;
 
     seen.add(key);
-    const highlightText = Array.isArray(r.highlights) ? r.highlights.filter(Boolean).join(' ') : '';
-    const summaryText = typeof r.summary === 'string' ? r.summary.trim() : '';
+    const highlightText = Array.isArray(r.highlights)
+      ? cleanExaSignalText(r.highlights.filter(Boolean).join(' '))
+      : '';
+    const summaryText = typeof r.summary === 'string' ? cleanExaSignalText(r.summary) : '';
     const rawSnippet = [summaryText, highlightText]
       .filter(Boolean)
       .join(' — ')
       .trim();
     const snippet =
-      (rawSnippet ? rawSnippet.slice(0, 1200) : '') ||
-      (r.text ? r.text.slice(0, 800) : `Public primary update referenced on ${host}.`);
+      (rawSnippet ? rawSnippet.slice(0, 1100) : '') ||
+      (r.text ? cleanExaSignalText(r.text).slice(0, 750) : `Public primary update referenced on ${host}.`);
 
     const dnm = detectDoNotMention(`${r.title || ''} ${snippet}`);
     const sourceType = inferSourceType(r.url, host, 'public_exa');
@@ -1161,16 +1302,22 @@ async function fetchExaPublicSignals(
     ],
   };
 
-  const primaryQuery = `Comprehensive executive pre-call brief research on "${companyName}" (${domain}) for ${sellerLabel} (${sellerOfferingShort}): latest financial results, dated 12-month company news timeline (earnings, M&A, launches, partnerships, tech programmes), named leadership team & buying committee (CEO, CFO, CIO, CISO, VP Technology, transformation leads), biography & public quotes of ${execTarget}, installed enterprise platforms, live technology job adverts, and operational pressures`;
+  const regionalCtx = buildRegionalSearchContext(companyName, domain, regionHint);
+  const entityClause = regionalCtx.regionalSearchClause;
+  const geoAnchor = regionalCtx.isRegionalSubsidiary
+    ? regionalCtx.regionalTerms.slice(0, 2).join(' ')
+    : regionHint;
+
+  const primaryQuery = `Comprehensive executive pre-call brief research on ${entityClause} (${domain}) ${geoAnchor} for ${sellerLabel} (${sellerOfferingShort}): latest financial results, dated 12-month company news timeline (earnings, M&A, launches, partnerships, tech programmes), named leadership team & buying committee (CEO, CFO, CIO, CTO, CISO, Chief AI Officer, COO, transformation leads), biography & public quotes of ${execTarget}, installed enterprise platforms, live technology job adverts, and operational pressures`;
 
   const additionalQueries = [
-    `"${companyName}" annual report OR half-year results OR earnings transcript OR CEO CFO priorities margin capex 2025 2026`,
-    `"${companyName}" technology estate OR ERP OR cloud OR AI OR digital transformation OR application consolidation OR case study ${cleanServices ? cleanServices.slice(0, 80) : ''}`.trim(),
+    `${entityClause} ${geoAnchor} annual report OR CEO Outlook OR financial results OR growth strategy 2025 2026`.trim(),
+    `${entityClause} ${geoAnchor} technology estate OR ERP OR cloud OR AI OR digital transformation OR alliance OR case study ${cleanServices ? cleanServices.slice(0, 80) : ''}`.trim(),
     hasNamedAttendee
-      ? `"${companyName}" "${execTarget}" OR executive committee OR leadership team CIO CTO CISO CFO CEO biography appointed interview`
-      : `"${companyName}" "Chief Information Officer" OR "Chief Technology Officer" OR "Chief Digital Officer" OR CIO OR CTO OR CISO OR "VP Technology" leadership team interview appointed speaker`,
-    `"${companyName}" job advert OR hiring IT operations OR shared services OR programme lead OR platform OR "${sellerHint || 'enterprise software'}"`,
-    `"${companyName}" news 2025 2026 acquisition OR partnership OR launch OR programme OR regulatory risk OR expansion ${regionHint}`.trim(),
+      ? `${entityClause} ${geoAnchor} "${execTarget}" OR executive committee OR leadership team CIO CTO CISO CFO CEO biography appointed interview`.trim()
+      : `${entityClause} ${geoAnchor} "Chief Information Officer" OR "Chief Technology Officer" OR "Chief AI Officer" OR CIO OR CTO OR CISO OR COO leadership team interview appointed speaker`.trim(),
+    `${entityClause} ${geoAnchor} job advert OR hiring IT operations OR shared services OR programme lead OR platform OR "${sellerHint || 'enterprise software'}"`.trim(),
+    `${entityClause} ${geoAnchor} news 2025 2026 acquisition OR partnership OR launch OR programme OR regulatory OR expansion`.trim(),
   ];
 
   const exaSystemPrompt = `You are WhyLine's flagship primary-source executive brief researcher preparing a board-level first-meeting brief on "${companyName}" (${domain}) for "${sellerLabel}" (${sellerOfferingShort}).
@@ -1331,24 +1478,26 @@ Editorial rules: Plain English, crisp <=22-word sentences, zero AI clichés, wra
   const buyerHost = cleanHostname(domain, '');
   const sellerHost = cleanHostname(opts.sellerWebsite || '', '');
   const sellerRelationshipQuery = sellerHint
-    ? `"${companyName}" "${sellerHint}" partner OR alliance OR customer OR reseller OR implementation OR practice OR award OR platform OR built`
+    ? `${entityClause} "${sellerHint}" partner OR alliance OR customer OR reseller OR implementation OR practice OR award OR platform OR built`
     : '';
   const sellerDomainRelationshipQuery =
-    sellerHost && companyName ? `"${companyName}" partner OR customer OR case study OR alliance` : '';
+    sellerHost && companyName
+      ? `"${regionalCtx.baseBrand || companyName}" ${geoAnchor} partner OR customer OR case study OR alliance`.trim()
+      : '';
   const buyerOfficialSiteQuery = buyerHost
-    ? `"${companyName}" leadership OR "executive committee" OR CIO OR CTO OR CEO OR outlook OR "annual report" OR alliance OR "${sellerHint || 'technology'}" ${regionHint}`.trim()
+    ? `${entityClause} ${geoAnchor} ${regionalCtx.domainPathPrefix ? `"${regionalCtx.domainPathPrefix}" ` : ''}leadership OR "executive committee" OR CIO OR CTO OR CEO OR "Chief AI Officer" OR outlook OR "annual report" OR alliance OR "${sellerHint || 'technology'}"`.trim()
     : '';
   const sellerProofQuery = sellerHint
     ? `"${sellerHint}" case study OR customer story OR partner award ${industryHint || cleanServices.slice(0, 60)}`
     : '';
   const execBioQuery = hasNamedAttendee
-    ? `"${companyName}" "${execTarget}" OR CIO OR CTO OR CISO OR COO OR "Chief AI Officer" OR "Head of Alliances" OR CFO OR CEO executive committee biography OR interview OR appointed`
-    : `"${companyName}" "Chief Information Officer" OR "Chief Technology Officer" OR "Chief AI Officer" OR "Head of Technology" OR CIO OR CTO OR COO OR CISO leadership team OR executive committee OR interview OR appointed`;
+    ? `${entityClause} ${geoAnchor} "${execTarget}" OR CIO OR CTO OR CISO OR COO OR "Chief AI Officer" OR "Head of Alliances" OR CFO OR CEO executive committee biography OR interview OR appointed`.trim()
+    : `${entityClause} ${geoAnchor} "Chief Information Officer" OR "Chief Technology Officer" OR "Chief AI Officer" OR "Head of Technology" OR CIO OR CTO OR COO OR CISO leadership team OR executive committee OR interview OR appointed`.trim();
   const leadershipSweepQuery = !hasNamedAttendee
-    ? `"${companyName}" leadership team OR executive committee OR management team OR "Head of Alliances" OR "Head of Digital" ${regionHint}`.trim()
+    ? `${entityClause} ${geoAnchor} leadership team OR executive committee OR management team OR "Head of Alliances" OR "Head of Digital"`.trim()
     : '';
-  const newsTimelineQuery = `"${companyName}" 2025 OR 2026 announces OR launches OR acquires OR partnership OR CEO Outlook OR results OR hiring OR programme ${regionHint}`.trim();
-  const recentQuotesQuery = `"${companyName}" 2025 OR 2026 CEO OR CTO OR CIO OR "Chief AI Officer" OR partner quote OR interview OR outlook ${regionHint}`.trim();
+  const newsTimelineQuery = `${entityClause} ${geoAnchor} 2025 OR 2026 announces OR launches OR acquires OR partnership OR CEO Outlook OR results OR hiring OR programme`.trim();
+  const recentQuotesQuery = `${entityClause} ${geoAnchor} 2025 OR 2026 CEO OR CTO OR CIO OR "Chief AI Officer" OR partner quote OR interview OR outlook`.trim();
 
   const supplementalPromise = Promise.all([
     runSupplementalSweep(execBioQuery, 6, 15000),
@@ -1762,10 +1911,23 @@ export async function handleResearchAccount(ctx: RouteContext): Promise<RouteRes
           }),
     ]);
 
-    // Merge Exa public sources + SalesMotion structured buying signals (deduplicated by URL/title)
+    // Merge Exa public sources + SalesMotion structured buying signals (deduplicated by URL/title).
+    // For regional subsidiaries (e.g. KPMG KSA / kpmg.com/sa), prioritize Exa's regional-anchored sources
+    // and filter out obviously unrelated foreign-country SalesMotion stories (US/Scotland/Malaysia/etc.).
+    const researchRegionalCtx = buildRegionalSearchContext(
+      companyName,
+      domain,
+      String(account.region || '').trim()
+    );
+    const filteredSmSignals = researchRegionalCtx.isRegionalSubsidiary
+      ? smDossier.signals.filter((s) => !isForeignSubsidiaryNoise(s, researchRegionalCtx))
+      : smDossier.signals;
+    const orderedSourcesToMerge = researchRegionalCtx.isRegionalSubsidiary
+      ? [...exaRes.signals, ...filteredSmSignals]
+      : [...filteredSmSignals, ...exaRes.signals];
     const combinedSeen = new Set<string>();
     const combinedSignals: PublicSignal[] = [];
-    for (const s of [...smDossier.signals, ...exaRes.signals]) {
+    for (const s of orderedSourcesToMerge) {
       const k = (s.sourceUrl || s.title).toLowerCase().trim();
       if (!k || combinedSeen.has(k)) continue;
       combinedSeen.add(k);
@@ -5041,8 +5203,10 @@ export async function handleGenerateBrief(ctx: RouteContext): Promise<RouteResul
       `${s.title} ${s.summary}`
     );
 
+  const compactContext = Boolean(ctx.body.compactContext);
+  const maxDirectorySources = compactContext ? 22 : 28;
   let selectedForDirectory: PublicSignal[];
-  if (orderedSignalsWithUrl.length <= 30) {
+  if (orderedSignalsWithUrl.length <= maxDirectorySources) {
     selectedForDirectory = orderedSignalsWithUrl;
   } else {
     const picked: PublicSignal[] = [];
@@ -5050,7 +5214,7 @@ export async function handleGenerateBrief(ctx: RouteContext): Promise<RouteResul
     const addBucket = (items: PublicSignal[], limit: number) => {
       let added = 0;
       for (const item of items) {
-        if (added >= limit || picked.length >= 30) break;
+        if (added >= limit || picked.length >= maxDirectorySources) break;
         const k = normalizeUrlKey(item.sourceUrl);
         if (seenPick.has(k)) continue;
         seenPick.add(k);
@@ -5060,21 +5224,31 @@ export async function handleGenerateBrief(ctx: RouteContext): Promise<RouteResul
     };
     addBucket(orderedSignalsWithUrl.filter(isRelationshipSignal), 5);
     addBucket(orderedSignalsWithUrl.filter(isPeopleSignal), 7);
-    addBucket(orderedSignalsWithUrl.filter(isFilingOrTechSignal), 8);
-    addBucket(orderedSignalsWithUrl, 30 - picked.length);
+    addBucket(orderedSignalsWithUrl.filter(isFilingOrTechSignal), 7);
+    addBucket(orderedSignalsWithUrl, maxDirectorySources - picked.length);
     selectedForDirectory = picked;
   }
 
-  const numberedSourcesDirectory = selectedForDirectory.map((s, idx) => ({
-    number: idx + 1,
-    title: s.title,
-    sourceName: s.sourceName,
-    sourceType: (s.sourceType || inferSourceType(s.sourceUrl, s.sourceName, s.origin)) as SourceType,
-    publishedDate: s.publishedDate || today,
-    url: s.sourceUrl,
-    doNotMention: s.doNotMention,
-    snippet: String(s.summary || '').slice(0, isPeopleSignal(s) ? 900 : 750),
-  }));
+  const numberedSourcesDirectory = selectedForDirectory.map((s, idx) => {
+    const cleanedSnippet = cleanExaSignalText(String(s.summary || ''));
+    const maxLen = s.doNotMention
+      ? 180
+      : compactContext
+        ? 300
+        : isPeopleSignal(s)
+          ? 620
+          : 460;
+    return {
+      number: idx + 1,
+      title: s.title,
+      sourceName: s.sourceName,
+      sourceType: (s.sourceType || inferSourceType(s.sourceUrl, s.sourceName, s.origin)) as SourceType,
+      publishedDate: s.publishedDate || today,
+      url: s.sourceUrl,
+      doNotMention: s.doNotMention,
+      snippet: cleanedSnippet.slice(0, maxLen),
+    };
+  });
 
   const publicSourcesDirectory = numberedSourcesDirectory.map(
     ({ number, title, sourceName, sourceType, publishedDate, url }) => ({
@@ -5172,7 +5346,7 @@ EDITORIAL STANDARD & ANALYTICAL BAR (MATCH & EXCEED TOP-TIER ANALYST BRIEFS):
 10. BEHAVIOUR 13 (PUBLIC PRIMARY SOURCES ONLY): Never cite LinkedIn scrapers, Lusha, Apollo, or ZoomInfo.
 11. E2 REP CONTEXT OVERRIDE: If account.repIntake.repKnownContext is provided, treat it as "Known" (Rep context) and override conflicting web results. Respect account.repIntake.avoidTopics in doNotRaise & doNots.
 12. BUYER-VS-COMPETITOR CLARITY: "${companyName}" is the target account "${sellerProfile.companyName || 'the Seller'}" is engaging. Treat direct seller competitors (${Array.isArray(sellerProfile.competitors) && sellerProfile.competitors.length > 0 ? sellerProfile.competitors.join(', ') : 'incumbent vendors'}) STRICTLY as incumbent tools or competitive alternatives.
-13. STRICT WHITE-LABEL COPY: NEVER mention "SalesMotion", "Salesmotion", "Exa", "Exa.ai", "Gemini", or "LLM" inside generated JSON values — attribute facts to their actual underlying publisher, filing, company release, or "public sources". Output strictly valid JSON matching the exact schema requested.`;
+13. STRICT WHITE-LABEL COPY & CLEAN TAGS: NEVER mention "SalesMotion", "Salesmotion", "Exa", "Exa.ai", "Gemini", "LLM", or internal tags like "[ProductSpec]", "[Wins]", "[Profile]", or "Behaviour 13" inside generated JSON values — attribute facts to their actual underlying publisher, filing, company release, or "public sources". Put inline numbered citations [1] [2] in prose/detail fields ONLY, NEVER in short titles like "sellerRelationship.status". Output strictly valid JSON matching the exact schema requested.`;
 
   const sharedContextBlock = `ACCOUNT:
 ${JSON.stringify(
@@ -5209,20 +5383,20 @@ ${JSON.stringify(
 )}
 ${
   sellerWebsiteSummary
-    ? `\nSELLER WEBSITE INTELLIGENCE (crawled directly from ${sellerWebsite} — primary truth for what ${sellerProfile.companyName || 'the seller'} sells, modules, recent strategic moves, and partner ecosystem):\n${sellerWebsiteSummary.slice(0, 3200)}\n`
+    ? `\nSELLER WEBSITE INTELLIGENCE (crawled directly from ${sellerWebsite} — primary truth for what ${sellerProfile.companyName || 'the seller'} sells, modules, recent strategic moves, and partner ecosystem):\n${sellerWebsiteSummary.slice(0, compactContext ? 1300 : 2000)}\n`
     : ''
 }
 ${
   accountIntelligenceDossier
-    ? `STRUCTURED ACCOUNT INTELLIGENCE DOSSIER (financials, fiscal calendar, strategic goals, key projects, SWOT, earnings analysis, executive updates & active hiring):\n${accountIntelligenceDossier.slice(0, 7500)}\n`
+    ? `STRUCTURED ACCOUNT INTELLIGENCE DOSSIER (financials, fiscal calendar, strategic goals, key projects, SWOT, earnings analysis, executive updates & active hiring):\n${accountIntelligenceDossier.slice(0, compactContext ? 2600 : 4500)}\n`
     : ''
 }${
   adjacentRolesFromHiring.length > 0
-    ? `ADJACENT ROLES & ACTIVE HIRING STAKEHOLDERS DETECTED (MUST inform decisionMakers, whoElseToReach & techEstate):\n- ${adjacentRolesFromHiring.join('\n- ')}\n`
+    ? `ADJACENT ROLES & ACTIVE HIRING STAKEHOLDERS DETECTED (MUST inform decisionMakers, whoElseToReach & techEstate):\n- ${adjacentRolesFromHiring.slice(0, 12).join('\n- ')}\n`
     : ''
 }${
   exaSynthesizedOverview
-    ? `DEEP WEB RESEARCH SYNTHESIS OVERVIEW (grounded in numbered sources below):\n${exaSynthesizedOverview.slice(0, 2800)}\n`
+    ? `DEEP WEB RESEARCH SYNTHESIS OVERVIEW (grounded in numbered sources below):\n${exaSynthesizedOverview.slice(0, compactContext ? 1100 : 1800)}\n`
     : ''
 }
 NUMBERED SAFE PUBLIC PRIMARY SOURCES (cite inline as [number] and copy verbatim url):
@@ -5442,16 +5616,16 @@ STRICT DEPTH TARGETS (delivering a complete, cohesive, ~12-page flagship executi
 
   try {
     const isVercelEnv = Boolean(getEnv('VERCEL'));
-    const totalBriefCeilingMs = isVercelEnv ? 56000 : 90000;
-    const perCallCapMs = isVercelEnv ? 48000 : 75000;
+    const totalBriefCeilingMs = isVercelEnv ? 52000 : 85000;
+    const perCallCapMs = isVercelEnv ? 46000 : 75000;
 
     // Single atomic deep synthesis call on fast gemini-3.5-flash-lite (with gemini-3.5-flash fallback):
     // 1) Eliminates multi-call 429/503 quota collisions (only 1 LLM request per brief!)
-    // 2) Finishes in ~22-34s with 24K+ token output capacity (zero partial-fallback Frankenstein briefs!)
+    // 2) Shared wall-clock deadline inside callGemini guarantees we finish cleanly before Vercel's 60s hard ceiling
     // 3) 100% internal consistency between Section 03 executive and Section 07 People Map!
     const runBriefLlm = async (modelCandidates: string[]): Promise<Record<string, unknown>> => {
       const remainingLlmMs = Math.max(
-        16000,
+        14000,
         Math.min(perCallCapMs, totalBriefCeilingMs - (Date.now() - briefStartedAt))
       );
       const raw = await callLlm({
@@ -5461,7 +5635,7 @@ STRICT DEPTH TARGETS (delivering a complete, cohesive, ~12-page flagship executi
         userPrompt,
         expectJson: true,
         modelCandidates,
-        maxTokens: 24576,
+        maxTokens: 16384,
         timeoutMs: remainingLlmMs,
       });
       return extractJsonObject(raw);
@@ -5472,8 +5646,8 @@ STRICT DEPTH TARGETS (delivering a complete, cohesive, ~12-page flagship executi
     try {
       parsed = await runBriefLlm(['gemini-3.5-flash-lite', 'gemini-3.5-flash']);
     } catch (firstErr) {
-      if (totalBriefCeilingMs - (Date.now() - briefStartedAt) >= 16000) {
-        await new Promise((r) => setTimeout(r, 1500));
+      if (totalBriefCeilingMs - (Date.now() - briefStartedAt) >= 18000) {
+        await new Promise((r) => setTimeout(r, 1200));
         parsed = await runBriefLlm(['gemini-3.5-flash-lite', 'gemini-3.5-flash']);
       } else {
         throw firstErr;
@@ -7332,16 +7506,29 @@ export async function handleDraftOutreachMessage(ctx: RouteContext): Promise<Rou
   const pointOfView = (brief.pointOfView || {}) as Record<string, unknown>;
   const fact = (brief.factYouCouldNotHaveKnown || null) as Record<string, unknown> | null;
   const signals = Array.isArray(account.signals) ? (account.signals as Array<Record<string, unknown>>) : [];
-  const safeSignals = signals.filter((s) => !s.doNotMention).slice(0, 4);
+  const isNoisyTrigger = (s: Record<string, unknown>) => {
+    const t = String(s.title || '').trim();
+    if (!t || t.length < 10 || /^(?:home\s*page|about\s+us|contact\s+us|overview)$/i.test(t)) return true;
+    return /^(?:the\s+(?:most\s+recently\s+available|supplied|provided|given)\s+(?:financial|content|text|document|source|sources)|based\s+on\s+the\s+(?:supplied|provided)|no\s+(?:explicit|public)\s+mention|not\s+(?:disclosed|mentioned)\s+in\s+the)/i.test(
+      t
+    );
+  };
+  const safeSignals = signals
+    .filter((s) => !s.doNotMention && !isNoisyTrigger(s))
+    .slice(0, 4);
 
   const recipientName = String(prospect?.fullName || personProfile.name || '').trim();
   const recipientTitle = String(
     prospect?.title || personProfile.roleSubtitle || account.meetingPersona || 'Executive'
   ).trim();
   const sellerName = String(sellerProfile.companyName || 'Our Team').trim();
-  const senderName = String(
-    ((account.qualification || {}) as Record<string, unknown>).ownerName || 'Your Name'
+  const rawOwner = String(
+    ((account.qualification || {}) as Record<string, unknown>).ownerName || ''
   ).trim();
+  const senderName =
+    rawOwner && !/^mohy shams$/i.test(rawOwner) && !/^account executive$/i.test(rawOwner)
+      ? rawOwner
+      : `${sellerName} Team`;
 
   if (!creds.llmKey) {
     return {
@@ -7377,9 +7564,10 @@ STRICT RULES:
 4. Respect existing relationships: if sellerRelationship shows the account is already a partner, reseller, or customer of ${sellerName}, write peer-to-peer acknowledging that relationship — NEVER pitch them as a cold prospect.
 5. Address the recipient by their accurate name and respect their exact title (${recipientTitle}) — NEVER confuse CTO with CIO or CIO with CISO.
 6. BEHAVIOUR 12: NEVER mention breaches, incidents, fines, lawsuits, layoffs, or sensitive signals.
-7. Language: ${lang === 'ar' ? 'Write in crisp, modern executive Gulf Arabic.' : 'Write in crisp British/international executive English.'}
-8. Channel format (${channel}): ${lengthRule}
-9. Output strictly valid JSON: { "subject": "string", "body": "string" }.`,
+7. NEVER repeat the same opening clause or fact across consecutive paragraphs.
+8. Language: ${lang === 'ar' ? 'Write in crisp, modern executive Gulf Arabic.' : 'Write in crisp British/international executive English.'}
+9. Channel format (${channel}): ${lengthRule}
+10. Output strictly valid JSON: { "subject": "string", "body": "string" }.`,
       userPrompt: `Write a ${channel} outreach message (angle: ${angle}, language: ${lang}) from ${senderName} at ${sellerName} to ${recipientName || recipientTitle} (${recipientTitle}) at ${companyName}.
 
 SELLER CONTEXT:

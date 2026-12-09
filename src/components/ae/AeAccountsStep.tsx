@@ -317,6 +317,7 @@ export function AeAccountsStep({
   const [intakeAvoidTopics, setIntakeAvoidTopics] = useState('');
 
   const [loading, setLoading] = useState(false);
+  const [loadingTrigger, setLoadingTrigger] = useState<'skip' | 'full' | null>(null);
   const [researchStage, setResearchStage] = useState<'research' | 'synthesis' | null>(null);
   const [researchProgressText, setResearchProgressText] = useState<string>('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -375,12 +376,22 @@ export function AeAccountsStep({
         }
       }
 
+      const isNoisyHeadline = (title?: string) => {
+        const t = String(title || '').trim();
+        if (!t || t.length < 10) return true;
+        if (/^(?:home\s*page|about\s+us|contact\s+us|overview|index)$/i.test(t)) return true;
+        return /^(?:the\s+(?:most\s+recently\s+available|supplied|provided|given)\s+(?:financial|content|text|document|source|sources)|based\s+on\s+the\s+(?:supplied|provided)|no\s+(?:explicit|public)\s+mention|not\s+(?:disclosed|mentioned)\s+in\s+the)/i.test(
+          t
+        );
+      };
+      const primarySignal = safeSignals.find((s) => !isNoisyHeadline(s.title)) || safeSignals[0] || null;
+
       return {
         acc,
         progress: computeDealProgress(acc),
         signalScore: computeAccountSignalScore(acc, sellerProfile),
         safeSignals,
-        primarySignal: safeSignals[0] || null,
+        primarySignal,
         signals30dCount,
         signals90dCount,
         signals180dCount,
@@ -727,6 +738,7 @@ export function AeAccountsStep({
   const runAccountResearch = async (skipIntake: boolean) => {
     if (!companyName.trim() || !domain.trim()) return;
     setLoading(true);
+    setLoadingTrigger(skipIntake ? 'skip' : 'full');
     setStatusMsg(null);
     setResearchStage('research');
     setResearchProgressText(
@@ -764,7 +776,8 @@ export function AeAccountsStep({
         .toLowerCase()
         .replace(/^https?:\/\//, '')
         .replace(/^www\./, '')
-        .replace(/\/.*$/, '');
+        .replace(/[?#].*$/, '')
+        .replace(/\/+$/, '');
 
       const effectiveConnections: ApiConnectionsConfig =
         !connections.exaApiKey.trim() && exaApiKey.trim()
@@ -813,6 +826,7 @@ export function AeAccountsStep({
       setStatusMsg(err instanceof Error ? err.message : 'Account research failed.');
     } finally {
       setLoading(false);
+      setLoadingTrigger(null);
       setResearchStage(null);
       setResearchProgressText('');
     }
@@ -2136,7 +2150,7 @@ export function AeAccountsStep({
         title="Research Account via Deep Search"
         subtitle={
           intakeStep === 1
-            ? 'Step 1 of 2 · Account basics (public primary sources only — Behaviour 13).'
+            ? 'Step 1 of 2 · Account basics (public primary sources only).'
             : 'Step 2 of 2 · Pre-research rep context (<2 min, completely optional — skipped fields show as Brief gaps).'
         }
       >
@@ -2428,16 +2442,24 @@ export function AeAccountsStep({
                     onClick={() => runAccountResearch(true)}
                     className="btn-sage inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-semibold cursor-pointer disabled:opacity-50"
                   >
-                    {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                    {loading ? 'Running Deep Brief...' : 'Skip & Generate Brief'}
+                    {loading && loadingTrigger === 'skip' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    {loading && loadingTrigger === 'skip'
+                      ? researchStage === 'synthesis'
+                        ? 'Analyzing Brief...'
+                        : 'Deep Searching...'
+                      : 'Skip & Generate Brief'}
                   </button>
                   <button
                     type="submit"
                     disabled={loading}
                     className="btn-claret inline-flex items-center gap-1.5 rounded-[10px] px-5 py-2 text-xs font-semibold cursor-pointer disabled:opacity-50"
                   >
-                    {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5 text-[#E6CA8A]" />}
-                    {loading
+                    {loading && loadingTrigger === 'full' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5 text-[#E6CA8A]" />
+                    )}
+                    {loading && loadingTrigger === 'full'
                       ? researchStage === 'synthesis'
                         ? 'Analyzing Full Brief...'
                         : 'Running Deep Search...'

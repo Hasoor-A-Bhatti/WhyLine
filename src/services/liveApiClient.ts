@@ -636,7 +636,7 @@ export async function generateLiveBriefV12(
       ...(preFetchedGrounding !== undefined ? { preFetchedGrounding } : {}),
     } as unknown as Record<string, unknown>;
 
-    const runStage2 = async () =>
+    const runStage2 = async (compactContext = false) =>
       postWhylineApi<{
         mode: 'live' | 'fallback';
         groundingDisabled?: boolean;
@@ -646,18 +646,18 @@ export async function generateLiveBriefV12(
         brief: BriefV12;
         note: string;
         apiDiagnostic?: string;
-      }>('/brief', cfg, stage2Body);
+      }>('/brief', cfg, compactContext ? { ...stage2Body, compactContext: true } : stage2Body);
 
-    // Stage 2: Dedicated Flagship Brief Synthesis call (with automatic 1-time retry if transient failure or fallback)
+    // Stage 2: Dedicated Flagship Brief Synthesis call (with 1 fast compact retry if transient failure or fallback)
     let res: Awaited<ReturnType<typeof runStage2>> | null = null;
     try {
-      res = await runStage2();
+      res = await runStage2(false);
       if (res && res.mode !== 'live' && (hasLiveLlm(cfg) || hasLiveExa(cfg) || hasLiveSalesmotion(cfg))) {
         onProgress?.(
           'synthesis',
-          `Retrying Deep Analysis synthesis for ${input.account.name} to ensure a complete Full Executive Brief...`
+          `Retrying Deep Analysis synthesis for ${input.account.name} in fast mode to guarantee a complete Full Executive Brief...`
         );
-        const retryRes = await runStage2();
+        const retryRes = await runStage2(true);
         if (retryRes && retryRes.brief && retryRes.mode === 'live') {
           res = retryRes;
         }
@@ -665,9 +665,9 @@ export async function generateLiveBriefV12(
     } catch {
       onProgress?.(
         'synthesis',
-        `Retrying Deep Analysis synthesis for ${input.account.name}...`
+        `Retrying Deep Analysis synthesis for ${input.account.name} in fast mode...`
       );
-      res = await runStage2();
+      res = await runStage2(true);
     }
 
     if (res && res.brief) {

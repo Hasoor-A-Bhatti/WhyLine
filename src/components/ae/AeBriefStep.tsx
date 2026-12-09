@@ -1402,7 +1402,7 @@ export function AeBriefStep({
                       : 'Account Relationship Status'}
                   </span>
                   <span className="text-xs font-bold text-[#111114]">
-                    {brief.sellerRelationship.status}
+                    {stripHighlightMarkup(brief.sellerRelationship.status)}
                   </span>
                 </div>
                 <ClaimBadge label={brief.sellerRelationship.label} />
@@ -1561,7 +1561,7 @@ export function AeBriefStep({
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520]">
-                        Relationship With {sellerProfile.companyName}: {brief.sellerRelationship.status}
+                        Relationship With {sellerProfile.companyName}: {stripHighlightMarkup(brief.sellerRelationship.status)}
                       </span>
                       <ClaimBadge label={brief.sellerRelationship.label} />
                     </div>
@@ -2483,7 +2483,7 @@ export function AeBriefStep({
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A6520]">
-                        Relationship With {sellerProfile.companyName}: {brief.sellerRelationship.status}
+                        Relationship With {sellerProfile.companyName}: {stripHighlightMarkup(brief.sellerRelationship.status)}
                       </span>
                       <ClaimBadge label={brief.sellerRelationship.label} />
                     </div>

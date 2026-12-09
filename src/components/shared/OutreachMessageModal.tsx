@@ -12,7 +12,7 @@ import {
   ShieldAlert,
   Sparkles,
 } from 'lucide-react';
-import { AccountRecord, OutreachProspect, SellerProfile } from '../../types/whyline';
+import { AccountRecord, OutreachProspect, SellerProfile, SignalItem } from '../../types/whyline';
 import { AccountLogo, ClaimBadge, GlassModal, TimingBadge } from './UiPrimitives';
 import { draftOutreachMessageLive, getStoredConnections } from '../../services/liveApiClient';
 
@@ -79,6 +79,33 @@ function resolveRecipientIdentity(
   return { fullName, title, label, firstName };
 }
 
+function isNoisyTriggerTitle(title?: string): boolean {
+  const t = String(title || '').trim();
+  if (!t || t.length < 10) return true;
+  if (/^(?:home\s*page|about\s+us|contact\s+us|overview|index)$/i.test(t)) return true;
+  if (
+    /^(?:the\s+(?:most\s+recently\s+available|supplied|provided|given)\s+(?:financial|content|text|document|source|sources)|based\s+on\s+the\s+(?:supplied|provided)|no\s+(?:explicit|public)\s+mention|not\s+(?:disclosed|mentioned)\s+in\s+the)/i.test(
+      t
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function pickBestOutreachSignal(signals: SignalItem[]): SignalItem | null {
+  const safe = signals.filter((s) => !s.doNotMention);
+  return safe.find((s) => !isNoisyTriggerTitle(s.title)) || safe[0] || null;
+}
+
+function resolveSenderDisplayName(account: AccountRecord, sellerProfile: SellerProfile): string {
+  const owner = String(account.qualification?.ownerName || '').trim();
+  if (owner && !/^mohy shams$/i.test(owner) && !/^account executive$/i.test(owner)) {
+    return owner;
+  }
+  return sellerProfile.companyName ? `${sellerProfile.companyName} Team` : 'Your Name';
+}
+
 function buildOutreachCopy(
   account: AccountRecord,
   sellerProfile: SellerProfile,
@@ -88,7 +115,7 @@ function buildOutreachCopy(
   prospect?: OutreachProspect | null
 ): { subject: string; body: string } {
   // Behaviour 12: Strictly exclude any doNotMention signal from outreach drafts
-  const safeSignal = account.signals.find((s) => !s.doNotMention) || null;
+  const safeSignal = pickBestOutreachSignal(account.signals);
   const recipient = resolveRecipientIdentity(account, prospect);
   const greetingNameEn = recipient.firstName || recipient.title.split(/[&,]/)[0].trim();
   const sellerName = sellerProfile.companyName.trim() || 'our team';
@@ -114,7 +141,7 @@ function buildOutreachCopy(
     cleanMarkup(account.brief.sixtySecondCard.askThem).replace(/^["“]|["”]$/g, '') ||
     cleanMarkup(account.brief.meetingBridge?.questions?.[0]) ||
     `Where is the biggest operational friction today across ${account.name}'s priority initiatives?`;
-  const senderName = account.qualification.ownerName || 'Your Name';
+  const senderName = resolveSenderDisplayName(account, sellerProfile);
 
   if (lang === 'ar') {
     const subjectAr =
@@ -213,7 +240,7 @@ export function OutreachMessageModal({
   const [draftNonce, setDraftNonce] = useState(0);
 
   const safeSignal = useMemo(
-    () => account?.signals.find((s) => !s.doNotMention) || null,
+    () => (account ? pickBestOutreachSignal(account.signals) : null),
     [account]
   );
   const hiddenSensitiveCount = useMemo(
