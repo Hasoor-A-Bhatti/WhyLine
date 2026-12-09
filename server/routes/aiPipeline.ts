@@ -1114,12 +1114,24 @@ function isForeignSubsidiaryNoise(
   return foreignOfficeRe.test(hay) || foreignPathRe.test(String(sig.sourceUrl || ''));
 }
 
+function extractRealPublishedDate(rawDate?: string | null, url?: string): string {
+  const s = String(rawDate || '').trim();
+  const iso = s.match(/^\d{4}-\d{2}-\d{2}/);
+  if (iso) return iso[0];
+  if (url) {
+    const ymd = url.match(/\/(20\d{2})\/([01]\d)\/([0-3]\d)(?:\/|$)/);
+    if (ymd) return `${ymd[1]}-${ymd[2]}-${ymd[3]}`;
+    const ym = url.match(/\/(20\d{2})\/([01]\d)(?:\/|$)/);
+    if (ym) return `${ym[1]}-${ym[2]}-01`;
+  }
+  return '';
+}
+
 function mapRawExaResultsToSignals(
   results: RawExaResultItem[],
   companyName: string,
   maxItems = 18
 ): PublicSignal[] {
-  const today = new Date().toISOString().slice(0, 10);
   const seen = new Set<string>();
   const mapped: PublicSignal[] = [];
 
@@ -1146,7 +1158,8 @@ function mapRawExaResultsToSignals(
 
     const dnm = detectDoNotMention(`${r.title || ''} ${snippet}`);
     const sourceType = inferSourceType(r.url, host, 'public_exa');
-    const rawLabel: ClaimLabel = r.publishedDate ? 'Known' : 'Assumed';
+    const realDate = extractRealPublishedDate(r.publishedDate, r.url);
+    const rawLabel: ClaimLabel = realDate ? 'Known' : 'Assumed';
 
     mapped.push({
       id: `exa-deep-${Date.now()}-${idx}`,
@@ -1157,7 +1170,7 @@ function mapRawExaResultsToSignals(
       sourceName: host,
       sourceType,
       sourceUrl: r.url.trim(),
-      publishedDate: r.publishedDate ? r.publishedDate.slice(0, 10) : today,
+      publishedDate: realDate,
       doNotMention: dnm.flagged,
       doNotMentionReason: dnm.reason,
       origin: 'public_exa',
@@ -1487,19 +1500,19 @@ Editorial rules: Plain English, crisp <=22-word sentences, zero AI clichés, wra
       ? `"${regionalCtx.baseBrand || companyName}" ${geoAnchor} partner OR customer OR case study OR alliance`.trim()
       : '';
   const buyerOfficialSiteQuery = buyerHost
-    ? `${entityClause} ${geoAnchor} ${regionalCtx.domainPathPrefix ? `"${regionalCtx.domainPathPrefix}" ` : ''}leadership OR "executive committee" OR CIO OR CTO OR CEO OR "Chief AI Officer" OR outlook OR "annual report" OR alliance OR "${sellerHint || 'technology'}"`.trim()
+    ? `${entityClause} ${geoAnchor} ${regionalCtx.domainPathPrefix ? `"${regionalCtx.domainPathPrefix}" ` : ''}"executive management" OR "executive committee" OR governance OR leadership OR "annual report" 2025 2026 OR alliance OR "${sellerHint || 'technology'}"`.trim()
     : '';
   const sellerProofQuery = sellerHint
     ? `"${sellerHint}" case study OR customer story OR partner award ${industryHint || cleanServices.slice(0, 60)}`
     : '';
   const execBioQuery = hasNamedAttendee
-    ? `${entityClause} ${geoAnchor} "${execTarget}" OR CIO OR CTO OR CISO OR COO OR "Chief AI Officer" OR "Head of Alliances" OR CFO OR CEO executive committee biography OR interview OR appointed`.trim()
-    : `${entityClause} ${geoAnchor} "Chief Information Officer" OR "Chief Technology Officer" OR "Chief AI Officer" OR "Head of Technology" OR CIO OR CTO OR COO OR CISO leadership team OR executive committee OR interview OR appointed`.trim();
+    ? `${entityClause} ${geoAnchor} "${execTarget}" OR CIO OR CTO OR CISO OR COO OR "Chief AI Officer" OR "Chief Regulatory" OR "Chief Compliance" OR "Head of Technology" OR CFO OR CEO executive committee biography OR interview OR appointed`.trim()
+    : `${entityClause} ${geoAnchor} "Chief Information Officer" OR "Chief Technology Officer" OR "Chief AI Officer" OR "Chief Regulatory" OR "Head of Technology" OR "Head of Quality" OR CIO OR CTO OR COO OR CISO leadership team OR executive committee OR appointed`.trim();
   const leadershipSweepQuery = !hasNamedAttendee
-    ? `${entityClause} ${geoAnchor} leadership team OR executive committee OR management team OR "Head of Alliances" OR "Head of Digital"`.trim()
+    ? `${entityClause} ${geoAnchor} "executive committee" OR "executive management" OR "leadership team" OR "Head of Alliances" OR "Head of Advisory" OR "Chief Compliance" OR "Chief Operating Officer" 2025 2026`.trim()
     : '';
-  const newsTimelineQuery = `${entityClause} ${geoAnchor} 2025 OR 2026 announces OR launches OR acquires OR partnership OR CEO Outlook OR results OR hiring OR programme`.trim();
-  const recentQuotesQuery = `${entityClause} ${geoAnchor} 2025 OR 2026 CEO OR CTO OR CIO OR "Chief AI Officer" OR partner quote OR interview OR outlook`.trim();
+  const newsTimelineQuery = `${entityClause} ${geoAnchor} 2025 OR 2026 "annual report" OR "full year" OR "nine months" OR "joint venture" OR "data center" OR merger OR acquisition OR partnership OR CEO OR CTO OR "Google Cloud"`.trim();
+  const recentQuotesQuery = `${entityClause} ${geoAnchor} 2025 OR 2026 CEO OR CTO OR CIO OR "Chief AI Officer" OR partner "said" OR interview OR outlook`.trim();
 
   const supplementalPromise = Promise.all([
     runSupplementalSweep(execBioQuery, 6, 15000),
@@ -5243,7 +5256,7 @@ export async function handleGenerateBrief(ctx: RouteContext): Promise<RouteResul
       title: s.title,
       sourceName: s.sourceName,
       sourceType: (s.sourceType || inferSourceType(s.sourceUrl, s.sourceName, s.origin)) as SourceType,
-      publishedDate: s.publishedDate || today,
+      publishedDate: s.publishedDate || 'Undated',
       url: s.sourceUrl,
       doNotMention: s.doNotMention,
       snippet: cleanedSnippet.slice(0, maxLen),
@@ -5333,10 +5346,15 @@ EDITORIAL STANDARD & ANALYTICAL BAR (MATCH & EXCEED TOP-TIER ANALYST BRIEFS):
 4. SELLER WEBSITE-FIRST PRODUCT TAILORING & ZERO HARDCODED PILOT CLICHÉS:
    - Ground EVERY recommendation, mapping row, tech-estate angle, and discovery question specifically in "${sellerProfile.companyName || 'the Seller'}"'s real products, modules, and recent strategic moves from SELLER PROFILE & SELLER WEBSITE INTELLIGENCE.
    - NEVER assume or mention a "90-day pilot" or "90-day proof of value" unless explicitly stated in the seller's own profile!
-5. QUOTE RECENCY & INSIDER LANGUAGE ("THEIR WORDS, DATED"):
-   - For "personProfile.inTheirOwnWords", prioritize verbatim public quotes from 2024–2026. If only an older quote exists, state its exact year honestly in "inTheirOwnWordsSource".
-   - In "accountAtAGlance.datedExecutiveQuotes", ALWAYS extract 4–5 RECENT (2025–2026) verbatim dated phrases/quotes from the CEO, CTO, CIO, Chief AI Officer, or senior leadership so the rep sounds like an insider.
-6. VOICE & FORMATTING: Plain-English, boardroom-grade prose. Zero AI clichés ("leverage", "synergy", "cutting-edge", "unlock", "transformative"). Separate distinct paragraphs with "\\n\\n". Append exact inline numbered citations [1] [2] (within [1]..[${numberedSourcesDirectory.length}]) after factual claims. Wrap the 1–3 sharpest numbers, dates, margins, deadlines, platform names, or decisive **2–6 word** phrases in ==gold highlights== (never highlight whole sentences or nest ** inside ==).
+5. QUOTE RECENCY & ZERO INVENTED QUOTES ("THEIR WORDS, DATED"):
+   - NEVER invent, fabricate, or paraphrase a quote, and NEVER attribute a quote to a generic "Spokesperson" or "Company Spokesperson".
+   - Only populate "personProfile.inTheirOwnWords" or "accountAtAGlance.datedExecutiveQuotes" with EXACT verbatim phrases that visibly appear in one of the numbered source snippets above, attributed to a real named executive. If no verbatim executive quote appears in the snippets, omit "inTheirOwnWords" and keep "datedExecutiveQuotes" to verbatim factual phrases explicitly stated by named leaders in the sources.
+6. STRICT FACTUAL DISCIPLINE (NO OVERSTATING SOURCES OR CONTRADICTING YOUR OWN CITATIONS):
+   - NEVER claim an executive sits on the Board of Directors unless a source explicitly states "Board of Directors" or "Board Member".
+   - NEVER confuse a client-facing partner/alliance page (e.g. Oracle/Microsoft/SAP/ServiceNow alliance award) with the company's own internal IT stack — label client alliances accurately as "CLIENT ALLIANCE / PRACTICE" unless a source explicitly states internal deployment.
+   - EVERY real named executive appearing in ANY numbered source (including /contacts/, /leadership, /governance/, or press releases) MUST be extracted into decisionMakers or whoElseToReach — NEVER list a role in searchedNotFound if ANY provided source already names the person holding it!
+   - Respect real source dates: if a source says "Undated", do NOT claim it was published today.
+   - VOICE & FORMATTING: Plain-English, boardroom-grade prose. Zero AI clichés ("leverage", "synergy", "cutting-edge", "unlock", "transformative"). Separate distinct paragraphs with "\\n\\n". Append exact inline numbered citations [1] [2] (within [1]..[${numberedSourcesDirectory.length}]) after factual claims. Wrap the 1–3 sharpest numbers, dates, margins, deadlines, platform names, or decisive **2–6 word** phrases in ==gold highlights== (never highlight whole sentences or nest ** inside ==).
 7. WEIGHTED MULTI-SIGNAL SYNTHESIS: Never treat a single generic signal ("mentioned AI") as sufficient. Combine converging triggers — leadership hires, earnings/margin pressures, fiscal windows, active tenders, digital/AI deployments, vendor partnerships, and strategic hiring — into a defensible "Why Now" thesis.
 8. STRICT HONESTY & E5 VALIDATION:
    - Every label MUST be ONLY: "Known", "Assumed", "Hypothesis", "Gap", "Unknown", or "Seller says".
@@ -5607,11 +5625,69 @@ Return strictly valid JSON matching this EXACT schema (embed inline [1] [2] cita
 STRICT DEPTH TARGETS (delivering a complete, cohesive, ~12-page flagship executive brief in one atomic pass):
 - sellerRelationship + accountAtAGlance (4 kpiTiles, 4–5 recent datedExecutiveQuotes, rich missingDocumentInsight), 3 rich meetingObjectives, 5 meetingPlan.blocks, 3–4 rapportHooks, 5 meetingBridge.questions, 6–8 sharp objections (2–4 sentence counters), 5–6 personProfile.careerTimeline milestones, whatTheyKnowCold, 6 personProfile.traits, 5 dos, 5 doNots, 7–10 strategic yearTimeline events spanning the past 12 months, 5 deep 2-paragraph fiveAnswers, 8–10 specific techEstate.tiles, 4–5 mappingRows, 8–10 named tiered decisionMakers (matching personProfile as IN THE ROOM), 2–3 missingRoles GAP cards, peopleMapInsights, 6–8 ordered whoElseToReach, 3–4 tailored alternatives, all 8 qualificationEvidence MEDDPICC rows, 6–8 accurate searchedNotFound items.`;
 
-  const verifyExaUrl = (rawUrl: unknown): string | undefined => {
+    const verifyExaUrl = (rawUrl: unknown): string | undefined => {
     const s = rawUrl ? String(rawUrl).trim() : '';
     if (!s) return undefined;
     if (verifiedSignalUrls.size === 0 || verifiedSignalUrls.has(normalizeUrlKey(s))) return s;
     return undefined;
+  };
+
+  // Deterministic verbatim quote grounding verifier: rejects fabricated "Spokesperson" quotes
+  // or invented wording that does not actually appear in the supplied primary source snippets.
+  const normalizedSourceTexts = numberedSourcesDirectory.map((s) =>
+    `${s.title} ${s.snippet}`
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+  );
+  const fullSourceCorpus = [
+    ...normalizedSourceTexts,
+    exaSynthesizedOverview
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim(),
+  ]
+    .filter(Boolean)
+    .join(' | ');
+  const QUOTE_STOPWORDS = new Set([
+    'that', 'this', 'with', 'from', 'have', 'will', 'your', 'their', 'about', 'into',
+    'more', 'than', 'also', 'been', 'were', 'they', 'them', 'what', 'when', 'where',
+    'which', 'while', 'across', 'through', 'towards', 'toward', 'being', 'over',
+  ]);
+  const isQuoteGroundedInSources = (quoteText: string, speakerContext = ''): boolean => {
+    const cleanQ = quoteText.trim();
+    if (!cleanQ || cleanQ.length < 12) return false;
+    if (/^(?:n\/a|none|not available|no direct|no verbatim)/i.test(cleanQ)) return false;
+    // Reject generic "Spokesperson" quotes unless a verbatim 5-word phrase matches a source
+    const isGenericSpokesperson = /\bspokesperson\b/i.test(speakerContext);
+    const normQ = cleanQ
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const words = normQ.split(' ').filter(Boolean);
+    if (words.length < 4) return false;
+    // Check for any verbatim 4-word contiguous n-gram match (5-word if generic spokesperson)
+    const ngramLen = isGenericSpokesperson ? Math.min(5, words.length) : Math.min(4, words.length);
+    for (let i = 0; i <= words.length - ngramLen; i += 1) {
+      const phrase = words.slice(i, i + ngramLen).join(' ');
+      if (fullSourceCorpus.includes(phrase)) return true;
+    }
+    if (isGenericSpokesperson) return false;
+    // Secondary check: >= 65% of meaningful content words appear inside the SAME source snippet
+    const contentWords = Array.from(
+      new Set(words.filter((w) => w.length >= 4 && !QUOTE_STOPWORDS.has(w)))
+    );
+    if (contentWords.length < 3) return false;
+    return normalizedSourceTexts.some((srcText) => {
+      let hits = 0;
+      for (const cw of contentWords) {
+        if (srcText.includes(cw)) hits += 1;
+      }
+      return hits / contentWords.length >= 0.65;
+    });
   };
 
   try {
@@ -5950,7 +6026,8 @@ STRICT DEPTH TARGETS (delivering a complete, cohesive, ~12-page flagship executi
                 new RegExp(`^${firstNameToken.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b.*\\b(works with|leads|oversees|is responsible for|serves as)\\b`, 'i').test(
                   rawQ
                 ));
-            return looksLikeThirdPersonBio ? undefined : rawQ;
+            if (looksLikeThirdPersonBio) return undefined;
+            return isQuoteGroundedInSources(rawQ, resolvedPersonName) ? rawQ : undefined;
           })(),
           inTheirOwnWordsSource: rawPerson.inTheirOwnWordsSource
             ? String(rawPerson.inTheirOwnWordsSource).trim()
@@ -6145,7 +6222,11 @@ STRICT DEPTH TARGETS (delivering a complete, cohesive, ~12-page flagship executi
                       sourceUrl,
                     };
                   })
-                  .filter((q) => Boolean(q.quote && q.speakerAndContext))
+                  .filter(
+                    (q) =>
+                      Boolean(q.quote && q.speakerAndContext) &&
+                      isQuoteGroundedInSources(q.quote, q.speakerAndContext)
+                  )
               : undefined,
             missingDocumentInsight: rawGlance.missingDocumentInsight
               ? String(rawGlance.missingDocumentInsight).trim()
@@ -6599,10 +6680,61 @@ STRICT DEPTH TARGETS (delivering a complete, cohesive, ~12-page flagship executi
       },
       mappingRows: normalizedMapping.length > 0 ? normalizedMapping : fallbackBrief.mappingRows,
       alternatives: normalizedAlts.length > 0 ? normalizedAlts : fallbackBrief.alternatives,
-      searchedNotFound:
-        Array.isArray(parsed.searchedNotFound) && parsed.searchedNotFound.length > 0
-          ? parsed.searchedNotFound.map(String)
-          : fallbackBrief.searchedNotFound,
+      searchedNotFound: (() => {
+        const rawList =
+          Array.isArray(parsed.searchedNotFound) && parsed.searchedNotFound.length > 0
+            ? parsed.searchedNotFound.map(String)
+            : fallbackBrief.searchedNotFound;
+        // Cross-check against found decisionMakers, personProfile, whoElseToReach & cited sources
+        // so we NEVER mark a role as "not found" when the brief already cited the named person!
+        const foundRoleText = [
+          personProfile.roleSubtitle,
+          ...decisionMakers.map((dm) => `${dm.name} ${dm.title}`),
+          ...whoElseToReach.map((w) => w.role),
+          ...numberedSourcesDirectory.map((s) => `${s.title} ${s.snippet.slice(0, 200)}`),
+        ]
+          .join(' | ')
+          .toLowerCase();
+        const roleChecks: Array<{ notFoundRe: RegExp; foundRe: RegExp }> = [
+          {
+            notFoundRe: /\bhead of technology(?:\s*(?:and|&)\s*alliances)?\b|\balliances\s*(?:head|lead|director)\b/i,
+            foundRe: /\bhead of technology,?\s*alliances|\bptaszynski\b|\bhead of alliances\b/i,
+          },
+          {
+            notFoundRe: /\bchief technology officer\b|\bcto\b/i,
+            foundRe: /\b(?:chief technology officer|cto)\b/i,
+          },
+          {
+            notFoundRe: /\bchief ai officer\b|\bcaio\b/i,
+            foundRe: /\bchief ai officer\b/i,
+          },
+          {
+            notFoundRe: /\bchief operating officer\b|\bcoo\b/i,
+            foundRe: /\bchief operating officer\b/i,
+          },
+          {
+            notFoundRe: /\bchief financial officer\b|\bcfo\b/i,
+            foundRe: /\b(?:chief financial officer|group cfo)\b/i,
+          },
+          {
+            notFoundRe: /\bchief regulatory|\bchief compliance\b/i,
+            foundRe: /\bchief regulatory|\bchief compliance\b/i,
+          },
+        ];
+        return rawList.filter((item) => {
+          for (const check of roleChecks) {
+            if (check.notFoundRe.test(item) && check.foundRe.test(foundRoleText)) {
+              // Only drop if the brief actually has a named person (not just a role fallback) for that title
+              const hasNamedInBrief =
+                decisionMakers.some((dm) => check.foundRe.test(`${dm.name} ${dm.title}`) && dm.name.trim().includes(' ')) ||
+                (check.foundRe.test(personProfile.roleSubtitle) && personProfile.name.trim().includes(' ')) ||
+                numberedSourcesDirectory.some((s) => /\/contacts\/|\/leadership|\/governance/i.test(s.url) && check.foundRe.test(`${s.title} ${s.snippet}`));
+              if (hasNamedInBrief) return false;
+            }
+          }
+          return true;
+        });
+      })(),
       sections: derivedSections,
     };
 

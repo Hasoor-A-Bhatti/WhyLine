@@ -119,11 +119,17 @@ function hostnameLabel(url: string, fallback = 'Public primary source'): string 
   }
 }
 
-function normalizeDate(raw?: string | null): string {
+function normalizeDate(raw?: string | null, url?: string): string {
   const s = String(raw || '').trim();
-  if (!s) return new Date().toISOString().slice(0, 10);
   const iso = s.match(/\d{4}-\d{2}-\d{2}/);
-  return iso ? iso[0] : new Date().toISOString().slice(0, 10);
+  if (iso) return iso[0];
+  if (url) {
+    const ymd = url.match(/\/(20\d{2})\/([01]\d)\/([0-3]\d)(?:\/|$)/);
+    if (ymd) return `${ymd[1]}-${ymd[2]}-${ymd[3]}`;
+    const ym = url.match(/\/(20\d{2})\/([01]\d)(?:\/|$)/);
+    if (ym) return `${ym[1]}-${ym[2]}-01`;
+  }
+  return '';
 }
 
 function checkDoNotMention(text: string): { flagged: boolean; reason?: string } {
@@ -518,125 +524,15 @@ export async function fetchSalesmotionAccountDossier(opts: {
     dossierSections.push(`COMPANY PROFILE & FISCAL CALENDAR:\n${profileLines.join('\n')}`);
   }
 
-  const insightCategorySpecs: Array<{
-    key: string;
-    heading: string;
-    catalogueId: string;
-    group: SalesmotionSignalItem['group'];
-  }> = [
-    { key: 'financials', heading: 'FINANCIAL PERFORMANCE & GUIDANCE', catalogueId: 'C1', group: 'company' },
-    { key: 'businessGoals', heading: 'LEADERSHIP & BUSINESS GOALS', catalogueId: 'C2', group: 'company' },
-    { key: 'aspirations', heading: 'STRATEGIC ASPIRATIONS', catalogueId: 'C2', group: 'company' },
-    { key: 'strategicInitiatives', heading: 'STRATEGIC & DIGITAL / AI INITIATIVES', catalogueId: 'B1', group: 'buying' },
-    { key: 'keyProjects', heading: 'KEY PROJECTS & DEPLOYMENTS', catalogueId: 'B1', group: 'buying' },
-    { key: 'keyPeopleChanges', heading: 'KEY LEADERSHIP & PEOPLE CHANGES', catalogueId: 'P1', group: 'person' },
-    { key: 'opportunities', heading: 'COMMERCIAL & EXPANSION OPPORTUNITIES', catalogueId: 'B1', group: 'buying' },
-    { key: 'challenges', heading: 'EXTERNAL PRESSURES & CHALLENGES', catalogueId: 'C2', group: 'company' },
-    { key: 'risks', heading: 'RISK FACTORS & HEADWINDS', catalogueId: 'C2', group: 'company' },
-    { key: 'macroeconomicPerspective', heading: 'MACROECONOMIC & MARKET CONTEXT', catalogueId: 'C2', group: 'company' },
-    { key: 'businessModel', heading: 'BUSINESS MODEL & REVENUE DRIVERS', catalogueId: 'C1', group: 'company' },
-    { key: 'recentPressAnnouncements', heading: 'RECENT PRESS ANNOUNCEMENTS', catalogueId: 'C2', group: 'company' },
-  ];
-
-  for (const spec of insightCategorySpecs) {
-    const rawItems = insightContent[spec.key];
-    if (!Array.isArray(rawItems) || rawItems.length === 0) continue;
-    const lines: string[] = [];
-    rawItems.slice(0, 6).forEach((entry, idx) => {
-      let text = '';
-      let citationUrl = '';
-      if (typeof entry === 'string') {
-        text = entry.trim();
-      } else if (entry && typeof entry === 'object') {
-        const e = entry as Record<string, unknown>;
-        text = String(e.content || e.text || e.summary || '').trim();
-        const cits = Array.isArray(e.citations) ? (e.citations as unknown[]) : [];
-        const firstValid = cits
-          .map((c) => (typeof c === 'string' ? sanitizePublicUrl(c) : ''))
-          .find(Boolean);
-        citationUrl = firstValid || '';
-      }
-      if (!text) return;
-      const isMetaNoise =
-        /^(?:the\s+(?:most\s+recently\s+available|supplied|provided|given|available)\s+(?:financial|content|text|document|source|sources|data|information)|based\s+on\s+the\s+(?:supplied|provided)\s+(?:sources|content)|no\s+(?:explicit|public|recent)\s+(?:mention|information|data|disclosure)|not\s+(?:disclosed|mentioned|specified|available)\s+in\s+the|there\s+is\s+no\s+(?:mention|explicit|public))/i.test(
-          text
-        );
-      if (isMetaNoise) return;
-      insightItemsCount += 1;
-      lines.push(`- ${text}${citationUrl ? ` (source: ${citationUrl})` : ''}`);
-
-      // Promote cited insight items to merged signals (top 2 per high-value category)
-      if (citationUrl && idx < 2) {
-        const dnm = checkDoNotMention(text);
-        const headline = text.split(/(?<=[.!?])\s+/)[0].slice(0, 125);
-        pushSignal({
-          id: `sm-ins-${spec.key}-${idx}`,
-          catalogueId: spec.catalogueId,
-          group: spec.group,
-          title: headline,
-          summary: text.slice(0, 420),
-          label: 'Known',
-          sourceName: hostnameLabel(citationUrl, 'Company filing & investor release'),
-          sourceType: inferSourceTypeFromUrl(citationUrl),
-          sourceUrl: citationUrl,
-          publishedDate: today,
-          doNotMention: dnm.flagged,
-          doNotMentionReason: dnm.reason,
-          origin: 'public_filing',
-        });
-      }
-    });
-    if (lines.length > 0) {
-      dossierSections.push(`${spec.heading}:\n${lines.join('\n')}`);
-    }
-  }
-
-  // 3) Workspace Account Insights Summary, Research, SWOT & Value Hypothesis (when tracked)
-  if (wsData) {
-    const summaryObj = (wsData.summary || {}) as Record<string, unknown>;
-    const researchObj = (wsData.research || {}) as Record<string, unknown>;
-    const swotObj = (wsData.swotAnalysis || {}) as Record<string, unknown>;
-    const valueObj = (wsData.value || {}) as Record<string, unknown>;
-
-    const appendBlock = (title: string, items: string[]) => {
-      if (items.length > 0) {
-        dossierSections.push(`${title}:\n${items.map((x) => `- ${x}`).join('\n')}`);
-      }
-    };
-
-    appendBlock('EXECUTIVE KEY INSIGHTS', toStringList(summaryObj.keyInsights, 8));
-    appendBlock('STRATEGIC OPPORTUNITIES', toStringList(summaryObj.opportunities, 6));
-    appendBlock('CHALLENGES & OBSTACLES', toStringList(summaryObj.challenges, 6));
-    appendBlock('PEOPLE & LEADERSHIP UPDATES', [
-      ...toStringList(summaryObj.peopleUpdates, 6),
-      ...toStringList(researchObj.keyPeopleChanges, 6),
-    ]);
-    appendBlock('EXECUTIVE PERSPECTIVE', toStringList(summaryObj.executivePerspective, 5));
-    appendBlock('TALKING POINTS & ANGLES', toStringList(summaryObj.talkingPoints, 6));
-    appendBlock('ACCOUNT RESEARCH OVERVIEW', [
-      ...toStringList(researchObj.companyOverview, 5),
-      ...toStringList(researchObj.keyProjects, 6),
-      ...toStringList(researchObj.strategicInitiatives, 6),
-    ]);
-
-    const swotLines: string[] = [];
-    const sStr = toStringList(swotObj.strengths, 4);
-    const sWeak = toStringList(swotObj.weaknesses, 4);
-    const sOpp = toStringList(swotObj.opportunities, 4);
-    const sThr = toStringList(swotObj.threats, 4);
-    if (sStr.length) swotLines.push(`Strengths: ${sStr.join(' | ')}`);
-    if (sWeak.length) swotLines.push(`Weaknesses: ${sWeak.join(' | ')}`);
-    if (sOpp.length) swotLines.push(`Opportunities: ${sOpp.join(' | ')}`);
-    if (sThr.length) swotLines.push(`Threats: ${sThr.join(' | ')}`);
-    if (swotLines.length > 0) {
-      dossierSections.push(`SWOT ANALYSIS:\n${swotLines.join('\n')}`);
-    }
-
-    appendBlock('VALUE HYPOTHESES & POV ANGLES', [
-      ...toStringList(valueObj.valueHypothesis, 5),
-      ...toStringList(valueObj.pointOfView, 5),
-    ]);
-  }
+  // NOTE: We intentionally do NOT promote SalesMotion's LLM-synthesized `insightContent` (`sm-ins-*`)
+  // or unverified `wsData` prose into `signals` or `dossierSections`, because third-party AI insight
+  // summaries can contain unverified/404 citation URLs and stale figures. Instead we rely strictly
+  // on verifiable structured data below: Company Profile/Fiscal Calendar, Earnings Call Analysis,
+  // Dated News Articles (with real publisher URLs), Active Job Openings, and Regulatory Filings,
+  // paired with live primary web pages crawled by Exa Deep Search.
+  void insightContent;
+  void wsData;
+  void today;
 
   // 4) Latest Earnings Call Analysis (if public company)
   const earningsAnalysis = companyDetailIncluded.latestEarningsCallAnalysis as
@@ -673,7 +569,7 @@ export async function fetchSalesmotionAccountDossier(opts: {
       sourceName: publisher,
       sourceType: inferSourceTypeFromUrl(url, publisher),
       sourceUrl: url,
-      publishedDate: normalizeDate(String(art.datePublished || '')),
+      publishedDate: normalizeDate(String(art.datePublished || ''), url),
       doNotMention: dnm.flagged,
       doNotMentionReason: dnm.reason,
       origin: 'public_exa',
