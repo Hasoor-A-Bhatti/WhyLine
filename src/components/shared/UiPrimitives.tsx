@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, Info, ShieldCheck, X } from 'lucide-react';
 import { ClaimLabel, QualificationStatus, SourceType, TimingVerdict } from '../../types/whyline';
 import { CLAIM_LABEL_STYLES, STATUS_META } from '../../services/frameworkMapper';
@@ -377,21 +378,26 @@ export function GlassModal({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [open, onClose]);
 
   if (!open) return null;
-  return (
+  const modalNode = (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0E0E10]/50 p-2.5 sm:p-4 backdrop-blur-md"
+      className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center bg-[#0E0E10]/55 p-2.5 sm:p-4 backdrop-blur-md"
     >
       <div
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        className="glass-dock animate-glass-in relative flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl p-4 sm:p-6 text-[#141316]"
+        className="animate-glass-in relative flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#C9A45C]/35 bg-[#FCFBF8]/96 p-4 sm:p-6 text-[#141316] shadow-[0_32px_72px_-18px_rgba(14,14,16,0.34),0_6px_20px_-6px_rgba(14,14,16,0.12)] backdrop-blur-2xl"
       >
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[#C9A45C]/28 pb-3.5">
           <div className="min-w-0">
@@ -413,4 +419,5 @@ export function GlassModal({
       </div>
     </div>
   );
+  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
 }

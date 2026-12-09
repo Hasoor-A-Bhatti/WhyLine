@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowRight,
   Calendar,
@@ -100,8 +101,13 @@ export function SignalDetailDrawer({
         onClose();
       }
     };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [open, onClose]);
 
   const otherSignals = useMemo(() => {
@@ -126,9 +132,9 @@ export function SignalDetailDrawer({
         ? 'border-[#C9A45C]/45 bg-[#FBF4E4] text-[#7D5E22]'
         : 'border-[#DFD8CC] bg-[#F5F1E9] text-[#5C5750]';
 
-  return (
+  const drawerNode = (
     <div
-      className="fixed inset-0 z-50 flex justify-end"
+      className="fixed inset-0 z-[90] flex justify-end"
       role="dialog"
       aria-modal="true"
       aria-labelledby="signal-detail-drawer-title"
@@ -374,4 +380,5 @@ export function SignalDetailDrawer({
       </aside>
     </div>
   );
+  return typeof document !== 'undefined' ? createPortal(drawerNode, document.body) : drawerNode;
 }
