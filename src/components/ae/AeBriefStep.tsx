@@ -51,6 +51,7 @@ import {
 import { OutreachMessageModal } from '../shared/OutreachMessageModal';
 import { SignalScoreBadge } from '../shared/SignalScoreBadge';
 import { AeSignalsPanel } from './AeSignalsPanel';
+import { AccountFastFactsStrip } from './AccountFastFactsStrip';
 import { BriefHighlightText, stripHighlightMarkup } from './BriefHighlightText';
 import { computeAccountSignalScore } from '../../utils/signalScoring';
 import { FRAMEWORK_LABELS, mapQualificationToFramework } from '../../services/frameworkMapper';
@@ -1358,6 +1359,12 @@ export function AeBriefStep({
           ))}
         </div>
       )}
+
+      {/* Standardized Account Fast Facts Strip (Firmographics · Ticker · Fiscal Window · 30/90/180d Signals · Quick Links) */}
+      <AccountFastFactsStrip
+        account={account}
+        onOpenSignals={() => setViewMode('signals')}
+      />
 
       {/* ============================================================
           BUYING SIGNALS VIEW — MULTI-SIGNAL WEIGHTED BREAKDOWN

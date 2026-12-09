@@ -548,6 +548,7 @@ export async function generateLiveBriefV12(
     let preFetchedOverview: string | undefined;
     let preFetchedAccountDossier: string | undefined;
     let preFetchedAdjacentRoles: string[] | undefined;
+    let preFetchedAccountProfile: Record<string, unknown> | undefined;
     let preFetchedResearchMode: 'deep' | 'deep-lite' | 'auto' | 'fallback' | undefined;
     let preFetchedStructuredBrief: Record<string, string> | undefined;
     let preFetchedGrounding: unknown;
@@ -565,6 +566,7 @@ export async function generateLiveBriefV12(
         synthesizedOverview?: string;
         accountIntelligenceDossier?: string;
         adjacentRolesFromHiring?: string[];
+        accountProfileEnrichment?: Record<string, unknown>;
         structuredBriefOutput?: Record<string, string>;
         outputGrounding?: unknown;
       }>('/research', cfg, requestPayload as unknown as Record<string, unknown>);
@@ -594,6 +596,9 @@ export async function generateLiveBriefV12(
       if (Array.isArray(researchRes.adjacentRolesFromHiring) && researchRes.adjacentRolesFromHiring.length > 0) {
         preFetchedAdjacentRoles = researchRes.adjacentRolesFromHiring;
       }
+      if (researchRes.accountProfileEnrichment && typeof researchRes.accountProfileEnrichment === 'object') {
+        preFetchedAccountProfile = researchRes.accountProfileEnrichment;
+      }
       if (researchRes.researchMode) {
         preFetchedResearchMode = researchRes.researchMode;
       }
@@ -618,6 +623,7 @@ export async function generateLiveBriefV12(
       ...(preFetchedOverview ? { preFetchedOverview } : {}),
       ...(preFetchedAccountDossier ? { preFetchedAccountDossier } : {}),
       ...(preFetchedAdjacentRoles ? { preFetchedAdjacentRoles } : {}),
+      ...(preFetchedAccountProfile ? { preFetchedAccountProfile } : {}),
       ...(preFetchedResearchMode ? { preFetchedResearchMode } : {}),
       ...(preFetchedStructuredBrief ? { preFetchedStructuredBrief } : {}),
       ...(preFetchedGrounding !== undefined ? { preFetchedGrounding } : {}),

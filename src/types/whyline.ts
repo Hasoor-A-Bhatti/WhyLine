@@ -137,6 +137,15 @@ export interface BriefStakeholderRow {
   sourceUrl?: string;
 }
 
+export interface AccountFastFacts {
+  headquarters?: string;
+  industry?: string;
+  employeeCount?: string;
+  stockSymbol?: string;
+  fiscalYearSummary?: string;
+  description?: string;
+}
+
 export interface BriefKpiTile {
   value: string;
   label: string;
@@ -235,6 +244,8 @@ export interface BriefV12 {
     parentGroup?: string;
     excludedNamesakes?: string[];
   };
+  /** Standardized Salesmotion-inspired Fast Facts firmographics & fiscal metadata */
+  fastFacts?: AccountFastFacts;
   /** Seller-account commercial relationship check (partner, reseller, alliance, existing customer, or net-new) */
   sellerRelationship?: {
     status: string;

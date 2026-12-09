@@ -683,6 +683,7 @@ export function applyLiveBriefToAccount(
   const mergedBrief: BriefV12 = {
     ...liveBrief,
     accountId: acc.id,
+    fastFacts: liveBrief.fastFacts || acc.brief.fastFacts,
     companyCheck: liveBrief.companyCheck || acc.brief.companyCheck,
     factYouCouldNotHaveKnown:
       liveBrief.factYouCouldNotHaveKnown || acc.brief.factYouCouldNotHaveKnown,
@@ -800,6 +801,7 @@ export function applyLiveBriefToAccount(
 
   return {
     ...acc,
+    employeeBand: mergedBrief.fastFacts?.employeeCount || acc.employeeBand,
     meetingPersona: syncedMeetingPersona,
     signals: mergedSignals,
     brief: mergedBrief,
