@@ -146,20 +146,24 @@ export function SignalDetailDrawer({
         className="signal-detail-backdrop fixed inset-0 cursor-pointer"
       />
 
-      {/* Right-Side Airy Frosted Ivory Slide-Over Drawer */}
-      <aside className="signal-detail-drawer relative z-10 flex h-full w-full max-w-[540px] flex-col overflow-hidden text-[#111827]">
+      {/* Right-Side Frosted Crystal Liquid Glass Slide-Over Drawer */}
+      <aside className="signal-detail-drawer relative z-10 flex h-full w-full max-w-[540px] flex-col overflow-hidden text-[#111827] ring-1 ring-[#8B5CF6]/20">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 z-20 h-px bg-gradient-to-r from-transparent via-white to-transparent opacity-95"
+        />
         {/* Sticky Top Header: Eyebrow + Account Context + Badges */}
-        <header className="shrink-0 border-b border-[#E9E3FC]/90 bg-white/60 px-6 pb-5 pt-5 backdrop-blur-xl">
+        <header className="shrink-0 border-b border-[#8B5CF6]/18 bg-white/76 px-6 pb-5 pt-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.96)] backdrop-blur-2xl backdrop-saturate-[185%]">
           <div className="flex items-center justify-between gap-3">
             <span className="inline-flex items-center gap-2 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-[#6D28D9]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#8B5CF6]" aria-hidden="true" />
+              <span className="h-1.5 w-1.5 rounded-full bg-[#8B5CF6] shadow-[0_0_8px_rgba(139,92,246,0.75)]" aria-hidden="true" />
               Buying Signal Detail
             </span>
             <button
               type="button"
               onClick={onClose}
               aria-label="Close signal detail drawer"
-              className="compact-pill inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[#ECEEF4] bg-white/85 text-[#4B5563] transition hover:border-[#8B5CF6]/60 hover:text-[#111827] cursor-pointer"
+              className="glass-control compact-pill inline-flex h-8 w-8 items-center justify-center rounded-xl text-[#4B5563] hover:text-[#111827] cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
@@ -218,7 +222,7 @@ export function SignalDetailDrawer({
         <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6">
           {/* Date & Provenance Metadata Strip */}
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-[#ECEEF4] bg-white/85 px-2.5 py-0.5 text-[11px] font-semibold text-[#191626]">
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-white/90 bg-white/85 px-2.5 py-0.5 text-[11px] font-semibold text-[#191626] shadow-[inset_0_1px_0_rgba(255,255,255,0.96),0_1px_4px_-1px_rgba(17,15,24,0.08)] ring-1 ring-[#8B5CF6]/15">
               <Calendar className="h-3 w-3 text-[#6D28D9]" />
               {formattedDate}
             </span>
@@ -241,7 +245,7 @@ export function SignalDetailDrawer({
             >
               {cleanTitle}
             </h3>
-            <p className="text-[14px] leading-[1.72] text-[#3F3B36]">
+            <p className="text-[14px] leading-[1.72] text-[#374151]">
               {cleanSummary}
             </p>
           </div>
@@ -278,10 +282,10 @@ export function SignalDetailDrawer({
                 href={signal.sourceUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="group flex items-center justify-between gap-3 rounded-2xl border border-[#8B5CF6]/38 bg-white/80 p-4 transition hover:border-[#8B5CF6] hover:bg-[#F3EFFE] hover:shadow-[0_10px_28px_-14px_rgba(17,24,39,0.18)]"
+                className="group flex items-center justify-between gap-3 rounded-2xl border border-white/90 bg-white/82 p-4 ring-1 ring-[#8B5CF6]/24 shadow-[inset_0_1px_0.5px_rgba(255,255,255,0.96),0_8px_22px_-12px_rgba(17,15,24,0.14)] backdrop-blur-xl transition-all duration-200 hover:-translate-y-0.5 hover:bg-white/95 hover:ring-[#8B5CF6]/55 hover:shadow-[inset_0_1px_0.5px_rgba(255,255,255,1),0_14px_30px_-14px_rgba(124,58,237,0.24)]"
               >
                 <div className="flex min-w-0 items-center gap-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#8B5CF6]/30 bg-[#F3EFFE] text-[#6D28D9]">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#8B5CF6]/28 bg-[#F3EFFE]/90 text-[#6D28D9] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]">
                     <Globe className="h-4 w-4" />
                   </div>
                   <div className="min-w-0">
@@ -293,13 +297,13 @@ export function SignalDetailDrawer({
                     </div>
                   </div>
                 </div>
-                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#8B5CF6]/40 bg-[#F3EFFE] px-3 py-1.5 text-[11.5px] font-semibold text-[#5B21B6] transition group-hover:bg-[#111827] group-hover:border-[#111827] group-hover:text-[#C4B5FD]">
+                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#8B5CF6]/35 bg-[#F3EFFE]/90 px-3 py-1.5 text-[11.5px] font-semibold text-[#5B21B6] shadow-[inset_0_1px_0_rgba(255,255,255,0.8)] transition group-hover:bg-[#110F18] group-hover:border-[#110F18] group-hover:text-[#C4B5FD]">
                   Open Source
                   <ExternalLink className="h-3 w-3" />
                 </span>
               </a>
             ) : (
-              <div className="rounded-2xl border border-[#ECEEF4] bg-white/70 p-4">
+              <div className="glass-inset rounded-2xl p-4">
                 <div className="text-xs font-semibold text-[#111827]">
                   {signal.sourceName || 'Field Intelligence Note'}
                 </div>
@@ -327,7 +331,7 @@ export function SignalDetailDrawer({
                     key={other.id}
                     type="button"
                     onClick={() => onSelectSignal(other)}
-                    className="group flex w-full items-start justify-between gap-3 rounded-xl border border-[#E9E3FC] bg-white/65 px-3.5 py-2.5 text-left transition hover:border-[#8B5CF6]/60 hover:bg-white cursor-pointer"
+                    className="group flex w-full items-start justify-between gap-3 rounded-xl border border-white/90 bg-white/76 px-3.5 py-2.5 text-left ring-1 ring-[#8B5CF6]/16 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_4px_12px_-8px_rgba(17,15,24,0.10)] backdrop-blur-lg transition-all duration-200 hover:-translate-y-0.5 hover:bg-white/95 hover:ring-[#8B5CF6]/42 hover:shadow-[inset_0_1px_0_rgba(255,255,255,1),0_10px_22px_-12px_rgba(124,58,237,0.20)] cursor-pointer"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -349,7 +353,7 @@ export function SignalDetailDrawer({
         </div>
 
         {/* Sticky Footer CTAs */}
-        <footer className="shrink-0 border-t border-[#E9E3FC]/90 bg-[#F8F9FC]/92 px-6 py-4 backdrop-blur-xl">
+        <footer className="shrink-0 border-t border-[#8B5CF6]/18 bg-white/80 px-6 py-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.96)] backdrop-blur-2xl backdrop-saturate-[185%]">
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
             <button
               type="button"

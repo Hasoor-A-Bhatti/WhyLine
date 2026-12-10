@@ -329,17 +329,21 @@ export function GlassModal({
   const modalNode = (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center bg-[#110F18]/55 p-2.5 sm:p-4 backdrop-blur-md"
+      className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center bg-[#110F18]/48 p-2.5 sm:p-4 backdrop-blur-md"
     >
       <div
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        className="animate-glass-in relative flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#8B5CF6]/35 bg-[#F3EFFE]/96 p-4 sm:p-6 text-[#141316] shadow-[0_32px_72px_-18px_rgba(17,15,24,0.34),0_6px_20px_-6px_rgba(17,15,24,0.12)] backdrop-blur-2xl"
+        className="glass-modal-sheet animate-glass-in relative flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/90 bg-white/88 p-4 sm:p-6 text-[#111827] ring-1 ring-[#8B5CF6]/25 shadow-[inset_0_1px_0.5px_rgba(255,255,255,0.98),inset_0_-0.5px_0_rgba(139,92,246,0.14),0_32px_72px_-18px_rgba(17,15,24,0.34),0_8px_24px_-6px_rgba(124,58,237,0.16)] backdrop-blur-2xl backdrop-saturate-[185%]"
       >
-        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[#8B5CF6]/28 pb-3.5">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white to-transparent opacity-95"
+        />
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[#8B5CF6]/18 pb-3.5">
           <div className="min-w-0">
-            <h3 className="font-display text-xl sm:text-2xl font-medium leading-tight tracking-tight text-[#141316]">
+            <h3 className="font-display text-xl sm:text-2xl font-medium leading-tight tracking-tight text-[#111827]">
               {title}
             </h3>
             {subtitle && <p className="mt-1 text-xs text-[#6B7280]">{subtitle}</p>}
@@ -347,7 +351,7 @@ export function GlassModal({
           <button
             type="button"
             onClick={onClose}
-            className="glass-control compact-pill shrink-0 rounded-lg p-1.5 text-[#6B7280] hover:text-[#141316] cursor-pointer"
+            className="glass-control compact-pill shrink-0 rounded-lg p-1.5 text-[#6B7280] hover:text-[#111827] cursor-pointer"
             aria-label="Close modal"
           >
             <X className="h-4 w-4" />

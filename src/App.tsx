@@ -193,7 +193,7 @@ export function App() {
   );
   const [selectedAccountId, setSelectedAccountId] = useState<string>(() => {
     const loaded = loadJson<AccountRecord[]>(LS_KEYS.accounts, initialAccounts);
-    return loaded[0]?.id || initialAccounts[0].id;
+    return loaded[0]?.id || initialAccounts[0]?.id || '';
   });
   const [profile, setProfile] = useState<SellerProfile>(() => ({
     ...initialSellerProfile,
@@ -508,6 +508,7 @@ export function App() {
 
   const handleUpdateOpenedAccount = (updater: (acc: AccountRecord) => AccountRecord) => {
     const targetId = openedAccount?.id || selectedAccount?.id;
+    if (!targetId) return;
     setAccounts((prev) => prev.map((a) => (a.id === targetId ? updater(a) : a)));
   };
 
@@ -517,6 +518,19 @@ export function App() {
 
   const handleAddAccount = (newAcc: AccountRecord) => {
     setAccounts((prev) => [newAcc, ...prev]);
+  };
+
+  const handleDeleteAccounts = (ids: string[]) => {
+    if (!ids.length) return;
+    const removeSet = new Set(ids);
+    const remaining = accounts.filter((a) => !removeSet.has(a.id));
+    setAccounts(remaining);
+    if (openedDealId && removeSet.has(openedDealId)) {
+      setOpenedDealId(null);
+    }
+    if (!remaining.some((a) => a.id === selectedAccountId)) {
+      setSelectedAccountId(remaining[0]?.id || '');
+    }
   };
 
   const handleReplaceAccounts = (nextAccounts: AccountRecord[]) => {
@@ -1401,6 +1415,7 @@ export function App() {
             onOpenDeal={handleOpenDeal}
             onAddAccount={handleAddAccount}
             onUpdateAccountById={handleUpdateAccountById}
+            onDeleteAccounts={handleDeleteAccounts}
           />
         ) : (
           <>
@@ -1525,6 +1540,7 @@ export function App() {
           onOpenDeal={handleOpenDeal}
           onAddAccount={handleAddAccount}
           onUpdateAccountById={handleUpdateAccountById}
+          onDeleteAccounts={handleDeleteAccounts}
         />
       )}
     </div>

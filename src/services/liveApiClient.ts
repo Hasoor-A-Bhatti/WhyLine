@@ -5,6 +5,7 @@
 // ============================================================================
 
 import {
+  AccountFastFacts,
   AccountRecord,
   BriefV12,
   DebriefExtractedItem,
@@ -17,7 +18,7 @@ import {
   SellerProfile,
   SignalItem,
 } from '../types/whyline';
-import { getStoredExaKey, setStoredExaKey } from './exaService';
+import { getStoredExaKey, searchPublicSignals, setStoredExaKey } from './exaService';
 import { buildBriefFromPublicSignals } from './dealIntelligence/briefBuilder';
 
 export interface ApiConnectionsConfig {
@@ -719,6 +720,112 @@ export async function generateLiveBriefV12(
     signals: resolvedSignals,
     brief: fallbackBrief,
     note: 'Built deterministic Brief v12 from public web sources (connect Deep Search in Connections for live synthesis).',
+  };
+}
+
+export interface RefreshAccountInsightsResult {
+  mode: 'live' | 'fallback';
+  researchMode?: 'deep' | 'deep-lite' | 'auto' | 'fallback';
+  signals: SignalItem[];
+  fastFacts?: Partial<AccountFastFacts>;
+  note: string;
+}
+
+function extractFastFactsFromEnrichment(
+  account: AccountRecord,
+  enrichment?: Record<string, unknown>
+): Partial<AccountFastFacts> | undefined {
+  if (!enrichment || typeof enrichment !== 'object') return undefined;
+
+  const rawHq = String(enrichment.headquartersLocation || '').trim();
+  const rawDesc = String(enrichment.description || '').trim();
+  const isNonUsAccount =
+    Boolean(account.region) &&
+    !/\b(united states|usa|us|north america|global)\b/i.test(String(account.region));
+  const enrichedIsForeignUs =
+    isNonUsAccount &&
+    (/\b(united states|u\.s\.|new york|california|texas|chicago|boston|san francisco|seattle|atlanta|washington,?\s*dc|,\s*(?:ny|ca|tx|il|ma|wa|va|nj|ga|fl))\b/i.test(
+      rawHq
+    ) ||
+      /\b(in the united states|throughout the u\.?s\.?|u\.?s\.?\s+firm)\b/i.test(rawDesc));
+
+  const next: Partial<AccountFastFacts> = {};
+  if (!enrichedIsForeignUs && rawHq) next.headquarters = rawHq;
+  const industry = String(enrichment.industry || '').trim();
+  if (industry) next.industry = industry;
+  const rawEmp = enrichedIsForeignUs ? undefined : enrichment.numberOfEmployees;
+  if (typeof rawEmp === 'number' && Number.isFinite(rawEmp) && rawEmp > 0) {
+    next.employeeCount = `${rawEmp.toLocaleString('en-US')} employees`;
+  }
+  const stockSymbol = enrichedIsForeignUs ? '' : String(enrichment.mainStockSymbol || '').trim();
+  if (stockSymbol) next.stockSymbol = stockSymbol;
+  const fiscalYearSummary = String(enrichment.fiscalYearSummary || '').trim();
+  if (fiscalYearSummary) next.fiscalYearSummary = fiscalYearSummary;
+  if (!enrichedIsForeignUs && rawDesc) next.description = rawDesc;
+
+  return Object.keys(next).length > 0 ? next : undefined;
+}
+
+/**
+ * Lightweight Stage-1 insights & signals refresh (POST /api/whyline/research).
+ * Fetches fresh public signals & account profile enrichment WITHOUT regenerating the full brief.
+ * Falls back cleanly to `searchPublicSignals` if the Stage-1 route is unavailable or returns empty.
+ */
+export async function refreshAccountInsightsLive(
+  cfg: ApiConnectionsConfig,
+  input: {
+    account: AccountRecord;
+    sellerProfile: SellerProfile;
+    researchDepth?: 'deep' | 'deep-lite';
+  }
+): Promise<RefreshAccountInsightsResult> {
+  const payload = {
+    account: input.account,
+    sellerProfile: input.sellerProfile,
+    researchDepth: input.researchDepth || 'deep-lite',
+  };
+
+  try {
+    const res = await postWhylineApi<{
+      mode: 'live' | 'fallback';
+      researchMode?: 'deep' | 'deep-lite' | 'auto' | 'fallback';
+      signals?: SignalItem[];
+      accountProfileEnrichment?: Record<string, unknown>;
+      note?: string;
+    }>('/research', cfg, payload as unknown as Record<string, unknown>);
+
+    const signals = Array.isArray(res?.signals) ? res.signals : [];
+    const fastFacts = extractFastFactsFromEnrichment(
+      input.account,
+      res?.accountProfileEnrichment
+    );
+
+    if (signals.length > 0 || fastFacts) {
+      return {
+        mode: res.mode === 'live' ? 'live' : 'fallback',
+        researchMode: res.researchMode,
+        signals,
+        fastFacts,
+        note:
+          res.note ||
+          `Refreshed ${signals.length} public ${signals.length === 1 ? 'signal' : 'signals'} for ${input.account.name}.`,
+      };
+    }
+  } catch {
+    // Fall through cleanly to direct public signals fallback
+  }
+
+  const exaKey = cfg.exaApiKey.trim() || getStoredExaKey();
+  const fallbackRes = await searchPublicSignals(
+    input.account.name,
+    input.account.domain,
+    exaKey
+  );
+  return {
+    mode: fallbackRes.mode === 'live_exa' ? 'live' : 'fallback',
+    researchMode: fallbackRes.mode === 'live_exa' ? 'auto' : 'fallback',
+    signals: fallbackRes.signals,
+    note: fallbackRes.note,
   };
 }
 

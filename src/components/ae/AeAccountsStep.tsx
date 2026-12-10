@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   ArrowUpDown,
@@ -8,6 +9,7 @@ import {
   Building2,
   Calendar,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
   ChevronUp,
@@ -17,13 +19,16 @@ import {
   Layers,
   Loader2,
   MessageSquarePlus,
+  Minus,
   Plus,
   Radio,
+  RefreshCw,
   Search,
   Send,
   Sparkles,
   ThumbsDown,
   ThumbsUp,
+  Trash2,
   User,
   X,
 } from 'lucide-react';
@@ -49,6 +54,7 @@ import {
   generateLiveBriefV12,
   hasLiveExa,
   hasLiveLlm,
+  refreshAccountInsightsLive,
 } from '../../services/liveApiClient';
 import { computeDealProgress, DealProgress, DealStageNumber } from '../../utils/dealProgress';
 import { getCatalogueItem, SignalGroupId } from '../../data/signalCatalogue';
@@ -88,6 +94,7 @@ interface AeAccountsStepProps {
   ) => void;
   onAddAccount: (acc: AccountRecord) => void;
   onUpdateAccountById: (id: string, updater: (acc: AccountRecord) => AccountRecord) => void;
+  onDeleteAccounts?: (ids: string[]) => void;
   onOpenConnections?: () => void;
 }
 
@@ -265,6 +272,7 @@ export function AeAccountsStep({
   onOpenDeal,
   onAddAccount,
   onUpdateAccountById,
+  onDeleteAccounts,
 }: AeAccountsStepProps) {
   const [localTab, setLocalTab] = useState<AePortfolioTab>('all');
   const [localSearch, setLocalSearch] = useState('');
@@ -375,6 +383,45 @@ export function AeAccountsStep({
   const [researchStage, setResearchStage] = useState<'research' | 'synthesis' | null>(null);
   const [researchProgressText, setResearchProgressText] = useState<string>('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  // Multi-select checkboxes & dynamic bulk actions state
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const lastClickedIndexRef = useRef<number | null>(null);
+  const [bulkOp, setBulkOp] = useState<{
+    type: 'regen' | 'refresh';
+    current: number;
+    total: number;
+    accountName: string;
+  } | null>(null);
+  const [bulkBanner, setBulkBanner] = useState<{
+    tone: 'success' | 'warning' | 'error';
+    message: string;
+  } | null>(null);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+
+  // Prune stale IDs whenever accounts list changes (e.g. after deletion or reset)
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      if (prev.size === 0) return prev;
+      const validIds = new Set(accounts.map((a) => a.id));
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (validIds.has(id)) next.add(id);
+        else changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [accounts]);
+
+  // Clear selection when leaving Accounts view (e.g. switching to Signal Feed)
+  useEffect(() => {
+    if (viewMode !== 'accounts') {
+      setSelectedIds((prev) => (prev.size > 0 ? new Set() : prev));
+      lastClickedIndexRef.current = null;
+      setDeleteModalOpen(false);
+    }
+  }, [viewMode]);
 
   const llmLive = hasLiveLlm(connections);
 
@@ -613,6 +660,311 @@ export function AeAccountsStep({
 
     return sorted;
   }, [enrichedAccounts, activeTab, selectedRegionFilter, recencyWindow, searchQuery, sortMode]);
+
+  const visibleIds = useMemo(() => visibleAccounts.map((e) => e.acc.id), [visibleAccounts]);
+  const selectedVisibleCount = useMemo(
+    () => visibleIds.reduce((count, id) => count + (selectedIds.has(id) ? 1 : 0), 0),
+    [visibleIds, selectedIds]
+  );
+  const allVisibleSelected = visibleIds.length > 0 && selectedVisibleCount === visibleIds.length;
+  const someVisibleSelected = selectedVisibleCount > 0 && selectedVisibleCount < visibleIds.length;
+  const selectedAccounts = useMemo(
+    () => accounts.filter((a) => selectedIds.has(a.id)),
+    [accounts, selectedIds]
+  );
+  const selectedCount = selectedAccounts.length;
+
+  const getEffectiveConnections = (): ApiConnectionsConfig =>
+    !connections.exaApiKey.trim() && exaApiKey.trim()
+      ? { ...connections, exaApiKey: exaApiKey.trim() }
+      : connections;
+
+  const toggleSelectAccount = (id: string, rowIndex: number, shiftKey: boolean) => {
+    if (bulkOp) return;
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (
+        shiftKey &&
+        lastClickedIndexRef.current !== null &&
+        lastClickedIndexRef.current < visibleAccounts.length
+      ) {
+        const shouldSelect = !prev.has(id);
+        const start = Math.min(lastClickedIndexRef.current, rowIndex);
+        const end = Math.max(lastClickedIndexRef.current, rowIndex);
+        for (let i = start; i <= end; i += 1) {
+          const targetId = visibleAccounts[i]?.acc.id;
+          if (!targetId) continue;
+          if (shouldSelect) next.add(targetId);
+          else next.delete(targetId);
+        }
+      } else if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+    lastClickedIndexRef.current = rowIndex;
+  };
+
+  const toggleSelectAllVisible = () => {
+    if (bulkOp || visibleIds.length === 0) return;
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSelected) {
+        for (const id of visibleIds) next.delete(id);
+      } else {
+        for (const id of visibleIds) next.add(id);
+      }
+      return next;
+    });
+    lastClickedIndexRef.current = null;
+  };
+
+  const clearSelection = () => {
+    if (bulkOp) return;
+    setSelectedIds(new Set());
+    lastClickedIndexRef.current = null;
+  };
+
+  const normalizeSignalDedupKey = (sig: SignalItem): string => {
+    const url = String(sig.sourceUrl || '').trim().toLowerCase().replace(/\/+$/, '');
+    if (url) return `url::${url}`;
+    const title = String(sig.title || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    return title ? `title::${title}` : '';
+  };
+
+  const handleBulkRegenBrief = async () => {
+    if (bulkOp || selectedAccounts.length === 0) return;
+    const targets = selectedAccounts.slice();
+    const effectiveConnections = getEffectiveConnections();
+    setBulkBanner(null);
+
+    let succeeded = 0;
+    const failedNames: string[] = [];
+
+    for (let i = 0; i < targets.length; i += 1) {
+      const acc = targets[i];
+      setBulkOp({
+        type: 'regen',
+        current: i + 1,
+        total: targets.length,
+        accountName: acc.name,
+      });
+      try {
+        const liveRes = await generateLiveBriefV12(effectiveConnections, {
+          account: acc,
+          sellerProfile,
+          researchDepth: 'deep',
+          requireFullDeep: false,
+        });
+        onUpdateAccountById(acc.id, (latest) =>
+          applyLiveBriefToAccount(
+            latest,
+            liveRes.brief,
+            liveRes.signals,
+            sellerProfile.companyName
+          )
+        );
+        succeeded += 1;
+      } catch {
+        failedNames.push(acc.name);
+      }
+    }
+
+    setBulkOp(null);
+    if (failedNames.length === 0) {
+      setBulkBanner({
+        tone: 'success',
+        message: `Regenerated full brief for ${succeeded} ${succeeded === 1 ? 'account' : 'accounts'}.`,
+      });
+    } else if (succeeded > 0) {
+      setBulkBanner({
+        tone: 'warning',
+        message: `Regenerated ${succeeded}/${targets.length} briefs. Could not complete: ${failedNames.join(', ')}.`,
+      });
+    } else {
+      setBulkBanner({
+        tone: 'error',
+        message: `Unable to regenerate briefs for ${failedNames.join(', ')}. Please try again.`,
+      });
+    }
+  };
+
+  const handleBulkRefreshInsights = async () => {
+    if (bulkOp || selectedAccounts.length === 0) return;
+    const targets = selectedAccounts.slice();
+    const effectiveConnections = getEffectiveConnections();
+    setBulkBanner(null);
+
+    let succeeded = 0;
+    let totalFreshSignals = 0;
+    const failedNames: string[] = [];
+
+    for (let i = 0; i < targets.length; i += 1) {
+      const acc = targets[i];
+      setBulkOp({
+        type: 'refresh',
+        current: i + 1,
+        total: targets.length,
+        accountName: acc.name,
+      });
+      try {
+        const res = await refreshAccountInsightsLive(effectiveConnections, {
+          account: acc,
+          sellerProfile,
+          researchDepth: 'deep-lite',
+        });
+
+        const existingKeysSnapshot = new Set(
+          acc.signals.map(normalizeSignalDedupKey).filter(Boolean)
+        );
+        const seenIncomingSnapshot = new Set<string>();
+        let addedForAcc = 0;
+        for (const sig of res.signals) {
+          const key = normalizeSignalDedupKey(sig);
+          if (!key || existingKeysSnapshot.has(key) || seenIncomingSnapshot.has(key)) continue;
+          seenIncomingSnapshot.add(key);
+          addedForAcc += 1;
+        }
+        totalFreshSignals += addedForAcc;
+
+        onUpdateAccountById(acc.id, (latest) => {
+          const existingKeys = new Set(
+            latest.signals.map(normalizeSignalDedupKey).filter(Boolean)
+          );
+          const existingIds = new Set(latest.signals.map((s) => s.id));
+          const freshSignals: SignalItem[] = [];
+          const seenFresh = new Set<string>();
+
+          for (let idx = 0; idx < res.signals.length; idx += 1) {
+            const sig = res.signals[idx];
+            const key = normalizeSignalDedupKey(sig);
+            if (!key || existingKeys.has(key) || seenFresh.has(key)) continue;
+            seenFresh.add(key);
+            const uniqueId = existingIds.has(sig.id)
+              ? `${sig.id}-rf-${Date.now()}-${idx}`
+              : sig.id;
+            existingIds.add(uniqueId);
+            freshSignals.push({ ...sig, id: uniqueId });
+          }
+
+          const mergedSignals =
+            freshSignals.length > 0 ? [...freshSignals, ...latest.signals] : latest.signals;
+
+          const mergedFastFacts = res.fastFacts
+            ? {
+                ...(latest.brief.fastFacts || {}),
+                ...res.fastFacts,
+              }
+            : latest.brief.fastFacts;
+
+          return {
+            ...latest,
+            employeeBand: res.fastFacts?.employeeCount || latest.employeeBand,
+            signals: mergedSignals,
+            brief: {
+              ...latest.brief,
+              fastFacts: mergedFastFacts,
+              sourceCount: mergedSignals.length,
+              liveExaEnriched: latest.brief.liveExaEnriched || res.mode === 'live',
+              rechecked24h: true,
+            },
+          };
+        });
+        succeeded += 1;
+      } catch {
+        failedNames.push(acc.name);
+      }
+    }
+
+    setBulkOp(null);
+    const signalSummary =
+      totalFreshSignals > 0
+        ? `+${totalFreshSignals} fresh ${totalFreshSignals === 1 ? 'signal' : 'signals'}`
+        : 'signals up to date';
+    if (failedNames.length === 0) {
+      setBulkBanner({
+        tone: 'success',
+        message: `Refreshed insights for ${succeeded} ${succeeded === 1 ? 'account' : 'accounts'} (${signalSummary}).`,
+      });
+    } else if (succeeded > 0) {
+      setBulkBanner({
+        tone: 'warning',
+        message: `Refreshed insights for ${succeeded}/${targets.length} accounts (${signalSummary}). Failed: ${failedNames.join(', ')}.`,
+      });
+    } else {
+      setBulkBanner({
+        tone: 'error',
+        message: `Unable to refresh insights for ${failedNames.join(', ')}. Please try again.`,
+      });
+    }
+  };
+
+  const handleConfirmDeleteAccounts = () => {
+    if (bulkOp || selectedAccounts.length === 0) {
+      setDeleteModalOpen(false);
+      return;
+    }
+    const targets = selectedAccounts.slice();
+    const ids = targets.map((a) => a.id);
+    onDeleteAccounts?.(ids);
+    setSelectedIds(new Set());
+    lastClickedIndexRef.current = null;
+    setDeleteModalOpen(false);
+    setBulkBanner({
+      tone: 'success',
+      message:
+        targets.length === 1
+          ? `Deleted ${targets[0].name} from workspace.`
+          : `Deleted ${targets.length} accounts from workspace.`,
+    });
+  };
+
+  const renderSelectionCheckbox = ({
+    checked,
+    indeterminate = false,
+    label,
+    onToggle,
+  }: {
+    checked: boolean;
+    indeterminate?: boolean;
+    label: string;
+    onToggle: (shiftKey: boolean) => void;
+  }) => {
+    const isActive = checked || indeterminate;
+    return (
+      <div
+        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
+        className="flex shrink-0 items-center justify-center"
+      >
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={indeterminate ? 'mixed' : checked}
+          aria-label={label}
+          disabled={Boolean(bulkOp)}
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggle(e.shiftKey);
+          }}
+          className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[5px] border transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B5CF6]/45 focus-visible:ring-offset-1 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
+            isActive
+              ? 'border-[#7C3AED] bg-[#7C3AED] text-white shadow-[0_1px_2px_rgba(124,58,237,0.3)] hover:border-[#6D28D9] hover:bg-[#6D28D9]'
+              : 'border-[#D1D5DB] bg-white text-transparent hover:border-[#8B5CF6] hover:bg-[#F3EFFE]/60'
+          }`}
+        >
+          {indeterminate ? (
+            <Minus className="h-3 w-3 stroke-[3]" />
+          ) : checked ? (
+            <Check className="h-3 w-3 stroke-[3]" />
+          ) : null}
+        </button>
+      </div>
+    );
+  };
 
   const allLiveSignals = useMemo(() => {
     const items: Array<{
@@ -1245,7 +1597,82 @@ export function AeAccountsStep({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Dynamic Bulk Actions Bar (hidden completely when 0 accounts selected) */}
+          {viewMode === 'accounts' && (selectedCount > 0 || bulkOp) && (
+            <div
+              role="toolbar"
+              aria-label="Selected account actions"
+              className="animate-glass-in flex flex-wrap items-center gap-1.5 rounded-2xl border border-[#DDD6FE] bg-[#FAF8FF] px-2 py-1 shadow-[0_8px_24px_-14px_rgba(124,58,237,0.35)]"
+            >
+              {bulkOp ? (
+                <div className="inline-flex items-center gap-2 px-2 py-1 text-xs font-semibold text-[#5B21B6]">
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#7C3AED]" />
+                  <span className="max-w-[240px] truncate tabular-nums">
+                    {bulkOp.type === 'regen' ? 'Regenerating' : 'Refreshing'} {bulkOp.current}/
+                    {bulkOp.total}: {bulkOp.accountName}…
+                  </span>
+                </div>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-xl bg-[#7C3AED] py-1 pl-2.5 pr-1 text-[11.5px] font-semibold text-white tabular-nums">
+                  <span>{selectedCount} selected</span>
+                  <button
+                    type="button"
+                    onClick={clearSelection}
+                    aria-label="Clear selected accounts"
+                    title="Clear selection"
+                    className="inline-flex h-4 w-4 items-center justify-center rounded-md text-white/80 transition hover:bg-white/20 hover:text-white cursor-pointer"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              )}
+
+              <button
+                type="button"
+                disabled={Boolean(bulkOp)}
+                onClick={handleBulkRegenBrief}
+                title="Regenerate full 60-Sec & Executive Brief for selected accounts"
+                className="compact-pill inline-flex h-7 items-center gap-1.5 rounded-xl border border-[#DDD6FE] bg-[#F3EFFE] px-2.5 text-[11.5px] font-semibold text-[#6D28D9] transition hover:border-[#8B5CF6] hover:bg-[#EDE9FE] hover:text-[#5B21B6] cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                {bulkOp?.type === 'regen' ? (
+                  <Loader2 className="h-3 w-3 shrink-0 animate-spin text-[#7C3AED]" />
+                ) : (
+                  <Sparkles className="h-3 w-3 shrink-0 text-[#7C3AED]" />
+                )}
+                <span className="whitespace-nowrap">Regen Full Brief</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={Boolean(bulkOp)}
+                onClick={handleBulkRefreshInsights}
+                title="Fetch latest public signals & fast facts without overwriting existing brief"
+                className="compact-pill inline-flex h-7 items-center gap-1.5 rounded-xl border border-[#C7D2FE] bg-white px-2.5 text-[11.5px] font-semibold text-[#4338CA] transition hover:border-[#818CF8] hover:bg-[#EEF2FF] hover:text-[#312E81] cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                {bulkOp?.type === 'refresh' ? (
+                  <Loader2 className="h-3 w-3 shrink-0 animate-spin text-[#4F46E5]" />
+                ) : (
+                  <RefreshCw className="h-3 w-3 shrink-0 text-[#4F46E5]" />
+                )}
+                <span className="whitespace-nowrap">Refresh Insights</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={Boolean(bulkOp) || !onDeleteAccounts}
+                onClick={() => setDeleteModalOpen(true)}
+                title="Delete selected account(s) from workspace"
+                className="compact-pill inline-flex h-7 items-center gap-1.5 rounded-xl border border-[#FECDD3] bg-[#FEECEF] px-2.5 text-[11.5px] font-semibold text-[#D93848] transition hover:border-[#DC2626] hover:bg-[#DC2626] hover:text-white cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <Trash2 className="h-3 w-3 shrink-0" />
+                <span className="whitespace-nowrap">
+                  {selectedCount > 1 ? `Delete (${selectedCount})` : 'Delete Account'}
+                </span>
+              </button>
+            </div>
+          )}
+
           {/* Hidden ref anchor so external callers using researchButtonRef continue to work */}
           <button
             type="button"
@@ -1473,6 +1900,37 @@ export function AeAccountsStep({
         </div>
       </div>
 
+      {/* Dismissible Bulk Action Completion Banner */}
+      {viewMode === 'accounts' && bulkBanner && (
+        <div
+          role="status"
+          className={`animate-glass-in flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+            bulkBanner.tone === 'success'
+              ? 'border-[#12804A]/25 bg-[#E7F8EE]/85 text-[#12804A]'
+              : bulkBanner.tone === 'warning'
+                ? 'border-[#DDD6FE] bg-[#F3EFFE] text-[#5B21B6]'
+                : 'border-[#FECDD3] bg-[#FEECEF] text-[#B91C1C]'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            {bulkBanner.tone === 'success' ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+            ) : (
+              <AlertCircle className="h-4 w-4 shrink-0" />
+            )}
+            <span className="truncate sm:whitespace-normal">{bulkBanner.message}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setBulkBanner(null)}
+            aria-label="Dismiss notification"
+            className="shrink-0 rounded-lg p-1 opacity-75 transition hover:bg-black/5 hover:opacity-100 cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
       {viewMode === 'accounts' ? (
         /* ============================================================
             CLEAN, AIRY 3-COLUMN FROSTED GLASS ACCOUNTS GRID
@@ -1482,9 +1940,19 @@ export function AeAccountsStep({
           {/* Desktop Airy 3-Column Header */}
           <div className="desktop-only-view hidden md:grid grid-cols-[minmax(0,1.15fr)_minmax(0,1.55fr)_296px] items-stretch border-b border-[#ECEEF4] bg-[#F6F7FB]">
             <div className="flex min-w-0 items-center justify-between gap-2 px-4 py-3 xl:px-6">
-              <span className="truncate text-xs font-medium text-[#4B5563]">
-                Account
-              </span>
+              <div className="flex min-w-0 items-center gap-3.5">
+                {renderSelectionCheckbox({
+                  checked: allVisibleSelected,
+                  indeterminate: someVisibleSelected,
+                  label: allVisibleSelected
+                    ? 'Deselect all visible accounts'
+                    : 'Select all visible accounts',
+                  onToggle: () => toggleSelectAllVisible(),
+                })}
+                <span className="truncate text-xs font-medium text-[#4B5563]">
+                  Account
+                </span>
+              </div>
               <span className="hidden shrink-0 text-[11px] font-medium text-[#6B7280] tabular-nums xl:inline">
                 {visibleAccounts.length} shown
               </span>
@@ -1528,20 +1996,51 @@ export function AeAccountsStep({
             </div>
           ) : (
             <div className="divide-y divide-[#ECEEF4]">
+              {/* Mobile Select-All Strip (visible on mobile when any account is selected) */}
+              {selectedCount > 0 && (
+                <div className="mobile-only-view flex items-center justify-between gap-2 bg-[#FAF8FF] px-4 py-2.5 text-xs md:hidden">
+                  <div className="flex items-center gap-2.5">
+                    {renderSelectionCheckbox({
+                      checked: allVisibleSelected,
+                      indeterminate: someVisibleSelected,
+                      label: allVisibleSelected
+                        ? 'Deselect all visible accounts'
+                        : 'Select all visible accounts',
+                      onToggle: () => toggleSelectAllVisible(),
+                    })}
+                    <span className="font-semibold text-[#5B21B6]">
+                      {allVisibleSelected ? 'Deselect all' : `Select all (${visibleAccounts.length})`}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={clearSelection}
+                    disabled={Boolean(bulkOp)}
+                    className="text-[11px] font-semibold text-[#6B7280] hover:text-[#111827] cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                </div>
+              )}
+
               {visibleAccounts.map(
-                ({
-                  acc,
-                  progress,
-                  signalScore,
-                  safeSignals,
-                  primarySignal,
-                  signals30dCount,
-                  categorySignals,
-                }) => {
+                (
+                  {
+                    acc,
+                    progress,
+                    signalScore,
+                    safeSignals,
+                    primarySignal,
+                    signals30dCount,
+                    categorySignals,
+                  },
+                  rowIndex
+                ) => {
                   const isParked = acc.timingVerdict === 'Leave until';
                   const isApproach = isApproachNowVerdict(acc.timingVerdict);
                   const isExpanded = Boolean(expandedCardIds[acc.id]);
                   const isSelected = selectedAccountId === acc.id;
+                  const isRowChecked = selectedIds.has(acc.id);
                   const parsedMeeting = parseMeetingDate(acc.meetingDate);
                   const ctaClass = getCtaVariantClass(progress);
                   const headlineText = stripHighlightMarkup(
@@ -1560,13 +2059,22 @@ export function AeAccountsStep({
                         onOpenDeal(acc.id, 1);
                       }}
                       className={`group cursor-pointer transition-colors ${
-                        isSelected ? 'bg-[#F3EFFE]/55' : 'bg-white hover:bg-[#F8F9FC]'
+                        isRowChecked
+                          ? 'bg-[#F3EFFE]/60 shadow-[inset_3px_0_0_#7C3AED] hover:bg-[#F3EFFE]/80'
+                          : isSelected
+                            ? 'bg-[#F3EFFE]/35 hover:bg-[#F8F9FC]'
+                            : 'bg-white hover:bg-[#F8F9FC]'
                       } ${isParked ? 'opacity-75 hover:opacity-100' : ''}`}
                     >
                       {/* Desktop 3-Column Airy Frosted Row */}
                       <div className="desktop-only-view grid grid-cols-[minmax(0,1.15fr)_minmax(0,1.55fr)_296px] items-stretch">
                         {/* Col 1: Bold Account Identity */}
-                        <div className="flex min-w-0 overflow-hidden items-center gap-3.5 px-6 py-5">
+                        <div className="flex min-w-0 overflow-hidden items-center gap-3.5 px-4 py-5 xl:px-6">
+                          {renderSelectionCheckbox({
+                            checked: isRowChecked,
+                            label: `${isRowChecked ? 'Deselect' : 'Select'} ${acc.name}`,
+                            onToggle: (shiftKey) => toggleSelectAccount(acc.id, rowIndex, shiftKey),
+                          })}
                           <AccountLogo
                             name={acc.name}
                             domain={acc.domain}
@@ -1737,6 +2245,11 @@ export function AeAccountsStep({
                       {/* Mobile Compact Row */}
                       <div className="mobile-only-view space-y-3 px-4 py-4">
                         <div className="flex items-center gap-3">
+                          {renderSelectionCheckbox({
+                            checked: isRowChecked,
+                            label: `${isRowChecked ? 'Deselect' : 'Select'} ${acc.name}`,
+                            onToggle: (shiftKey) => toggleSelectAccount(acc.id, rowIndex, shiftKey),
+                          })}
                           <AccountLogo
                             name={acc.name}
                             domain={acc.domain}
@@ -2632,6 +3145,50 @@ export function AeAccountsStep({
             </>
           )}
         </form>
+      </GlassModal>
+
+      {/* ============================================================
+          DELETE ACCOUNT(S) CONFIRMATION MODAL
+      ============================================================ */}
+      <GlassModal
+        open={deleteModalOpen && selectedCount > 0}
+        onClose={() => setDeleteModalOpen(false)}
+        title={selectedCount === 1 ? 'Delete Account' : `Delete ${selectedCount} Accounts`}
+        subtitle="This permanently removes the selected account record, executive brief, signals, and meeting notes from your workspace."
+      >
+        <div className="space-y-4">
+          <div className="max-h-56 divide-y divide-[#ECEEF4] overflow-y-auto rounded-xl border border-[#ECEEF4] bg-[#F8F9FC]">
+            {selectedAccounts.map((acc) => (
+              <div key={acc.id} className="flex items-center gap-3 px-3.5 py-2.5">
+                <AccountLogo name={acc.name} domain={acc.domain} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-xs font-semibold text-[#111827]">{acc.name}</div>
+                  <div className="truncate text-[11px] text-[#6B7280]">
+                    {resolveSafeHqCity(acc.hqCity, acc.region)}, {acc.region} · {acc.industry}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setDeleteModalOpen(false)}
+              className="btn-parchment rounded-xl px-4 py-2 text-xs font-semibold text-[#4B5563] cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirmDeleteAccounts}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#DC2626] px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#B91C1C] cursor-pointer"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete {selectedCount} {selectedCount === 1 ? 'Account' : 'Accounts'}
+            </button>
+          </div>
+        </div>
       </GlassModal>
     </div>
   );
