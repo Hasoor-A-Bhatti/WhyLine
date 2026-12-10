@@ -785,9 +785,25 @@ export async function generateLiveBriefV12(
           ...(compactContext ? { compactContext: true } : {}),
         });
 
+      const isValidStagePayload = (res?: BriefStagePartialResponse | null): boolean => {
+        if (!res || res.mode !== 'live' || !res.partialDraft) return false;
+        const d = res.partialDraft;
+        if (stageName === 'spine_and_opening') {
+          return Boolean(d.sixtySecondCard && Array.isArray(d.meetingObjectives));
+        }
+        if (stageName === 'person_and_account') {
+          const pp = d.personProfile as Record<string, unknown> | undefined;
+          return Boolean(pp && typeof pp.summary === 'string' && pp.summary.trim().length >= 20 && Array.isArray(d.fiveAnswers) && d.fiveAnswers.length >= 3);
+        }
+        if (stageName === 'strategy_and_committee') {
+          return Boolean(d.pointOfView && Array.isArray(d.decisionMakers) && d.decisionMakers.length >= 2);
+        }
+        return true;
+      };
+
       try {
         const first = await attempt(false);
-        if (first && first.mode === 'live' && first.partialDraft) {
+        if (isValidStagePayload(first)) {
           return first;
         }
         // If server explicitly has no LLM key configured, don't retry needlessly

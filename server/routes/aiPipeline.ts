@@ -771,8 +771,8 @@ async function callGemini(opts: LlmCallOptions): Promise<string> {
     opts.modelCandidates && opts.modelCandidates.length > 0
       ? opts.modelCandidates
       : opts.preferHighQuality
-        ? ['gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview', 'gemini-2.5-flash']
-        : ['gemini-3.1-flash-lite-preview', 'gemini-3-flash-preview', 'gemini-2.5-flash'];
+        ? ['gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview']
+        : ['gemini-3.1-flash-lite-preview', 'gemini-3-flash-preview'];
   const cachedModels = discoveredGeminiModelsCache.get(cacheKey) || [];
   const initialCandidates =
     opts.modelCandidates || opts.preferHighQuality
@@ -1638,13 +1638,13 @@ Editorial rules: Plain English, crisp <=22-word sentences, zero AI clichés, wra
   const leadershipSweepQuery = !hasNamedAttendee
     ? `${entityClause} ${geoAnchor} "executive committee" OR "executive management" OR "leadership team" OR "Head of Alliances" OR "Head of Advisory" OR "Chief Compliance" OR "Chief Operating Officer" 2025 2026`.trim()
     : '';
-  const newsTimelineQuery = `${entityClause} ${geoAnchor} 2025 OR 2026 "Q3 2026" OR "9M 2026" OR "nine months" OR "annual report" OR "full year" OR "joint venture" OR "data center" OR merger OR acquisition OR OpenAI OR partnership`.trim();
+  const newsTimelineQuery = `${entityClause} ${geoAnchor} 2026 "Q3 FY27" OR "Q3 2026" OR "9M 2026" OR "appointed CFO" OR "chief financial officer" OR "8-K" OR "10-Q" OR OpenAI OR partnership OR acquisition`.trim();
   const recentQuotesQuery = `${entityClause} ${geoAnchor} 2025 OR 2026 CEO OR CTO OR CIO OR "Chief AI Officer" OR partner "said" OR interview OR outlook`.trim();
 
   const buyerLeadershipSiteQuery = buyerHost
     ? `${entityClause} ${geoAnchor} ${regionalCtx.domainPathPrefix ? `"${regionalCtx.domainPathPrefix}" ` : ''}"executive committee" OR "executive management" OR leadership OR governance OR contacts OR "board of directors"`.trim()
     : '';
-  const financialsRegQuery = `${entityClause} ${geoAnchor} "Q3 2026" OR "9M 2026" OR "nine months 2026" OR "Q4 2025" OR "FY2025" OR "annual report" "financial results" OR "profit before tax" OR "revenue" OR "net profit"`.trim();
+  const financialsRegQuery = `${entityClause} ${geoAnchor} "Q3 FY27" OR "Q3 FY2027" OR "Q3 2026" OR "9M 2026" OR "10-Q" OR "FY2026" OR "annual report" "financial results" OR "revenue" OR "profit"`.trim();
   const techHiringQuery = `${entityClause} ${geoAnchor} 2025 OR 2026 ERP OR SAP OR Oracle OR cloud OR AI OR cybersecurity OR hiring OR "shared services" OR platform`.trim();
   const runPeopleSweeps = track === 'all' || track === 'people';
   const runCompanySweeps = track === 'all' || track === 'company';
@@ -5585,7 +5585,8 @@ EDITORIAL STANDARD & ANALYTICAL BAR (MATCH & EXCEED TOP-TIER ANALYST BRIEFS):
    - NEVER claim an executive sits on the Board of Directors unless a source explicitly states "Board of Directors" or "Board Member".
    - NEVER confuse a client-facing partner/alliance page (e.g. Oracle/Microsoft/SAP/ServiceNow alliance award) with the company's own internal IT stack — label client alliances accurately as "CLIENT ALLIANCE / PRACTICE" unless a source explicitly states internal deployment.
    - EVERY real named executive appearing in ANY numbered source (including /contacts/, /leadership, /governance/, or press releases) MUST be extracted into decisionMakers or whoElseToReach — NEVER list a role in searchedNotFound if ANY provided source already names the person holding it!
-   - Respect real source dates: if a source says "Undated", do NOT claim it was published today. ALWAYS prioritize the most recent reporting period available in the sources (e.g. 9M/Q3 2026 & FY2025 ahead of H1 2026 or 2023/2024).
+   - PRIMARY SOURCE RECENCY SUPERSEDES DOSSIER (CRITICAL): Whenever ANY dated primary source in NUMBERED SAFE PUBLIC PRIMARY SOURCES (SEC 8-K/10-Q/10-K, earnings press release, official company newsroom) reports a NEWER fiscal quarter (e.g., Q3 FY27 / Q3 2026 / 9M 2026 ahead of Q4 FY26 / H1 2026) OR a NEWER executive appointment/departure (e.g., a new CFO, CEO, CRO, or CSTO appointed in late 2026) than the Account Intelligence Dossier, the NEWER dated primary source ALWAYS wins — discard the stale quarter and superseded executive completely! Also check ALL sources for whether "${companyName}" ALREADY uses "${sellerProfile.companyName || 'the Seller'}" internally (not just as a partner); if so, frame the conversation as expansion rather than net-new replacement.
+   - Respect real source dates: if a source says "Undated", do NOT claim it was published today. ALWAYS prioritize the most recent reporting period available in the sources (e.g. Q3 FY27 / Q3 2026 & 9M 2026 ahead of H1 2026 or prior fiscal years).
    - CURRENCY FIDELITY (CRITICAL): NEVER relabel SAR, AED, QAR, GBP, or EUR figures as USD ($)! Preserve the EXACT currency printed in the source (e.g. "SAR 32.64B" or "SAR 2B", NEVER "$32.64B" or "$2B"). If adding USD context, divide accurately (SAR ÷ 3.75, AED ÷ 3.67).
    - INDUSTRY-ACCURATE REGULATORS: Map regulators strictly to the buyer's ACTUAL industry (Banking/Fintech -> SAMA/CBUAE; Telecom/Cloud -> CST & NCA ECC/CCC; Energy/Industrial -> NCA OTCC) — NEVER apply SAMA/CBUAE banking rules to a telecom or non-bank unless explicitly citing a banking subsidiary!
    - DEPARTED EXECUTIVES & SUBSIDIARIES: If a source reports an executive left or resigned in the last 12 months, note it in yearTimelineHygieneCheck and NEVER place the departed executive in the active decisionMakers buying committee. In companyCheck.excludedNamesakes, list ONLY unrelated namesake firms — NEVER list the account's own subsidiaries or divisions!
@@ -5970,34 +5971,55 @@ PART B DEPTH TARGETS: 5 deep 2-paragraph fiveAnswers, 7-9 specific techEstate.ti
     };
 
     // Flagship multi-stage models: each focused stage gets its own dedicated 60s Vercel window.
-    // On normal pass try Gemini 3 Flash first (capped at 26s so flash-lite/2.5-flash always get a turn);
-    // on compactContext retry start directly with fast flash-lite + stable gemini-2.5-flash.
+    // On normal pass try Gemini 3 Flash first (capped at 26s so flash-lite always gets a turn);
+    // on compactContext retry start directly with fast flash-lite then 3-flash.
     const stagePrimaryModels = compactContext
-      ? ['gemini-3.1-flash-lite-preview', 'gemini-2.5-flash', 'gemini-3-flash-preview']
-      : ['gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview', 'gemini-2.5-flash'];
+      ? ['gemini-3.1-flash-lite-preview', 'gemini-3-flash-preview']
+      : ['gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview'];
     const primaryModels = [
       'gemini-3.1-flash-lite-preview',
       'gemini-3-flash-preview',
-      'gemini-2.5-flash',
     ];
     const fastFallbackModels = [
       'gemini-3.1-flash-lite-preview',
-      'gemini-2.5-flash',
       'gemini-3-flash-preview',
     ];
+
+    const unwrapAndValidateStage = (
+      rawObj: Record<string, unknown>,
+      validator: (obj: Record<string, unknown>) => boolean,
+      stageLabel: string
+    ): Record<string, unknown> => {
+      if (validator(rawObj)) return rawObj;
+      // Auto-unwrap if the model wrapped the response in a single top-level key e.g. { "stage3": { ... } }
+      const keys = Object.keys(rawObj);
+      if (keys.length === 1) {
+        const inner = rawObj[keys[0]];
+        if (inner && typeof inner === 'object' && !Array.isArray(inner) && validator(inner as Record<string, unknown>)) {
+          return inner as Record<string, unknown>;
+        }
+      }
+      throw new Error(`Stage ${stageLabel} returned incomplete JSON schema (keys: ${keys.slice(0, 6).join(', ')})`);
+    };
 
     const runPartWithRetry = async (
       partPrompt: string,
       models = primaryModels,
       maxTokens = 10240,
-      customSystemPrompt?: string
+      customSystemPrompt?: string,
+      validator?: (obj: Record<string, unknown>) => boolean,
+      stageLabel = 'brief'
     ): Promise<Record<string, unknown>> => {
+      const exec = async (mList: string[]) => {
+        const obj = await runBriefPart(partPrompt, mList, maxTokens, customSystemPrompt);
+        return validator ? unwrapAndValidateStage(obj, validator, stageLabel) : obj;
+      };
       try {
-        return await runBriefPart(partPrompt, models, maxTokens, customSystemPrompt);
+        return await exec(models);
       } catch (err) {
         if (totalBriefCeilingMs - (Date.now() - briefStartedAt) >= 14000) {
-          await new Promise((r) => setTimeout(r, 700));
-          return await runBriefPart(partPrompt, fastFallbackModels, maxTokens, customSystemPrompt);
+          await new Promise((r) => setTimeout(r, 900));
+          return await exec(fastFallbackModels);
         }
         throw err;
       }
@@ -6121,7 +6143,20 @@ Return strictly valid JSON matching this EXACT schema (embed inline [1] [2] cita
 
 STAGE 2 DEPTH TARGETS: Complete verifiedFactSpine (ALL named executives found in sources!), 4 kpiTiles, 3-5 verbatim datedExecutiveQuotes (only if genuinely in sources), rich missingDocumentInsight, crisp sixtySecondCard, 3 rich meetingObjectives, 5 meetingPlan.blocks, 3-4 rapportHooks, 5 sharp meetingBridge.questions, 6-7 deep objections.`;
 
-      const stage2Parsed = await runPartWithRetry(stage2Prompt, stagePrimaryModels, 10240);
+      const stage2Parsed = await runPartWithRetry(
+        stage2Prompt,
+        stagePrimaryModels,
+        10240,
+        undefined,
+        (o) =>
+          Boolean(
+            o.sixtySecondCard &&
+              typeof o.sixtySecondCard === 'object' &&
+              Array.isArray(o.meetingObjectives) &&
+              o.meetingObjectives.length > 0
+          ),
+        'spine_and_opening'
+      );
       const { verifiedFactSpine, ...partialDraft } = stage2Parsed;
       return {
         status: 200,
@@ -6205,7 +6240,26 @@ Return strictly valid JSON matching this EXACT schema (match gold-standard 14-pa
 
 STAGE 3 DEPTH TARGETS: Rich 2-3 paragraph personProfile.summary, 4-6 careerTimeline milestones, 6 behavioral traits, 5 dos, 5 doNots, 7-10 dated strategic yearTimeline events spanning 2025-2026, 5 exhaustive 2-paragraph fiveAnswers, 7-9 sharp techEstate.tiles.`;
 
-      const stage3Parsed = await runPartWithRetry(stage3Prompt, stagePrimaryModels, 12288);
+      const stage3Parsed = await runPartWithRetry(
+        stage3Prompt,
+        stagePrimaryModels,
+        12288,
+        undefined,
+        (o) =>
+          Boolean(
+            o.personProfile &&
+              typeof o.personProfile === 'object' &&
+              typeof (o.personProfile as Record<string, unknown>).summary === 'string' &&
+              String((o.personProfile as Record<string, unknown>).summary).trim().length >= 20 &&
+              Array.isArray(o.fiveAnswers) &&
+              o.fiveAnswers.length >= 3 &&
+              o.techEstate &&
+              typeof o.techEstate === 'object' &&
+              Array.isArray((o.techEstate as Record<string, unknown>).tiles) &&
+              ((o.techEstate as Record<string, unknown>).tiles as unknown[]).length >= 3
+          ),
+        'person_and_account'
+      );
       return {
         status: 200,
         data: {
@@ -6286,7 +6340,22 @@ Return strictly valid JSON matching this EXACT schema (match gold-standard 14-pa
 
 STAGE 4 DEPTH TARGETS: Rich 2-paragraph pointOfView.thesis, 4-5 mappingRows, 7-10 active named tiered decisionMakers, 2-3 missingRoles GAP cards, 5-7 ordered whoElseToReach, 3-4 tailored alternatives, ALL 8 qualificationEvidence MEDDPICC rows, 5-7 accurate searchedNotFound items.`;
 
-      const stage4Parsed = await runPartWithRetry(stage4Prompt, stagePrimaryModels, 12288);
+      const stage4Parsed = await runPartWithRetry(
+        stage4Prompt,
+        stagePrimaryModels,
+        12288,
+        undefined,
+        (o) =>
+          Boolean(
+            o.pointOfView &&
+              typeof o.pointOfView === 'object' &&
+              Array.isArray(o.decisionMakers) &&
+              o.decisionMakers.length >= 2 &&
+              Array.isArray(o.qualificationEvidence) &&
+              o.qualificationEvidence.length >= 4
+          ),
+        'strategy_and_committee'
+      );
       return {
         status: 200,
         data: {
@@ -7470,8 +7539,11 @@ Return strictly valid JSON:
         typeof rawEmpNum === 'number' && Number.isFinite(rawEmpNum) && rawEmpNum > 0
           ? `${rawEmpNum.toLocaleString('en-US')} employees`
           : String(account.employeeBand || '').trim() || undefined;
+      const isGimmickHq = /^(?:the\s+cloud|cloud|global|worldwide|remote|virtual|distributed|everywhere|n\/a)$/i.test(
+        rawEnrichedHq
+      );
       const rawHqText =
-        (!enrichedIsForeignUs && rawEnrichedHq) ||
+        (!enrichedIsForeignUs && !isGimmickHq && rawEnrichedHq) ||
         [String(account.hqCity || '').trim(), String(account.region || '').trim()].filter(Boolean).join(', ') ||
         undefined;
       const dedupedHq = (() => {
@@ -7485,6 +7557,22 @@ Return strictly valid JSON:
       const cleanedEnrichedDesc = cleanLinkedInScrapeNoise(rawEnrichedDesc);
       const userAccountIndustry = String(account.industry || '').trim();
       const enrichedIndustry = String(accountProfileEnrichment?.industry || '').trim();
+      const rawStockSym = String(accountProfileEnrichment?.mainStockSymbol || '').trim();
+      // Reject non-primary German/European WKN cross-listing codes like "5Q5" when companyCheck/sources give NYSE/NASDAQ ticker
+      const isForeignWknCode = /^\d[A-Z0-9]{1,4}$/i.test(rawStockSym);
+      const companyEntityText = String(
+        ((parsed.companyCheck as Record<string, unknown> | undefined)?.matchedEntity as string) ||
+          accountAtAGlance?.entitySummary ||
+          ''
+      );
+      const primaryExchangeTickerMatch = companyEntityText.match(
+        /\b((?:NYSE|NASDAQ|LSE|DFM|ADX|Tadawul|TASI)\s*:\s*[A-Z0-9.\-]{1,8})\b/i
+      );
+      const resolvedStockSymbol = enrichedIsForeignUs
+        ? undefined
+        : isForeignWknCode
+          ? primaryExchangeTickerMatch?.[1] || undefined
+          : rawStockSym || primaryExchangeTickerMatch?.[1] || undefined;
       const fastFacts = {
         headquarters: dedupedHq,
         industry:
@@ -7492,9 +7580,7 @@ Return strictly valid JSON:
             ? userAccountIndustry
             : enrichedIndustry || userAccountIndustry || undefined,
         employeeCount: formattedEmployees,
-        stockSymbol: enrichedIsForeignUs
-          ? undefined
-          : String(accountProfileEnrichment?.mainStockSymbol || '').trim() || undefined,
+        stockSymbol: resolvedStockSymbol,
         fiscalYearSummary:
           String(accountProfileEnrichment?.fiscalYearSummary || '').trim() || undefined,
         description:
