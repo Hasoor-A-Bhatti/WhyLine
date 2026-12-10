@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -25,6 +25,7 @@ import {
   ThumbsDown,
   ThumbsUp,
   User,
+  X,
 } from 'lucide-react';
 import { AccountRecord, RepContextIntake, SellerProfile, SignalItem } from '../../types/whyline';
 import {
@@ -68,6 +69,7 @@ interface AeAccountsStepProps {
   sellerProfile: SellerProfile;
   firstName?: string;
   researchButtonRef?: React.Ref<HTMLButtonElement>;
+  openResearchTrigger?: number;
   viewMode?: DashboardViewMode;
   onChangeViewMode?: (mode: DashboardViewMode) => void;
   connections: ApiConnectionsConfig;
@@ -250,6 +252,7 @@ export function AeAccountsStep({
   sellerProfile,
   firstName,
   researchButtonRef,
+  openResearchTrigger = 0,
   viewMode: controlledViewMode,
   onChangeViewMode,
   connections,
@@ -277,7 +280,28 @@ export function AeAccountsStep({
   const [feedCategoryFilter, setFeedCategoryFilter] = useState<SignalCategoryFilter>('all');
   const [feedVisibleCount, setFeedVisibleCount] = useState<number>(25);
   const [drawerSignalRef, setDrawerSignalRef] = useState<{ accountId: string; signalId: string } | null>(null);
+  const [filterMenuOpen, setFilterMenuOpen] = useState(false);
+  const filterMenuRef = useRef<HTMLDivElement | null>(null);
+  const lastResearchTriggerRef = useRef<number>(openResearchTrigger);
   const [currentHour, setCurrentHour] = useState<number>(() => new Date().getHours());
+
+  useEffect(() => {
+    if (!filterMenuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (filterMenuRef.current && !filterMenuRef.current.contains(event.target as Node)) {
+        setFilterMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setFilterMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [filterMenuOpen]);
 
   useEffect(() => {
     const syncHour = () => setCurrentHour(new Date().getHours());
@@ -744,6 +768,13 @@ export function AeAccountsStep({
     setModalOpen(true);
   };
 
+  useEffect(() => {
+    if (openResearchTrigger > 0 && openResearchTrigger !== lastResearchTriggerRef.current) {
+      lastResearchTriggerRef.current = openResearchTrigger;
+      openResearchModal();
+    }
+  }, [openResearchTrigger]);
+
   const resetResearchModal = () => {
     setModalOpen(false);
     setIntakeStep(1);
@@ -1159,320 +1190,288 @@ export function AeAccountsStep({
           </div>
         </section>
       )}
-      <h2 className="font-display text-xl font-bold">{viewMode === 'accounts' ? 'Priority Accounts' : 'Live Signals Feed'}</h2>
-      <section className="gong-subbar overflow-hidden rounded-2xl">
-        {/* Top Row: View Mode Switcher + Context Tabs + Primary Research CTA */}
-        <div className="flex min-h-[58px] flex-wrap items-center justify-between gap-3 border-b border-[#ECEEF4]/85 px-4 py-3 sm:px-6">
-          <div className="flex flex-wrap items-center gap-3 sm:gap-5">
-            {/* 2-Way Segmented View Toggle: Accounts | Signals Feed */}
-            <div
-              role="group"
-              aria-label="Dashboard view mode"
-              className="inline-flex shrink-0 items-center rounded-xl border border-[#ECEEF4] bg-[#F3EFFE]/95 p-1 shadow-[inset_0_1px_2px_rgba(17,24,39,0.04)]"
-            >
-              <button
-                type="button"
-                aria-pressed={viewMode === 'accounts'}
-                onClick={() => setViewMode('accounts')}
-                className={`compact-pill inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                  viewMode === 'accounts'
-                    ? 'bg-[#111827] text-[#F8F9FC] shadow-[0_4px_12px_-4px_rgba(17,24,39,0.4)]'
-                    : 'text-[#4B5563] hover:text-[#111827]'
-                }`}
-              >
-                <Building2
-                  className={`h-3.5 w-3.5 shrink-0 ${
-                    viewMode === 'accounts' ? 'text-[#C4B5FD]' : 'text-[#6B7280]'
-                  }`}
-                />
-                <span>Accounts</span>
-                <span
-                  className={`inline-flex min-w-[20px] items-center justify-center rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
-                    viewMode === 'accounts'
-                      ? 'bg-white/12 text-[#C4B5FD]'
-                      : 'bg-[#ECEEF4] text-[#4B5563]'
-                  }`}
-                >
-                  {accounts.length}
-                </span>
-              </button>
+      {/* Clean Single-Row Section Header + Funnel Filter Popover (Salebyte style) */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h2 className="font-display text-xl font-bold text-[#111827]">
+            {viewMode === 'accounts' ? 'Priority Accounts' : 'Signal Feed'}
+          </h2>
+          <span className="rounded-full border border-[#ECEEF4] bg-[#F6F7FB] px-2.5 py-0.5 text-xs font-medium text-[#4B5563] tabular-nums">
+            {viewMode === 'accounts'
+              ? `${visibleAccounts.length} shown`
+              : `${visibleFeedSignals.length} signals · ${visibleFeedAccountCount} accounts`}
+          </span>
 
-              <button
-                type="button"
-                aria-pressed={viewMode === 'signals_feed'}
-                onClick={() => setViewMode('signals_feed')}
-                className={`compact-pill inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                  viewMode === 'signals_feed'
-                    ? 'bg-[#111827] text-[#F8F9FC] shadow-[0_4px_12px_-4px_rgba(17,24,39,0.4)]'
-                    : 'text-[#4B5563] hover:text-[#111827]'
-                }`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`h-2 w-2 shrink-0 rounded-full ${
-                    viewMode === 'signals_feed' ? 'bg-[#3DD29D]' : 'bg-[#12804A]'
-                  }`}
-                />
-                <span>Signals Feed</span>
-                <span
-                  className={`inline-flex min-w-[20px] items-center justify-center rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
-                    viewMode === 'signals_feed'
-                      ? 'bg-white/12 text-[#C4B5FD]'
-                      : 'bg-[#ECEEF4] text-[#4B5563]'
-                  }`}
-                >
-                  {allLiveSignals.length}
-                </span>
-              </button>
-            </div>
-
-            {/* Accounts Sub-Tabs (shown in Accounts view) */}
-            {viewMode === 'accounts' ? (
-              <div
-                role="tablist"
-                aria-label="Account views"
-                className="flex items-center gap-1 overflow-x-auto no-scrollbar -mb-3"
-              >
-                {pipelineTabs.map((tab) => {
-                  const isActive = activeTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      onClick={() => setActiveTab(tab.id)}
-                      className={`compact-pill relative inline-flex shrink-0 items-center gap-2 px-3 pb-3.5 pt-1.5 text-xs transition cursor-pointer whitespace-nowrap ${
-                        isActive
-                          ? 'font-semibold text-[#111827]'
-                          : 'font-medium text-[#666057] hover:text-[#111827]'
-                      }`}
-                    >
-                      <span>{tab.label}</span>
-                      <span
-                        className={`inline-flex min-w-[20px] items-center justify-center rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums ${
-                          isActive
-                            ? 'bg-[#111827] text-[#C4B5FD]'
-                            : 'bg-[#ECEEF4]/90 text-[#4B5563]'
-                        }`}
-                      >
-                        {tab.count}
-                      </span>
-                      {isActive && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute inset-x-2 bottom-0 h-[2.5px] rounded-t-full bg-[#8B5CF6]"
-                        />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="hidden sm:flex items-center gap-2 text-xs text-[#4B5563]">
-                <Radio className="h-3.5 w-3.5 text-[#12804A]" />
-                <span>
-                  Live chronological buying signals across{' '}
-                  <strong className="font-semibold text-[#111827]">{accounts.length}</strong>{' '}
-                  tracked accounts
-                </span>
-              </div>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2.5 w-full sm:w-auto justify-between sm:justify-end">
-            {/* Mobile/Tablet Search */}
-            <div className="relative flex-1 sm:w-52 md:hidden">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6B7280]" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={viewMode === 'signals_feed' ? 'Search signals...' : 'Search accounts...'}
-                className="h-9 w-full rounded-xl border border-[#ECEEF4] bg-white/85 pl-8 pr-2.5 text-xs text-[#111827] placeholder:text-[#6B7280] outline-none focus:border-[#8B5CF6]"
-              />
-            </div>
-
+          {/* Active non-default filter chips (removable with 1 click) */}
+          {viewMode === 'accounts' && activeTab !== 'all' && (
             <button
               type="button"
-              ref={researchButtonRef}
-              onClick={openResearchModal}
-              className="btn-claret inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold cursor-pointer whitespace-nowrap"
+              onClick={() => setActiveTab('all')}
+              className="compact-pill inline-flex items-center gap-1 rounded-full border border-[#DDD6FE] bg-[#F3EFFE] px-2.5 py-0.5 text-[11px] font-semibold text-[#6D28D9] hover:bg-[#EDE9FE] cursor-pointer"
             >
-              <Plus className="h-3.5 w-3.5 text-[#C4B5FD]" />
-              Research Account
+              {pipelineTabs.find((t) => t.id === activeTab)?.label}
+              <X className="h-3 w-3" />
             </button>
-          </div>
+          )}
+          {selectedRegionFilter !== 'all' && (
+            <button
+              type="button"
+              onClick={() => setSelectedRegionFilter('all')}
+              className="compact-pill inline-flex items-center gap-1 rounded-full border border-[#DDD6FE] bg-[#F3EFFE] px-2.5 py-0.5 text-[11px] font-semibold text-[#6D28D9] hover:bg-[#EDE9FE] cursor-pointer"
+            >
+              {selectedRegionFilter}
+              <X className="h-3 w-3" />
+            </button>
+          )}
+          {recencyWindow !== 'all' && (
+            <button
+              type="button"
+              onClick={() => setRecencyWindow('all')}
+              className="compact-pill inline-flex items-center gap-1 rounded-full border border-[#DDD6FE] bg-[#F3EFFE] px-2.5 py-0.5 text-[11px] font-semibold text-[#6D28D9] hover:bg-[#EDE9FE] cursor-pointer"
+            >
+              Last {recencyWindow}
+              <X className="h-3 w-3" />
+            </button>
+          )}
+          {viewMode === 'accounts' && sortMode !== 'signal_score' && (
+            <button
+              type="button"
+              onClick={() => setSortMode('signal_score')}
+              className="compact-pill inline-flex items-center gap-1 rounded-full border border-[#DDD6FE] bg-[#F3EFFE] px-2.5 py-0.5 text-[11px] font-semibold text-[#6D28D9] hover:bg-[#EDE9FE] cursor-pointer"
+            >
+              {SORT_OPTIONS.find((s) => s.value === sortMode)?.label}
+              <X className="h-3 w-3" />
+            </button>
+          )}
         </div>
 
-        {/* Bottom Filter & Leaderboard Controls Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 bg-white/25">
-          {/* Left: Territory + Recency Window Pills */}
-          <div className="flex flex-wrap items-center gap-3 text-xs">
-            <label className="inline-flex items-center gap-2 text-[#4B5563]">
-              <Filter className="size-3.5" />
-              <span className="text-[11px] font-semibold text-[#6B7280]">
-                Territory
-              </span>
-              <select
-                aria-label="Filter accounts by region"
-                value={selectedRegionFilter}
-                onChange={(e) => setSelectedRegionFilter(e.target.value)}
-                className="rounded-xl border border-[#ECEEF4] bg-white/85 px-3 py-1.5 text-xs font-semibold text-[#111827] outline-none transition hover:border-[#8B5CF6] focus:border-[#8B5CF6] cursor-pointer"
-              >
-                <option value="all">All Regions ({accounts.length})</option>
-                {availableRegionFilters.map((reg) => (
-                  <option key={reg} value={reg}>
-                    {reg}
-                  </option>
-                ))}
-              </select>
-            </label>
+        <div className="flex items-center gap-2">
+          {/* Hidden ref anchor so external callers using researchButtonRef continue to work */}
+          <button
+            type="button"
+            ref={researchButtonRef}
+            onClick={openResearchModal}
+            className="hidden"
+            tabIndex={-1}
+            aria-hidden="true"
+          />
 
-            <span className="hidden sm:inline-block h-4 w-px bg-[#ECEEF4]" aria-hidden="true" />
-
-            {/* Recency Window Filter Pills (All / 30d / 90d / 180d) */}
-            <div className="inline-flex items-center gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#6B7280]">
-                Window
-              </span>
-              <div
-                role="group"
-                aria-label="Signal recency window"
-                className="inline-flex items-center rounded-xl border border-[#ECEEF4] bg-[#F3EFFE]/85 p-0.5"
-              >
-                {RECENCY_OPTIONS.map((opt) => {
-                  const isActive = recencyWindow === opt.value;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      aria-pressed={isActive}
-                      onClick={() => setRecencyWindow(opt.value)}
-                      className={`compact-pill rounded-lg px-2.5 py-1 text-[11.5px] font-semibold transition cursor-pointer tabular-nums ${
-                        isActive
-                          ? 'bg-[#111827] text-[#C4B5FD] shadow-xs'
-                          : 'text-[#4B5563] hover:text-[#111827]'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+          {/* Mobile/Tablet Search */}
+          <div className="relative w-44 sm:w-56 md:hidden">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6B7280]" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={viewMode === 'signals_feed' ? 'Search signals...' : 'Search accounts...'}
+              className="h-9 w-full rounded-xl border border-[#ECEEF4] bg-[#F8F9FC] pl-8 pr-2.5 text-xs text-[#111827] placeholder:text-[#6B7280] outline-none focus:border-[#8B5CF6]"
+            />
           </div>
 
-          {/* Right: Sort Toggle (Accounts view) OR Live Feed Counter + Reminder Pill */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            {viewMode === 'accounts' ? (
-              <>
-                <div className="inline-flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#6B7280]">
-                    <ArrowUpDown className="h-3 w-3 text-[#6D28D9]" />
-                    Sort
-                  </span>
-                  <div
-                    role="group"
-                    aria-label="Sort accounts"
-                    className="inline-flex items-center rounded-xl border border-[#ECEEF4] bg-[#F3EFFE]/85 p-0.5"
-                  >
-                    {SORT_OPTIONS.map((opt) => {
-                      const isActive = sortMode === opt.value;
-                      return (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          aria-pressed={isActive}
-                          onClick={() => setSortMode(opt.value)}
-                          className={`compact-pill rounded-lg px-2.5 py-1 text-[11.5px] font-semibold transition cursor-pointer whitespace-nowrap ${
-                            isActive
-                              ? 'bg-white text-[#111827] shadow-[0_1px_4px_rgba(17,24,39,0.08)] ring-1 ring-[#8B5CF6]/35'
-                              : 'text-[#4B5563] hover:text-[#111827]'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+          {/* Single Clean Funnel Filter Menu */}
+          {(() => {
+            const activeFilterCount =
+              (viewMode === 'accounts' && activeTab !== 'all' ? 1 : 0) +
+              (selectedRegionFilter !== 'all' ? 1 : 0) +
+              (recencyWindow !== 'all' ? 1 : 0) +
+              (viewMode === 'accounts' && sortMode !== 'signal_score' ? 1 : 0);
 
-                {/* Compact Actionable Reminder Pill */}
+            return (
+              <div ref={filterMenuRef} className="relative">
                 <button
                   type="button"
-                  onClick={() =>
-                    setActiveTab(
-                      portfolioRollup.totalPendingCrm > 0
-                        ? 'pending_crm'
-                        : focusCounts.debriefs > 0
-                          ? 'debriefs'
-                          : 'approach_now'
-                    )
-                  }
-                  className={`compact-pill hidden xl:inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition cursor-pointer ${
-                    hasUrgentActions
-                      ? 'border-[#8B5CF6]/45 bg-[#F3EFFE]/90 text-[#51228C] hover:border-[#8B5CF6]'
-                      : 'border-[#12804A]/25 bg-[#E7F8EE]/90 text-[#12804A] hover:border-[#12804A]/45'
+                  aria-expanded={filterMenuOpen}
+                  aria-haspopup="dialog"
+                  onClick={() => setFilterMenuOpen((open) => !open)}
+                  className={`compact-pill inline-flex h-9 items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition cursor-pointer ${
+                    filterMenuOpen || activeFilterCount > 0
+                      ? 'border-[#8B5CF6] bg-[#F3EFFE] text-[#6D28D9]'
+                      : 'border-[#E5E7F0] bg-white text-[#374151] hover:border-[#C4B5FD] hover:text-[#111827]'
                   }`}
                 >
-                  <Clock
-                    className={`h-3 w-3 shrink-0 ${
-                      hasUrgentActions ? 'text-[#7C3AED]' : 'text-[#12804A]'
-                    }`}
-                  />
-                  <span>
-                    {hasUrgentActions ? (
-                      <>
-                        <strong className="font-semibold text-[#111827]">{focusCounts.debriefs}</strong>{' '}
-                        {focusCounts.debriefs === 1 ? 'debrief' : 'debriefs'} ·{' '}
-                        <strong className="font-semibold text-[#111827]">
-                          {portfolioRollup.totalPendingCrm}
-                        </strong>{' '}
-                        CRM
-                      </>
-                    ) : (
-                      <>
-                        <strong className="font-semibold">{focusCounts.approachNow}</strong> ready to act
-                      </>
-                    )}
-                  </span>
+                  <Filter className="h-3.5 w-3.5" />
+                  <span>Filter</span>
+                  {activeFilterCount > 0 && (
+                    <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#7C3AED] px-1 text-[10px] font-bold text-white tabular-nums">
+                      {activeFilterCount}
+                    </span>
+                  )}
                 </button>
-              </>
-            ) : (
-              <div className="flex flex-wrap items-center gap-2.5 text-xs">
-                <span className="rounded-full border border-[#ECEEF4] bg-white/80 px-3 py-1 text-[11.5px] font-medium text-[#4B5563] tabular-nums">
-                  <strong className="font-semibold text-[#111827]">
-                    {visibleFeedSignals.length}
-                  </strong>{' '}
-                  {visibleFeedSignals.length === 1 ? 'signal' : 'signals'} across{' '}
-                  <strong className="font-semibold text-[#111827]">
-                    {visibleFeedAccountCount}
-                  </strong>{' '}
-                  {visibleFeedAccountCount === 1 ? 'account' : 'accounts'}
-                </span>
-                {(selectedRegionFilter !== 'all' ||
-                  recencyWindow !== 'all' ||
-                  feedCategoryFilter !== 'all' ||
-                  searchQuery.trim() !== '') && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedRegionFilter('all');
-                      setRecencyWindow('all');
-                      setFeedCategoryFilter('all');
-                      setSearchQuery('');
-                    }}
-                    className="compact-pill rounded-lg border border-[#8B5CF6]/40 bg-[#F3EFFE] px-2.5 py-1 text-[11px] font-semibold text-[#5B21B6] hover:bg-[#E9E3FC] cursor-pointer"
+
+                {filterMenuOpen && (
+                  <div
+                    role="dialog"
+                    aria-label="Filter options"
+                    className="animate-glass-in absolute right-0 top-full z-30 mt-2 w-[310px] sm:w-[340px] rounded-2xl border border-[#E5E7F0] bg-white p-4 text-xs shadow-[0_22px_50px_-16px_rgba(17,24,39,0.22),0_4px_12px_-4px_rgba(124,58,237,0.1)]"
                   >
-                    Reset filters
-                  </button>
+                    <div className="mb-3 flex items-center justify-between border-b border-[#ECEEF4] pb-2.5">
+                      <span className="font-display text-sm font-bold text-[#111827]">Filters</span>
+                      <button
+                        type="button"
+                        onClick={() => setFilterMenuOpen(false)}
+                        aria-label="Close filters"
+                        className="rounded-lg p-1 text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#111827] cursor-pointer"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="space-y-4">
+                      {/* Account Focus View (Accounts mode only) */}
+                      {viewMode === 'accounts' && (
+                        <div>
+                          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#6B7280]">
+                            Account Focus
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {pipelineTabs.map((tab) => {
+                              const isActive = activeTab === tab.id;
+                              return (
+                                <button
+                                  key={tab.id}
+                                  type="button"
+                                  onClick={() => setActiveTab(tab.id)}
+                                  className={`compact-pill inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11.5px] font-semibold transition cursor-pointer ${
+                                    isActive
+                                      ? 'border-[#7C3AED] bg-[#7C3AED] text-white'
+                                      : 'border-[#E5E7F0] bg-[#F8F9FC] text-[#374151] hover:border-[#C4B5FD] hover:bg-[#F3EFFE]'
+                                  }`}
+                                >
+                                  <span>{tab.label}</span>
+                                  <span
+                                    className={`rounded px-1 text-[10px] tabular-nums ${
+                                      isActive ? 'bg-white/20 text-white' : 'bg-white text-[#6B7280]'
+                                    }`}
+                                  >
+                                    {tab.count}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Territory */}
+                      <div>
+                        <label
+                          htmlFor="whyline-territory-filter"
+                          className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.08em] text-[#6B7280]"
+                        >
+                          Territory
+                        </label>
+                        <select
+                          id="whyline-territory-filter"
+                          aria-label="Filter accounts by region"
+                          value={selectedRegionFilter}
+                          onChange={(e) => setSelectedRegionFilter(e.target.value)}
+                          className="w-full rounded-xl border border-[#E5E7F0] bg-[#F8F9FC] px-3 py-2 text-xs font-semibold text-[#111827] outline-none transition hover:border-[#8B5CF6] focus:border-[#8B5CF6] cursor-pointer"
+                        >
+                          <option value="all">All Regions ({accounts.length})</option>
+                          {availableRegionFilters.map((reg) => (
+                            <option key={reg} value={reg}>
+                              {reg}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* Signal Recency Window */}
+                      <div>
+                        <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#6B7280]">
+                          Signal Window
+                        </div>
+                        <div
+                          role="group"
+                          aria-label="Signal recency window"
+                          className="grid grid-cols-4 gap-1 rounded-xl border border-[#ECEEF4] bg-[#F6F7FB] p-1"
+                        >
+                          {RECENCY_OPTIONS.map((opt) => {
+                            const isActive = recencyWindow === opt.value;
+                            return (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                aria-pressed={isActive}
+                                onClick={() => setRecencyWindow(opt.value)}
+                                className={`compact-pill rounded-lg py-1.5 text-[11.5px] font-semibold transition cursor-pointer tabular-nums ${
+                                  isActive
+                                    ? 'bg-[#111827] text-white shadow-xs'
+                                    : 'text-[#4B5563] hover:text-[#111827]'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Sort (Accounts view only) */}
+                      {viewMode === 'accounts' && (
+                        <div>
+                          <div className="mb-1.5 inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#6B7280]">
+                            <ArrowUpDown className="h-3 w-3 text-[#7C3AED]" />
+                            Sort By
+                          </div>
+                          <div
+                            role="group"
+                            aria-label="Sort accounts"
+                            className="grid grid-cols-3 gap-1 rounded-xl border border-[#ECEEF4] bg-[#F6F7FB] p-1"
+                          >
+                            {SORT_OPTIONS.map((opt) => {
+                              const isActive = sortMode === opt.value;
+                              return (
+                                <button
+                                  key={opt.value}
+                                  type="button"
+                                  aria-pressed={isActive}
+                                  onClick={() => setSortMode(opt.value)}
+                                  className={`compact-pill rounded-lg px-1.5 py-1.5 text-[11px] font-semibold transition cursor-pointer whitespace-nowrap ${
+                                    isActive
+                                      ? 'bg-white text-[#111827] shadow-xs ring-1 ring-[#8B5CF6]/35'
+                                      : 'text-[#4B5563] hover:text-[#111827]'
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="mt-4 flex items-center justify-between border-t border-[#ECEEF4] pt-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveTab('all');
+                          setSelectedRegionFilter('all');
+                          setRecencyWindow('all');
+                          setSortMode('signal_score');
+                          setFeedCategoryFilter('all');
+                          setSearchQuery('');
+                        }}
+                        className="text-xs font-semibold text-[#6B7280] hover:text-[#111827] cursor-pointer"
+                      >
+                        Reset all
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFilterMenuOpen(false)}
+                        className="rounded-lg bg-[#111827] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#7C3AED] cursor-pointer"
+                      >
+                        Done
+                      </button>
+                    </div>
+                  </div>
                 )}
               </div>
-            )}
-          </div>
+            );
+          })()}
         </div>
-      </section>
+      </div>
 
       {viewMode === 'accounts' ? (
         /* ============================================================

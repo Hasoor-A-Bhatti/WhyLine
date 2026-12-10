@@ -8,6 +8,7 @@ import {
   Menu,
   Plug,
   Plus,
+  Radio,
   X,
   CalendarClock,
   Check,
@@ -248,6 +249,7 @@ export function App() {
   const [connectionsOpen, setConnectionsOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [accountView, setAccountView] = useState<'accounts' | 'signals_feed'>('accounts');
+  const [researchModalTrigger, setResearchModalTrigger] = useState(0);
   const researchButtonRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -898,14 +900,31 @@ export function App() {
   );
 
   const onAccountsPage = !inSetup && role === 'ae' && !isAeDealView;
+  const onSignalsFeedPage = onAccountsPage && accountView === 'signals_feed';
   const workspaceTitle = inSetup
     ? 'Workspace Setup'
     : isAeDealView
       ? openedAccount?.name
-      : visibleRoleTabs.find((tab) => tab.id === role)?.navLabel || 'Accounts';
+      : onSignalsFeedPage
+        ? 'Signal Feed'
+        : visibleRoleTabs.find((tab) => tab.id === role)?.navLabel || 'Accounts';
   const readyAccounts = accounts.filter((account) => isApproachNowVerdict(account.timingVerdict)).length;
+  const totalLiveSignalsCount = useMemo(
+    () =>
+      accounts.reduce(
+        (sum, account) => sum + account.signals.filter((sig) => !sig.doNotMention).length,
+        0
+      ),
+    [accounts]
+  );
   const readinessSegments = accounts.length ? Math.round((readyAccounts / accounts.length) * 16) : 0;
-  const launchResearch = () => researchButtonRef.current?.click();
+  const launchResearch = () => {
+    setInSetup(false);
+    setRole('ae');
+    setOpenedDealId(null);
+    setAccountView('accounts');
+    setResearchModalTrigger((n) => n + 1);
+  };
 
   const renderSidebar = (compactPhone = false) => (
     <>
@@ -945,23 +964,73 @@ export function App() {
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-3">
           <nav aria-label="Primary navigation" className="space-y-1">
-            {visibleRoleTabs.map(({ id, navLabel, icon: Icon }) => (
-              <button
-                key={id}
-                type="button"
-                aria-current={!inSetup && role === id ? 'page' : undefined}
-                onClick={() => {
-                  setInSetup(false);
-                  setRole(id);
-                  setOpenedDealId(null);
-                  if (id === 'ae') setAccountView('accounts');
-                  setMobileMenuOpen(false);
-                }}
-                className="workspace-nav-item"
-              >
-                <Icon className="size-[18px]" /> {navLabel}
-              </button>
-            ))}
+            {visibleRoleTabs.map(({ id, navLabel, icon: Icon }) => {
+              const isNavCurrent =
+                !inSetup &&
+                role === id &&
+                (id !== 'ae' || Boolean(openedAccount) || accountView === 'accounts');
+              return (
+                <div key={id} className="space-y-1">
+                  <button
+                    type="button"
+                    aria-current={isNavCurrent ? 'page' : undefined}
+                    onClick={() => {
+                      setInSetup(false);
+                      setRole(id);
+                      setOpenedDealId(null);
+                      if (id === 'ae') setAccountView('accounts');
+                      setMobileMenuOpen(false);
+                    }}
+                    className="workspace-nav-item"
+                  >
+                    <Icon className="size-[18px]" /> {navLabel}
+                  </button>
+                  {id === 'ae' && (
+                    <div className="ml-4 space-y-0.5 border-l border-white/10 pl-3 pt-0.5 pb-1">
+                      <button
+                        type="button"
+                        aria-current={onSignalsFeedPage ? 'page' : undefined}
+                        onClick={() => {
+                          setInSetup(false);
+                          setRole('ae');
+                          setOpenedDealId(null);
+                          setAccountView('signals_feed');
+                          setMobileMenuOpen(false);
+                        }}
+                        className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-[13px] font-medium transition ${
+                          onSignalsFeedPage
+                            ? 'border border-[#A78BFA]/30 bg-white/10 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
+                            : 'text-[#A1A1AA] hover:bg-white/[0.06] hover:text-white'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2 truncate">
+                          <Radio className={`size-3.5 shrink-0 ${onSignalsFeedPage ? 'text-[#3DD29D]' : 'text-[#8B5CF6]'}`} />
+                          <span className="truncate">Signal Feed</span>
+                        </span>
+                        <span
+                          className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                            onSignalsFeedPage ? 'bg-[#A78BFA]/25 text-[#E9D5FF]' : 'bg-white/10 text-[#C4B5FD]'
+                          }`}
+                        >
+                          {totalLiveSignalsCount}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          launchResearch();
+                          setMobileMenuOpen(false);
+                        }}
+                        className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-[13px] font-medium text-[#A1A1AA] transition hover:bg-white/[0.06] hover:text-white"
+                      >
+                        <Plus className="size-3.5 shrink-0 text-[#C4B5FD]" />
+                        <span className="truncate">Research Account</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
             <button
               type="button"
               aria-current={inSetup ? 'page' : undefined}
@@ -1318,6 +1387,7 @@ export function App() {
             sellerProfile={profile}
             firstName={authUser ? getUserDisplayFirstName(authUser) : undefined}
             researchButtonRef={researchButtonRef}
+            openResearchTrigger={researchModalTrigger}
             viewMode={accountView}
             onChangeViewMode={setAccountView}
             connections={connections}
@@ -1439,6 +1509,11 @@ export function App() {
           selectedAccountId={selectedAccount?.id}
           onSelectAccount={setSelectedAccountId}
           sellerProfile={profile}
+          firstName={authUser ? getUserDisplayFirstName(authUser) : undefined}
+          researchButtonRef={researchButtonRef}
+          openResearchTrigger={researchModalTrigger}
+          viewMode={accountView}
+          onChangeViewMode={setAccountView}
           connections={connections}
           exaApiKey={exaApiKey}
           isCompactPhone={phonePreview}
