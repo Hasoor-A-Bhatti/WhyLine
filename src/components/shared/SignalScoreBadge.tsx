@@ -257,7 +257,7 @@ export function SignalScoreModal({
             <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>
               <strong>{signalScore.sensitiveSignals.length}</strong> sensitive{' '}
-              {signalScore.sensitiveSignals.length === 1 ? 'signal' : 'signals'} excluded from positive score &amp; outreach openers (Behaviour 12).
+              {signalScore.sensitiveSignals.length === 1 ? 'signal' : 'signals'} excluded from positive score &amp; outreach openers.
             </span>
           </div>
         )}

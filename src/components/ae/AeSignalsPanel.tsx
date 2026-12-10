@@ -325,7 +325,7 @@ export function AeSignalsPanel({
           <div className="flex items-center gap-2 text-xs font-semibold text-[#5B21B6]">
             <ShieldAlert className="h-4 w-4 shrink-0" />
             <span>
-              Internal Awareness Only · Excluded from Signal Score &amp; Outreach Openers (Behaviour 12)
+              Internal Awareness Only · Excluded from Signal Score &amp; Outreach Openers
             </span>
           </div>
           <div className="space-y-1.5">

@@ -62,17 +62,27 @@ const VALID_STATUSES: QualificationStatus[] = [
 ];
 
 const DO_NOT_MENTION_KEYWORDS = [
-  'breach',
+  'data breach',
+  'security breach',
+  'cyber breach',
   'ransomware',
-  'fine',
-  'penalty',
+  'regulatory fine',
+  'fined',
+  'financial penalty',
+  'enforcement penalty',
+  'enforcement action',
   'layoff',
   'job cut',
   'workforce reduction',
   'data leak',
   'cyberattack',
-  'sanction',
+  'cyber attack',
+  'sanctioned by',
+  'imposed sanctions',
+  'regulatory sanction',
   'lawsuit',
+  'class action',
+  'fraud investigation',
   'website visit',
   'tracking pixel',
 ];
@@ -83,6 +93,17 @@ const EXCLUDED_PUBLIC_DOMAINS = [
   'apollo.io',
   'zoominfo.com',
   'rocketreach.co',
+  'contactout.com',
+  'theorg.com',
+  'equilar.com',
+  'people.equilar.com',
+  'signalhire.com',
+  'leadiq.com',
+  'clay.com',
+  'seamless.ai',
+  'hunter.io',
+  'bebee.com',
+  'basecareer.co',
   'exa.ai',
 ];
 
@@ -487,7 +508,7 @@ function detectDoNotMention(text: string): { flagged: boolean; reason?: string }
     if (pattern.test(text)) {
       return {
         flagged: true,
-        reason: `Sensitive signal ("${kw}") — Behaviour 12 prohibits naming this directly in outreach or openers.`,
+        reason: `Sensitive topic ("${kw}") — internal awareness only; do not raise directly in openers or first-meeting hooks.`,
       };
     }
   }
@@ -514,9 +535,57 @@ function isAssetOrNoiseUrl(url?: string | null): boolean {
   if (/\.(ashx|css|js|png|jpe?g|gif|svg|ico|woff2?|ttf|xml)(\?|$)/i.test(s)) return true;
   if (s.includes('globalbranding')) return true;
   const host = hostnameFromUrl(s).toLowerCase();
+  // Enforce directory & contact-database blocklist across ALL sources (Exa + SalesMotion + cached)
+  if (EXCLUDED_PUBLIC_DOMAINS.some((ex) => host === ex || host.endsWith(`.${ex}`))) return true;
   // Block suspicious/scraper/credential-harvesting TLDs (e.g. steven-insight.icu)
   if (/\.(icu|xyz|top|click|loan|gq|tk|ml|cf|buzz|monster|rest|cam|cfd|sbs)$/i.test(host)) return true;
   return LOW_SIGNAL_NOISE_DOMAINS.some((d) => host === d || host.endsWith(`.${d}`));
+}
+
+function inferPublishedDateFromMeta(rawDate: unknown, title = '', url = ''): string {
+  const clean = String(rawDate || '').trim();
+  if (clean && !/^undated$/i.test(clean)) return clean;
+  const urlFull = url.match(/(?:\/|[_-])(202[0-9])[-_/\.](0[1-9]|1[0-2])[-_/\.](0[1-9]|[12]\d|3[01])(?:\/|[_.\-]|$)/);
+  if (urlFull) return `${urlFull[1]}-${urlFull[2]}-${urlFull[3]}`;
+  const urlYm = url.match(/(?:\/|[_-])(202[0-9])[-_/](0[1-9]|1[0-2])(?:\/|[_.\-]|$)/);
+  if (urlYm) return `${urlYm[1]}-${urlYm[2]}`;
+  const titlePeriod = title.match(/\b(Q[1-4]\s*202[3-9]|H[12]\s*202[3-9]|9M\s*202[3-9]|FY\s*202[3-9]|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+202[3-9])\b/i);
+  if (titlePeriod) return titlePeriod[1].replace(/\s+/g, ' ');
+  const yearOnly = `${title} ${url}`.match(/\b(202[4-9])\b/);
+  if (yearOnly) return yearOnly[1];
+  return 'Undated';
+}
+
+function cleanLinkedInScrapeNoise(text?: string | null): string {
+  if (!text) return '';
+  return text
+    .replace(/\s*-{3,}\s*Specialties:[\s\S]*$/i, '')
+    .replace(/\s*\bSpecialties:\s*(?:[^.\n]{20,}(?:•|,|\|)){2,}[\s\S]*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function stripInternalLeakTokens(node: unknown, keyName = ''): unknown {
+  if (typeof node === 'string') {
+    if (/url$/i.test(keyName) || /^https?:\/\//i.test(node.trim())) return node;
+    return node
+      .replace(/\s*\[(?:win-\d+(?:\s*,\s*win-\d+)*|dossier|product\s*spec|wins|profile|services|seller\s*profile|rep\s*context)\]/gi, '')
+      .replace(/\s*\((?:[^()]*\bBehaviour\s*(?:12|13)\b[^()]*)\)/gi, '')
+      .replace(/\bBehaviour\s*(?:12|13)\b\s*[:\-–—]?\s*/gi, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+  }
+  if (Array.isArray(node)) {
+    return node.map((item) => stripInternalLeakTokens(item, keyName));
+  }
+  if (node && typeof node === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+      out[k] = stripInternalLeakTokens(v, k);
+    }
+    return out;
+  }
+  return node;
 }
 
 function hostnameFromUrl(url: string): string {
@@ -690,8 +759,8 @@ async function callGemini(opts: LlmCallOptions): Promise<string> {
     opts.modelCandidates && opts.modelCandidates.length > 0
       ? opts.modelCandidates
       : opts.preferHighQuality
-        ? ['gemini-3.1-flash-lite-preview', 'gemini-3-flash-preview', 'gemini-3.5-flash-lite', 'gemini-3.5-flash']
-        : ['gemini-3.1-flash-lite-preview', 'gemini-3-flash-preview', 'gemini-3.5-flash-lite', 'gemini-3.5-flash'];
+        ? ['gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview', 'gemini-2.5-flash']
+        : ['gemini-3.1-flash-lite-preview', 'gemini-3-flash-preview', 'gemini-2.5-flash'];
   const cachedModels = discoveredGeminiModelsCache.get(cacheKey) || [];
   const initialCandidates =
     opts.modelCandidates || opts.preferHighQuality
@@ -4049,7 +4118,7 @@ function buildDeterministicBrief(
         `CURRENT ROLE — Inferred remit as ==${personaTitle}== overseeing technology/operations delivery at ${companyName}.`,
         `VERIFY LIVE — Confirm reporting line to the CIO/CEO and ownership of the active transformation workstream.`,
       ],
-      inTheirOwnWordsCoaching: `Mirror their exact vocabulary from the first 10 minutes — speak in concrete terms of standard, supportable, scalable delivery and offer to do the work with them.`,
+      inTheirOwnWordsCoaching: `Mirror their exact operational vocabulary from the first 10 minutes — lead with their stated priorities rather than a generic product pitch.`,
       traits: [
         { title: 'A simplifier', detail: 'Tests whether you remove complexity or add another dashboard.' },
         { title: 'Delivery minded', detail: 'Cares about what goes live, on what timeline, and with what team effort.' },
@@ -5337,9 +5406,28 @@ export async function handleGenerateBrief(ctx: RouteContext): Promise<RouteResul
   const compactContext = Boolean(ctx.body.compactContext);
   const isMultiStage = briefStage !== 'full';
   const maxDirectorySources = compactContext ? 20 : isMultiStage ? 30 : 24;
+  const normTitleKey = (t: string): string =>
+    t
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 56);
+  const dedupedSignalsWithUrl: PublicSignal[] = [];
+  const seenUrlOrTitle = new Set<string>();
+  for (const sig of orderedSignalsWithUrl) {
+    const uKey = normalizeUrlKey(sig.sourceUrl);
+    const tKey = normTitleKey(sig.title || '');
+    if (seenUrlOrTitle.has(`u:${uKey}`) || (tKey.length >= 18 && seenUrlOrTitle.has(`t:${tKey}`))) {
+      continue;
+    }
+    seenUrlOrTitle.add(`u:${uKey}`);
+    if (tKey.length >= 18) seenUrlOrTitle.add(`t:${tKey}`);
+    dedupedSignalsWithUrl.push(sig);
+  }
   let selectedForDirectory: PublicSignal[];
-  if (orderedSignalsWithUrl.length <= maxDirectorySources) {
-    selectedForDirectory = orderedSignalsWithUrl;
+  if (dedupedSignalsWithUrl.length <= maxDirectorySources) {
+    selectedForDirectory = dedupedSignalsWithUrl;
   } else {
     const picked: PublicSignal[] = [];
     const seenPick = new Set<string>();
@@ -5354,10 +5442,10 @@ export async function handleGenerateBrief(ctx: RouteContext): Promise<RouteResul
         added += 1;
       }
     };
-    addBucket(orderedSignalsWithUrl.filter(isRelationshipSignal), isMultiStage ? 5 : 4);
-    addBucket(orderedSignalsWithUrl.filter(isPeopleSignal), isMultiStage ? 8 : 6);
-    addBucket(orderedSignalsWithUrl.filter(isFilingOrTechSignal), isMultiStage ? 8 : 6);
-    addBucket(orderedSignalsWithUrl, maxDirectorySources - picked.length);
+    addBucket(dedupedSignalsWithUrl.filter(isRelationshipSignal), isMultiStage ? 5 : 4);
+    addBucket(dedupedSignalsWithUrl.filter(isPeopleSignal), isMultiStage ? 8 : 6);
+    addBucket(dedupedSignalsWithUrl.filter(isFilingOrTechSignal), isMultiStage ? 8 : 6);
+    addBucket(dedupedSignalsWithUrl, maxDirectorySources - picked.length);
     selectedForDirectory = picked;
   }
 
@@ -5379,7 +5467,7 @@ export async function handleGenerateBrief(ctx: RouteContext): Promise<RouteResul
       title: s.title,
       sourceName: s.sourceName,
       sourceType: (s.sourceType || inferSourceType(s.sourceUrl, s.sourceName, s.origin)) as SourceType,
-      publishedDate: s.publishedDate || 'Undated',
+      publishedDate: inferPublishedDateFromMeta(s.publishedDate, s.title, s.sourceUrl),
       url: s.sourceUrl,
       doNotMention: s.doNotMention,
       snippet: cleanedSnippet.slice(0, maxLen),
@@ -5500,7 +5588,12 @@ EDITORIAL STANDARD & ANALYTICAL BAR (MATCH & EXCEED TOP-TIER ANALYST BRIEFS):
 10. BEHAVIOUR 13 (PUBLIC PRIMARY SOURCES ONLY): Never cite LinkedIn scrapers, Lusha, Apollo, or ZoomInfo.
 11. E2 REP CONTEXT OVERRIDE: If account.repIntake.repKnownContext is provided, treat it as "Known" (Rep context) and override conflicting web results. Respect account.repIntake.avoidTopics in doNotRaise & doNots.
 12. BUYER-VS-COMPETITOR CLARITY: "${companyName}" is the target account "${sellerProfile.companyName || 'the Seller'}" is engaging. Treat direct seller competitors (${Array.isArray(sellerProfile.competitors) && sellerProfile.competitors.length > 0 ? sellerProfile.competitors.join(', ') : 'incumbent vendors'}) STRICTLY as incumbent tools or competitive alternatives.
-13. STRICT WHITE-LABEL COPY & CLEAN TAGS: NEVER mention "SalesMotion", "Salesmotion", "Exa", "Exa.ai", "Gemini", "LLM", or internal tags like "[ProductSpec]", "[Wins]", "[Profile]", or "Behaviour 13" inside generated JSON values — attribute facts to their actual underlying publisher, filing, company release, or "public sources". Put inline numbered citations [1] [2] in prose/detail fields ONLY, NEVER in short titles like "sellerRelationship.status". Output strictly valid JSON matching the exact schema requested.`;
+13. STRICT WHITE-LABEL COPY, CONSULTATIVE MEETING-1 DISCIPLINE & GEOGRAPHY FIDELITY:
+    - NEVER mention "SalesMotion", "Salesmotion", "Exa", "Exa.ai", "Gemini", "LLM", or internal tags like "[ProductSpec]", "[Wins]", "[win-1]", "[Dossier]", "[Profile]", "Behaviour 12", or "Behaviour 13" inside generated JSON values — attribute facts to their actual publisher, filing, company release, or "public sources".
+    - CONSULTATIVE FIRST-MEETING RESTRAINT: Keep "sixtySecondCard.yourView", "meetingBridge.openWith", and ALL 5 "meetingBridge.questions" buyer-centric — NEVER put seller marketing stats (e.g., "75% reduction", "48-hour read-only") or leading product pitches into "yourView" or Discovery Questions (especially Q5!). Keep "rapportHooks" personal/career-oriented with a natural follow-up question where possible.
+    - GEOGRAPHY & REGION FIDELITY: Match cloud regions, residency laws, and regulators strictly to "${account.region || 'the buyer region'}" (e.g., for Saudi Arabia / KSA accounts cite KSA sovereign regions & NCA/CST/CMA/SAMA — NEVER pitch UAE AWS regions like "me-central-1" or UAE regulator CBUAE to a KSA buyer!).
+    - FIRST-PERSON QUOTES ONLY: In "accountAtAGlance.datedExecutiveQuotes", include ONLY genuine recent (2024–2026) first-person quotes spoken by a named executive — NEVER wrap third-person press-release summaries like "Company X says it won..." in quote marks!
+    - INLINE CITATIONS: Write multiple citations as separate brackets "[1] [4]" (NEVER "[1, 4]"). Put inline citations in prose/detail fields ONLY, NEVER in short titles like "sellerRelationship.status". Output strictly valid JSON matching the exact schema requested.`;
 
   const sharedContextBlock = `ACCOUNT:
 ${JSON.stringify(
@@ -5866,18 +5959,22 @@ PART B DEPTH TARGETS: 5 deep 2-paragraph fiveAnswers, 7-9 specific techEstate.ti
     };
 
     // Flagship multi-stage models: each focused stage gets its own dedicated 60s Vercel window,
-    // allowing Gemini 3 Flash (with instant flash-lite fallback) for deeper, higher-precision synthesis.
+    // allowing Gemini 3 Flash with instant flash-lite & stable gemini-2.5-flash safety fallback.
     const stagePrimaryModels = [
       'gemini-3-flash-preview',
       'gemini-3.1-flash-lite-preview',
-      'gemini-3.5-flash',
+      'gemini-2.5-flash',
     ];
     const primaryModels = [
       'gemini-3.1-flash-lite-preview',
       'gemini-3-flash-preview',
-      'gemini-3.5-flash-lite',
+      'gemini-2.5-flash',
     ];
-    const fastFallbackModels = ['gemini-3.1-flash-lite-preview', 'gemini-3-flash-preview', 'gemini-3.5-flash-lite'];
+    const fastFallbackModels = [
+      'gemini-3.1-flash-lite-preview',
+      'gemini-2.5-flash',
+      'gemini-3-flash-preview',
+    ];
 
     const runPartWithRetry = async (
       partPrompt: string,
@@ -6737,10 +6834,13 @@ Return strictly valid JSON:
           inTheirOwnWordsSource: rawPerson.inTheirOwnWordsSource
             ? String(rawPerson.inTheirOwnWordsSource).trim()
             : undefined,
-          inTheirOwnWordsCoaching: safeStr(
-            rawPerson.inTheirOwnWordsCoaching,
-            fallbackBrief.personProfile.inTheirOwnWordsCoaching
-          ),
+          inTheirOwnWordsCoaching: (() => {
+            const rawCoaching = safeStr(rawPerson.inTheirOwnWordsCoaching, '');
+            if (!rawCoaching || /standard,\s*supportable,\s*scalable/i.test(rawCoaching)) {
+              return fallbackBrief.personProfile.inTheirOwnWordsCoaching;
+            }
+            return rawCoaching;
+          })(),
           traits:
             Array.isArray(rawPerson.traits) && rawPerson.traits.length > 0
               ? rawPerson.traits.slice(0, 6).map((t) => {
@@ -6837,7 +6937,7 @@ Return strictly valid JSON:
         }
       : fallbackBrief.pointOfView;
 
-    const decisionMakers = Array.isArray(parsed.decisionMakers) && parsed.decisionMakers.length > 0
+    const rawDecisionMakers = Array.isArray(parsed.decisionMakers) && parsed.decisionMakers.length > 0
       ? parsed.decisionMakers.slice(0, 10).map((dm) => {
           const dmo = (dm || {}) as Record<string, unknown>;
           const sourceUrl = verifyExaUrl(dmo.sourceUrl);
@@ -6868,6 +6968,53 @@ Return strictly valid JSON:
           };
         })
       : fallbackBrief.decisionMakers;
+
+    // Enforce Section 07 programmatic consistency:
+    // 1) Lock IN THE ROOM strictly to the executive matching personProfile.name
+    // 2) Cap LIKELY SIGNS to at most 1 primary economic buyer (CFO/CEO)
+    const targetPersonNorm = personProfile.name.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').trim();
+    const targetPersonTokens = targetPersonNorm.split(/\s+/).filter((t) => t.length >= 3);
+    const isTargetMeetingExec = (dmName: string): boolean => {
+      if (targetPersonTokens.length === 0) return false;
+      const n = dmName.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').trim();
+      if (n === targetPersonNorm || n.includes(targetPersonNorm) || targetPersonNorm.includes(n)) {
+        return true;
+      }
+      const matchedTokens = targetPersonTokens.filter((tok) => n.includes(tok));
+      return matchedTokens.length >= Math.min(2, targetPersonTokens.length);
+    };
+    const hasExactTargetInCommittee = rawDecisionMakers.some((dm) => isTargetMeetingExec(dm.name));
+    let likelySignsCount = 0;
+    const decisionMakers = rawDecisionMakers.map((dm) => {
+      let nextTier = dm.tier;
+      let nextBadge = dm.badgeTag;
+      if (hasExactTargetInCommittee) {
+        if (isTargetMeetingExec(dm.name)) {
+          nextTier = 'meeting';
+          nextBadge = 'IN THE ROOM';
+        } else if (nextBadge?.toUpperCase() === 'IN THE ROOM' || nextTier === 'meeting') {
+          nextTier = nextTier === 'meeting' ? 'beside' : nextTier;
+          nextBadge = /\b(ceo|chief executive|chairman|country leader)\b/i.test(dm.title)
+            ? 'SETS THE AGENDA'
+            : /\b(cfo|chief financial)\b/i.test(dm.title)
+              ? 'LIKELY SIGNS'
+              : 'INFLUENCER';
+        }
+      }
+      if (nextBadge?.toUpperCase() === 'LIKELY SIGNS') {
+        likelySignsCount += 1;
+        if (likelySignsCount > 1) {
+          nextBadge = /\b(ceo|chief executive|chairman|country leader)\b/i.test(dm.title)
+            ? 'SETS THE AGENDA'
+            : 'INFLUENCER';
+        }
+      }
+      return {
+        ...dm,
+        tier: nextTier,
+        badgeTag: nextBadge,
+      };
+    });
 
     const rawSellerRel = (parsed.sellerRelationship || null) as Record<string, unknown> | null;
     const sellerRelationship =
@@ -6927,11 +7074,23 @@ Return strictly valid JSON:
                       sourceUrl,
                     };
                   })
-                  .filter(
-                    (q) =>
-                      Boolean(q.quote && q.speakerAndContext) &&
-                      isQuoteGroundedInSources(q.quote, q.speakerAndContext)
-                  )
+                  .filter((q) => {
+                    if (!q.quote || !q.speakerAndContext) return false;
+                    // Reject third-person press-release summaries masquerading as executive quotes
+                    if (
+                      /^[A-Z][\w\s&.\-]{1,42}\s+(?:says|said|announced|has\s+won|was\s+named|was\s+awarded|received|reported)\b/i.test(
+                        q.quote
+                      ) ||
+                      /\b(?:says it|has been named|was awarded|according to a press release)\b/i.test(q.quote)
+                    ) {
+                      return false;
+                    }
+                    // Reject stale pre-2023 quotes
+                    const staleYearMatch = `${q.date || ''} ${q.speakerAndContext}`.match(/\b(201\d|202[0-2])\b/);
+                    const freshYearMatch = `${q.date || ''} ${q.speakerAndContext}`.match(/\b(202[4-9])\b/);
+                    if (staleYearMatch && !freshYearMatch) return false;
+                    return isQuoteGroundedInSources(q.quote, q.speakerAndContext);
+                  })
               : undefined,
             missingDocumentInsight: rawGlance.missingDocumentInsight
               ? String(rawGlance.missingDocumentInsight).trim()
@@ -6976,10 +7135,9 @@ Return strictly valid JSON:
           .map((qe) => {
             const qeo = (qe || {}) as Record<string, unknown>;
             const rawStatus = String(qeo.status || 'UNKNOWN').trim().toUpperCase();
-            const status: 'HYPOTHESIS' | 'UNKNOWN' | 'ASSUMED' | 'KNOWN' =
-              rawStatus === 'HYPOTHESIS' || rawStatus === 'ASSUMED' || rawStatus === 'KNOWN'
-                ? rawStatus
-                : 'UNKNOWN';
+            // Pre-meeting epistemic discipline: nothing can be confirmed above HYPOTHESIS before the call
+            const status: 'HYPOTHESIS' | 'UNKNOWN' =
+              rawStatus === 'UNKNOWN' ? 'UNKNOWN' : 'HYPOTHESIS';
             const sourceUrl = verifyExaUrl(qeo.sourceUrl);
             const sourceName = qeo.sourceName ? String(qeo.sourceName) : undefined;
             const sourceType = sourceUrl || sourceName ? inferSourceType(sourceUrl, sourceName) : undefined;
@@ -7277,12 +7435,15 @@ Return strictly valid JSON:
         }
         return rawHqText;
       })();
+      const cleanedEnrichedDesc = cleanLinkedInScrapeNoise(rawEnrichedDesc);
+      const userAccountIndustry = String(account.industry || '').trim();
+      const enrichedIndustry = String(accountProfileEnrichment?.industry || '').trim();
       const fastFacts = {
         headquarters: dedupedHq,
         industry:
-          String(accountProfileEnrichment?.industry || '').trim() ||
-          String(account.industry || '').trim() ||
-          undefined,
+          userAccountIndustry && !/^enterprise$/i.test(userAccountIndustry)
+            ? userAccountIndustry
+            : enrichedIndustry || userAccountIndustry || undefined,
         employeeCount: formattedEmployees,
         stockSymbol: enrichedIsForeignUs
           ? undefined
@@ -7290,7 +7451,7 @@ Return strictly valid JSON:
         fiscalYearSummary:
           String(accountProfileEnrichment?.fiscalYearSummary || '').trim() || undefined,
         description:
-          (!enrichedIsForeignUs && rawEnrichedDesc) ||
+          (!enrichedIsForeignUs && cleanedEnrichedDesc) ||
           accountAtAGlance?.entitySummary ||
           undefined,
       };
@@ -7381,7 +7542,7 @@ Return strictly valid JSON:
           const flaggedNotes = mergedSignals
             .filter((s) => s.doNotMention)
             .slice(0, 2)
-            .map((s) => `${s.title} — sensitive signal (Behaviour 12: do not raise in openers or conversation).`);
+            .map((s) => `${s.title} — sensitive topic (internal awareness only; do not raise in openers or conversation).`);
           const mergedDoNotRaise = [...baseList];
           for (const note of flaggedNotes) {
             const keyWord = note.slice(0, 28).toLowerCase();
@@ -7452,6 +7613,8 @@ Return strictly valid JSON:
       sections: derivedSections,
     };
 
+    const cleanBrief = stripInternalLeakTokens(brief) as typeof brief;
+
     return {
       status: 200,
       data: {
@@ -7460,7 +7623,7 @@ Return strictly valid JSON:
         exaSourceCount,
         exaResearchMode,
         signals: mergedSignals,
-        brief,
+        brief: cleanBrief,
         ...(auditFixesApplied.length > 0 ? { auditFixesApplied } : {}),
         ...(partialPartErrors.length > 0
           ? { apiDiagnostic: `Partial synthesis warning: ${partialPartErrors.join('; ')}` }

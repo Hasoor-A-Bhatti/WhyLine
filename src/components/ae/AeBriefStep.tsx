@@ -454,6 +454,16 @@ export function AeBriefStep({
           },
         });
         if (liveRes?.brief) {
+          const hasExistingRichBrief = Boolean(
+            account.brief.liveExaEnriched || (account.brief.sourcesDirectory?.length || 0) >= 5
+          );
+          if (liveRes.mode !== 'live' && hasExistingRichBrief) {
+            setRefreshMode('fallback');
+            setExaNote(
+              'Live AI synthesis was temporarily busy — kept your existing verified Full Brief intact so nothing was overwritten. Please retry in a moment.'
+            );
+            return;
+          }
           onUpdateAccount((acc) => {
             const hydrated = applyLiveBriefToAccount(
               acc,
@@ -751,7 +761,7 @@ export function AeBriefStep({
         <div className="rounded-xl border border-white/12 bg-white/[0.045] p-4 sm:p-5 backdrop-blur-sm space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#C4B5FD]">Your View</span>
-            <ClaimBadge label={brief.sixtySecondCard.whyNowLabel} />
+            <ClaimBadge label="Hypothesis" />
           </div>
           <BriefHighlightText
             text={sixtyYourView}

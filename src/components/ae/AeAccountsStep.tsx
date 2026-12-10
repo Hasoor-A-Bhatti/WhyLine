@@ -776,15 +776,22 @@ export function AeAccountsStep({
             }
           },
         });
-        onUpdateAccountById(acc.id, (latest) =>
-          applyLiveBriefToAccount(
-            latest,
-            liveRes.brief,
-            liveRes.signals,
-            sellerProfile.companyName
-          )
+        const hasExistingRichBrief = Boolean(
+          acc.brief.liveExaEnriched || (acc.brief.sourcesDirectory?.length || 0) >= 5
         );
-        succeeded += 1;
+        if (liveRes.mode !== 'live' && hasExistingRichBrief) {
+          failedNames.push(acc.name);
+        } else {
+          onUpdateAccountById(acc.id, (latest) =>
+            applyLiveBriefToAccount(
+              latest,
+              liveRes.brief,
+              liveRes.signals,
+              sellerProfile.companyName
+            )
+          );
+          succeeded += 1;
+        }
       } catch {
         failedNames.push(acc.name);
       }

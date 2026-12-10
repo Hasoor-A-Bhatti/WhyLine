@@ -7,10 +7,10 @@ export function stripHighlightMarkup(text?: string | null): string {
     .replace(/==([^=]+)==/g, '$1')
     .replace(/\*\*([^*]+)\*\*/g, '$1')
     .replace(
-      /\s*\[(?:Product\s*Spec|Wins|Profile|Services|Seller\s*Profile|Rep\s*Context|Hypothesis|Assumed|Known|Gap|Unknown)\]/gi,
+      /\s*\[(?:win-\d+(?:\s*,\s*win-\d+)*|dossier|Product\s*Spec|Wins|Profile|Services|Seller\s*Profile|Rep\s*Context|Hypothesis|Assumed|Known|Gap|Unknown)\]/gi,
       ''
     )
-    .replace(/\s*\[\d{1,2}\]/g, '')
+    .replace(/\s*\[\d{1,2}(?:\s*,\s*\d{1,2})*\]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -36,7 +36,7 @@ function normalizeNestedMarkup(raw: string): string {
     .replace(/\*\*==([^=]+)==\*\*/g, '==$1==')
     .replace(/==\*\*([^*]+)\*\*==/g, '==$1==')
     .replace(
-      /\s*\[(?:Product\s*Spec|Wins|Profile|Services|Seller\s*Profile|Rep\s*Context|Hypothesis|Assumed|Known|Gap|Unknown)\]/gi,
+      /\s*\[(?:win-\d+(?:\s*,\s*win-\d+)*|dossier|Product\s*Spec|Wins|Profile|Services|Seller\s*Profile|Rep\s*Context|Hypothesis|Assumed|Known|Gap|Unknown)\]/gi,
       ''
     );
 }
@@ -47,30 +47,39 @@ function renderInlineCitations(
   sourceMap: Map<number, BriefSourceItem>,
   keyPrefix: string
 ): React.ReactNode {
-  if (!/\[\d{1,2}\]/.test(segment)) return segment;
-  const parts = segment.split(/(\[\d{1,2}\])/g).filter(Boolean);
+  if (!/\[\d{1,2}(?:\s*,\s*\d{1,2})*\]/.test(segment)) return segment;
+  const parts = segment.split(/(\[\d{1,2}(?:\s*,\s*\d{1,2})*\])/g).filter(Boolean);
+  const badgeClass = dark
+    ? 'inline-flex items-center align-super ml-0.5 px-1 py-0 text-[9.5px] font-bold leading-none rounded bg-[#8B5CF6]/25 text-[#E9E3FC] border border-[#C4B5FD]/45 hover:bg-[#C4B5FD] hover:text-[#111827] transition'
+    : 'inline-flex items-center align-super ml-0.5 px-1 py-0 text-[9.5px] font-bold leading-none rounded bg-[#F3EFFE] text-[#6D28D9] border border-[#8B5CF6]/50 hover:bg-[#111827] hover:text-[#C4B5FD] transition';
   return parts.map((part, idx) => {
-    const match = /^\[(\d{1,2})\]$/.exec(part);
+    const match = /^\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\]$/.exec(part);
     if (!match) return <React.Fragment key={`${keyPrefix}-${idx}`}>{part}</React.Fragment>;
-    const num = Number(match[1]);
-    const src = sourceMap.get(num);
-    if (!src) return null; // Drop unverified/out-of-range citation numbers cleanly
-    const badgeClass = dark
-      ? 'inline-flex items-center align-super ml-0.5 px-1 py-0 text-[9.5px] font-bold leading-none rounded bg-[#8B5CF6]/25 text-[#E9E3FC] border border-[#C4B5FD]/45 hover:bg-[#C4B5FD] hover:text-[#111827] transition'
-      : 'inline-flex items-center align-super ml-0.5 px-1 py-0 text-[9.5px] font-bold leading-none rounded bg-[#F3EFFE] text-[#6D28D9] border border-[#8B5CF6]/50 hover:bg-[#111827] hover:text-[#C4B5FD] transition';
-    return (
-      <a
-        key={`${keyPrefix}-cit-${idx}`}
-        href={src.url}
-        target="_blank"
-        rel="noreferrer"
-        onClick={(e) => e.stopPropagation()}
-        title={`[${src.number}] ${src.title} · ${src.sourceName} (${src.publishedDate})`}
-        className={badgeClass}
-      >
-        [{src.number}]
-      </a>
-    );
+    const nums = match[1]
+      .split(',')
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isInteger(n) && n > 0);
+    const links = nums
+      .map((num, nIdx) => {
+        const src = sourceMap.get(num);
+        if (!src) return null;
+        return (
+          <a
+            key={`${keyPrefix}-cit-${idx}-${nIdx}`}
+            href={src.url}
+            target="_blank"
+            rel="noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            title={`[${src.number}] ${src.title} · ${src.sourceName} (${src.publishedDate})`}
+            className={badgeClass}
+          >
+            [{src.number}]
+          </a>
+        );
+      })
+      .filter(Boolean);
+    if (links.length === 0) return null;
+    return <React.Fragment key={`${keyPrefix}-citgrp-${idx}`}>{links}</React.Fragment>;
   });
 }
 

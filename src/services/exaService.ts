@@ -48,16 +48,24 @@ interface ExaSearchResponse {
 }
 
 const DO_NOT_MENTION_KEYWORDS = [
-  'breach',
+  'data breach',
+  'security breach',
+  'cyber breach',
   'ransomware',
-  'fine',
-  'penalty',
+  'regulatory fine',
+  'fined',
+  'financial penalty',
+  'enforcement penalty',
+  'enforcement action',
   'layoff',
   'job cut',
   'workforce reduction',
   'data leak',
   'cyberattack',
-  'sanction',
+  'cyber attack',
+  'sanctioned by',
+  'imposed sanctions',
+  'regulatory sanction',
 ];
 
 function detectDoNotMention(text: string): { flagged: boolean; reason?: string } {
@@ -66,7 +74,7 @@ function detectDoNotMention(text: string): { flagged: boolean; reason?: string }
     if (new RegExp(`\\b${escaped}(?:s|ed|ing)?\\b`, 'i').test(text)) {
       return {
         flagged: true,
-        reason: `Sensitive signal ("${kw}") — Behaviour 12 prohibits naming this directly in outreach or openers.`,
+        reason: `Sensitive topic ("${kw}") — internal awareness only; do not raise directly in openers.`,
       };
     }
   }

@@ -22,17 +22,27 @@ const EXCLUDED_DOMAINS = [
 ];
 
 const DO_NOT_MENTION_KEYWORDS = [
-  'breach',
+  'data breach',
+  'security breach',
+  'cyber breach',
   'ransomware',
-  'fine',
-  'penalty',
+  'regulatory fine',
+  'fined',
+  'financial penalty',
+  'enforcement penalty',
+  'enforcement action',
   'layoff',
   'job cut',
   'workforce reduction',
   'data leak',
   'cyberattack',
-  'sanction',
+  'cyber attack',
+  'sanctioned by',
+  'imposed sanctions',
+  'regulatory sanction',
   'lawsuit',
+  'class action',
+  'fraud investigation',
 ];
 
 export type SalesmotionSourceType =
@@ -140,7 +150,7 @@ function checkDoNotMention(text: string): { flagged: boolean; reason?: string } 
   if (!hit) return { flagged: false };
   return {
     flagged: true,
-    reason: `Sensitive topic ("${hit}") — internal awareness only, excluded from openers (Behaviour 12).`,
+    reason: `Sensitive topic ("${hit}") — internal awareness only; excluded from openers.`,
   };
 }
 
