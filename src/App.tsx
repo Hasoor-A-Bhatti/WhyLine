@@ -1147,17 +1147,35 @@ export function App() {
         <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
-            aria-label="Live Signals Feed"
-            title="Live Signals Feed"
+            aria-label={
+              totalLiveSignalsCount > 0
+                ? `Live Signals Feed (${totalLiveSignalsCount} tracked signals)`
+                : 'Live Signals Feed'
+            }
+            title={
+              totalLiveSignalsCount > 0
+                ? `Live Signals Feed · ${totalLiveSignalsCount} active signals`
+                : 'Live Signals Feed'
+            }
             onClick={() => {
               setInSetup(false);
               setRole('ae');
               setOpenedDealId(null);
               setAccountView('signals_feed');
             }}
-            className="grid size-9 cursor-pointer place-items-center rounded-xl text-[#4B5563] hover:bg-[#F3EFFE] hover:text-[#6D28D9]"
+            className={`relative grid size-9 cursor-pointer place-items-center rounded-xl transition ${
+              onSignalsFeedPage
+                ? 'bg-[#F3EFFE] text-[#6D28D9]'
+                : 'text-[#4B5563] hover:bg-[#F3EFFE] hover:text-[#6D28D9]'
+            }`}
           >
             <Bell className="size-[18px]" />
+            {totalLiveSignalsCount > 0 && (
+              <span
+                aria-hidden="true"
+                className="absolute right-2 top-2 size-2 rounded-full bg-[#7C3AED] ring-2 ring-white"
+              />
+            )}
           </button>
           {profile.isSalesManager && (
             <button
@@ -2040,7 +2058,7 @@ export function App() {
         subtitle="Restore seeded demo accounts, seller ICP profile, and outreach ledger."
       >
         <div className="space-y-4">
-          <p className="text-xs leading-relaxed text-[#4A4640]">
+          <p className="text-xs leading-relaxed text-[#4B5563]">
             This clears local edits, custom accounts, qualification updates, and meeting notes in
             this browser and reloads the default workspace data. Your saved API connections remain
             intact.

@@ -2167,7 +2167,7 @@ export function AeAccountsStep({
                             ) : safeSignals.length > 0 ? (
                               <span
                                 title={`${safeSignals.length} tracked public ${safeSignals.length === 1 ? 'signal' : 'signals'}`}
-                                className="inline-flex shrink-0 items-center rounded-full border border-[#ECEEF4] bg-white/75 px-2.5 py-0.5 text-[11px] font-medium text-[#666057] tabular-nums"
+                                className="inline-flex shrink-0 items-center rounded-full border border-[#ECEEF4] bg-white/75 px-2.5 py-0.5 text-[11px] font-medium text-[#4B5563] tabular-nums"
                               >
                                 {safeSignals.length} {safeSignals.length === 1 ? 'signal' : 'signals'}
                               </span>
@@ -2208,13 +2208,13 @@ export function AeAccountsStep({
                                     openSignalDrawer(acc.id, signal.id);
                                   }}
                                   title={`Inspect ${SIGNAL_CATEGORY_LABELS[group]} signal: ${stripHighlightMarkup(signal.title)}`}
-                                  className="compact-pill inline-flex items-center rounded-md border border-[#ECEEF4] bg-white/75 px-2 py-0.5 text-[10.5px] font-medium text-[#4A4640] transition hover:border-[#8B5CF6]/65 hover:bg-[#F3EFFE] hover:text-[#111827] cursor-pointer"
+                                  className="compact-pill inline-flex items-center rounded-md border border-[#ECEEF4] bg-white/75 px-2 py-0.5 text-[10.5px] font-medium text-[#4B5563] transition hover:border-[#8B5CF6]/65 hover:bg-[#F3EFFE] hover:text-[#111827] cursor-pointer"
                                 >
                                   {SIGNAL_CATEGORY_LABELS[group]}
                                 </button>
                               ))}
                               {latestDateLabel && (
-                                <span className="ml-1 text-[11px] font-medium text-[#867E74]">
+                                <span className="ml-1 text-[11px] font-medium text-[#6B7280]">
                                   · {latestDateLabel}
                                 </span>
                               )}
@@ -2524,7 +2524,7 @@ export function AeAccountsStep({
                               }}
                             />
                           </div>
-                          <p className="mt-0.5 truncate text-[11.5px] text-[#666057]">
+                          <p className="mt-0.5 truncate text-[11.5px] text-[#6B7280]">
                             {resolveSafeHqCity(acc.hqCity, acc.region)}, {acc.region} · {acc.industry}
                           </p>
                         </div>
@@ -2565,14 +2565,14 @@ export function AeAccountsStep({
                         {cleanTitle}
                       </h3>
 
-                      <p className="line-clamp-2 text-[13.5px] leading-relaxed text-[#524D46]">
+                      <p className="line-clamp-2 text-[13.5px] leading-relaxed text-[#374151]">
                         {cleanSummary}
                       </p>
                     </div>
 
                     {/* Footer Action Bar: 1-Click Inspect + Act Now + Open Brief */}
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#E9E3FC]/85 pt-3.5">
-                      <div className="flex items-center gap-2 text-[11.5px] text-[#666057]">
+                      <div className="flex items-center gap-2 text-[11.5px] text-[#6B7280]">
                         <TimingBadge
                           verdict={acc.timingVerdict}
                           leaveLabel={acc.leaveUntilLabel}

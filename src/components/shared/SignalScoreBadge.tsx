@@ -27,7 +27,14 @@ export function SignalScoreBadge({
 }: SignalScoreBadgeProps) {
   const { score, tier, matchedCategoryCount, tierLabel, summaryLine } = signalScore;
 
-  const toneClass = tier === 'parked' ? 'status-alert' : 'status-info';
+  const toneClass =
+    tier === 'parked'
+      ? 'status-alert'
+      : tier === 'high_convergence'
+        ? 'status-info ring-1 ring-[#8B5CF6]/35'
+        : tier === 'emerging'
+          ? 'status-caution'
+          : 'status-neutral';
 
   const triggerText =
     tier === 'parked'
@@ -47,7 +54,7 @@ export function SignalScoreBadge({
     </>
   );
 
-  const baseClass = `compact-pill inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] leading-tight status-pill transition hover:brightness-95 ${toneClass} ${dark ? 'status-pill-dark' : ''}`;
+  const baseClass = `compact-pill inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] leading-tight status-pill transition hover:brightness-95 ${toneClass} ${dark ? 'status-pill-dark !ring-0' : ''}`;
 
   if (onClick) {
     return (
@@ -197,7 +204,7 @@ export function SignalScoreModal({
 
                   {topEvidence && (
                     <div className="mt-1.5 space-y-1">
-                      <p className="text-xs leading-snug text-[#3D3A35]">
+                      <p className="text-xs leading-snug text-[#4B5563]">
                         {topEvidence.title}
                       </p>
                       <div className="flex flex-wrap items-center gap-2 text-[10.5px] text-[#6B7280]">

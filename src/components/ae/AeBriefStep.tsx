@@ -18,6 +18,7 @@ import {
   ExternalLink,
   FileText,
   GitBranch,
+  Info,
   Layers,
   Loader2,
   MessageSquareQuote,
@@ -154,6 +155,7 @@ export function AeBriefStep({
   const [mappingOpen, setMappingOpen] = useState(false);
   const [outreachOpen, setOutreachOpen] = useState(false);
   const [moreActionsOpen, setMoreActionsOpen] = useState(false);
+  const [readingKeyOpen, setReadingKeyOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshStageLabel, setRefreshStageLabel] = useState<string | null>(null);
   const [refreshProgressMeta, setRefreshProgressMeta] = useState<BriefProgressMeta | null>(null);
@@ -177,6 +179,7 @@ export function AeBriefStep({
     setSearchedNotFoundOpen(true);
     setClaimsEvidenceOpen(false);
     setMoreActionsOpen(false);
+    setReadingKeyOpen(false);
   }, [account.id]);
 
   // Close Actions popover on outside click or Escape key
@@ -1140,15 +1143,15 @@ export function AeBriefStep({
       {/* ============================================================
           EXECUTIVE BRIEF HEADER (Calm Dark Glass with Account Logo)
       ============================================================ */}
-      <div className="claret-velvet-hero no-print relative z-20 rounded-2xl p-5 sm:p-6 text-[#F8F9FC]">
+      <div className="claret-velvet-hero no-print relative z-20 rounded-2xl p-4 sm:p-5 text-[#F8F9FC]">
         {/* Row 1: Account Logo + Identity + 4 Executive Meta Tiles */}
-        <div className="relative flex min-w-0 items-start gap-3.5">
+        <div className="relative flex min-w-0 items-start gap-3">
           <div className="mt-0.5">
             <AccountLogo name={account.name} domain={account.domain} size="lg" dark />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-2xl sm:text-[32px] font-bold leading-tight text-[#F8F9FC] break-words">
+              <h2 className="font-display text-xl sm:text-[26px] font-bold leading-tight text-[#F8F9FC] break-words">
                 {account.name}.{' '}
                 <span className="font-medium text-[#C4B5FD]">Meeting {headerMeetingLabel}.</span>
               </h2>
@@ -1164,99 +1167,110 @@ export function AeBriefStep({
               )}
             </div>
 
-            <p className="mt-1.5 text-xs sm:text-[13px] leading-relaxed text-[#A1A1AA]">
-              Everything you need before the meeting. Every fact comes from a dated public source — click any numbered citation{' '}
-              <span className="text-[#C4B5FD] font-semibold">[1]</span> or link to open its source.
-            </p>
-
-            {/* 4 Executive Meta Tiles (exact RS Group PDF Page 1: MEETING, YOU ARE MEETING, THE SELLER, DEAL TYPE) */}
-            <div className="mt-3.5 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 backdrop-blur-sm">
-                <div className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#8B5CF6]">Meeting</div>
-                <div className="mt-0.5 text-[12px] font-medium text-[#F8F9FC] leading-snug">
+            {/* 4 Executive Meta Tiles (compact so 60-Sec Card sits cleanly above the fold) */}
+            <div className="mt-2.5 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-xl border border-white/12 bg-white/[0.04] px-3 py-2 backdrop-blur-sm">
+                <div className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#8B5CF6]">Meeting</div>
+                <div className="mt-0.5 truncate text-[11.5px] font-medium text-[#F8F9FC] leading-snug">
                   {account.meetingDate || 'First meeting · 45 min assumed'}
                 </div>
               </div>
-              <div className="rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 backdrop-blur-sm">
-                <div className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#8B5CF6]">You Are Meeting</div>
-                <div className="mt-0.5 text-[12px] font-medium text-[#F8F9FC] leading-snug">
+              <div className="rounded-xl border border-white/12 bg-white/[0.04] px-3 py-2 backdrop-blur-sm">
+                <div className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#8B5CF6]">You Are Meeting</div>
+                <div
+                  className="mt-0.5 truncate text-[11.5px] font-medium text-[#F8F9FC] leading-snug"
+                  title={headerMeetingLabel}
+                >
                   {headerMeetingLabel}
                   {personMatchType === 'role_fallback' ? ` · ${resolveSafeHqCity(account.hqCity, account.region)}` : ''}
                 </div>
               </div>
-              <div className="rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 backdrop-blur-sm">
-                <div className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#8B5CF6]">The Seller</div>
+              <div className="rounded-xl border border-white/12 bg-white/[0.04] px-3 py-2 backdrop-blur-sm">
+                <div className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#8B5CF6]">The Seller</div>
                 <div
-                  className="mt-0.5 truncate text-[12px] font-medium text-[#F8F9FC] leading-snug"
+                  className="mt-0.5 truncate text-[11.5px] font-medium text-[#F8F9FC] leading-snug"
                   title={`${sellerProfile.companyName}${sellerProfile.servicesProvided ? ` · ${sellerProfile.servicesProvided}` : ''}`}
                 >
                   {sellerProfile.companyName}
                   {sellerProfile.servicesProvided ? ` · ${sellerProfile.servicesProvided}` : ''}
                 </div>
               </div>
-              <div className="rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 backdrop-blur-sm">
-                <div className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#8B5CF6]">Deal Type</div>
-                <div className="mt-0.5 line-clamp-2 text-[12px] font-medium text-[#F8F9FC] leading-snug">
+              <div className="rounded-xl border border-white/12 bg-white/[0.04] px-3 py-2 backdrop-blur-sm">
+                <div className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#8B5CF6]">Deal Type</div>
+                <div
+                  className="mt-0.5 truncate text-[11.5px] font-medium text-[#F8F9FC] leading-snug"
+                  title={dealTypeSummary}
+                >
                   {dealTypeSummary}
                 </div>
               </div>
             </div>
 
-            {/* Always-Visible Transparency Disclaimer + Label Reading Key (PDF Page 1) */}
-            <div className="mt-3 rounded-xl border border-white/10 bg-black/25 px-3.5 py-2.5 text-[11px] text-[#A1A1AA] space-y-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span>{disclaimerText}</span>
+            {/* Compact Signals + Sources + Inline Reading Key Popover */}
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <TimingBadge
+                  verdict={account.timingVerdict}
+                  leaveLabel={account.leaveUntilLabel}
+                  dark
+                />
+                <SignalScoreBadge
+                  signalScore={signalScore}
+                  dark
+                  onClick={() => setViewMode('signals')}
+                />
+                {flaggedSignals.length > 0 && (
+                  <DoNotMentionBadge
+                    reason={flaggedSignals[0]?.doNotMentionReason}
+                    dark
+                  />
+                )}
+                <span className="text-[11px] font-medium text-[#A1A1AA]">
+                  {resolveSafeHqCity(account.hqCity, account.region)}, {account.region} · {account.industry}
+                </span>
+              </div>
+
+              <div className="relative flex items-center gap-2 text-[11px]">
                 <span className="inline-flex items-center gap-1 font-semibold text-[#C4B5FD]">
                   {brief.rechecked24h && <Clock className="h-3 w-3 shrink-0" />}
                   {resolvedSources.length || brief.sourceCount} public sources
                 </span>
+                <button
+                  type="button"
+                  onClick={() => setReadingKeyOpen((v) => !v)}
+                  aria-expanded={readingKeyOpen}
+                  title={disclaimerText}
+                  className="compact-pill inline-flex items-center gap-1 rounded-lg border border-white/14 bg-white/[0.06] px-2 py-0.5 text-[10.5px] font-medium text-[#D4D4D8] transition hover:border-[#C4B5FD]/45 hover:bg-white/[0.12] hover:text-white cursor-pointer"
+                >
+                  <Info className="h-3 w-3 text-[#C4B5FD]" />
+                  <span>Reading key</span>
+                </button>
+                {readingKeyOpen && (
+                  <div className="animate-glass-in absolute right-0 top-full z-40 mt-2 w-[310px] sm:w-[360px] rounded-xl border border-[#C4B5FD]/35 bg-[#171324]/96 p-3 text-[11px] text-[#D4D4D8] shadow-[0_20px_44px_-12px_rgba(0,0,0,0.65)] backdrop-blur-xl space-y-2">
+                    <p className="leading-relaxed text-[#A1A1AA]">{disclaimerText}</p>
+                    <div className="grid grid-cols-2 gap-1.5 border-t border-white/10 pt-2 text-[10.5px]">
+                      <span>
+                        <strong className="text-[#6ED3A5]">Known</strong> = dated public source
+                      </span>
+                      <span>
+                        <strong className="text-[#C4B5FD]">Assumed</strong> = follows from facts
+                      </span>
+                      <span>
+                        <strong className="text-[#C4B5FD]">Hypothesis</strong> = test in meeting
+                      </span>
+                      <span>
+                        <strong className="text-[#F59CA7]">Gap</strong> = searched &amp; not public
+                      </span>
+                    </div>
+                  </div>
+                )}
               </div>
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-white/10 pt-1.5 text-[10.5px]">
-                <span className="font-bold text-[#F8F9FC]">How to read it:</span>
-                <span>
-                  <strong className="text-[#6ED3A5]">Known</strong> = stated in dated public source
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>
-                  <strong className="text-[#C4B5FD]">Assumed</strong> = follows from facts
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>
-                  <strong className="text-[#C4B5FD]">Hypothesis</strong> = test in meeting
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>
-                  <strong className="text-[#F59CA7]">Gap</strong> = searched &amp; not public
-                </span>
-              </div>
-            </div>
-
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <TimingBadge
-                verdict={account.timingVerdict}
-                leaveLabel={account.leaveUntilLabel}
-                dark
-              />
-              <SignalScoreBadge
-                signalScore={signalScore}
-                dark
-                onClick={() => setViewMode('signals')}
-              />
-              {flaggedSignals.length > 0 && (
-                <DoNotMentionBadge
-                  reason={flaggedSignals[0]?.doNotMentionReason}
-                  dark
-                />
-              )}
-              <span className="text-[11px] font-medium text-[#A1A1AA]">
-                {resolveSafeHqCity(account.hqCity, account.region)}, {account.region} · {account.industry}
-              </span>
             </div>
           </div>
         </div>
 
-        {/* Row 2: View Switch · Actions (Re-run Deep Brief Analysis) · Primary 18K Gold CTA */}
-        <div className="claret-refracted-bar relative mt-4 flex flex-col gap-2.5 rounded-xl px-3 py-2.5 lg:flex-row lg:items-center lg:justify-between">
+        {/* Row 2: View Switch · Actions (Re-run Deep Brief Analysis) · Primary CTA */}
+        <div className="claret-refracted-bar relative mt-3 flex flex-col gap-2.5 rounded-xl px-3 py-2 lg:flex-row lg:items-center lg:justify-between">
           <LiquidGlassTrack
             activeKey={viewMode}
             variant="light"

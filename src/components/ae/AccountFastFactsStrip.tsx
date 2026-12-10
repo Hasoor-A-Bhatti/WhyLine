@@ -274,7 +274,7 @@ export function AccountFastFactsStrip({
       {/* Optional Crisp 1-2 Line Company Snapshot */}
       {summaryLine && (
         <div className="border-t border-[#E9E3FC]/90 bg-[#F3EFFE]/75 px-4 py-2.5 sm:px-5">
-          <p className="line-clamp-2 text-[12px] leading-relaxed text-[#4A4640]">
+          <p className="line-clamp-2 text-[12px] leading-relaxed text-[#4B5563]">
             {summaryLine.replace(/==([^=]+)==/g, '$1').replace(/\s*\[\d+\]/g, '')}
           </p>
         </div>
