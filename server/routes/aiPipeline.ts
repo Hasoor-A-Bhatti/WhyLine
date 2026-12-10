@@ -97,6 +97,15 @@ const EXCLUDED_PUBLIC_DOMAINS = [
   'theorg.com',
   'equilar.com',
   'people.equilar.com',
+  'souqdata.com',
+  'indexford.com',
+  'globaldata.com',
+  'marketscreener.com',
+  'craft.co',
+  'datanyze.com',
+  'dnb.com',
+  'owler.com',
+  'hrtoday.in',
   'signalhire.com',
   'leadiq.com',
   'clay.com',
@@ -570,8 +579,11 @@ function stripInternalLeakTokens(node: unknown, keyName = ''): unknown {
     if (/url$/i.test(keyName) || /^https?:\/\//i.test(node.trim())) return node;
     return node
       .replace(/\s*\[(?:win-\d+(?:\s*,\s*win-\d+)*|dossier|product\s*spec|wins|profile|services|seller\s*profile|rep\s*context)\]/gi, '')
+      .replace(/\s*\[https?:\/\/[^\]]+\]/gi, '')
       .replace(/\s*\((?:[^()]*\bBehaviour\s*(?:12|13)\b[^()]*)\)/gi, '')
       .replace(/\bBehaviour\s*(?:12|13)\b\s*[:\-–—]?\s*/gi, '')
+      // Collapse consecutive duplicate inline citations e.g. [18][18] or [18] [18] -> [18]
+      .replace(/(\[\d{1,2}\])(?:\s*\1)+/g, '$1')
       .replace(/\s{2,}/g, ' ')
       .trim();
   }
@@ -1621,18 +1633,18 @@ Editorial rules: Plain English, crisp <=22-word sentences, zero AI clichés, wra
     ? `"${sellerHint}" case study OR customer story OR partner award ${industryHint || cleanServices.slice(0, 60)}`
     : '';
   const execBioQuery = hasNamedAttendee
-    ? `${entityClause} ${geoAnchor} "${execTarget}" OR CIO OR CTO OR CISO OR COO OR "Chief AI Officer" OR "Chief Regulatory" OR "Chief Compliance" OR "Head of Technology" OR CFO OR CEO executive committee biography OR interview OR appointed`.trim()
-    : `${entityClause} ${geoAnchor} "Chief Information Officer" OR "Chief Technology Officer" OR "Chief AI Officer" OR "Chief Regulatory" OR "Head of Technology" OR "Head of Quality" OR CIO OR CTO OR COO OR CISO leadership team OR executive committee OR appointed`.trim();
+    ? `${entityClause} ${geoAnchor} "${execTarget}" biography OR "prior to joining" OR previously OR former OR career OR appointed OR interview OR CIO OR CTO OR CFO OR CEO`.trim()
+    : `${entityClause} ${geoAnchor} "Chief Information Officer" OR "Chief Technology Officer" OR "Chief Digital" OR "Chief AI Officer" OR CIO OR CTO OR COO OR CISO biography OR "prior to joining" OR previously OR appointed OR interview`.trim();
   const leadershipSweepQuery = !hasNamedAttendee
     ? `${entityClause} ${geoAnchor} "executive committee" OR "executive management" OR "leadership team" OR "Head of Alliances" OR "Head of Advisory" OR "Chief Compliance" OR "Chief Operating Officer" 2025 2026`.trim()
     : '';
-  const newsTimelineQuery = `${entityClause} ${geoAnchor} 2025 OR 2026 "annual report" OR "full year" OR "nine months" OR "joint venture" OR "data center" OR merger OR acquisition OR partnership OR CEO OR CTO OR "Google Cloud"`.trim();
+  const newsTimelineQuery = `${entityClause} ${geoAnchor} 2025 OR 2026 "Q3 2026" OR "9M 2026" OR "nine months" OR "annual report" OR "full year" OR "joint venture" OR "data center" OR merger OR acquisition OR OpenAI OR partnership`.trim();
   const recentQuotesQuery = `${entityClause} ${geoAnchor} 2025 OR 2026 CEO OR CTO OR CIO OR "Chief AI Officer" OR partner "said" OR interview OR outlook`.trim();
 
   const buyerLeadershipSiteQuery = buyerHost
     ? `${entityClause} ${geoAnchor} ${regionalCtx.domainPathPrefix ? `"${regionalCtx.domainPathPrefix}" ` : ''}"executive committee" OR "executive management" OR leadership OR governance OR contacts OR "board of directors"`.trim()
     : '';
-  const financialsRegQuery = `${entityClause} ${geoAnchor} 2025 OR 2026 "annual report" OR "financial results" OR "revenue" OR "net profit" OR "capex" OR regulatory OR compliance`.trim();
+  const financialsRegQuery = `${entityClause} ${geoAnchor} "Q3 2026" OR "9M 2026" OR "nine months 2026" OR "Q4 2025" OR "FY2025" OR "annual report" "financial results" OR "profit before tax" OR "revenue" OR "net profit"`.trim();
   const techHiringQuery = `${entityClause} ${geoAnchor} 2025 OR 2026 ERP OR SAP OR Oracle OR cloud OR AI OR cybersecurity OR hiring OR "shared services" OR platform`.trim();
   const runPeopleSweeps = track === 'all' || track === 'people';
   const runCompanySweeps = track === 'all' || track === 'company';
@@ -6303,6 +6315,15 @@ STAGE 4 DEPTH TARGETS: Rich 2-paragraph pointOfView.thesis, 4-5 mappingRows, 7-1
         sellerRelationship: parsed.sellerRelationship,
         accountAtAGlance: parsed.accountAtAGlance,
         sixtySecondCard: parsed.sixtySecondCard,
+        youLeaveWith: parsed.youLeaveWith,
+        meetingBridgeCloseWith:
+          parsed.meetingBridge && typeof parsed.meetingBridge === 'object'
+            ? (parsed.meetingBridge as Record<string, unknown>).closeWith
+            : undefined,
+        personaDoNots:
+          parsed.personaDoAndDoNot && typeof parsed.personaDoAndDoNot === 'object'
+            ? (parsed.personaDoAndDoNot as Record<string, unknown>).doNots
+            : undefined,
         personProfile:
           parsed.personProfile && typeof parsed.personProfile === 'object'
             ? {
@@ -6339,14 +6360,15 @@ STAGE 4 DEPTH TARGETS: Rich 2-paragraph pointOfView.thesis, 4-5 mappingRows, 7-1
 
       const auditUserPrompt = `Audit the draft executive brief for "${companyName}" (${account.industry || ''}, ${account.region || ''}) against the numbered primary sources below.
 
-CHECK STRICTLY FOR THESE 7 DEFECTS:
+CHECK STRICTLY FOR THESE 8 DEFECTS:
 1. FABRICATED OR UNVERIFIED QUOTES: Flag any index in accountAtAGlance.datedExecutiveQuotes (0-based) or personProfile.inTheirOwnWords that does NOT visibly match a real named executive's words in the numbered sources (or is attributed to generic "Spokesperson").
 2. CURRENCY RELABELING: Detect any figure where a source printed SAR, AED, QAR, GBP, or EUR but the draft printed "$" (USD) without converting. List exact { "find": "...", "replace": "..." } replacements!
-3. DEPARTED OR UNVERIFIED EXECUTIVES: List any name in decisionMakers that a source reports left/resigned/stepped down, or that does not exist in the sources for "${companyName}".
+3. DEPARTED, SUPERSEDED OR DUPLICATE C-SUITE EXECUTIVES: List any name in decisionMakers that a source reports left/resigned/stepped down, does not exist in sources, OR holds a duplicate singular Group C-suite title (e.g., two Group COOs / two Group CFOs / two Group CEOs — remove the older/superseded executive!).
 4. CONTRADICTED SEARCHED-NOT-FOUND: List any substring from searchedNotFound claiming a role/fact was not found when the numbered sources actually name it.
 5. UNVERIFIED BOARD CLAIMS / WRONG-INDUSTRY REGULATORS / SUBSIDIARY IN EXCLUDED NAMESAKES: Patch companyCheck or sellerRelationship or sixtySecondCard ONLY if factually wrong against the sources.
-6. BEHAVIOUR 12 HYGIENE: If any flagged Do-Not-Mention topic leaked into sixtySecondCard.whyNow or sixtySecondCard.yourView, supply a clean replacement in fieldPatches.sixtySecondCard.
-7. CROSS-SECTION CONTRADICTIONS: If Stage 2/3/4 disagree on executive name, reporting period, or relationship status, supply the source-verified patch.
+6. SENSITIVE TOPIC HYGIENE: If any flagged sensitive topic leaked into sixtySecondCard.whyNow or sixtySecondCard.yourView, supply a clean replacement in fieldPatches.sixtySecondCard.
+7. CROSS-SECTION CONTRADICTIONS: If Stage 2/3/4 disagree on executive name, reporting period, or relationship status — OR if youLeaveWith and meetingBridgeCloseWith ask for completely different stakeholders — supply the source-verified patch.
+8. SELF-CONTRADICTORY PITCH VS DO-NOTS: Check if personaDoNots contradicts sixtySecondCard.yourView (e.g., telling the rep not to mention manual processes when yourView pitches manual audit pain) and patch sixtySecondCard if needed.
 
 LOCKED FACT SPINE:
 ${JSON.stringify(verifiedFactSpineInput || {}, null, 2)}
@@ -6982,8 +7004,35 @@ Return strictly valid JSON:
       return matchedTokens.length >= Math.min(2, targetPersonTokens.length);
     };
     const hasExactTargetInCommittee = rawDecisionMakers.some((dm) => isTargetMeetingExec(dm.name));
+    // Deterministically prevent duplicate singular Group C-suite titles (e.g., two Group COOs or two Group CFOs)
+    const seenSingularGroupRole = new Set<string>();
+    const dedupedRawDecisionMakers = rawDecisionMakers.filter((dm) => {
+      const singularMatch = dm.title.match(
+        /\bgroup\s+(?:chief\s+(?:executive|financial|operating|information|technology|digital(?:\s+and\s+information)?|risk|compliance)\s+officer|ceo|cfo|coo|cio|cto|cdio|cro|cco)\b/i
+      );
+      if (!singularMatch) return true;
+      const roleKey = singularMatch[0]
+        .toLowerCase()
+        .replace(/chief executive officer/g, 'ceo')
+        .replace(/chief financial officer/g, 'cfo')
+        .replace(/chief operating officer/g, 'coo')
+        .replace(/chief digital(?:\s+and\s+information)? officer/g, 'cdio')
+        .replace(/chief information officer/g, 'cio')
+        .replace(/chief technology officer/g, 'cto')
+        .replace(/chief risk officer/g, 'cro')
+        .replace(/chief compliance officer/g, 'cco')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (isTargetMeetingExec(dm.name)) {
+        seenSingularGroupRole.add(roleKey);
+        return true;
+      }
+      if (seenSingularGroupRole.has(roleKey)) return false;
+      seenSingularGroupRole.add(roleKey);
+      return true;
+    });
     let likelySignsCount = 0;
-    const decisionMakers = rawDecisionMakers.map((dm) => {
+    const decisionMakers = dedupedRawDecisionMakers.map((dm) => {
       let nextTier = dm.tier;
       let nextBadge = dm.badgeTag;
       if (hasExactTargetInCommittee) {
@@ -7638,7 +7687,11 @@ Return strictly valid JSON:
             : ''
         } (${
           briefStage === 'audit_and_finalize'
-            ? `5-stage verified pipeline${auditFixesApplied.length > 0 ? ` · ${auditFixesApplied.length} accuracy checks applied` : ' · 100% source-audited'}`
+            ? `5-stage verified pipeline${
+                auditFixesApplied.length > 0
+                  ? ` · ${auditFixesApplied.length} accuracy ${auditFixesApplied.length === 1 ? 'check' : 'checks'} applied`
+                  : ' · 100% source-audited'
+              }`
             : '2-stage pipeline'
         } · Inline [1..${publicSourcesDirectory.length}] citations & E5 enforced).`,
       },
