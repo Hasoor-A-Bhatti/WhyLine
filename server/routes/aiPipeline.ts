@@ -803,12 +803,11 @@ async function callGemini(opts: LlmCallOptions): Promise<string> {
         },
       };
 
-      // Give fast flash-lite up to 28s so a fallback model still has ~20s if it hangs;
-      // otherwise give the active model the full remaining budget (429/503 fail fast in <2s anyway).
-      const isFlashLite = /flash-lite/i.test(model);
+      // Cap the first model attempt at 26s whenever fallback models remain so a single slow
+      // preview model can NEVER starve faster fallbacks (flash-lite / gemini-2.5-flash) of time.
       const perAttemptTimeoutMs =
-        modelList.length > 1 && tried.size === 1 && isFlashLite && remainingMs > 30000
-          ? 28000
+        modelList.length > 1 && tried.size === 1 && remainingMs > 30000
+          ? 26000
           : remainingMs;
 
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
@@ -5958,13 +5957,12 @@ PART B DEPTH TARGETS: 5 deep 2-paragraph fiveAnswers, 7-9 specific techEstate.ti
       return extractJsonObject(raw);
     };
 
-    // Flagship multi-stage models: each focused stage gets its own dedicated 60s Vercel window,
-    // allowing Gemini 3 Flash with instant flash-lite & stable gemini-2.5-flash safety fallback.
-    const stagePrimaryModels = [
-      'gemini-3-flash-preview',
-      'gemini-3.1-flash-lite-preview',
-      'gemini-2.5-flash',
-    ];
+    // Flagship multi-stage models: each focused stage gets its own dedicated 60s Vercel window.
+    // On normal pass try Gemini 3 Flash first (capped at 26s so flash-lite/2.5-flash always get a turn);
+    // on compactContext retry start directly with fast flash-lite + stable gemini-2.5-flash.
+    const stagePrimaryModels = compactContext
+      ? ['gemini-3.1-flash-lite-preview', 'gemini-2.5-flash', 'gemini-3-flash-preview']
+      : ['gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview', 'gemini-2.5-flash'];
     const primaryModels = [
       'gemini-3.1-flash-lite-preview',
       'gemini-3-flash-preview',
