@@ -46,6 +46,7 @@ import {
   ClaimBadge,
   DoNotMentionBadge,
   GlassModal,
+  LiquidGlassTrack,
   SourceTypeBadge,
   StatusPill,
   TimingBadge,
@@ -1245,13 +1246,23 @@ export function AeBriefStep({
 
         {/* Row 2: View Switch · Actions (Re-run Deep Brief Analysis) · Primary 18K Gold CTA */}
         <div className="claret-refracted-bar relative mt-4 flex flex-col gap-2.5 rounded-xl px-3 py-2.5 lg:flex-row lg:items-center lg:justify-between">
-          <div className="grid grid-cols-3 gap-1 rounded-xl border border-[#8B5CF6]/25 bg-[#111827]/55 p-1 backdrop-blur-md lg:inline-flex">
+          <LiquidGlassTrack
+            activeKey={viewMode}
+            variant="light"
+            pillClassName="rounded-[9px]"
+            role="tablist"
+            aria-label="Brief views"
+            className="grid grid-cols-3 gap-1 rounded-xl border border-[#8B5CF6]/25 bg-[#111827]/55 p-1 backdrop-blur-md lg:inline-flex"
+          >
             <button
               type="button"
+              role="tab"
+              aria-selected={viewMode === 'light'}
+              data-liquid-key="light"
               onClick={() => setViewMode('light')}
               className={`compact-pill inline-flex items-center justify-center gap-1.5 rounded-[9px] px-3 py-1.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
                 viewMode === 'light'
-                  ? 'bg-[#F8F9FC] text-[#111827] shadow-sm'
+                  ? 'text-[#111827]'
                   : 'text-[#A1A1AA] hover:text-[#F8F9FC]'
               }`}
             >
@@ -1260,10 +1271,13 @@ export function AeBriefStep({
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={viewMode === 'full'}
+              data-liquid-key="full"
               onClick={() => setViewMode('full')}
               className={`compact-pill inline-flex items-center justify-center gap-1.5 rounded-[9px] px-3 py-1.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
                 viewMode === 'full'
-                  ? 'bg-[#F8F9FC] text-[#111827] shadow-sm'
+                  ? 'text-[#111827]'
                   : 'text-[#A1A1AA] hover:text-[#F8F9FC]'
               }`}
             >
@@ -1272,17 +1286,20 @@ export function AeBriefStep({
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={viewMode === 'signals'}
+              data-liquid-key="signals"
               onClick={() => setViewMode('signals')}
               className={`compact-pill inline-flex items-center justify-center gap-1.5 rounded-[9px] px-3 py-1.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
                 viewMode === 'signals'
-                  ? 'bg-[#F8F9FC] text-[#111827] shadow-sm'
+                  ? 'text-[#111827]'
                   : 'text-[#A1A1AA] hover:text-[#F8F9FC]'
               }`}
             >
               <Activity className="h-3.5 w-3.5 shrink-0" />
               <span>Buying Signals</span>
               <span
-                className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums transition-colors ${
                   viewMode === 'signals'
                     ? 'bg-[#12804A] text-white'
                     : 'bg-white/12 text-[#C4B5FD]'
@@ -1291,7 +1308,7 @@ export function AeBriefStep({
                 {signalScore.score}
               </span>
             </button>
-          </div>
+          </LiquidGlassTrack>
 
           <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
             <button
@@ -1786,7 +1803,12 @@ export function AeBriefStep({
                 </button>
               </div>
             </div>
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 lg:flex-wrap lg:overflow-visible">
+            <LiquidGlassTrack
+              activeKey={activeSectionId}
+              variant="violet"
+              pillClassName="rounded-lg"
+              className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 lg:flex-wrap lg:overflow-visible"
+            >
               {[
                 { id: 'brief-m1', label: '01 Objective' },
                 { id: 'brief-m2', label: '02 Running the meeting' },
@@ -1803,19 +1825,20 @@ export function AeBriefStep({
                   <button
                     key={nav.id}
                     type="button"
+                    data-liquid-key={nav.id}
                     aria-current={isActive ? 'location' : undefined}
                     onClick={() => handleJumpToAnchor(nav.id)}
                     className={`compact-pill shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
                       isActive
-                        ? 'border-[#7C3AED] bg-[#7C3AED] text-white shadow-[0_6px_14px_-6px_rgba(124,58,237,0.7)]'
-                        : 'border-[#8B5CF6]/30 bg-[#F8F9FC] text-[#272438] hover:border-[#7C3AED] hover:bg-[#F3EFFE] hover:text-[#6D28D9]'
+                        ? 'border-transparent bg-transparent text-white'
+                        : 'border-[#8B5CF6]/25 bg-[#F8F9FC]/75 text-[#272438] hover:border-[#7C3AED]/60 hover:bg-[#F3EFFE]/85 hover:text-[#6D28D9]'
                     }`}
                   >
                     {nav.label}
                   </button>
                 );
               })}
-            </div>
+            </LiquidGlassTrack>
           </nav>
 
           {/* Floating over unblurred 4K Dubai sunset */}

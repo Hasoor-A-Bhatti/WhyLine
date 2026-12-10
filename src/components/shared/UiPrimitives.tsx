@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, Info, ShieldCheck, X } from 'lucide-react';
 import { ClaimLabel, QualificationStatus, SourceType, TimingVerdict } from '../../types/whyline';
@@ -362,4 +362,185 @@ export function GlassModal({
     </div>
   );
   return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
+}
+
+/* ============================================================================
+   LIQUID GLASS GLIDING INDICATOR TRACK
+   Smoothly slides a frosted optical lens between toggled buttons.
+============================================================================ */
+export type LiquidGlassVariant = 'light' | 'obsidian' | 'violet' | 'sidebar' | 'tab';
+
+interface LiquidPillGeometry {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  visible: boolean;
+}
+
+const LIQUID_GLASS_VARIANT_CLASS: Record<LiquidGlassVariant, string> = {
+  light: 'liquid-glass-pill-light',
+  obsidian: 'liquid-glass-pill-obsidian',
+  violet: 'liquid-glass-pill-violet',
+  sidebar: 'liquid-glass-pill-sidebar',
+  tab: 'liquid-glass-pill-tab',
+};
+
+function escapeAttrValue(value: string): string {
+  if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+    return CSS.escape(value);
+  }
+  return value.replace(/["\\]/g, '\\$&');
+}
+
+export function LiquidGlassTrack({
+  activeKey,
+  variant = 'light',
+  pillClassName = 'rounded-lg',
+  className = '',
+  as = 'div',
+  role,
+  'aria-label': ariaLabel,
+  children,
+}: {
+  activeKey: string | number | null | undefined;
+  variant?: LiquidGlassVariant;
+  pillClassName?: string;
+  className?: string;
+  as?: 'div' | 'nav';
+  role?: React.AriaRole;
+  'aria-label'?: string;
+  children: React.ReactNode;
+}) {
+  const containerRef = useRef<HTMLDivElement & HTMLElement>(null);
+  const hasPositionedRef = useRef(false);
+  const prevKeyRef = useRef<string | null>(null);
+  const glideTimerRef = useRef<number | null>(null);
+
+  const [geom, setGeom] = useState<LiquidPillGeometry>({
+    left: 0,
+    top: 0,
+    width: 0,
+    height: 0,
+    visible: false,
+  });
+  const [animateReady, setAnimateReady] = useState(false);
+  const [isGliding, setIsGliding] = useState(false);
+
+  const keyStr = activeKey === null || activeKey === undefined ? '' : String(activeKey);
+
+  const measure = useCallback(() => {
+    const container = containerRef.current;
+    if (!container || !keyStr) {
+      setGeom((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+      return;
+    }
+
+    const target = container.querySelector<HTMLElement>(
+      `[data-liquid-key="${escapeAttrValue(keyStr)}"]`
+    );
+    if (!target || target.offsetWidth === 0 || target.offsetHeight === 0) {
+      setGeom((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+      return;
+    }
+
+    const cRect = container.getBoundingClientRect();
+    const tRect = target.getBoundingClientRect();
+    const scaleX = container.offsetWidth > 0 ? cRect.width / container.offsetWidth : 1;
+    const scaleY = container.offsetHeight > 0 ? cRect.height / container.offsetHeight : 1;
+
+    const left = (tRect.left - cRect.left) / scaleX + container.scrollLeft - container.clientLeft;
+    const top = (tRect.top - cRect.top) / scaleY + container.scrollTop - container.clientTop;
+    const width = tRect.width / scaleX;
+    const height = tRect.height / scaleY;
+
+    setGeom((prev) => {
+      if (
+        prev.visible &&
+        Math.abs(prev.left - left) < 0.5 &&
+        Math.abs(prev.top - top) < 0.5 &&
+        Math.abs(prev.width - width) < 0.5 &&
+        Math.abs(prev.height - height) < 0.5
+      ) {
+        return prev;
+      }
+      return { left, top, width, height, visible: true };
+    });
+
+    if (!hasPositionedRef.current) {
+      hasPositionedRef.current = true;
+      requestAnimationFrame(() => setAnimateReady(true));
+    }
+  }, [keyStr]);
+
+  useLayoutEffect(() => {
+    const prevKey = prevKeyRef.current;
+    measure();
+
+    if (prevKey !== null && prevKey !== keyStr && keyStr) {
+      setIsGliding(true);
+      if (glideTimerRef.current) window.clearTimeout(glideTimerRef.current);
+      glideTimerRef.current = window.setTimeout(() => {
+        setIsGliding(false);
+        glideTimerRef.current = null;
+      }, 340);
+    }
+    prevKeyRef.current = keyStr;
+  }, [keyStr, measure]);
+
+  useEffect(() => {
+    return () => {
+      if (glideTimerRef.current) window.clearTimeout(glideTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const handleResize = () => measure();
+    window.addEventListener('resize', handleResize);
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => measure());
+      ro.observe(container);
+      if (keyStr) {
+        const target = container.querySelector<HTMLElement>(
+          `[data-liquid-key="${escapeAttrValue(keyStr)}"]`
+        );
+        if (target) ro.observe(target);
+      }
+    }
+
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      ro?.disconnect();
+    };
+  }, [keyStr, measure]);
+
+  const Tag = as;
+
+  return (
+    <Tag
+      ref={containerRef as React.RefObject<HTMLDivElement>}
+      role={role}
+      aria-label={ariaLabel}
+      className={`liquid-glass-track relative ${className}`}
+    >
+      <span
+        aria-hidden="true"
+        data-ready={animateReady ? 'true' : 'false'}
+        data-gliding={isGliding ? 'true' : 'false'}
+        className={`liquid-glass-pill ${LIQUID_GLASS_VARIANT_CLASS[variant]} ${pillClassName}`}
+        style={{
+          transform: `translate3d(${geom.left}px, ${geom.top}px, 0)`,
+          width: `${geom.width}px`,
+          height: `${geom.height}px`,
+          opacity: geom.visible ? 1 : 0,
+        }}
+      />
+      {children}
+    </Tag>
+  );
 }

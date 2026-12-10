@@ -38,6 +38,7 @@ import {
   CatalogueBadge,
   ClaimBadge,
   GlassModal,
+  LiquidGlassTrack,
   SourceTypeBadge,
   TimingBadge,
 } from '../shared/UiPrimitives';
@@ -1750,23 +1751,30 @@ export function AeAccountsStep({
                           <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#6B7280]">
                             Account Focus
                           </div>
-                          <div className="flex flex-wrap gap-1.5">
+                          <LiquidGlassTrack
+                            activeKey={activeTab}
+                            variant="violet"
+                            pillClassName="rounded-lg"
+                            className="flex flex-wrap gap-1.5"
+                          >
                             {pipelineTabs.map((tab) => {
                               const isActive = activeTab === tab.id;
                               return (
                                 <button
                                   key={tab.id}
                                   type="button"
+                                  data-liquid-key={tab.id}
+                                  aria-pressed={isActive}
                                   onClick={() => setActiveTab(tab.id)}
                                   className={`compact-pill inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11.5px] font-semibold transition cursor-pointer ${
                                     isActive
-                                      ? 'border-[#7C3AED] bg-[#7C3AED] text-white'
-                                      : 'border-[#E5E7F0] bg-[#F8F9FC] text-[#374151] hover:border-[#C4B5FD] hover:bg-[#F3EFFE]'
+                                      ? 'border-transparent bg-transparent text-white'
+                                      : 'border-[#E5E7F0] bg-[#F8F9FC]/85 text-[#374151] hover:border-[#C4B5FD] hover:bg-[#F3EFFE]'
                                   }`}
                                 >
                                   <span>{tab.label}</span>
                                   <span
-                                    className={`rounded px-1 text-[10px] tabular-nums ${
+                                    className={`rounded px-1 text-[10px] tabular-nums transition-colors ${
                                       isActive ? 'bg-white/20 text-white' : 'bg-white text-[#6B7280]'
                                     }`}
                                   >
@@ -1775,7 +1783,7 @@ export function AeAccountsStep({
                                 </button>
                               );
                             })}
-                          </div>
+                          </LiquidGlassTrack>
                         </div>
                       )}
 
@@ -1808,7 +1816,10 @@ export function AeAccountsStep({
                         <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#6B7280]">
                           Signal Window
                         </div>
-                        <div
+                        <LiquidGlassTrack
+                          activeKey={recencyWindow}
+                          variant="obsidian"
+                          pillClassName="rounded-lg"
                           role="group"
                           aria-label="Signal recency window"
                           className="grid grid-cols-4 gap-1 rounded-xl border border-[#ECEEF4] bg-[#F6F7FB] p-1"
@@ -1819,11 +1830,12 @@ export function AeAccountsStep({
                               <button
                                 key={opt.value}
                                 type="button"
+                                data-liquid-key={opt.value}
                                 aria-pressed={isActive}
                                 onClick={() => setRecencyWindow(opt.value)}
                                 className={`compact-pill rounded-lg py-1.5 text-[11.5px] font-semibold transition cursor-pointer tabular-nums ${
                                   isActive
-                                    ? 'bg-[#111827] text-white shadow-xs'
+                                    ? 'text-white'
                                     : 'text-[#4B5563] hover:text-[#111827]'
                                 }`}
                               >
@@ -1831,7 +1843,7 @@ export function AeAccountsStep({
                               </button>
                             );
                           })}
-                        </div>
+                        </LiquidGlassTrack>
                       </div>
 
                       {/* Sort (Accounts view only) */}
@@ -1841,7 +1853,10 @@ export function AeAccountsStep({
                             <ArrowUpDown className="h-3 w-3 text-[#7C3AED]" />
                             Sort By
                           </div>
-                          <div
+                          <LiquidGlassTrack
+                            activeKey={sortMode}
+                            variant="light"
+                            pillClassName="rounded-lg"
                             role="group"
                             aria-label="Sort accounts"
                             className="grid grid-cols-3 gap-1 rounded-xl border border-[#ECEEF4] bg-[#F6F7FB] p-1"
@@ -1852,11 +1867,12 @@ export function AeAccountsStep({
                                 <button
                                   key={opt.value}
                                   type="button"
+                                  data-liquid-key={opt.value}
                                   aria-pressed={isActive}
                                   onClick={() => setSortMode(opt.value)}
                                   className={`compact-pill rounded-lg px-1.5 py-1.5 text-[11px] font-semibold transition cursor-pointer whitespace-nowrap ${
                                     isActive
-                                      ? 'bg-white text-[#111827] shadow-xs ring-1 ring-[#8B5CF6]/35'
+                                      ? 'text-[#111827]'
                                       : 'text-[#4B5563] hover:text-[#111827]'
                                   }`}
                                 >
@@ -1864,7 +1880,7 @@ export function AeAccountsStep({
                                 </button>
                               );
                             })}
-                          </div>
+                          </LiquidGlassTrack>
                         </div>
                       )}
                     </div>
@@ -2361,19 +2377,26 @@ export function AeAccountsStep({
         ============================================================ */
         <section className="space-y-4">
           {/* Signal Category Filter Pills */}
-          <div className="flex flex-wrap items-center gap-2 px-0.5">
+          <LiquidGlassTrack
+            activeKey={feedCategoryFilter}
+            variant="obsidian"
+            pillClassName="rounded-full"
+            className="flex flex-wrap items-center gap-2 px-0.5"
+          >
             <button
               type="button"
+              data-liquid-key="all"
+              aria-pressed={feedCategoryFilter === 'all'}
               onClick={() => setFeedCategoryFilter('all')}
               className={`compact-pill inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
                 feedCategoryFilter === 'all'
-                  ? 'border-[#111827] bg-[#111827] text-[#F8F9FC] shadow-xs'
+                  ? 'border-transparent bg-transparent text-[#F8F9FC]'
                   : 'border-[#ECEEF4] bg-white/75 text-[#4B5563] hover:border-[#8B5CF6]/60 hover:text-[#111827]'
               }`}
             >
               <span>All Categories</span>
               <span
-                className={`rounded-full px-1.5 py-0.2 text-[10.5px] font-bold tabular-nums ${
+                className={`rounded-full px-1.5 py-0.2 text-[10.5px] font-bold tabular-nums transition-colors ${
                   feedCategoryFilter === 'all'
                     ? 'bg-white/15 text-[#C4B5FD]'
                     : 'bg-[#ECEEF4] text-[#4B5563]'
@@ -2391,17 +2414,19 @@ export function AeAccountsStep({
                   <button
                     key={grp}
                     type="button"
+                    data-liquid-key={grp}
+                    aria-pressed={isActive}
                     onClick={() => setFeedCategoryFilter(grp)}
                     className={`compact-pill inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
                       isActive
-                        ? 'border-[#8B5CF6] bg-[#F3EFFE] text-[#111827] shadow-xs ring-1 ring-[#8B5CF6]/30'
+                        ? 'border-transparent bg-transparent text-[#F8F9FC]'
                         : 'border-[#ECEEF4] bg-white/75 text-[#4B5563] hover:border-[#8B5CF6]/60 hover:text-[#111827]'
                     }`}
                   >
                     <span>{SIGNAL_CATEGORY_LABELS[grp]}</span>
                     <span
-                      className={`rounded-full px-1.5 py-0.2 text-[10.5px] font-bold tabular-nums ${
-                        isActive ? 'bg-[#111827] text-[#C4B5FD]' : 'bg-[#ECEEF4] text-[#4B5563]'
+                      className={`rounded-full px-1.5 py-0.2 text-[10.5px] font-bold tabular-nums transition-colors ${
+                        isActive ? 'bg-white/15 text-[#C4B5FD]' : 'bg-[#ECEEF4] text-[#4B5563]'
                       }`}
                     >
                       {count}
@@ -2410,7 +2435,7 @@ export function AeAccountsStep({
                 );
               }
             )}
-          </div>
+          </LiquidGlassTrack>
 
           {/* Chronological Signals Stream */}
           {visibleFeedSignals.length === 0 ? (

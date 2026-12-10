@@ -13,7 +13,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { AccountRecord, OutreachProspect, SellerProfile, SignalItem } from '../../types/whyline';
-import { AccountLogo, ClaimBadge, GlassModal, TimingBadge } from './UiPrimitives';
+import { AccountLogo, ClaimBadge, GlassModal, LiquidGlassTrack, TimingBadge } from './UiPrimitives';
 import { draftOutreachMessageLive, getStoredConnections } from '../../services/liveApiClient';
 
 interface OutreachMessageModalProps {
@@ -371,7 +371,14 @@ export function OutreachMessageModal({
 
         {/* Channel & Angle Controls */}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-1 rounded-xl border border-[#ECEEF4] bg-[#F3EFFE] p-1">
+          <LiquidGlassTrack
+            activeKey={channel}
+            variant="light"
+            pillClassName="rounded-lg"
+            role="tablist"
+            aria-label="Outreach channel"
+            className="inline-flex items-center gap-1 rounded-xl border border-[#ECEEF4] bg-[#F3EFFE] p-1"
+          >
             {(
               [
                 { id: 'email', label: 'Email', icon: Mail },
@@ -383,10 +390,13 @@ export function OutreachMessageModal({
               <button
                 key={id}
                 type="button"
+                role="tab"
+                data-liquid-key={id}
+                aria-selected={channel === id}
                 onClick={() => setChannel(id)}
                 className={`compact-pill inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
                   channel === id
-                    ? 'bg-white text-[#111827] shadow-2xs ring-1 ring-[#8B5CF6]/35'
+                    ? 'text-[#111827]'
                     : 'text-[#4B5563] hover:text-[#111827]'
                 }`}
               >
@@ -394,29 +404,40 @@ export function OutreachMessageModal({
                 {label}
               </button>
             ))}
-          </div>
+          </LiquidGlassTrack>
 
           <div className="flex items-center gap-1.5">
-            <div className="inline-flex rounded-lg border border-[#ECEEF4] bg-[#F3EFFE] p-0.5 text-[11px] font-semibold">
+            <LiquidGlassTrack
+              activeKey={lang}
+              variant="light"
+              pillClassName="rounded-md"
+              role="group"
+              aria-label="Message language"
+              className="inline-flex rounded-lg border border-[#ECEEF4] bg-[#F3EFFE] p-0.5 text-[11px] font-semibold"
+            >
               <button
                 type="button"
+                data-liquid-key="en"
+                aria-pressed={lang === 'en'}
                 onClick={() => setLang('en')}
                 className={`compact-pill rounded-md px-2 py-1 transition cursor-pointer ${
-                  lang === 'en' ? 'bg-white text-[#111827] shadow-2xs' : 'text-[#4B5563]'
+                  lang === 'en' ? 'text-[#111827]' : 'text-[#4B5563] hover:text-[#111827]'
                 }`}
               >
                 EN
               </button>
               <button
                 type="button"
+                data-liquid-key="ar"
+                aria-pressed={lang === 'ar'}
                 onClick={() => setLang('ar')}
                 className={`compact-pill rounded-md px-2 py-1 transition cursor-pointer ${
-                  lang === 'ar' ? 'bg-white text-[#111827] shadow-2xs' : 'text-[#4B5563]'
+                  lang === 'ar' ? 'text-[#111827]' : 'text-[#4B5563] hover:text-[#111827]'
                 }`}
               >
                 AR
               </button>
-            </div>
+            </LiquidGlassTrack>
 
             <button
               type="button"

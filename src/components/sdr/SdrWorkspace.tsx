@@ -25,6 +25,7 @@ import {
 import {
   AccountLogo,
   Behaviour13Badge,
+  LiquidGlassTrack,
   TimingBadge,
 } from '../shared/UiPrimitives';
 import { OutreachMessageModal, OutreachChannel } from '../shared/OutreachMessageModal';
@@ -338,7 +339,14 @@ export function SdrWorkspace({
       {/* Gong-Style Frosted Secondary Sub-Header */}
       <section className="gong-subbar overflow-hidden rounded-2xl border border-[#8B5CF6]/25">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E9E3FC]/80 px-3 sm:px-5">
-          <div role="tablist" aria-label="Prospect views" className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+          <LiquidGlassTrack
+            activeKey={activeTab}
+            variant="tab"
+            pillClassName="rounded-t-xl"
+            role="tablist"
+            aria-label="Prospect views"
+            className="flex items-center gap-1 overflow-x-auto no-scrollbar pt-1"
+          >
             {tabs.map((tab) => {
               const isActive = activeTab === tab.id;
               return (
@@ -346,9 +354,10 @@ export function SdrWorkspace({
                   key={tab.id}
                   type="button"
                   role="tab"
+                  data-liquid-key={tab.id}
                   aria-selected={isActive}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`compact-pill relative inline-flex shrink-0 items-center gap-2 px-3 py-3 text-xs transition cursor-pointer whitespace-nowrap ${
+                  className={`compact-pill relative inline-flex shrink-0 items-center gap-2 rounded-t-xl px-3.5 py-2.5 text-xs transition cursor-pointer whitespace-nowrap ${
                     isActive
                       ? 'font-semibold text-[#111827]'
                       : 'font-medium text-[#4B5563] hover:text-[#111827]'
@@ -356,22 +365,16 @@ export function SdrWorkspace({
                 >
                   <span>{tab.label}</span>
                   <span
-                    className={`inline-flex min-w-[20px] items-center justify-center rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums ${
+                    className={`inline-flex min-w-[20px] items-center justify-center rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums transition-colors ${
                       isActive ? 'bg-[#111827] text-[#C4B5FD]' : 'bg-[#ECEEF4]/90 text-[#4B5563]'
                     }`}
                   >
                     {tab.count}
                   </span>
-                  {isActive && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-x-2 bottom-0 h-[2.5px] rounded-t-full bg-[#8B5CF6]"
-                    />
-                  )}
                 </button>
               );
             })}
-          </div>
+          </LiquidGlassTrack>
 
           <div className="flex items-center gap-2 py-2 md:hidden w-full sm:w-auto">
             <div className="relative flex-1 sm:w-52">

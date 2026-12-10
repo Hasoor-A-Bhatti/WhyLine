@@ -65,6 +65,7 @@ import {
 import {
   AccountLogo,
   GlassModal,
+  LiquidGlassTrack,
 } from './components/shared/UiPrimitives';
 import { isApproachNowVerdict } from './services/frameworkMapper';
 import { ConnectionsModal } from './components/shared/ConnectionsModal';
@@ -680,21 +681,27 @@ export function App() {
           : 'no-print fixed bottom-3 left-1/2 z-40 w-[min(calc(100%-24px),400px)] -translate-x-1/2 pb-safe lg:hidden'
       }
     >
-      <div className="glass-dock flex w-full items-center justify-between gap-1 rounded-full p-1.5">
+      <LiquidGlassTrack
+        activeKey={inSetup ? 'setup' : role}
+        variant="violet"
+        pillClassName="rounded-full"
+        className="glass-dock flex w-full items-center justify-between gap-1 rounded-full p-1.5"
+      >
         {visibleRoleTabs.map(({ id, label, short, icon: Icon }) => {
           const active = !inSetup && role === id;
           return (
             <button
               key={id}
               type="button"
+              data-liquid-key={id}
               title={label}
               onClick={() => {
                 setInSetup(false);
                 setRole(id);
               }}
-              className={`compact-pill flex min-h-[44px] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full px-2 py-2.5 text-[11.5px] font-semibold transition active:scale-95 cursor-pointer ${
+              className={`compact-pill flex min-h-[44px] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full px-2 py-2.5 text-[11.5px] font-semibold transition cursor-pointer ${
                 active
-                  ? 'btn-claret'
+                  ? 'text-white'
                   : 'text-[#4B5563] hover:text-[#111827]'
               }`}
             >
@@ -705,18 +712,19 @@ export function App() {
         })}
         <button
           type="button"
+          data-liquid-key="setup"
           title="Workspace Set up"
           aria-label="Workspace Set up"
           onClick={() => setInSetup((s) => !s)}
-          className={`compact-pill flex min-h-[44px] shrink-0 items-center justify-center rounded-full px-3 py-2.5 text-[11.5px] font-semibold transition active:scale-95 cursor-pointer ${
+          className={`compact-pill flex min-h-[44px] shrink-0 items-center justify-center rounded-full px-3 py-2.5 text-[11.5px] font-semibold transition cursor-pointer ${
             inSetup
-              ? 'btn-claret'
+              ? 'text-white'
               : 'text-[#4B5563] hover:text-[#111827]'
           }`}
         >
           <SlidersHorizontal className="h-4 w-4" />
         </button>
-      </div>
+      </LiquidGlassTrack>
     </nav>
   );
 
@@ -977,7 +985,14 @@ export function App() {
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-3">
-          <nav aria-label="Primary navigation" className="space-y-1">
+          <LiquidGlassTrack
+            as="nav"
+            aria-label="Primary navigation"
+            activeKey={inSetup ? 'setup' : onSignalsFeedPage ? 'signals_feed' : role}
+            variant="sidebar"
+            pillClassName="rounded-xl"
+            className="space-y-1"
+          >
             {visibleRoleTabs.map(({ id, navLabel, icon: Icon }) => {
               const isNavCurrent =
                 !inSetup &&
@@ -987,6 +1002,7 @@ export function App() {
                 <div key={id} className="space-y-1">
                   <button
                     type="button"
+                    data-liquid-key={id}
                     aria-current={isNavCurrent ? 'page' : undefined}
                     onClick={() => {
                       setInSetup(false);
@@ -1003,6 +1019,7 @@ export function App() {
                     <div className="ml-4 space-y-0.5 border-l border-white/10 pl-3 pt-0.5 pb-1">
                       <button
                         type="button"
+                        data-liquid-key="signals_feed"
                         aria-current={onSignalsFeedPage ? 'page' : undefined}
                         onClick={() => {
                           setInSetup(false);
@@ -1013,7 +1030,7 @@ export function App() {
                         }}
                         className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-[13px] font-medium transition ${
                           onSignalsFeedPage
-                            ? 'border border-[#A78BFA]/30 bg-white/10 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
+                            ? 'text-white'
                             : 'text-[#A1A1AA] hover:bg-white/[0.06] hover:text-white'
                         }`}
                       >
@@ -1047,6 +1064,7 @@ export function App() {
             })}
             <button
               type="button"
+              data-liquid-key="setup"
               aria-current={inSetup ? 'page' : undefined}
               onClick={() => { setInSetup(true); setMobileMenuOpen(false); }}
               className="workspace-nav-item"
@@ -1056,7 +1074,7 @@ export function App() {
             <button type="button" onClick={() => setConnectionsOpen(true)} className="workspace-nav-item">
               <Plug className="size-[18px]" /> Connections
             </button>
-          </nav>
+          </LiquidGlassTrack>
           {renderDealNavigation()}
         </div>
         <div className="shrink-0 space-y-2 px-3 pb-3 pt-3">
