@@ -277,6 +277,22 @@ export function AeAccountsStep({
   const [feedCategoryFilter, setFeedCategoryFilter] = useState<SignalCategoryFilter>('all');
   const [feedVisibleCount, setFeedVisibleCount] = useState<number>(25);
   const [drawerSignalRef, setDrawerSignalRef] = useState<{ accountId: string; signalId: string } | null>(null);
+  const [currentHour, setCurrentHour] = useState<number>(() => new Date().getHours());
+
+  useEffect(() => {
+    const syncHour = () => setCurrentHour(new Date().getHours());
+    const intervalId = window.setInterval(syncHour, 60_000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') syncHour();
+    };
+    window.addEventListener('focus', syncHour);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', syncHour);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
   const activeTab = controlledTab ?? localTab;
   const setActiveTab = (tab: AePortfolioTab) => {
     setLocalTab(tab);
@@ -1021,8 +1037,12 @@ export function AeAccountsStep({
   const chartAverage = chartEntries.length
     ? chartEntries.reduce((sum, { recent }) => sum + recent, 0) / chartEntries.length
     : 0;
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const greeting =
+    currentHour >= 5 && currentHour < 12
+      ? 'Good morning'
+      : currentHour >= 12 && currentHour < 17
+        ? 'Good afternoon'
+        : 'Good evening';
   const metrics = [
     {
       label: 'Tracked Accounts',
