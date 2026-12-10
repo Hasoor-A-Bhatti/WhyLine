@@ -525,6 +525,81 @@ export async function discoverTargetAccountsLive(
   };
 }
 
+export type BriefPipelineStage =
+  | 'research'
+  | 'spine'
+  | 'dossier'
+  | 'strategy'
+  | 'audit'
+  | 'synthesis';
+
+export interface BriefProgressMeta {
+  step: number;
+  totalSteps: number;
+  percent: number;
+  title: string;
+  detail: string;
+}
+
+type ResearchApiResponse = {
+  mode: 'live' | 'fallback';
+  researchMode?: 'deep' | 'deep-lite' | 'auto' | 'fallback';
+  signals?: SignalItem[];
+  synthesizedOverview?: string;
+  accountIntelligenceDossier?: string;
+  adjacentRolesFromHiring?: string[];
+  accountProfileEnrichment?: Record<string, unknown>;
+  structuredBriefOutput?: Record<string, string>;
+  outputGrounding?: unknown;
+};
+
+type BriefStagePartialResponse = {
+  mode: 'live' | 'fallback';
+  briefStage?: string;
+  partialDraft?: Record<string, unknown>;
+  verifiedFactSpine?: Record<string, unknown>;
+  exaSourceCount?: number;
+  exaResearchMode?: 'deep' | 'deep-lite' | 'auto' | 'fallback';
+  sourceCount?: number;
+  apiDiagnostic?: string;
+};
+
+type BriefFinalResponse = {
+  mode: 'live' | 'fallback';
+  groundingDisabled?: boolean;
+  exaSourceCount?: number;
+  exaResearchMode?: 'deep' | 'deep-lite' | 'auto' | 'fallback';
+  signals: SignalItem[];
+  brief: BriefV12;
+  auditFixesApplied?: string[];
+  note: string;
+  apiDiagnostic?: string;
+};
+
+function mergeDeduplicatedSignals(primary: SignalItem[], secondary: SignalItem[]): SignalItem[] {
+  const seen = new Set<string>();
+  const out: SignalItem[] = [];
+  const normalizeKey = (s: SignalItem): string =>
+    (s.sourceUrl || s.title || '')
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\/(www\.)?/, '')
+      .replace(/\/+$/, '');
+
+  // Interleave people/relationship & company/financial tracks so neither crowds the other out
+  const maxLen = Math.max(primary.length, secondary.length);
+  for (let i = 0; i < maxLen; i += 1) {
+    for (const candidate of [secondary[i], primary[i]]) {
+      if (!candidate || !candidate.title) continue;
+      const key = normalizeKey(candidate);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      out.push(candidate);
+    }
+  }
+  return out;
+}
+
 export async function generateLiveBriefV12(
   cfg: ApiConnectionsConfig,
   input: {
@@ -532,7 +607,11 @@ export async function generateLiveBriefV12(
     sellerProfile: SellerProfile;
     researchDepth?: 'deep' | 'deep-lite';
     requireFullDeep?: boolean;
-    onProgress?: (stage: 'research' | 'synthesis', detail: string) => void;
+    onProgress?: (
+      stage: BriefPipelineStage,
+      detail: string,
+      meta?: BriefProgressMeta
+    ) => void;
   }
 ): Promise<{
   mode: 'live' | 'fallback';
@@ -541,6 +620,7 @@ export async function generateLiveBriefV12(
   exaResearchMode?: 'deep' | 'deep-lite' | 'auto' | 'fallback';
   signals: SignalItem[];
   brief: BriefV12;
+  auditFixesApplied?: string[];
   note: string;
 }> {
   const { onProgress, requireFullDeep = false, ...rawPayload } = input;
@@ -550,9 +630,32 @@ export async function generateLiveBriefV12(
   };
   let preFetchedSignals: SignalItem[] | undefined;
 
+  const emitProgress = (
+    stage: BriefPipelineStage,
+    step: number,
+    percent: number,
+    title: string,
+    detail: string
+  ) => {
+    onProgress?.(stage, detail, {
+      step,
+      totalSteps: 5,
+      percent,
+      title,
+      detail,
+    });
+  };
+
   try {
-    // 2-Stage Pipeline (eliminates Vercel 60s timeout trap!):
-    // Stage 1: ALWAYS call /research so server-side EXA_API_KEY + SALESMOTION_API_KEY both run in parallel
+    // =========================================================================
+    // 5-STAGE PIPELINE (each HTTP call gets its own fresh 60s Vercel budget!):
+    //   Stage 1 (1A + 1B parallel): Company/Financials/Tech + People/Quotes/Relationship
+    //   Stage 2: Verified Fact Spine + 60-Sec Overview + Sections 01–02
+    //   Stages 3 & 4 (parallel, anchored to Fact Spine):
+    //     Stage 3: Person Dossier, 12-Month Timeline, Five Answers & Tech Estate (03–05)
+    //     Stage 4: POV, Goal-to-Pitch Map, Buying Committee & ALL 8 MEDDPICC (06–08)
+    //   Stage 5: Dedicated Source Accuracy Audit, Cross-Check & Finalize
+    // =========================================================================
     let preFetchedOverview: string | undefined;
     let preFetchedAccountDossier: string | undefined;
     let preFetchedAdjacentRoles: string[] | undefined;
@@ -561,71 +664,104 @@ export async function generateLiveBriefV12(
     let preFetchedStructuredBrief: Record<string, string> | undefined;
     let preFetchedGrounding: unknown;
 
-    onProgress?.(
+    emitProgress(
       'research',
-      `Phase 1 of 2 · Running Deep Search & Account Signal Intelligence on ${input.account.name} (financials, leadership, hiring, news & tech estate)...`
+      1,
+      12,
+      'Stage 1 of 5 · Deep Primary-Source Research',
+      `Scanning primary filings, financials, tech estate, executive bios, verbatim quotes & partner signals for ${input.account.name}...`
     );
 
-    const runStage1 = async () =>
-      postWhylineApi<{
-        mode: 'live' | 'fallback';
-        researchMode?: 'deep' | 'deep-lite' | 'auto' | 'fallback';
-        signals?: SignalItem[];
-        synthesizedOverview?: string;
-        accountIntelligenceDossier?: string;
-        adjacentRolesFromHiring?: string[];
-        accountProfileEnrichment?: Record<string, unknown>;
-        structuredBriefOutput?: Record<string, string>;
-        outputGrounding?: unknown;
-      }>('/research', cfg, requestPayload as unknown as Record<string, unknown>);
-
-    let researchRes: Awaited<ReturnType<typeof runStage1>> | null = null;
-    try {
-      researchRes = await runStage1();
-    } catch {
-      // Automatic 1-time retry on transient network / serverless cold-start failure
+    const runResearchTrack = async (
+      track: 'company' | 'people'
+    ): Promise<ResearchApiResponse | null> => {
+      const body = {
+        ...requestPayload,
+        researchTrack: track,
+      } as unknown as Record<string, unknown>;
       try {
-        researchRes = await runStage1();
+        return await postWhylineApi<ResearchApiResponse>('/research', cfg, body);
       } catch {
-        researchRes = null;
+        try {
+          return await postWhylineApi<ResearchApiResponse>('/research', cfg, body);
+        } catch {
+          return null;
+        }
       }
+    };
+
+    let completedTracks = 0;
+    const [companyRes, peopleRes] = await Promise.all([
+      runResearchTrack('company').then((res) => {
+        completedTracks += 1;
+        if (completedTracks === 1) {
+          emitProgress(
+            'research',
+            1,
+            24,
+            'Stage 1 of 5 · Deep Primary-Source Research',
+            `Financials, filings & tech sources retrieved (${res?.signals?.length || 0} sources) — finishing executive bios, quotes & partner checks...`
+          );
+        }
+        return res;
+      }),
+      runResearchTrack('people').then((res) => {
+        completedTracks += 1;
+        if (completedTracks === 1) {
+          emitProgress(
+            'research',
+            1,
+            24,
+            'Stage 1 of 5 · Deep Primary-Source Research',
+            `Executive leadership, quotes & relationship sources retrieved (${res?.signals?.length || 0} sources) — finishing financials & tech filings...`
+          );
+        }
+        return res;
+      }),
+    ]);
+
+    const companySignals = Array.isArray(companyRes?.signals) ? companyRes!.signals! : [];
+    const peopleSignals = Array.isArray(peopleRes?.signals) ? peopleRes!.signals! : [];
+    const mergedStage1Signals = mergeDeduplicatedSignals(companySignals, peopleSignals);
+    if (mergedStage1Signals.length > 0) {
+      preFetchedSignals = mergedStage1Signals;
     }
 
-    if (researchRes) {
-      if (Array.isArray(researchRes.signals) && researchRes.signals.length > 0) {
-        preFetchedSignals = researchRes.signals;
-      }
-      if (researchRes.synthesizedOverview) {
-        preFetchedOverview = researchRes.synthesizedOverview;
-      }
-      if (researchRes.accountIntelligenceDossier) {
-        preFetchedAccountDossier = researchRes.accountIntelligenceDossier;
-      }
-      if (Array.isArray(researchRes.adjacentRolesFromHiring) && researchRes.adjacentRolesFromHiring.length > 0) {
-        preFetchedAdjacentRoles = researchRes.adjacentRolesFromHiring;
-      }
-      if (researchRes.accountProfileEnrichment && typeof researchRes.accountProfileEnrichment === 'object') {
-        preFetchedAccountProfile = researchRes.accountProfileEnrichment;
-      }
-      if (researchRes.researchMode) {
-        preFetchedResearchMode = researchRes.researchMode;
-      }
-      if (researchRes.structuredBriefOutput) {
-        preFetchedStructuredBrief = researchRes.structuredBriefOutput;
-      }
-      if (researchRes.outputGrounding !== undefined) {
-        preFetchedGrounding = researchRes.outputGrounding;
-      }
+    const overviewParts: string[] = [];
+    if (companyRes?.synthesizedOverview?.trim()) {
+      overviewParts.push(`[COMPANY, FINANCIALS & TECH RESEARCH]\n${companyRes.synthesizedOverview.trim()}`);
+    }
+    if (peopleRes?.synthesizedOverview?.trim()) {
+      overviewParts.push(`[LEADERSHIP, QUOTES & RELATIONSHIP RESEARCH]\n${peopleRes.synthesizedOverview.trim()}`);
+    }
+    if (overviewParts.length > 0) {
+      preFetchedOverview = overviewParts.join('\n\n').slice(0, 4800);
+    }
+    if (companyRes?.accountIntelligenceDossier) {
+      preFetchedAccountDossier = companyRes.accountIntelligenceDossier;
+    }
+    if (Array.isArray(companyRes?.adjacentRolesFromHiring) && companyRes!.adjacentRolesFromHiring!.length > 0) {
+      preFetchedAdjacentRoles = companyRes!.adjacentRolesFromHiring;
+    }
+    if (companyRes?.accountProfileEnrichment && typeof companyRes.accountProfileEnrichment === 'object') {
+      preFetchedAccountProfile = companyRes.accountProfileEnrichment;
+    }
+    preFetchedResearchMode =
+      companyRes?.researchMode && companyRes.researchMode !== 'fallback'
+        ? companyRes.researchMode
+        : peopleRes?.researchMode || companyRes?.researchMode;
+    if (companyRes?.structuredBriefOutput) {
+      preFetchedStructuredBrief = companyRes.structuredBriefOutput;
+    }
+    if (companyRes?.outputGrounding !== undefined) {
+      preFetchedGrounding = companyRes.outputGrounding;
     }
 
-    onProgress?.(
-      'synthesis',
-      preFetchedSignals && preFetchedSignals.length > 0
-        ? `Phase 2 of 2 · Running Deep Analysis across ${preFetchedSignals.length} verified sources & account signals to build 60-Sec & Comprehensive Full Brief...`
-        : `Phase 2 of 2 · Running Deep Analysis & synthesizing 60-Sec Overview & Full Executive Brief for ${input.account.name}...`
-    );
+    const sourceCountLabel = preFetchedSignals?.length
+      ? `${preFetchedSignals.length} verified primary sources`
+      : 'verified public sources';
 
-    const stage2Body = {
+    const baseStageBody = {
       ...requestPayload,
       ...(preFetchedSignals ? { preFetchedSignals } : {}),
       ...(preFetchedOverview ? { preFetchedOverview } : {}),
@@ -637,38 +773,185 @@ export async function generateLiveBriefV12(
       ...(preFetchedGrounding !== undefined ? { preFetchedGrounding } : {}),
     } as unknown as Record<string, unknown>;
 
-    const runStage2 = async (compactContext = false) =>
-      postWhylineApi<{
-        mode: 'live' | 'fallback';
-        groundingDisabled?: boolean;
-        exaSourceCount?: number;
-        exaResearchMode?: 'deep' | 'deep-lite' | 'auto' | 'fallback';
-        signals: SignalItem[];
-        brief: BriefV12;
-        note: string;
-        apiDiagnostic?: string;
-      }>('/brief', cfg, compactContext ? { ...stage2Body, compactContext: true } : stage2Body);
+    const runPartialStage = async (
+      stageName: 'spine_and_opening' | 'person_and_account' | 'strategy_and_committee',
+      extraBody: Record<string, unknown> = {}
+    ): Promise<BriefStagePartialResponse> => {
+      const attempt = async (compactContext: boolean) =>
+        postWhylineApi<BriefStagePartialResponse>('/brief', cfg, {
+          ...baseStageBody,
+          ...extraBody,
+          briefStage: stageName,
+          ...(compactContext ? { compactContext: true } : {}),
+        });
 
-    // Stage 2: Dedicated Flagship Brief Synthesis call (with 1 fast compact retry if transient failure or fallback)
-    let res: Awaited<ReturnType<typeof runStage2>> | null = null;
-    try {
-      res = await runStage2(false);
-      if (res && res.mode !== 'live' && (hasLiveLlm(cfg) || hasLiveExa(cfg) || hasLiveSalesmotion(cfg))) {
-        onProgress?.(
-          'synthesis',
-          `Retrying Deep Analysis synthesis for ${input.account.name} in fast mode to guarantee a complete Full Executive Brief...`
+      try {
+        const first = await attempt(false);
+        if (first && first.mode === 'live' && first.partialDraft) {
+          return first;
+        }
+        // If server explicitly has no LLM key configured, don't retry needlessly
+        if (first?.apiDiagnostic?.includes('No LLM API key')) {
+          return first;
+        }
+        return await attempt(true);
+      } catch {
+        return await attempt(true);
+      }
+    };
+
+    // =========================================================================
+    // STAGE 2: Verified Fact Spine + 60-Sec Overview + Sections 01–02
+    // =========================================================================
+    emitProgress(
+      'spine',
+      2,
+      36,
+      'Stage 2 of 5 · Verified Fact Spine & 60-Sec Brief',
+      `Locking verified financials, executive names, quotes & partner status across ${sourceCountLabel} and drafting 60-Sec Overview + Sections 01–02...`
+    );
+
+    const stage2Res = await runPartialStage('spine_and_opening');
+
+    // If multi-stage LLM synthesis succeeded on Stage 2, continue through Stages 3, 4 & 5!
+    if (stage2Res && stage2Res.mode === 'live' && stage2Res.partialDraft) {
+      const verifiedFactSpine = stage2Res.verifiedFactSpine || {};
+
+      // =======================================================================
+      // STAGES 3 & 4 (PARALLEL): Person & Account (03–05) + Strategy & Committee (06–08)
+      // =======================================================================
+      emitProgress(
+        'dossier',
+        3,
+        54,
+        'Stages 3–4 of 5 · Full Executive Dossier & Buying Committee',
+        `Building Sections 03–05 (Person Dossier, Timeline, Five Answers & Tech Estate) and Sections 06–08 (POV, Buying Committee & all 8 MEDDPICC rows) in parallel...`
+      );
+
+      let completedMiddle = 0;
+      const [stage3Res, stage4Res] = await Promise.all([
+        runPartialStage('person_and_account', { verifiedFactSpine }).then((r) => {
+          completedMiddle += 1;
+          if (completedMiddle === 1) {
+            emitProgress(
+              'strategy',
+              4,
+              72,
+              'Stage 4 of 5 · Completing Strategy, Committee & MEDDPICC',
+              `Executive profile, 12-month timeline & tech estate complete — finishing POV, buying committee & 8 MEDDPICC rows...`
+            );
+          }
+          return r;
+        }),
+        runPartialStage('strategy_and_committee', { verifiedFactSpine }).then((r) => {
+          completedMiddle += 1;
+          if (completedMiddle === 1) {
+            emitProgress(
+              'dossier',
+              4,
+              72,
+              'Stage 4 of 5 · Completing Person Dossier & Tech Estate',
+              `POV, buying committee & MEDDPICC complete — finishing executive dossier, 12-month timeline & tech estate...`
+            );
+          }
+          return r;
+        }),
+      ]);
+
+      const stage3Ok = Boolean(stage3Res && stage3Res.mode === 'live' && stage3Res.partialDraft);
+      const stage4Ok = Boolean(stage4Res && stage4Res.mode === 'live' && stage4Res.partialDraft);
+
+      if (stage3Ok || stage4Ok) {
+        const accumulatedDraft: Record<string, unknown> = {
+          ...(stage2Res.partialDraft || {}),
+          ...(stage3Ok ? stage3Res.partialDraft : {}),
+          ...(stage4Ok ? stage4Res.partialDraft : {}),
+        };
+
+        // =====================================================================
+        // STAGE 5: Dedicated Source Accuracy Audit, Cross-Check & Finalize
+        // =====================================================================
+        emitProgress(
+          'audit',
+          5,
+          88,
+          'Stage 5 of 5 · Source Accuracy Audit & Finalize',
+          `Cross-checking every executive name, quote, currency, regulator & citation across ${sourceCountLabel} before finalizing your brief...`
         );
-        const retryRes = await runStage2(true);
+
+        const runStage5 = async () =>
+          postWhylineApi<BriefFinalResponse>('/brief', cfg, {
+            ...baseStageBody,
+            briefStage: 'audit_and_finalize',
+            verifiedFactSpine,
+            accumulatedDraft,
+          });
+
+        let finalRes: BriefFinalResponse | null = null;
+        try {
+          finalRes = await runStage5();
+        } catch {
+          finalRes = await runStage5();
+        }
+
+        if (finalRes && finalRes.brief) {
+          emitProgress(
+            'audit',
+            5,
+            100,
+            'Stage 5 of 5 · Brief Verified & Ready',
+            `Completed 5-stage verified brief for ${input.account.name}.`
+          );
+          if (requireFullDeep && finalRes.mode !== 'live') {
+            throw new Error(
+              finalRes.apiDiagnostic ||
+                'Full Deep Brief synthesis could not complete right now. Verify EXA_API_KEY, SALESMOTION_API_KEY, and GEMINI_API_KEY are configured and retry.'
+            );
+          }
+          return {
+            mode: finalRes.mode,
+            groundingDisabled: finalRes.groundingDisabled ?? true,
+            exaSourceCount:
+              typeof finalRes.exaSourceCount === 'number'
+                ? finalRes.exaSourceCount
+                : (finalRes.signals || []).filter((s) => s.origin === 'public_exa').length,
+            exaResearchMode: finalRes.exaResearchMode || finalRes.brief.exaResearchMode || preFetchedResearchMode,
+            signals: finalRes.signals,
+            brief: finalRes.brief,
+            auditFixesApplied: finalRes.auditFixesApplied,
+            note: finalRes.note,
+          };
+        }
+      }
+    }
+
+    // Legacy fallback path (e.g. Exa-only mode with no LLM key configured, or unexpected stage error)
+    emitProgress(
+      'synthesis',
+      4,
+      78,
+      'Finalizing Executive Brief',
+      `Assembling complete 60-Sec Overview & Full Executive Brief for ${input.account.name}...`
+    );
+
+    const runLegacyStage2 = async (compactContext = false) =>
+      postWhylineApi<BriefFinalResponse>(
+        '/brief',
+        cfg,
+        compactContext ? { ...baseStageBody, compactContext: true } : baseStageBody
+      );
+
+    let res: BriefFinalResponse | null = null;
+    try {
+      res = await runLegacyStage2(false);
+      if (res && res.mode !== 'live' && (hasLiveLlm(cfg) || hasLiveExa(cfg) || hasLiveSalesmotion(cfg))) {
+        const retryRes = await runLegacyStage2(true);
         if (retryRes && retryRes.brief && retryRes.mode === 'live') {
           res = retryRes;
         }
       }
     } catch {
-      onProgress?.(
-        'synthesis',
-        `Retrying Deep Analysis synthesis for ${input.account.name} in fast mode...`
-      );
-      res = await runStage2(true);
+      res = await runLegacyStage2(true);
     }
 
     if (res && res.brief) {

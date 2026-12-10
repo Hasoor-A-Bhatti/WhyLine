@@ -52,6 +52,8 @@ import {
 } from '../../services/dealIntelligence/briefBuilder';
 import {
   ApiConnectionsConfig,
+  BriefPipelineStage,
+  BriefProgressMeta,
   generateLiveBriefV12,
   hasLiveExa,
   hasLiveLlm,
@@ -381,7 +383,8 @@ export function AeAccountsStep({
 
   const [loading, setLoading] = useState(false);
   const [loadingTrigger, setLoadingTrigger] = useState<'skip' | 'full' | null>(null);
-  const [researchStage, setResearchStage] = useState<'research' | 'synthesis' | null>(null);
+  const [researchStage, setResearchStage] = useState<BriefPipelineStage | null>(null);
+  const [researchProgressMeta, setResearchProgressMeta] = useState<BriefProgressMeta | null>(null);
   const [researchProgressText, setResearchProgressText] = useState<string>('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
@@ -393,6 +396,7 @@ export function AeAccountsStep({
     current: number;
     total: number;
     accountName: string;
+    stageLabel?: string;
   } | null>(null);
   const [bulkBanner, setBulkBanner] = useState<{
     tone: 'success' | 'warning' | 'error';
@@ -751,6 +755,7 @@ export function AeAccountsStep({
         current: i + 1,
         total: targets.length,
         accountName: acc.name,
+        stageLabel: 'Stage 1/5',
       });
       try {
         const liveRes = await generateLiveBriefV12(effectiveConnections, {
@@ -758,6 +763,18 @@ export function AeAccountsStep({
           sellerProfile,
           researchDepth: 'deep',
           requireFullDeep: false,
+          onProgress: (_stage, _detail, meta) => {
+            if (meta) {
+              setBulkOp((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      stageLabel: `Stage ${meta.step}/${meta.totalSteps} (${meta.percent}%)`,
+                    }
+                  : prev
+              );
+            }
+          },
         });
         onUpdateAccountById(acc.id, (latest) =>
           applyLiveBriefToAccount(
@@ -1220,9 +1237,10 @@ export function AeAccountsStep({
         sellerProfile,
         researchDepth: 'deep',
         requireFullDeep: true,
-        onProgress: (stage, detail) => {
+        onProgress: (stage, detail, meta) => {
           setResearchStage(stage);
           setResearchProgressText(detail);
+          if (meta) setResearchProgressMeta(meta);
         },
       });
 
@@ -1242,6 +1260,7 @@ export function AeAccountsStep({
       setLoading(false);
       setLoadingTrigger(null);
       setResearchStage(null);
+      setResearchProgressMeta(null);
       setResearchProgressText('');
     }
   };
@@ -1609,9 +1628,10 @@ export function AeAccountsStep({
               {bulkOp ? (
                 <div className="inline-flex items-center gap-2 px-2 py-1 text-xs font-semibold text-[#5B21B6]">
                   <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#7C3AED]" />
-                  <span className="max-w-[240px] truncate tabular-nums">
+                  <span className="max-w-[300px] truncate tabular-nums">
                     {bulkOp.type === 'regen' ? 'Regenerating' : 'Refreshing'} {bulkOp.current}/
-                    {bulkOp.total}: {bulkOp.accountName}…
+                    {bulkOp.total}: {bulkOp.accountName}
+                    {bulkOp.stageLabel ? ` · ${bulkOp.stageLabel}` : '…'}
                   </span>
                 </div>
               ) : (
@@ -2900,33 +2920,63 @@ export function AeAccountsStep({
             </div>
           )}
 
-          {loading && (
-            <div className="rounded-xl border border-[#8B5CF6]/40 bg-[#191626] p-4 text-[#F8F9FC] space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-bold">
-                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#C4B5FD]" />
-                  <span>
-                    {researchStage === 'synthesis'
-                      ? 'Phase 2 of 2 · Deep Analysis & Full Brief Synthesis'
-                      : 'Phase 1 of 2 · Deep Search Public Primary Sources'}
+          {loading && (() => {
+            const currentStep = researchProgressMeta?.step ?? (researchStage === 'research' ? 1 : 2);
+            const pct = researchProgressMeta?.percent ?? 14;
+            const title =
+              researchProgressMeta?.title || 'Stage 1 of 5 · Deep Primary-Source Research';
+            const stages = [
+              { num: 1, label: 'Research' },
+              { num: 2, label: 'Fact Spine' },
+              { num: 3, label: 'Dossier' },
+              { num: 4, label: 'Committee' },
+              { num: 5, label: 'Audit' },
+            ];
+            return (
+              <div className="rounded-xl border border-[#8B5CF6]/40 bg-[#191626] p-4 text-[#F8F9FC] space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-bold min-w-0">
+                    <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#C4B5FD]" />
+                    <span className="truncate">{title}</span>
+                  </div>
+                  <span className="shrink-0 rounded-md border border-[#C4B5FD]/40 bg-[#8B5CF6]/20 px-2 py-0.5 text-[10.5px] font-bold text-[#C4B5FD] tabular-nums">
+                    {pct}%
                   </span>
                 </div>
-                <span className="rounded-md border border-[#C4B5FD]/40 bg-[#8B5CF6]/20 px-2 py-0.5 text-[10.5px] font-bold text-[#C4B5FD] tabular-nums">
-                  {researchStage === 'synthesis' ? '70%' : '35%'}
-                </span>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#8B5CF6] via-[#C4B5FD] to-[#278A64] transition-all duration-500"
+                    style={{ width: `${Math.max(8, Math.min(100, pct))}%` }}
+                  />
+                </div>
+                <div className="grid grid-cols-5 gap-1 pt-0.5">
+                  {stages.map((st) => {
+                    const done = currentStep > st.num || pct === 100;
+                    const active = currentStep === st.num && pct < 100;
+                    return (
+                      <div
+                        key={st.num}
+                        className={`flex items-center justify-center gap-1 rounded-md px-1.5 py-1 text-[10px] font-semibold transition-colors ${
+                          done
+                            ? 'bg-[#278A64]/25 text-[#6EE7B7] border border-[#278A64]/40'
+                            : active
+                              ? 'bg-[#8B5CF6]/30 text-white border border-[#C4B5FD]/50'
+                              : 'bg-white/[0.04] text-[#71717A] border border-white/10'
+                        }`}
+                      >
+                        <span className="tabular-nums">{done ? '✓' : st.num}</span>
+                        <span className="truncate">{st.label}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="text-[11.5px] leading-relaxed text-[#D4D4D8]">
+                  {researchProgressText ||
+                    `Running 5-stage verified Deep Research & Brief Analysis for ${companyName.trim()}...`}
+                </p>
               </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
-                <div
-                  className="h-full rounded-full animate-pulse bg-gradient-to-r from-[#8B5CF6] via-[#C4B5FD] to-[#278A64] transition-all duration-500"
-                  style={{ width: researchStage === 'synthesis' ? '72%' : '36%' }}
-                />
-              </div>
-              <p className="text-[11.5px] leading-relaxed text-[#A1A1AA]">
-                {researchProgressText ||
-                  `Running full Deep Search & Deep Analysis for ${companyName.trim()}...`}
-              </p>
-            </div>
-          )}
+            );
+          })()}
 
           {intakeStep === 1 ? (
             <>
@@ -3003,9 +3053,9 @@ export function AeAccountsStep({
                   >
                     {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#7C3AED]" />}
                     {loading
-                      ? researchStage === 'synthesis'
-                        ? 'Analyzing Brief...'
-                        : 'Deep Searching...'
+                      ? researchProgressMeta
+                        ? `Stage ${researchProgressMeta.step}/5 (${researchProgressMeta.percent}%)...`
+                        : 'Stage 1/5...'
                       : 'Skip & Generate Brief'}
                   </button>
                   <button
@@ -3144,9 +3194,9 @@ export function AeAccountsStep({
                   >
                     {loading && loadingTrigger === 'skip' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                     {loading && loadingTrigger === 'skip'
-                      ? researchStage === 'synthesis'
-                        ? 'Analyzing Brief...'
-                        : 'Deep Searching...'
+                      ? researchProgressMeta
+                        ? `Stage ${researchProgressMeta.step}/5 (${researchProgressMeta.percent}%)...`
+                        : 'Stage 1/5...'
                       : 'Skip & Generate Brief'}
                   </button>
                   <button
@@ -3160,9 +3210,9 @@ export function AeAccountsStep({
                       <Sparkles className="h-3.5 w-3.5 text-[#C4B5FD]" />
                     )}
                     {loading && loadingTrigger === 'full'
-                      ? researchStage === 'synthesis'
-                        ? 'Analyzing Full Brief...'
-                        : 'Running Deep Search...'
+                      ? researchProgressMeta
+                        ? `Stage ${researchProgressMeta.step}/5 (${researchProgressMeta.percent}%)...`
+                        : 'Stage 1/5...'
                       : 'Generate Full Brief'}
                   </button>
                 </div>

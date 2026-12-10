@@ -66,6 +66,7 @@ import {
 import { upsertCrmField } from '../../utils/crmFields';
 import {
   ApiConnectionsConfig,
+  BriefProgressMeta,
   generateLiveBriefV12,
   hasLiveExa,
   hasLiveLlm,
@@ -155,6 +156,7 @@ export function AeBriefStep({
   const [moreActionsOpen, setMoreActionsOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshStageLabel, setRefreshStageLabel] = useState<string | null>(null);
+  const [refreshProgressMeta, setRefreshProgressMeta] = useState<BriefProgressMeta | null>(null);
   const [exaNote, setExaNote] = useState<string | null>(null);
   const [refreshMode, setRefreshMode] = useState<'live' | 'fallback' | null>(null);
 
@@ -429,15 +431,23 @@ export function AeBriefStep({
         hasLiveSalesmotion(effectiveConnections) ||
         hasLiveLlm(effectiveConnections)
       ) {
-        setRefreshStageLabel('Deep Search (1/2)...');
+        setRefreshStageLabel('Stage 1/5 (12%)');
+        setRefreshProgressMeta({
+          step: 1,
+          totalSteps: 5,
+          percent: 12,
+          title: 'Stage 1 of 5 · Deep Primary-Source Research',
+          detail: `Scanning financials, tech estate, executive bios, verbatim quotes & partner signals for ${account.name}...`,
+        });
         const liveRes = await generateLiveBriefV12(effectiveConnections, {
           account,
           sellerProfile,
           researchDepth: 'deep',
-          onProgress: (stage) => {
-            setRefreshStageLabel(
-              stage === 'synthesis' ? 'Deep Analysis (2/2)...' : 'Deep Search (1/2)...'
-            );
+          onProgress: (_stage, _detail, meta) => {
+            if (meta) {
+              setRefreshProgressMeta(meta);
+              setRefreshStageLabel(`Stage ${meta.step}/${meta.totalSteps} (${meta.percent}%)`);
+            }
           },
         });
         if (liveRes?.brief) {
@@ -495,6 +505,7 @@ export function AeBriefStep({
     } finally {
       setRefreshing(false);
       setRefreshStageLabel(null);
+      setRefreshProgressMeta(null);
     }
   };
 
@@ -1364,7 +1375,7 @@ export function AeBriefStep({
                     <div className="min-w-0 flex-1">
                       <div>Re-run Deep Brief Analysis</div>
                       <div className="text-[10.5px] font-normal text-[#6B7280]">
-                        2-stage Deep Search + inline-cited brief
+                        5-stage verified Deep Search + audited brief
                       </div>
                     </div>
                   </button>
@@ -1430,6 +1441,58 @@ export function AeBriefStep({
           </div>
         </div>
       </div>
+
+      {refreshing && refreshProgressMeta && (
+        <div className="no-print animate-glass-in rounded-2xl border border-[#8B5CF6]/40 bg-[#191626] p-4 text-[#F8F9FC] shadow-[0_14px_34px_-16px_rgba(17,15,24,0.45)] space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-bold min-w-0">
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#C4B5FD]" />
+              <span className="truncate">{refreshProgressMeta.title}</span>
+            </div>
+            <span className="shrink-0 rounded-md border border-[#C4B5FD]/40 bg-[#8B5CF6]/20 px-2 py-0.5 text-[10.5px] font-bold text-[#C4B5FD] tabular-nums">
+              {refreshProgressMeta.percent}%
+            </span>
+          </div>
+          <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-[#8B5CF6] via-[#C4B5FD] to-[#278A64] transition-all duration-500"
+              style={{ width: `${Math.max(8, Math.min(100, refreshProgressMeta.percent))}%` }}
+            />
+          </div>
+          <div className="grid grid-cols-5 gap-1.5 pt-0.5">
+            {[
+              { num: 1, label: 'Research' },
+              { num: 2, label: 'Fact Spine' },
+              { num: 3, label: 'Dossier' },
+              { num: 4, label: 'Committee' },
+              { num: 5, label: 'Audit' },
+            ].map((st) => {
+              const done =
+                refreshProgressMeta.step > st.num || refreshProgressMeta.percent === 100;
+              const active =
+                refreshProgressMeta.step === st.num && refreshProgressMeta.percent < 100;
+              return (
+                <div
+                  key={st.num}
+                  className={`flex items-center justify-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-semibold transition-colors ${
+                    done
+                      ? 'bg-[#278A64]/25 text-[#6EE7B7] border border-[#278A64]/40'
+                      : active
+                        ? 'bg-[#8B5CF6]/30 text-white border border-[#C4B5FD]/50'
+                        : 'bg-white/[0.04] text-[#71717A] border border-white/10'
+                  }`}
+                >
+                  <span className="tabular-nums">{done ? '✓' : st.num}</span>
+                  <span className="truncate">{st.label}</span>
+                </div>
+              );
+            })}
+          </div>
+          <p className="text-[11.5px] leading-relaxed text-[#D4D4D8]">
+            {refreshProgressMeta.detail}
+          </p>
+        </div>
+      )}
 
       {exaNote && (
         <div

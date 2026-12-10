@@ -741,6 +741,14 @@ export function SetupWizard({
                 account: acc,
                 sellerProfile: profile,
                 researchDepth: 'deep',
+                onProgress: (_stage, _detail, meta) => {
+                  if (meta) {
+                    setGenState((prev) => ({
+                      ...prev,
+                      currentStepDetail: `${acc.name}: ${meta.title} (${meta.percent}%)`,
+                    }));
+                  }
+                },
               });
               briefMode = res.mode;
               finalAccounts[globalIdx] = applyLiveBriefToAccount(
