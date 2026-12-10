@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Activity,
   AlertCircle,
   ArrowRight,
+  ArrowUp,
   BookOpen,
   Building2,
   CalendarCheck2,
@@ -533,6 +535,79 @@ export function AeBriefStep({
     return target;
   };
 
+  const briefRootRef = useRef<HTMLDivElement | null>(null);
+  const stickyNavRef = useRef<HTMLDivElement | null>(null);
+  const [activeSectionId, setActiveSectionId] = useState<string>('brief-m1');
+  const [showScrollTop, setShowScrollTop] = useState<boolean>(false);
+
+  const FULL_BRIEF_SECTION_IDS = useMemo(
+    () => [
+      'brief-m1',
+      'brief-m2',
+      'brief-m3',
+      'brief-m4',
+      'brief-m5',
+      'brief-m6',
+      'brief-m7',
+      'brief-m8',
+      'brief-sources',
+    ],
+    []
+  );
+
+  const getScrollParent = (): HTMLElement | null => {
+    let node: HTMLElement | null = briefRootRef.current?.parentElement || null;
+    while (node) {
+      const style = window.getComputedStyle(node);
+      if (
+        (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
+        node.scrollHeight > node.clientHeight + 4
+      ) {
+        return node;
+      }
+      node = node.parentElement;
+    }
+    return null;
+  };
+
+  useEffect(() => {
+    const scrollParent = getScrollParent();
+    const target: HTMLElement | Window = scrollParent || window;
+
+    const handleScroll = () => {
+      const scrollTop = scrollParent ? scrollParent.scrollTop : window.scrollY;
+      setShowScrollTop(scrollTop > 220);
+
+      if (viewMode !== 'full') return;
+      const containerTop = scrollParent ? scrollParent.getBoundingClientRect().top : 0;
+      const stickyOffset = (stickyNavRef.current?.offsetHeight || 96) + 28;
+      let current = FULL_BRIEF_SECTION_IDS[0];
+      for (const id of FULL_BRIEF_SECTION_IDS) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        const relTop = el.getBoundingClientRect().top - containerTop;
+        if (relTop <= stickyOffset) {
+          current = id;
+        }
+      }
+      setActiveSectionId(current);
+    };
+
+    handleScroll();
+    target.addEventListener('scroll', handleScroll, { passive: true });
+    return () => target.removeEventListener('scroll', handleScroll);
+  }, [viewMode, account.id, FULL_BRIEF_SECTION_IDS]);
+
+  const handleScrollToTop = () => {
+    const scrollParent = getScrollParent();
+    if (scrollParent) {
+      scrollParent.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    setActiveSectionId('brief-m1');
+  };
+
   const handleJumpToAnchor = (anchorId: string) => {
     if (viewMode !== 'full') {
       setViewMode('full');
@@ -540,8 +615,23 @@ export function AeBriefStep({
     if (anchorId === 'brief-evidence-sections') {
       setClaimsEvidenceOpen(true);
     }
+    if (FULL_BRIEF_SECTION_IDS.includes(anchorId)) {
+      setActiveSectionId(anchorId);
+    }
     setTimeout(() => {
-      document.getElementById(anchorId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const el = document.getElementById(anchorId);
+      if (!el) return;
+      const scrollParent = getScrollParent();
+      const stickyOffset = (stickyNavRef.current?.offsetHeight || 96) + 20;
+      if (scrollParent) {
+        const parentRect = scrollParent.getBoundingClientRect();
+        const elRect = el.getBoundingClientRect();
+        const targetTop = Math.max(0, scrollParent.scrollTop + (elRect.top - parentRect.top) - stickyOffset);
+        scrollParent.scrollTo({ top: targetTop, behavior: 'smooth' });
+      } else {
+        const targetTop = Math.max(0, window.scrollY + el.getBoundingClientRect().top - stickyOffset);
+        window.scrollTo({ top: targetTop, behavior: 'smooth' });
+      }
     }, 80);
   };
 
@@ -988,7 +1078,7 @@ export function AeBriefStep({
     ) : null;
 
   return (
-    <div className="space-y-4">
+    <div ref={briefRootRef} className="space-y-4">
       {/* ============================================================
           PRINT-ONLY BRANDED EXECUTIVE HEADER (Headless PDF Exports)
       ============================================================ */}
@@ -1660,21 +1750,41 @@ export function AeBriefStep({
       ============================================================ */}
       {viewMode === 'full' && (
         <div className="space-y-4">
-          {/* Quick Jump Contents Bar (Over unblurred sunset, Screen Only) */}
-          <div className="glass-card no-print rounded-2xl p-4 sm:p-5">
-            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#6D28D9]">
+          {/* Floating Sticky Full Brief Section Nav Bar (follows user on scroll + live active highlight + Scroll to Top) */}
+          <nav
+            ref={stickyNavRef}
+            aria-label="Full brief sections"
+            className={`no-print sticky top-3 z-30 rounded-2xl border px-3.5 py-3 sm:px-4 sm:py-3.5 transition-all duration-200 ${
+              showScrollTop
+                ? 'border-[#C4B5FD]/90 bg-white/94 backdrop-blur-xl shadow-[0_16px_36px_-16px_rgba(17,24,39,0.22),0_4px_12px_-4px_rgba(124,58,237,0.12)]'
+                : 'border-[#E5E7F0] bg-white/92 backdrop-blur-md shadow-[0_8px_24px_-14px_rgba(17,24,39,0.1)]'
+            }`}
+          >
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#6D28D9]">
                 <FileText className="h-3.5 w-3.5 text-[#7C3AED]" />
-                Complete Extended Executive Brief · Sections 01–08 &amp; Sources
+                <span>Complete Extended Executive Brief · Sections 01–08 &amp; Sources</span>
               </div>
-              <button
-                type="button"
-                onClick={handleToggleAllSections}
-                className="btn-parchment compact-pill inline-flex items-center gap-1 rounded-[10px] px-2.5 py-1 text-[11px] font-semibold text-[#111827] cursor-pointer"
-              >
-                <ChevronsUpDown className="h-3.5 w-3.5 text-[#6D28D9]" />
-                {allSectionsExpanded ? 'Collapse details' : 'Expand all'}
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleToggleAllSections}
+                  className="btn-parchment compact-pill inline-flex items-center gap-1 rounded-[10px] px-2.5 py-1 text-[11px] font-semibold text-[#111827] cursor-pointer"
+                >
+                  <ChevronsUpDown className="h-3.5 w-3.5 text-[#6D28D9]" />
+                  {allSectionsExpanded ? 'Collapse details' : 'Expand all'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleScrollToTop}
+                  title="Scroll to top of brief"
+                  aria-label="Scroll to top of brief"
+                  className="compact-pill inline-flex items-center gap-1 rounded-[10px] border border-[#DDD6FE] bg-[#F3EFFE] px-2.5 py-1 text-[11px] font-semibold text-[#6D28D9] transition hover:border-[#7C3AED] hover:bg-[#7C3AED] hover:text-white cursor-pointer"
+                >
+                  <ArrowUp className="h-3.5 w-3.5" />
+                  <span>Top</span>
+                </button>
+              </div>
             </div>
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 lg:flex-wrap lg:overflow-visible">
               {[
@@ -1687,18 +1797,26 @@ export function AeBriefStep({
                 { id: 'brief-m7', label: '07 Who decides' },
                 { id: 'brief-m8', label: '08 After the meeting' },
                 { id: 'brief-sources', label: `Sources (${resolvedSources.length})` },
-              ].map((nav) => (
-                <button
-                  key={nav.id}
-                  type="button"
-                  onClick={() => handleJumpToAnchor(nav.id)}
-                  className="compact-pill shrink-0 whitespace-nowrap rounded-lg border border-[#8B5CF6]/35 bg-[#F8F9FC] px-2.5 py-1.5 text-[11px] font-semibold text-[#272438] transition hover:border-[#8B5CF6] hover:bg-[#F3EFFE] hover:text-[#6D28D9] cursor-pointer"
-                >
-                  {nav.label}
-                </button>
-              ))}
+              ].map((nav) => {
+                const isActive = activeSectionId === nav.id;
+                return (
+                  <button
+                    key={nav.id}
+                    type="button"
+                    aria-current={isActive ? 'location' : undefined}
+                    onClick={() => handleJumpToAnchor(nav.id)}
+                    className={`compact-pill shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
+                      isActive
+                        ? 'border-[#7C3AED] bg-[#7C3AED] text-white shadow-[0_6px_14px_-6px_rgba(124,58,237,0.7)]'
+                        : 'border-[#8B5CF6]/30 bg-[#F8F9FC] text-[#272438] hover:border-[#7C3AED] hover:bg-[#F3EFFE] hover:text-[#6D28D9]'
+                    }`}
+                  >
+                    {nav.label}
+                  </button>
+                );
+              })}
             </div>
-          </div>
+          </nav>
 
           {/* Floating over unblurred 4K Dubai sunset */}
           {renderSixtySecondObsidianCard(false)}
@@ -3441,6 +3559,22 @@ export function AeBriefStep({
         account={account}
         sellerProfile={sellerProfile}
       />
+
+      {/* Floating Scroll-to-Top UP Arrow Button (appears once scrolled down) */}
+      {showScrollTop &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <button
+            type="button"
+            onClick={handleScrollToTop}
+            title="Scroll back to top"
+            aria-label="Scroll back to top"
+            className="no-print fixed bottom-20 right-5 lg:bottom-6 lg:right-6 z-40 inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#C4B5FD]/60 bg-[#110F18]/92 text-white shadow-[0_14px_30px_-10px_rgba(17,15,24,0.55),0_4px_12px_-4px_rgba(124,58,237,0.45)] backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-[#8B5CF6] hover:bg-[#7C3AED] cursor-pointer"
+          >
+            <ArrowUp className="h-5 w-5" />
+          </button>,
+          document.body
+        )}
     </div>
   );
 }
