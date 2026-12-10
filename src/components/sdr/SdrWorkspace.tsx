@@ -1,6 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import {
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  ChevronsUpDown,
   ExternalLink,
   Eye,
   Loader2,
@@ -9,6 +12,7 @@ import {
   Search,
   Send,
   UserPlus,
+  Users,
 } from 'lucide-react';
 import {
   AccountRecord,
@@ -24,6 +28,7 @@ import {
   TimingBadge,
 } from '../shared/UiPrimitives';
 import { OutreachMessageModal, OutreachChannel } from '../shared/OutreachMessageModal';
+import { resolveSafeHqCity } from '../ae/AccountFastFactsStrip';
 import { isApproachNowVerdict } from '../../services/frameworkMapper';
 import {
   ApiConnectionsConfig,
@@ -107,6 +112,7 @@ export function SdrWorkspace({
   const [reachedOutKeys, setReachedOutKeys] = useState<Record<string, OutreachChannel>>({});
   const [revealingId, setRevealingId] = useState<string | null>(null);
   const [findingAccountId, setFindingAccountId] = useState<string | null>(null);
+  const [expandedAccountIds, setExpandedAccountIds] = useState<Record<string, boolean>>({});
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const enrichmentReady = hasLiveEnrichment(connections);
 
@@ -184,6 +190,55 @@ export function SdrWorkspace({
     return list;
   }, [allRows, activeTab, searchQuery, reachedOutKeys]);
 
+  const groupedCompanies = useMemo(() => {
+    const groups: Array<{
+      account: AccountRecord;
+      rows: SdrProspectRow[];
+      isApproachNow: boolean;
+      isParked: boolean;
+      reachedOutCount: number;
+      hasRealProspects: boolean;
+    }> = [];
+    const byId = new Map<string, (typeof groups)[number]>();
+    for (const row of visibleRows) {
+      let existing = byId.get(row.account.id);
+      if (!existing) {
+        existing = {
+          account: row.account,
+          rows: [],
+          isApproachNow: row.isApproachNow,
+          isParked: row.isParked,
+          reachedOutCount: 0,
+          hasRealProspects: false,
+        };
+        byId.set(row.account.id, existing);
+        groups.push(existing);
+      }
+      existing.rows.push(row);
+      if (reachedOutKeys[row.rowKey]) existing.reachedOutCount += 1;
+      if (row.prospect) existing.hasRealProspects = true;
+    }
+    return groups;
+  }, [visibleRows, reachedOutKeys]);
+
+  const hasActiveSearch = searchQuery.trim().length > 0;
+  const allExpanded =
+    groupedCompanies.length > 0 &&
+    groupedCompanies.every((g) => Boolean(expandedAccountIds[g.account.id]));
+
+  const toggleCompanyExpanded = (accountId: string) => {
+    setExpandedAccountIds((prev) => ({ ...prev, [accountId]: !prev[accountId] }));
+  };
+
+  const handleToggleExpandAll = () => {
+    const nextVal = !allExpanded;
+    const nextMap: Record<string, boolean> = {};
+    for (const g of groupedCompanies) {
+      nextMap[g.account.id] = nextVal;
+    }
+    setExpandedAccountIds(nextMap);
+  };
+
   const handleFindProspectForAccount = async (account: AccountRecord) => {
     setFindingAccountId(account.id);
     setStatusNote(null);
@@ -223,6 +278,7 @@ export function SdrWorkspace({
       });
       if (res.prospects.length > 0) {
         onAddOutreachProspects(res.prospects);
+        setExpandedAccountIds((prev) => ({ ...prev, [account.id]: true }));
         setStatusNote(res.note || `Added ${res.prospects.length} verified contact${res.prospects.length === 1 ? '' : 's'} for ${account.name}.`);
       } else {
         setStatusNote(res.note || `No verified named contacts found for ${account.name} yet.`);
@@ -333,10 +389,24 @@ export function SdrWorkspace({
 
         <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 sm:px-5">
           <div className="text-xs text-[#4B5563]">
-            <strong className="font-semibold text-[#111827]">{counts.ready} contacts</strong> ready now · click{' '}
-            <strong className="font-semibold text-[#111827]">Good to Reach Out</strong> to draft a tailored message.
+            <strong className="font-semibold text-[#111827]">{groupedCompanies.length} {groupedCompanies.length === 1 ? 'company' : 'companies'}</strong>
+            {' · '}
+            <strong className="font-semibold text-[#111827]">{visibleRows.length} {visibleRows.length === 1 ? 'contact' : 'contacts'}</strong>
+            {' '}— click a company card to expand its contacts.
           </div>
-          <Behaviour13Badge context="outreach" />
+          <div className="flex flex-wrap items-center gap-2">
+            {groupedCompanies.length > 0 && (
+              <button
+                type="button"
+                onClick={handleToggleExpandAll}
+                className="btn-parchment compact-pill inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[#111827] cursor-pointer"
+              >
+                <ChevronsUpDown className="h-3.5 w-3.5 text-[#6D28D9]" />
+                {allExpanded ? 'Collapse all' : 'Expand all'}
+              </button>
+            )}
+            <Behaviour13Badge context="outreach" />
+          </div>
         </div>
       </section>
 
@@ -353,259 +423,253 @@ export function SdrWorkspace({
         </div>
       )}
 
-      {/* Structured Column-Divided Frosted Glass Prospect List */}
-      <section className="gong-glass-sheet overflow-hidden rounded-2xl">
-        {/* Desktop Tinted Rollup Column Header */}
-        <div className="desktop-only-view hidden md:grid grid-cols-[minmax(0,1.3fr)_minmax(0,1.05fr)_minmax(0,0.88fr)_272px] items-stretch border-b border-[#ECEEF4] bg-[#F6F7FB]">
-          <div className="flex items-center justify-between bg-white/25 px-5 py-2.5">
-            <span className="text-[10.5px] font-medium text-[#4B5563]">
-              Contact
-            </span>
-            <span className="text-[10.5px] font-medium text-[#6B7280] tabular-nums">
-              {visibleRows.length} shown
-            </span>
-          </div>
-          <div className="flex items-center bg-white/25 px-4 py-2.5">
-            <span className="text-[10.5px] font-medium text-[#4B5563]">
-              Account
-            </span>
-          </div>
-          <div className="gong-rollup-header flex items-center justify-center px-3 py-2.5 text-center">
-            <span className="text-[10.5px] font-medium text-[#5B21B6]">
-              Timing
-            </span>
-          </div>
-          <div className="gong-rollup-header flex items-center justify-center px-4 py-2.5 text-center">
-            <span className="text-[10.5px] font-medium text-[#5B21B6]">
-              Outreach Action
-            </span>
-          </div>
-        </div>
+      {/* Company-Grouped Expandable Liquid Glass Cards */}
+      {groupedCompanies.length === 0 ? (
+        <section className="gong-glass-sheet overflow-hidden rounded-2xl px-6 py-12 text-center">
+          <p className="text-sm font-semibold text-[#191626]">No contacts in this view yet.</p>
+          <p className="mt-1 text-xs text-[#6B7280]">
+            Switch to All Contacts or clear your search filter.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('all');
+              setSearchQuery('');
+            }}
+            className="btn-parchment mt-3.5 rounded-xl px-4 py-2 text-xs font-semibold text-[#111827] cursor-pointer"
+          >
+            Show All Contacts
+          </button>
+        </section>
+      ) : (
+        <div className="space-y-3">
+          {groupedCompanies.map((group) => {
+            const { account, rows, isApproachNow, isParked, reachedOutCount, hasRealProspects } = group;
+            const isExpanded = hasActiveSearch || Boolean(expandedAccountIds[account.id]);
+            const isFinding = findingAccountId === account.id;
+            const safeCity = resolveSafeHqCity(account.hqCity, account.region);
+            const previewNames = rows
+              .slice(0, 2)
+              .map((r) => r.displayName)
+              .join(', ');
+            const extraCount = Math.max(0, rows.length - 2);
 
-        {/* Prospect Rows */}
-        {visibleRows.length === 0 ? (
-          <div className="px-6 py-12 text-center">
-            <p className="text-sm font-semibold text-[#191626]">No contacts in this view yet.</p>
-            <p className="mt-1 text-xs text-[#6B7280]">
-              Switch to All Contacts or clear your search filter.
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('all');
-                setSearchQuery('');
-              }}
-              className="btn-parchment mt-3.5 rounded-xl px-4 py-2 text-xs font-semibold text-[#111827] cursor-pointer"
-            >
-              Show All Contacts
-            </button>
-          </div>
-        ) : (
-          <div className="divide-y divide-[#ECEEF4]">
-            {visibleRows.map((row) => {
-              const sentChannel = reachedOutKeys[row.rowKey];
-              const isRevealing = row.prospect && revealingId === row.prospect.id;
-              const isFinding = findingAccountId === row.account.id;
-
-              return (
+            return (
+              <section
+                key={account.id}
+                className={`glass-card overflow-hidden rounded-2xl transition ${
+                  isParked ? 'opacity-75' : ''
+                }`}
+              >
+                {/* Collapsed / Expandable Company Header Row */}
                 <div
-                  key={row.rowKey}
-                  className={`transition-colors bg-white hover:bg-[#F8F9FC] ${
-                    row.isParked ? 'opacity-70' : ''
-                  }`}
+                  role="button"
+                  tabIndex={0}
+                  aria-expanded={isExpanded}
+                  onClick={() => toggleCompanyExpanded(account.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      toggleCompanyExpanded(account.id);
+                    }
+                  }}
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5 sm:py-4 transition-colors hover:bg-[#F8F9FC]/75 cursor-pointer"
                 >
-                  {/* Desktop Column-Divided Frosted Row */}
-                  <div className="desktop-only-view grid grid-cols-[minmax(0,1.3fr)_minmax(0,1.05fr)_minmax(0,0.88fr)_272px] items-stretch">
-                    {/* Col 1: Prospect Name & Title + Optional Revealed Contact */}
-                    <div className="min-w-0 overflow-hidden flex flex-col justify-center px-5 py-3.5">
-                      <div className="flex items-center gap-2">
-                        <span className="font-display truncate text-[15px] font-semibold text-[#111827]">
-                          {row.displayName}
+                  {/* Left: Account Logo + Name + Safe Location + Preview Names */}
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <AccountLogo
+                      name={account.name}
+                      domain={account.domain}
+                      size="md"
+                      muted={isParked}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-display truncate text-[15.5px] font-semibold text-[#111827]">
+                          {account.name}
+                        </h3>
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#DDD6FE] bg-[#F3EFFE] px-2.5 py-0.5 text-[11px] font-semibold text-[#6D28D9] tabular-nums">
+                          <Users className="h-3 w-3" />
+                          {rows.length} {rows.length === 1 ? 'contact' : 'contacts'}
                         </span>
-                        {sentChannel && (
-                          <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#12804A]/25 bg-[#E7F8EE] px-2 py-0.5 text-[10px] font-semibold text-[#12804A]">
-                            <CheckCircle2 className="h-2.5 w-2.5" /> Reached out
+                        {reachedOutCount > 0 && (
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#12804A]/25 bg-[#E7F8EE] px-2 py-0.5 text-[10.5px] font-semibold text-[#12804A] tabular-nums">
+                            <CheckCircle2 className="h-3 w-3" />
+                            {reachedOutCount} reached out
                           </span>
                         )}
                       </div>
-                      <p className="mt-0.5 truncate text-xs text-[#4B5563]">{row.displayTitle}</p>
-                      {row.prospect?.isRevealed && (
-                        <div className="mt-1 flex flex-wrap items-center gap-3 text-[11px] text-[#4B5563]">
-                          {row.prospect.revealedEmail && (
-                            <span className="inline-flex items-center gap-1">
-                              <Mail className="h-3 w-3 text-[#6D28D9]" />
-                              {row.prospect.revealedEmail}
-                            </span>
-                          )}
-                          {row.prospect.revealedPhone && (
-                            <span className="inline-flex items-center gap-1">
-                              <Phone className="h-3 w-3 text-[#12804A]" />
-                              {row.prospect.revealedPhone}
-                            </span>
-                          )}
-                        </div>
+                      <p className="mt-0.5 truncate text-xs text-[#6B7280]">
+                        {safeCity ? `${safeCity}, ` : ''}{account.region} · {account.industry}
+                      </p>
+                      {!isExpanded && (
+                        <p className="mt-1 truncate text-[11.5px] text-[#4B5563]">
+                          {previewNames}
+                          {extraCount > 0 ? ` +${extraCount} more` : ''}
+                        </p>
                       )}
                     </div>
+                  </div>
 
-                    {/* Col 2: Account Logo + Name + Region */}
-                    <div className="flex min-w-0 items-center gap-2.5 px-4 py-3.5">
-                      <AccountLogo
-                        name={row.account.name}
-                        domain={row.account.domain}
-                        size="sm"
-                        muted={row.isParked}
+                  {/* Right: Timing Badge + Find Contacts + Expand Chevron */}
+                  <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+                    <div className="hidden sm:block">
+                      <TimingBadge
+                        verdict={account.timingVerdict}
+                        leaveLabel={account.leaveUntilLabel}
                       />
-                      <div className="min-w-0">
-                        <div className="truncate text-xs font-semibold text-[#111827]">
-                          {row.account.name}
-                        </div>
-                        <div className="truncate text-[11px] text-[#6B7280]">
-                          {row.account.hqCity}, {row.account.region}
-                        </div>
-                      </div>
                     </div>
-
-                    {/* Col 3: Timing Badge */}
-                    <div
-                      className={`flex items-center justify-center min-w-0 px-3 py-3.5 ${
-                        row.isApproachNow && !row.isParked ? 'gong-cell-flag-emerald' : ''
+                    <button
+                      type="button"
+                      disabled={isFinding}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleFindProspectForAccount(account);
+                      }}
+                      title={hasRealProspects ? `Find additional contacts at ${account.name}` : `Find named executives at ${account.name}`}
+                      className="btn-parchment compact-pill inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-semibold text-[#4B5563] hover:text-[#111827] cursor-pointer disabled:opacity-50"
+                    >
+                      {isFinding ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#6D28D9]" />
+                      ) : (
+                        <UserPlus className="h-3.5 w-3.5 text-[#6D28D9]" />
+                      )}
+                      <span className="hidden md:inline">{hasRealProspects ? 'Find more' : 'Find'}</span>
+                    </button>
+                    <span
+                      aria-hidden="true"
+                      className={`inline-flex h-8 w-8 items-center justify-center rounded-xl border transition ${
+                        isExpanded
+                          ? 'border-[#C4B5FD] bg-[#F3EFFE] text-[#6D28D9]'
+                          : 'border-[#E5E7F0] bg-white/85 text-[#4B5563]'
                       }`}
                     >
-                      <TimingBadge
-                        verdict={row.account.timingVerdict}
-                        leaveLabel={row.account.leaveUntilLabel}
-                      />
-                    </div>
-
-                    {/* Col 4: Good to Reach Out CTA + Smart Reveal / Profile / Find */}
-                    <div className="flex items-center justify-center gap-2 px-3.5 py-3.5">
-                      {row.prospect ? (
-                        enrichmentReady && !row.prospect.isRevealed ? (
-                          <button
-                            type="button"
-                            disabled={Boolean(isRevealing)}
-                            onClick={() => void handleRevealClick(row)}
-                            title={`Reveal direct email & phone (${row.prospect.provider} · $${row.prospect.revealCostUsd.toFixed(2)})`}
-                            className="btn-parchment compact-pill inline-flex h-8 w-[84px] shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-[#4B5563] hover:text-[#111827] cursor-pointer disabled:opacity-50"
-                          >
-                            {isRevealing ? (
-                              <Loader2 className="h-3 w-3 animate-spin" />
-                            ) : (
-                              <Eye className="h-3 w-3 text-[#6D28D9]" />
-                            )}
-                            <span>Reveal</span>
-                          </button>
-                        ) : !row.prospect.isRevealed ? (
-                          <a
-                            href={
-                              row.prospect.publicProfileUrl &&
-                              /^https?:\/\//i.test(row.prospect.publicProfileUrl) &&
-                              row.prospect.publicProfileUrl !== 'https://www.linkedin.com'
-                                ? row.prospect.publicProfileUrl
-                                : `https://www.linkedin.com/search/results/all/?keywords=${encodeURIComponent(
-                                    `${row.displayName} ${row.account.name}`
-                                  )}`
-                            }
-                            target="_blank"
-                            rel="noreferrer"
-                            title="Open public profile or LinkedIn search for this contact"
-                            className="btn-parchment compact-pill inline-flex h-8 w-[84px] shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-[#4B5563] hover:text-[#111827]"
-                          >
-                            <span>Profile</span>
-                            <ExternalLink className="h-3 w-3 text-[#6D28D9]" />
-                          </a>
-                        ) : (
-                          <span className="inline-block w-[84px] shrink-0" aria-hidden="true" />
-                        )
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={isFinding}
-                          onClick={() => void handleFindProspectForAccount(row.account)}
-                          title="Find named executives for this account"
-                          className="btn-parchment compact-pill inline-flex h-8 w-[84px] shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-[#4B5563] hover:text-[#111827] cursor-pointer disabled:opacity-50"
-                        >
-                          {isFinding ? (
-                            <Loader2 className="h-3 w-3 animate-spin" />
-                          ) : (
-                            <UserPlus className="h-3 w-3 text-[#6D28D9]" />
-                          )}
-                          <span>Find</span>
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onSelectAccount(row.account.id);
-                          setActiveOutreach({ account: row.account, prospect: row.prospect });
-                        }}
-                        className={`compact-pill inline-flex h-8 w-[156px] shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                          row.isApproachNow && !row.isParked
-                            ? 'btn-sage'
-                            : 'btn-parchment text-[#111827]'
-                        }`}
-                      >
-                        <Send className="h-3 w-3 shrink-0" />
-                        <span>Good to Reach Out</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Mobile Compact Row */}
-                  <div className="mobile-only-view space-y-2.5 px-3.5 py-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <AccountLogo
-                          name={row.account.name}
-                          domain={row.account.domain}
-                          size="sm"
-                          muted={row.isParked}
-                        />
-                        <div className="min-w-0">
-                          <div className="truncate text-sm font-semibold text-[#111827]">
-                            {row.displayName}
-                          </div>
-                          <div className="truncate text-[11px] text-[#4B5563]">
-                            {row.displayTitle} · {row.account.name}
-                          </div>
-                        </div>
-                      </div>
-                      {sentChannel && (
-                        <span className="shrink-0 rounded-md border border-[#12804A]/25 bg-[#E7F8EE] px-2 py-0.5 text-[10px] font-semibold text-[#12804A]">
-                          Sent
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2">
-                      <TimingBadge
-                        verdict={row.account.timingVerdict}
-                        leaveLabel={row.account.leaveUntilLabel}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onSelectAccount(row.account.id);
-                          setActiveOutreach({ account: row.account, prospect: row.prospect });
-                        }}
-                        className={`compact-pill inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[11px] font-semibold cursor-pointer ${
-                          row.isApproachNow && !row.isParked
-                            ? 'btn-sage'
-                            : 'btn-parchment text-[#111827]'
-                        }`}
-                      >
-                        <Send className="h-3 w-3" />
-                        Good to Reach Out
-                      </button>
-                    </div>
+                      {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                    </span>
                   </div>
                 </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
+
+                {/* Expanded Contacts List for This Company */}
+                {isExpanded && (
+                  <div className="animate-accordion border-t border-[#ECEEF4] bg-[#F8F9FC]/65">
+                    {/* Mobile Timing Strip inside expanded card */}
+                    <div className="flex items-center justify-between border-b border-[#ECEEF4]/80 px-4 py-2 sm:hidden">
+                      <TimingBadge
+                        verdict={account.timingVerdict}
+                        leaveLabel={account.leaveUntilLabel}
+                      />
+                    </div>
+
+                    <div className="divide-y divide-[#ECEEF4]">
+                      {rows.map((row) => {
+                        const sentChannel = reachedOutKeys[row.rowKey];
+                        const isRevealing = row.prospect && revealingId === row.prospect.id;
+
+                        return (
+                          <div
+                            key={row.rowKey}
+                            className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5 transition-colors hover:bg-white/80"
+                          >
+                            {/* Contact Details */}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-display truncate text-[14.5px] font-semibold text-[#111827]">
+                                  {row.displayName}
+                                </span>
+                                {sentChannel && (
+                                  <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#12804A]/25 bg-[#E7F8EE] px-2 py-0.5 text-[10px] font-semibold text-[#12804A]">
+                                    <CheckCircle2 className="h-2.5 w-2.5" /> Reached out
+                                  </span>
+                                )}
+                              </div>
+                              <p className="mt-0.5 truncate text-xs text-[#4B5563]">
+                                {row.displayTitle}
+                              </p>
+                              {row.prospect?.isRevealed && (
+                                <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[11.5px] text-[#374151]">
+                                  {row.prospect.revealedEmail && (
+                                    <span className="inline-flex items-center gap-1">
+                                      <Mail className="h-3 w-3 text-[#6D28D9]" />
+                                      {row.prospect.revealedEmail}
+                                    </span>
+                                  )}
+                                  {row.prospect.revealedPhone && (
+                                    <span className="inline-flex items-center gap-1">
+                                      <Phone className="h-3 w-3 text-[#12804A]" />
+                                      {row.prospect.revealedPhone}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Contact Actions */}
+                            <div className="flex shrink-0 flex-wrap items-center gap-2">
+                              {row.prospect ? (
+                                enrichmentReady && !row.prospect.isRevealed ? (
+                                  <button
+                                    type="button"
+                                    disabled={Boolean(isRevealing)}
+                                    onClick={() => void handleRevealClick(row)}
+                                    title={`Reveal direct email & phone (${row.prospect.provider} · $${row.prospect.revealCostUsd.toFixed(2)})`}
+                                    className="btn-parchment compact-pill inline-flex h-8 w-[84px] shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-[#4B5563] hover:text-[#111827] cursor-pointer disabled:opacity-50"
+                                  >
+                                    {isRevealing ? (
+                                      <Loader2 className="h-3 w-3 animate-spin" />
+                                    ) : (
+                                      <Eye className="h-3 w-3 text-[#6D28D9]" />
+                                    )}
+                                    <span>Reveal</span>
+                                  </button>
+                                ) : !row.prospect.isRevealed ? (
+                                  <a
+                                    href={
+                                      row.prospect.publicProfileUrl &&
+                                      /^https?:\/\//i.test(row.prospect.publicProfileUrl) &&
+                                      row.prospect.publicProfileUrl !== 'https://www.linkedin.com'
+                                        ? row.prospect.publicProfileUrl
+                                        : `https://www.linkedin.com/search/results/all/?keywords=${encodeURIComponent(
+                                            `${row.displayName} ${account.name}`
+                                          )}`
+                                    }
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    title="Open public profile or LinkedIn search for this contact"
+                                    className="btn-parchment compact-pill inline-flex h-8 w-[84px] shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-[#4B5563] hover:text-[#111827]"
+                                  >
+                                    <span>Profile</span>
+                                    <ExternalLink className="h-3 w-3 text-[#6D28D9]" />
+                                  </a>
+                                ) : null
+                              ) : null}
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onSelectAccount(account.id);
+                                  setActiveOutreach({ account, prospect: row.prospect });
+                                }}
+                                className={`compact-pill inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                                  isApproachNow && !isParked
+                                    ? 'btn-sage'
+                                    : 'btn-parchment text-[#111827]'
+                                }`}
+                              >
+                                <Send className="h-3 w-3 shrink-0" />
+                                <span>Good to Reach Out</span>
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      )}
 
       {/* Shared Outreach Message Generator Modal */}
       <OutreachMessageModal
