@@ -123,16 +123,16 @@ const PROOF_STEP_INDEX: Record<QualificationStatus, number> = {
 };
 
 const SURFACE_EMERALD =
-  'border border-[#12804A]/25 bg-gradient-to-br from-[#E7F8EE]/92 via-[#E2F0E8]/74 to-[#F8F9FC]/92 shadow-[inset_0_1px_0_rgba(255,255,255,0.94),0_10px_24px_-14px_rgba(18,128,74,0.12)] backdrop-blur-xl';
+  'border border-[#12804A]/25 bg-[#E7F8EE]/85 shadow-[inset_0_1px_0_rgba(255,255,255,0.94),0_10px_24px_-14px_rgba(18,128,74,0.12)] backdrop-blur-xl';
 
 const SURFACE_CHAMPAGNE =
-  'border border-[#8B5CF6]/35 bg-gradient-to-br from-[#F3EFFE]/94 via-[#E9E3FC]/74 to-[#F8F9FC]/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.94),0_10px_24px_-14px_rgba(124,58,237,0.12)] backdrop-blur-xl';
+  'border border-[#8B5CF6]/30 bg-[#F3EFFE]/85 shadow-[inset_0_1px_0_rgba(255,255,255,0.94),0_10px_24px_-14px_rgba(17,15,24,0.10)] backdrop-blur-xl';
 
 const SURFACE_GOLD_SILK =
-  'border border-[#8B5CF6]/32 bg-gradient-to-br from-[#F3EFFE]/92 via-[#F3EFFE]/72 to-[#F8F9FC]/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_10px_24px_-14px_rgba(124,58,237,0.10)] backdrop-blur-xl';
+  'border border-[#8B5CF6]/28 bg-[#F3EFFE]/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_10px_24px_-14px_rgba(17,15,24,0.08)] backdrop-blur-xl';
 
 const SURFACE_VENETIAN_RISK =
-  'border border-[#8C2434]/22 bg-gradient-to-br from-[#FAF0F1]/94 via-[#F6E6E8]/78 to-[#F8F9FC]/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_10px_24px_-14px_rgba(140,36,52,0.10)] backdrop-blur-xl';
+  'border border-[#8C2434]/22 bg-[#FAF0F1]/88 shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_10px_24px_-14px_rgba(140,36,52,0.10)] backdrop-blur-xl';
 
 const LUXURY_STATUS_ACTIVE_STYLES: Record<QualificationStatus, string> = {
   Confirmed: 'bg-[#E7F8EE] text-[#12804A] border-[#12804A]/35',

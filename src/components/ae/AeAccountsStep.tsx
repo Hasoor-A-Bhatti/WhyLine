@@ -1553,7 +1553,7 @@ export function AeAccountsStep({
                         className="group relative flex min-w-0 cursor-pointer justify-center rounded-md hover:bg-[#F8F6FF]"
                       >
                         <span className="absolute inset-x-[15%] bottom-0 max-w-10 mx-auto rounded-t-md bg-[#EFEDF7]" style={{ height: `${total / chartMax * 100}%` }} />
-                        <span className="absolute inset-x-[15%] bottom-0 max-w-10 mx-auto rounded-t-md bg-gradient-to-t from-[#7C3AED] to-[#A78BFA]" style={{ height: `${recent / chartMax * 100}%` }} />
+                        <span className="absolute inset-x-[15%] bottom-0 max-w-10 mx-auto rounded-t-md bg-[#7C3AED]" style={{ height: `${recent / chartMax * 100}%` }} />
                         <span className="absolute inset-x-0 top-full mt-1.5 truncate text-[10px] text-[#4B5563] group-hover:text-[#6D28D9]">{account.name}</span>
                       </button>
                     );
@@ -2952,7 +2952,7 @@ export function AeAccountsStep({
                 </div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-[#8B5CF6] via-[#C4B5FD] to-[#278A64] transition-all duration-500"
+                    className="h-full rounded-full bg-[#7C3AED] transition-all duration-500"
                     style={{ width: `${Math.max(8, Math.min(100, pct))}%` }}
                   />
                 </div>

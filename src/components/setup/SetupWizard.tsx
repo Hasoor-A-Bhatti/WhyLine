@@ -1655,7 +1655,7 @@ export function SetupWizard({
             {/* ================================================================
                 PROMINENT TARGET ACCOUNT LIST (CHOOSE ONE) CARD
                ================================================================ */}
-            <div className="rounded-2xl border border-[#8B5CF6]/35 bg-gradient-to-br from-[#F8F9FC] via-[#F3EFFE] to-[#F3EFFE]/75 p-4 sm:p-5 shadow-xs">
+            <div className="rounded-2xl border border-[#E5E7EB] bg-white/90 backdrop-blur-xl p-4 sm:p-5 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <span className="eyebrow-rule text-[#6D28D9]">Target Account List (Choose One)</span>
@@ -2281,8 +2281,8 @@ export function SetupWizard({
                       <div
                         className={`h-full rounded-full transition-all duration-500 ${
                           genState.status === 'done'
-                            ? 'bg-gradient-to-r from-[#19674B] to-[#34A879]'
-                            : 'animate-pulse bg-gradient-to-r from-[#8B5CF6] via-[#C4B5FD] to-[#278A64]'
+                            ? 'bg-[#12804A]'
+                            : 'animate-pulse bg-[#7C3AED]'
                         }`}
                         style={{ width: `${progressPct}%` }}
                       />

@@ -1479,7 +1479,7 @@ export function AeBriefStep({
           </div>
           <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#8B5CF6] via-[#C4B5FD] to-[#278A64] transition-all duration-500"
+              className="h-full rounded-full bg-[#7C3AED] transition-all duration-500"
               style={{ width: `${Math.max(8, Math.min(100, refreshProgressMeta.percent))}%` }}
             />
           </div>
@@ -2281,7 +2281,7 @@ export function AeBriefStep({
                       <h4 className="font-display text-base font-bold text-[#111827]">
                         Where they have come from
                       </h4>
-                      <div className="relative space-y-3.5 pl-6 before:absolute before:bottom-3 before:left-[7px] before:top-3 before:w-[2px] before:bg-gradient-to-b before:from-[#8B5CF6]/55 before:via-[#8B5CF6]/70 before:to-[#8B5CF6]">
+                      <div className="relative space-y-3.5 pl-6 before:absolute before:bottom-3 before:left-[7px] before:top-3 before:w-[2px] before:bg-[#DDD6FE]">
                         {brief.personProfile.careerTimeline &&
                         brief.personProfile.careerTimeline.length > 0
                           ? brief.personProfile.careerTimeline.map((ms, i, arr) => {
@@ -2503,7 +2503,7 @@ export function AeBriefStep({
                   />
                 )}
 
-                <div className="relative space-y-4 pl-6 before:absolute before:bottom-3 before:left-[7px] before:top-3 before:w-[2px] before:bg-gradient-to-b before:from-[#8B5CF6] before:via-[#8B5CF6]/45 before:to-transparent">
+                <div className="relative space-y-4 pl-6 before:absolute before:bottom-3 before:left-[7px] before:top-3 before:w-[2px] before:bg-[#DDD6FE]">
                   {brief.yearTimeline.map((item, idx) => (
                     <div
                       key={idx}

@@ -348,7 +348,7 @@ export function LeaderWorkspace({
             </div>
             <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#ECEEF4]">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-[#A78BFA] to-[#7C3AED]"
+                className="h-full rounded-full bg-[#7C3AED]"
                 style={{ width: `${Math.min(100, Math.max(4, managerPipelineRollup.qualPct))}%` }}
               />
             </div>

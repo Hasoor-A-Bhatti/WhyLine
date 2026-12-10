@@ -64,7 +64,7 @@ function getHumanOwnerLabel(ownerType: CrmWriteBackField['ownerType']): string {
 }
 
 const SURFACE_EMERALD_BANNER =
-  'border border-[#12804A]/25 bg-gradient-to-br from-[#E7F8EE]/95 via-[#E2F0E8]/85 to-[#F8F9FC]/95 text-[#12804A] shadow-[inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-xl';
+  'border border-[#12804A]/25 bg-[#E7F8EE]/85 text-[#12804A] shadow-[inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-xl';
 
 /**
  * AE / BD Stage 4: Sync CRM (CRM-Agnostic Safe Write-Back)

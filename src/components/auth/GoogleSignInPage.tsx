@@ -208,7 +208,7 @@ export function GoogleSignInPage({ onAuthenticated }: GoogleSignInPageProps) {
             </section>
 
             {/* RIGHT PANEL: Sleek Frosted Travertine Silk Google SSO Console */}
-            <section className="flex flex-col justify-center bg-gradient-to-br from-[#FFFFFF]/75 via-[#F3EFFE]/70 to-[#F3EFFE]/65 p-7 sm:p-11 lg:col-span-7">
+            <section className="flex flex-col justify-center bg-white/88 backdrop-blur-xl p-7 sm:p-11 lg:col-span-7">
               <div className="mx-auto w-full max-w-[400px]">
                 {/* Setup Status Pill ONLY when Client ID is missing */}
                 {!clientId && (

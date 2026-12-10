@@ -61,10 +61,10 @@ export function AeSignalsPanel({
 
   const progressFill =
     signalScore.tier === 'high_convergence'
-      ? 'from-[#8B5CF6] via-[#6D28D9] to-[#12804A]'
+      ? 'bg-[#12804A]'
       : signalScore.tier === 'emerging'
-        ? 'from-[#8B5CF6] to-[#C4B5FD]'
-        : 'from-[#A1A1AA] to-[#8F877C]';
+        ? 'bg-[#7C3AED]'
+        : 'bg-[#9CA3AF]';
 
   return (
     <div className="space-y-5">
@@ -91,7 +91,7 @@ export function AeSignalsPanel({
 
             <div className="h-2 w-full overflow-hidden rounded-full bg-[#E9E3FC]">
               <div
-                className={`h-full rounded-full bg-gradient-to-r ${progressFill} transition-all duration-300`}
+                className={`h-full rounded-full ${progressFill} transition-all duration-300`}
                 style={{ width: `${Math.max(4, signalScore.score)}%` }}
               />
             </div>
