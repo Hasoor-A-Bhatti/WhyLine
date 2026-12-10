@@ -8746,6 +8746,9 @@ export async function handleDraftOutreachMessage(ctx: RouteContext): Promise<Rou
   const sixtyCard = (brief.sixtySecondCard || {}) as Record<string, unknown>;
   const sellerRelationship = (brief.sellerRelationship || null) as Record<string, unknown> | null;
   const pointOfView = (brief.pointOfView || {}) as Record<string, unknown>;
+  const mappingRows = Array.isArray(brief.mappingRows)
+    ? (brief.mappingRows as Array<Record<string, unknown>>)
+    : [];
   const fact = (brief.factYouCouldNotHaveKnown || null) as Record<string, unknown> | null;
   const signals = Array.isArray(account.signals) ? (account.signals as Array<Record<string, unknown>>) : [];
   const isNoisyTrigger = (s: Record<string, unknown>) => {
@@ -8755,9 +8758,47 @@ export async function handleDraftOutreachMessage(ctx: RouteContext): Promise<Rou
       t
     );
   };
+  const parseSignalDateMs = (rawDate: unknown): number => {
+    const s = String(rawDate || '').trim();
+    if (!s || /^(?:undated|recent|unknown|n\/a)$/i.test(s)) return 0;
+    const ms = Date.parse(s);
+    return Number.isFinite(ms) ? ms : 0;
+  };
   const safeSignals = signals
     .filter((s) => !s.doNotMention && !isNoisyTrigger(s))
+    .slice()
+    .sort((a, b) => parseSignalDateMs(b.publishedDate) - parseSignalDateMs(a.publishedDate))
     .slice(0, 4);
+
+  const whyCustomersPickUs = Array.isArray(sellerProfile.whyCustomersPickUs)
+    ? (sellerProfile.whyCustomersPickUs as unknown[])
+        .map((x) => String(x || '').trim())
+        .filter(Boolean)
+        .slice(0, 5)
+    : [];
+  const sellerWins = Array.isArray(sellerProfile.wins)
+    ? (sellerProfile.wins as Array<Record<string, unknown>>)
+        .map((w) => {
+          const outcome = String(w.outcome || '').trim();
+          if (!outcome) return null;
+          const permission = String(w.permission || '').trim();
+          const customer =
+            permission === 'Public' && String(w.customer || '').trim()
+              ? String(w.customer).trim()
+              : 'a regional enterprise peer (anonymised)';
+          return { customer, outcome };
+        })
+        .filter((x): x is { customer: string; outcome: string } => Boolean(x))
+        .slice(0, 3)
+    : [];
+  const accountValueFits = mappingRows
+    .map((r) => ({
+      goal: String(r.companyGoal || '').trim(),
+      problem: String(r.likelyProblem || '').trim(),
+      whereYouFit: String(r.whereYouFit || '').trim(),
+    }))
+    .filter((r) => r.whereYouFit || r.problem)
+    .slice(0, 2);
 
   const recipientName = String(prospect?.fullName || personProfile.name || '').trim();
   const recipientTitle = String(
@@ -8812,17 +8853,24 @@ STRICT RULES:
 10. Output strictly valid JSON: { "subject": "string", "body": "string" }.`,
       userPrompt: `Write a ${channel} outreach message (angle: ${angle}, language: ${lang}) from ${senderName} at ${sellerName} to ${recipientName || recipientTitle} (${recipientTitle}) at ${companyName}.
 
-SELLER CONTEXT:
+SELLER CONTEXT (OUR VALUE PROPOSITION):
 - Company: ${sellerName} (${String(sellerProfile.website || '')})
-- Core Offerings: ${String(sellerProfile.servicesProvided || '')}
+- Core Offerings: ${String(sellerProfile.servicesProvided || '')}${sellerProfile.additionalServices ? ` | Additional: ${String(sellerProfile.additionalServices)}` : ''}
+- Why Customers Pick Us: ${whyCustomersPickUs.length > 0 ? whyCustomersPickUs.join(' • ') : 'Not specified'}
+- Verified Customer Wins (permission-safe — use ONLY these if citing proof): ${sellerWins.length > 0 ? JSON.stringify(sellerWins) : 'None provided (do NOT invent customer names)'}
 - Website Summary: ${String(sellerProfile.websiteSummary || sellerProfile.productSpec || '').slice(0, 1200)}
 
-ACCOUNT & BRIEF INTELLIGENCE:
+ACCOUNT & BRIEF INTELLIGENCE (TAILORED TO ${companyName}):
 - Seller–Account Relationship: ${sellerRelationship ? JSON.stringify(sellerRelationship) : 'Not confirmed as existing partner/customer'}
 - Key Non-Obvious Fact: ${fact?.text ? String(fact.text) : 'None'}
 - 60-Sec Why Now / POV: ${String(sixtyCard.yourView || sixtyCard.whyNow || '')}
+- Section 06 Tailored Value Proposition for ${companyName}:
+  - What They Want: ${String(pointOfView.whatTheyWant || '').slice(0, 350)}
+  - Where ${sellerName} Fits: ${String(pointOfView.whereYouFit || '').slice(0, 450)}
+  - Core Thesis: ${String(pointOfView.thesis || '').slice(0, 450)}
+- Account Goal → Value Fit Mapping: ${accountValueFits.length > 0 ? JSON.stringify(accountValueFits) : 'None'}
 - Killer Question: ${String(sixtyCard.askThem || pointOfView.testQuestion || '')}
-- Safe Public Triggers (cleaned): ${JSON.stringify(
+- Latest Safe Public Signals (sorted newest first): ${JSON.stringify(
         safeSignals.map((s) => ({
           title: s.title,
           date: s.publishedDate,
@@ -8831,9 +8879,9 @@ ACCOUNT & BRIEF INTELLIGENCE:
       )}
 
 Angle instructions:
-- "signal": Open directly on the sharpest recent public trigger or non-obvious fact, connect cleanly to their priority, ask 1 sharp question, and suggest a brief exchange.
-- "proof": Connect their trigger to a relevant peer/network outcome (only use facts present above — never invent customer names), then ask 1 crisp question.
-- "direct": Ultra-concise 2-3 sentence executive note leading straight with the sharpest hypothesis/question.
+- "signal": Open directly on the freshest dated public signal (or non-obvious fact), tie it tightly to WHERE ${sellerName} FITS for ${companyName} (using the Section 06 value proposition & seller differentiators above — never generic pitch copy), ask 1 sharp executive question, and suggest a brief exchange.
+- "proof": Open on their newest relevant signal, connect it to ONE permission-safe customer win from Verified Customer Wins above (or our specific differentiator if no win fits — never invent customer names), map directly to ${companyName}'s priority, and ask 1 crisp question.
+- "direct": Ultra-concise 2-3 sentence executive note leading straight with the newest signal + our sharpest account-specific hypothesis/question.
 
 Return JSON: { "subject": "concise natural subject line (or short label for LinkedIn/WhatsApp/Call)", "body": "ready-to-send message body" }`,
     });

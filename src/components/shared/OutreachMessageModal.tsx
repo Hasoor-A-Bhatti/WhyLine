@@ -93,8 +93,18 @@ function isNoisyTriggerTitle(title?: string): boolean {
   return false;
 }
 
+function parseSignalDateMs(rawDate?: string): number {
+  const s = String(rawDate || '').trim();
+  if (!s || /^(?:undated|recent|unknown|n\/a)$/i.test(s)) return 0;
+  const ms = Date.parse(s);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
 function pickBestOutreachSignal(signals: SignalItem[]): SignalItem | null {
-  const safe = signals.filter((s) => !s.doNotMention);
+  const safe = signals
+    .filter((s) => !s.doNotMention)
+    .slice()
+    .sort((a, b) => parseSignalDateMs(b.publishedDate) - parseSignalDateMs(a.publishedDate));
   return safe.find((s) => !isNoisyTriggerTitle(s.title)) || safe[0] || null;
 }
 
@@ -210,9 +220,24 @@ function buildOutreachCopy(
     };
   }
 
+  const accountValueFit = cleanMarkup(
+    account.brief.pointOfView?.whereYouFit ||
+      account.brief.mappingRows?.[0]?.whereYouFit ||
+      ''
+  )
+    .split(/(?<=[.!?])\s+/)[0]
+    ?.trim();
+  const sellerDifferentiator = (sellerProfile.whyCustomersPickUs || [])
+    .map((d) => String(d || '').trim())
+    .find(Boolean);
+
   const middleLine = isExistingPartner
     ? `Given the existing relationship between ${account.name} and ${sellerName}, I wanted to understand how this connects to your regional roadmap rather than pitch you on capabilities you already know.`
-    : `At ${sellerName}, we focus on ${sellerOffering} alongside existing enterprise platforms rather than adding new complexity.`;
+    : accountValueFit && accountValueFit.length >= 24
+      ? accountValueFit
+      : sellerDifferentiator
+        ? `At ${sellerName}, we help teams with ${sellerOffering} — specifically where ${sellerDifferentiator.charAt(0).toLowerCase()}${sellerDifferentiator.slice(1)}.`
+        : `At ${sellerName}, we focus on ${sellerOffering} alongside existing enterprise platforms rather than adding new complexity.`;
 
   return {
     subject: `${account.name} — ${signalHeadline.slice(0, 56)}`,
@@ -279,7 +304,19 @@ export function OutreachMessageModal({
     return () => {
       cancelled = true;
     };
-  }, [open, account?.id, prospect?.id, channel, angle, lang, sellerProfile.companyName, draftNonce]);
+  }, [
+    open,
+    account?.id,
+    safeSignal?.id,
+    prospect?.id,
+    channel,
+    angle,
+    lang,
+    sellerProfile.companyName,
+    sellerProfile.servicesProvided,
+    sellerProfile.wins.length,
+    draftNonce,
+  ]);
 
   useEffect(() => {
     if (open) {
