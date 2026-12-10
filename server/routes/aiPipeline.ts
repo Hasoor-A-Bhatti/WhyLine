@@ -106,6 +106,10 @@ const EXCLUDED_PUBLIC_DOMAINS = [
   'dnb.com',
   'owler.com',
   'hrtoday.in',
+  'roic.ai',
+  'figured.so',
+  'cedx.org',
+  'streetinsider.com',
   'signalhire.com',
   'leadiq.com',
   'clay.com',
@@ -1581,7 +1585,8 @@ Editorial rules: Plain English, crisp <=22-word sentences, zero AI clichés, wra
     q: string,
     numResults: number,
     timeoutCapMs = 14000,
-    includeDomains?: string[]
+    includeDomains?: string[],
+    startPublishedDate?: string
   ): Promise<RawExaResultItem[]> => {
     const timeoutMs = remainingMs(timeoutCapMs);
     if (timeoutMs < 2500) return [];
@@ -1598,6 +1603,9 @@ Editorial rules: Plain English, crisp <=22-word sentences, zero AI clichés, wra
       };
       if (includeDomains && includeDomains.length > 0) {
         reqBody.includeDomains = includeDomains;
+      }
+      if (startPublishedDate) {
+        reqBody.startPublishedDate = startPublishedDate;
       }
       const res = await fetch('https://api.exa.ai/search', {
         method: 'POST',
@@ -1641,6 +1649,11 @@ Editorial rules: Plain English, crisp <=22-word sentences, zero AI clichés, wra
   const newsTimelineQuery = `${entityClause} ${geoAnchor} 2026 "Q3 FY27" OR "Q3 2026" OR "9M 2026" OR "appointed CFO" OR "chief financial officer" OR "8-K" OR "10-Q" OR OpenAI OR partnership OR acquisition`.trim();
   const recentQuotesQuery = `${entityClause} ${geoAnchor} 2025 OR 2026 CEO OR CTO OR CIO OR "Chief AI Officer" OR partner "said" OR interview OR outlook`.trim();
 
+  const last100DaysIso = new Date(Date.now() - 100 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const last12MonthsIso = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const breakingEarningsDealsQuery = `${entityClause} ${geoAnchor} "financial results" OR "reports" OR "revenue" OR "guidance" OR "appointed" OR "chief financial officer" OR "acquisition" OR "partnership"`.trim();
+  const recentExecTransitionsQuery = `${entityClause} ${geoAnchor} "appointed" OR "named" OR "succeeds" OR "steps down" OR "retires" CFO OR CEO OR CRO OR CIO OR CTO OR CISO OR "Chief Security"`.trim();
+
   const buyerLeadershipSiteQuery = buyerHost
     ? `${entityClause} ${geoAnchor} ${regionalCtx.domainPathPrefix ? `"${regionalCtx.domainPathPrefix}" ` : ''}"executive committee" OR "executive management" OR leadership OR governance OR contacts OR "board of directors"`.trim()
     : '';
@@ -1650,17 +1663,17 @@ Editorial rules: Plain English, crisp <=22-word sentences, zero AI clichés, wra
   const runCompanySweeps = track === 'all' || track === 'company';
 
   const supplementalPromise = Promise.all([
-    runPeopleSweeps ? runSupplementalSweep(execBioQuery, track === 'people' ? 8 : 6, 15000) : Promise.resolve([]),
+    runPeopleSweeps ? runSupplementalSweep(execBioQuery, track === 'people' ? 7 : 6, 15000) : Promise.resolve([]),
     runPeopleSweeps && (leadershipSweepQuery || track === 'people')
       ? runSupplementalSweep(
           leadershipSweepQuery ||
             `${entityClause} ${geoAnchor} "executive committee" OR "executive management" OR "leadership team" OR "Head of Alliances" OR "Chief Compliance" OR "Chief Operating Officer" 2025 2026`.trim(),
-          track === 'people' ? 6 : 5,
+          track === 'people' ? 5 : 5,
           15000
         )
       : Promise.resolve([]),
     runCompanySweeps
-      ? runSupplementalSweep(newsTimelineQuery, track === 'company' ? 6 : 5, 15000)
+      ? runSupplementalSweep(newsTimelineQuery, track === 'company' ? 6 : 5, 15000, undefined, last12MonthsIso)
       : Promise.resolve([]),
     runCompanySweeps && sellerProofQuery
       ? runSupplementalSweep(sellerProofQuery, 4, 15000)
@@ -1669,7 +1682,7 @@ Editorial rules: Plain English, crisp <=22-word sentences, zero AI clichés, wra
       ? runSupplementalSweep(sellerRelationshipQuery, 6, 15000)
       : Promise.resolve([]),
     runPeopleSweeps
-      ? runSupplementalSweep(recentQuotesQuery, track === 'people' ? 6 : 4, 15000)
+      ? runSupplementalSweep(recentQuotesQuery, track === 'people' ? 5 : 4, 15000, undefined, last12MonthsIso)
       : Promise.resolve([]),
     buyerHost
       ? runSupplementalSweep(
@@ -1683,8 +1696,13 @@ Editorial rules: Plain English, crisp <=22-word sentences, zero AI clichés, wra
       ? runSupplementalSweep(sellerDomainRelationshipQuery, 5, 14000, [sellerHost])
       : Promise.resolve([]),
     track === 'company'
-      ? runSupplementalSweep(financialsRegQuery, 6, 15000)
+      ? runSupplementalSweep(financialsRegQuery, 6, 15000, undefined, last12MonthsIso)
       : Promise.resolve([]),
+    track === 'company'
+      ? runSupplementalSweep(breakingEarningsDealsQuery, 6, 15000, undefined, last100DaysIso)
+      : track === 'people'
+        ? runSupplementalSweep(recentExecTransitionsQuery, 5, 15000, undefined, last12MonthsIso)
+        : Promise.resolve([]),
     track === 'company'
       ? runSupplementalSweep(techHiringQuery, 5, 15000)
       : Promise.resolve([]),
@@ -1707,6 +1725,7 @@ Editorial rules: Plain English, crisp <=22-word sentences, zero AI clichés, wra
         buyerSiteResults,
         sellerSiteResults,
         finRegResults,
+        breakingResults,
         techHiringResults,
       ],
     ] = await Promise.all([
@@ -1714,14 +1733,14 @@ Editorial rules: Plain English, crisp <=22-word sentences, zero AI clichés, wra
       supplementalPromise,
     ]);
     const mergedRaw = mergeBalancedExaResults(
-      [...buyerSiteResults, ...finRegResults, ...techHiringResults, ...primaryRes.rawResults],
-      [...execResults, ...leadershipResults],
-      [...newsResults, ...quoteResults],
+      [...breakingResults, ...finRegResults, ...buyerSiteResults, ...techHiringResults, ...primaryRes.rawResults],
+      [...(track === 'people' ? breakingResults : []), ...execResults, ...leadershipResults],
+      [...breakingResults, ...newsResults, ...quoteResults],
       proofResults,
-      track === 'all' ? 30 : 26,
+      track === 'all' ? 30 : 28,
       [...sellerSiteResults, ...relationshipResults]
     );
-    const signals = mapRawExaResultsToSignals(mergedRaw, companyName, track === 'all' ? 30 : 26);
+    const signals = mapRawExaResultsToSignals(mergedRaw, companyName, track === 'all' ? 30 : 28);
     if (signals.length > 0 || primaryRes.structuredBriefOutput) {
       return {
         signals,
@@ -1739,6 +1758,7 @@ Editorial rules: Plain English, crisp <=22-word sentences, zero AI clichés, wra
           ...(leadershipSweepQuery ? [leadershipSweepQuery] : []),
           newsTimelineQuery,
           recentQuotesQuery,
+          breakingEarningsDealsQuery,
           ...(sellerProofQuery ? [sellerProofQuery] : []),
         ],
       };
@@ -1757,10 +1777,12 @@ Editorial rules: Plain English, crisp <=22-word sentences, zero AI clichés, wra
     buyerSiteResults,
     sellerSiteResults,
     finRegResults,
+    breakingResults,
     techHiringResults,
   ] = await supplementalPromise.catch(
     () =>
-      [[], [], [], [], [], [], [], [], [], []] as [
+      [[], [], [], [], [], [], [], [], [], [], []] as [
+        RawExaResultItem[],
         RawExaResultItem[],
         RawExaResultItem[],
         RawExaResultItem[],
@@ -1773,8 +1795,8 @@ Editorial rules: Plain English, crisp <=22-word sentences, zero AI clichés, wra
         RawExaResultItem[],
       ]
   );
-  const combinedExecResults = [...execResults, ...leadershipResults];
-  const combinedNewsResults = [...newsResults, ...quoteResults, ...finRegResults, ...techHiringResults];
+  const combinedExecResults = [...(track === 'people' ? breakingResults : []), ...execResults, ...leadershipResults];
+  const combinedNewsResults = [...breakingResults, ...newsResults, ...quoteResults, ...finRegResults, ...techHiringResults];
   const combinedRelationshipResults = [...sellerSiteResults, ...relationshipResults];
 
   // Tier 1B (Exa-only mode): Resilient `deep-lite` WITH outputSchema if enough budget remains
@@ -5453,9 +5475,18 @@ export async function handleGenerateBrief(ctx: RouteContext): Promise<RouteResul
         added += 1;
       }
     };
+    const cutoff120DaysMs = Date.now() - 120 * 24 * 60 * 60 * 1000;
+    const isBreakingRecentSignal = (s: PublicSignal): boolean => {
+      const inferredDate = inferPublishedDateFromMeta(s.publishedDate, s.title, s.sourceUrl);
+      const parsedTs = Date.parse(inferredDate);
+      if (Number.isFinite(parsedTs) && parsedTs >= cutoff120DaysMs) return true;
+      return /\b(Q3\s*FY2?7|Q3\s*2026|9M\s*2026|Dec\s*2026|Nov\s*2026|Oct\s*2026)\b/i.test(`${s.title} ${s.summary}`);
+    };
+    // Reserve top slots [1..8] for breaking last-120-day earnings, C-suite transitions & M&A first!
+    addBucket(dedupedSignalsWithUrl.filter(isBreakingRecentSignal), isMultiStage ? 8 : 5);
     addBucket(dedupedSignalsWithUrl.filter(isRelationshipSignal), isMultiStage ? 5 : 4);
-    addBucket(dedupedSignalsWithUrl.filter(isPeopleSignal), isMultiStage ? 8 : 6);
-    addBucket(dedupedSignalsWithUrl.filter(isFilingOrTechSignal), isMultiStage ? 8 : 6);
+    addBucket(dedupedSignalsWithUrl.filter(isPeopleSignal), isMultiStage ? 7 : 6);
+    addBucket(dedupedSignalsWithUrl.filter(isFilingOrTechSignal), isMultiStage ? 6 : 5);
     addBucket(dedupedSignalsWithUrl, maxDirectorySources - picked.length);
     selectedForDirectory = picked;
   }
@@ -5645,24 +5676,24 @@ ${
     ? `\nSELLER WEBSITE INTELLIGENCE (crawled directly from ${sellerWebsite} — primary truth for what ${sellerProfile.companyName || 'the seller'} sells, modules, recent strategic moves, and partner ecosystem):\n${sellerWebsiteSummary.slice(0, compactContext ? 1200 : 1700)}\n`
     : ''
 }
+NUMBERED SAFE PUBLIC PRIMARY SOURCES — PRIMARY TRUTH (cite inline as [number] and copy verbatim url; ALWAYS prioritize the newest dated 2026 sources here over older background summaries below!):
+${JSON.stringify(safeNumberedSources)}
+
+NUMBERED FLAGGED DO-NOT-MENTION SOURCES (internal awareness & doNotRaise ONLY, NEVER in openers, rapportHooks, meetingBridge, or sixtySecondCard):
+${JSON.stringify(flaggedNumberedSources)}
 ${
-  accountIntelligenceDossier
-    ? `STRUCTURED ACCOUNT INTELLIGENCE DOSSIER (financials, fiscal calendar, strategic goals, key projects, SWOT, earnings analysis, executive updates & active hiring):\n${accountIntelligenceDossier.slice(0, compactContext ? 2200 : 3200)}\n`
+  exaSynthesizedOverview
+    ? `\nDEEP WEB RESEARCH SYNTHESIS OVERVIEW (grounded in numbered sources above):\n${exaSynthesizedOverview.slice(0, compactContext ? 1000 : 1400)}\n`
     : ''
 }${
   adjacentRolesFromHiring.length > 0
     ? `ADJACENT ROLES & ACTIVE HIRING STAKEHOLDERS DETECTED (MUST inform decisionMakers, whoElseToReach & techEstate):\n- ${adjacentRolesFromHiring.slice(0, 10).join('\n- ')}\n`
     : ''
 }${
-  exaSynthesizedOverview
-    ? `DEEP WEB RESEARCH SYNTHESIS OVERVIEW (grounded in numbered sources below):\n${exaSynthesizedOverview.slice(0, compactContext ? 1000 : 1400)}\n`
+  accountIntelligenceDossier
+    ? `SUPPLEMENTAL BACKGROUND DOSSIER (may lag newest quarter or recent executive transitions — ALWAYS prefer newer dated 2026 primary sources above if they report a newer quarter, newer revenue/guidance, or a newer CFO/CEO/CRO!):\n${accountIntelligenceDossier.slice(0, compactContext ? 1800 : 2600)}\n`
     : ''
-}
-NUMBERED SAFE PUBLIC PRIMARY SOURCES (cite inline as [number] and copy verbatim url):
-${JSON.stringify(safeNumberedSources)}
-
-NUMBERED FLAGGED DO-NOT-MENTION SOURCES (Behaviour 12 — internal awareness & doNotRaise ONLY, NEVER in openers, rapportHooks, meetingBridge, or sixtySecondCard):
-${JSON.stringify(flaggedNumberedSources)}`;
+}`;
 
   const personStep2Rule = hasConfirmedAttendee
     ? `Profile the confirmed attendee from repIntake.attendees (matchType: "confirmed").`
@@ -7104,29 +7135,40 @@ Return strictly valid JSON:
     const decisionMakers = dedupedRawDecisionMakers.map((dm) => {
       let nextTier = dm.tier;
       let nextBadge = dm.badgeTag;
+      let nextTitle = dm.title;
+      let nextStatusNote = dm.statusNote;
       if (hasExactTargetInCommittee) {
         if (isTargetMeetingExec(dm.name)) {
           nextTier = 'meeting';
           nextBadge = 'IN THE ROOM';
-        } else if (nextBadge?.toUpperCase() === 'IN THE ROOM' || nextTier === 'meeting') {
-          nextTier = nextTier === 'meeting' ? 'beside' : nextTier;
-          nextBadge = /\b(ceo|chief executive|chairman|country leader)\b/i.test(dm.title)
-            ? 'SETS THE AGENDA'
-            : /\b(cfo|chief financial)\b/i.test(dm.title)
-              ? 'LIKELY SIGNS'
-              : 'INFLUENCER';
+        } else {
+          // Strip accidental "In the meeting" text from non-attendee executives (e.g. CEO)
+          nextTitle = nextTitle.replace(/\s*[·|]\s*in the meeting\b/gi, '').trim();
+          if (nextStatusNote) {
+            nextStatusNote = nextStatusNote.replace(/\bin the meeting\b\s*[·|]?\s*/gi, '').trim() || undefined;
+          }
+          if (nextBadge?.toUpperCase() === 'IN THE ROOM' || nextTier === 'meeting') {
+            nextTier = nextTier === 'meeting' ? 'beside' : nextTier;
+            nextBadge = /\b(ceo|chief executive|chairman|country leader)\b/i.test(nextTitle)
+              ? 'SETS THE AGENDA'
+              : /\b(cfo|chief financial)\b/i.test(nextTitle)
+                ? 'LIKELY SIGNS'
+                : 'INFLUENCER';
+          }
         }
       }
       if (nextBadge?.toUpperCase() === 'LIKELY SIGNS') {
         likelySignsCount += 1;
         if (likelySignsCount > 1) {
-          nextBadge = /\b(ceo|chief executive|chairman|country leader)\b/i.test(dm.title)
+          nextBadge = /\b(ceo|chief executive|chairman|country leader)\b/i.test(nextTitle)
             ? 'SETS THE AGENDA'
             : 'INFLUENCER';
         }
       }
       return {
         ...dm,
+        title: nextTitle,
+        statusNote: nextStatusNote,
         tier: nextTier,
         badgeTag: nextBadge,
       };
@@ -7192,12 +7234,13 @@ Return strictly valid JSON:
                   })
                   .filter((q) => {
                     if (!q.quote || !q.speakerAndContext) return false;
-                    // Reject third-person press-release summaries masquerading as executive quotes
+                    // Reject third-person press-release summaries or article headlines masquerading as executive quotes
                     if (
-                      /^[A-Z][\w\s&.\-]{1,42}\s+(?:says|said|announced|has\s+won|was\s+named|was\s+awarded|received|reported)\b/i.test(
+                      /^[A-Z][\w\s&.\-]{1,42}\s+(?:says|said|announced|has\s+won|was\s+named|was\s+awarded|received|reported|reports|expands|launches)\b/i.test(
                         q.quote
                       ) ||
-                      /\b(?:says it|has been named|was awarded|according to a press release)\b/i.test(q.quote)
+                      /\b(?:says it|has been named|was awarded|according to a press release|reports financial results|announces financial results)\b/i.test(q.quote) ||
+                      /\s\|\s/.test(q.quote)
                     ) {
                       return false;
                     }
@@ -7565,7 +7608,11 @@ Return strictly valid JSON:
           accountAtAGlance?.entitySummary ||
           ''
       );
-      const primaryExchangeTickerMatch = companyEntityText.match(
+      const tickerCorpus = [
+        companyEntityText,
+        ...numberedSourcesDirectory.slice(0, 12).map((s) => `${s.title} ${s.snippet.slice(0, 160)}`),
+      ].join(' ');
+      const primaryExchangeTickerMatch = tickerCorpus.match(
         /\b((?:NYSE|NASDAQ|LSE|DFM|ADX|Tadawul|TASI)\s*:\s*[A-Z0-9.\-]{1,8})\b/i
       );
       const resolvedStockSymbol = enrichedIsForeignUs
@@ -7573,6 +7620,16 @@ Return strictly valid JSON:
         : isForeignWknCode
           ? primaryExchangeTickerMatch?.[1] || undefined
           : rawStockSym || primaryExchangeTickerMatch?.[1] || undefined;
+      const rawFiscalSummary = String(accountProfileEnrichment?.fiscalYearSummary || '').trim();
+      // Fix SalesMotion off-by-one FY label when a Jan/Feb/Mar fiscal year ends in the next calendar year (e.g. ends 2027-01-31 -> FY2027)
+      const cleanedFiscalSummary = (() => {
+        if (!rawFiscalSummary) return undefined;
+        const m = rawFiscalSummary.match(/\bFY(202\d)\b[\s\S]*?\bends?\s+(202\d)-(0[1-3])-/i);
+        if (m && Number(m[2]) === Number(m[1]) + 1) {
+          return rawFiscalSummary.replace(new RegExp(`\\bFY${m[1]}\\b`, 'i'), `FY${m[2]}`);
+        }
+        return rawFiscalSummary;
+      })();
       const fastFacts = {
         headquarters: dedupedHq,
         industry:
@@ -7581,8 +7638,7 @@ Return strictly valid JSON:
             : enrichedIndustry || userAccountIndustry || undefined,
         employeeCount: formattedEmployees,
         stockSymbol: resolvedStockSymbol,
-        fiscalYearSummary:
-          String(accountProfileEnrichment?.fiscalYearSummary || '').trim() || undefined,
+        fiscalYearSummary: cleanedFiscalSummary,
         description:
           (!enrichedIsForeignUs && cleanedEnrichedDesc) ||
           accountAtAGlance?.entitySummary ||
