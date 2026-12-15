@@ -31,6 +31,73 @@ export interface SignalGateOptions {
   sellerName?: string;
 }
 
+// Words that say nothing about which company a page is about
+const ENTITY_STOPWORDS = new Set(
+  'al el the and of company co group holding holdings bank pjsc psc plc inc ltd llc corporation corp systems investment investments international global national emirates saudi arabia arabian qatar kuwait bahrain oman dubai abu dhabi riyadh middle east gulf world computer services solutions technologies technology ksa uae'.split(' ')
+);
+
+// Different companies whose names contain the account's name. Their mentions don't count.
+const KNOWN_NAMESAKES: Array<[RegExp, RegExp]> = [
+  [/\bal[\s-]?futtaim\b/i, /\bmajid\s*al[\s-]?futtaim\b|\bmajidalfuttaim\.com\b|\bMAF\b/gi],
+  [/\bemirates\s+nbd\b/i, /\bemirates\s+(?:islamic|airline|airlines|skywards|holiday)\b/gi],
+  [/\bmobily\b/i, /\bmobily\s+(?:infotech|pay)\b/gi],
+];
+
+function escapeRe(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * A signal must be about the account: its name (or a distinctive part of it, or its domain)
+ * appears in the headline or in the factual summary, or the page is on the company's own site.
+ * Research notes are stripped first, so "…context for Al-Futtaim" in a note doesn't count.
+ */
+export function mentionsAccount(
+  account: Pick<AccountRecord, 'name' | 'domain'> & { brief?: { companyCheck?: { matchedEntity?: string } } },
+  sig: SignalLike
+): boolean {
+  if (sig.origin === 'seller_note') return true;
+  const own = String(account.domain || '').toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0];
+  const ownRoot = own.split('.')[0];
+  let host = '';
+  try {
+    host = new URL(String(sig.sourceUrl || '')).hostname.toLowerCase().replace(/^www\./, '');
+  } catch {
+    host = '';
+  }
+  if (own && host && (host === own || host.endsWith(`.${own}`) || (ownRoot.length >= 4 && host.split('.')[0] === ownRoot))) return true;
+  let hayRaw = `${sig.title || ''} ${stripPipelineCommentary(sig.summary)} ${host}`;
+  for (const [accountRe, namesakeRe] of KNOWN_NAMESAKES) {
+    if (accountRe.test(account.name || '')) hayRaw = hayRaw.replace(namesakeRe, ' ');
+  }
+  const hay = hayRaw.toLowerCase();
+  const name = String(account.name || '').toLowerCase().trim();
+  if (name && hay.includes(name)) return true;
+  // Spelling variants: "Alrajhi Bank" vs "Al Rajhi Bank", "Al-Futtaim" vs "Al Futtaim"
+  const compact = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
+  const compactHay = compact(hay);
+  if (name && compact(name).length >= 5 && compactHay.includes(compact(name))) return true;
+  if (ownRoot.length >= 5 && compactHay.includes(ownRoot)) return true;
+  // Names from the brief's company check: "Etihad Etisalat Co. (Mobily), Riyadh…",
+  // "stc Group (Saudi Telecom Company), Riyadh-based…" -> the lead name and the bracketed name
+  const check = String(account.brief?.companyCheck?.matchedEntity || '');
+  const aliases = [check.split(/[,(]/)[0], ...Array.from(check.matchAll(/\(([^)]{3,60})\)/g), (m) => m[1])]
+    .map((s) =>
+      s
+        .toLowerCase()
+        .replace(/\b(?:co|company|corp|corporation|pjsc|psc|plc|ltd|llc|group|sjsc|tadawul|ticker)\b\.?/g, ' ')
+        .replace(/[^a-z ]+/g, ' ')
+        .trim()
+    )
+    .filter((s) => s.length >= 5);
+  if (aliases.some((a) => compactHay.includes(compact(a)))) return true;
+  if (ownRoot.length >= 3 && new RegExp(`\\b${escapeRe(ownRoot)}\\b`).test(hay)) return true;
+  const tokens = name
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 3 && !ENTITY_STOPWORDS.has(w));
+  return tokens.some((w) => new RegExp(`\\b${escapeRe(w)}\\b`).test(hay));
+}
+
 /** Returns why a signal must not be shown or scored, or null when it is usable. */
 export function getSignalExclusionReason(
   account: AccountRecord,
@@ -45,6 +112,7 @@ export function getSignalExclusionReason(
   if (isBoilerplateSignal(sig)) return 'boilerplate';
   if (isProfileOrDirectorySignal(sig, account.name)) return 'profile_page';
   if (isGeoMismatchSignal(account, sig)) return 'wrong_entity_or_country';
+  if (!mentionsAccount(account, sig)) return 'wrong_entity_or_country';
   if ((options.excludeStale ?? true) && sig.origin !== 'seller_note' && isStaleBuyingSignal(sig, options.referenceNowMs)) {
     return 'stale';
   }

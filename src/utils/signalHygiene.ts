@@ -453,7 +453,7 @@ const AI_META_REFUSAL_RE =
 
 // A research assistant's reply saved as if it were a source ("The user is seeking…", "Please confirm, and I will…")
 const AI_ASSISTANT_REPLY_RE =
-  /\b(?:the\s+user\s+(?:is\s+)?(?:seeking|asking|looking|wants|requested)|if\s+you['’]?d\s+like,?\s+i\s+can|please\s+confirm,?\s+and\s+i\s+will|i\s+(?:can|will)\s+(?:compile|deliver|provide|research)\b|as\s+an\s+ai\b|i\s+(?:don['’]?t|do\s+not)\s+have\s+access)/i;
+  /\b(?:the\s+user\s+(?:is\s+)?(?:seeking|seeks|asking|asks|looking|wants|requested|needs)|if\s+you['’]?d\s+like,?\s+i\s+can|please\s+confirm,?\s+and\s+i\s+will|i\s+(?:can|will)\s+(?:compile|deliver|provide|research)\b|as\s+an\s+ai\b|i\s+(?:don['’]?t|do\s+not)\s+have\s+access)/i;
 
 const GENERIC_NAV_TITLE_RE =
   /^(?:home(?:\s*page)?|about(?:\s+us)?|contact(?:\s+us)?|overview|index|careers|jobs|services|products|solutions|industries|insights|newsroom|press\s+releases|investor\s+relations|login|sign\s+in|privacy\s+policy|terms\s+of\s+(?:use|service)|cookie\s+policy|sitemap|locations|our\s+(?:firm|company|story|people|services|solutions|leadership)|personal\s+banking|corporate\s+banking|business\s+banking|retail\s+banking|wealth\s+management|who\s+we\s+are|what\s+we\s+do)$/i;
@@ -721,13 +721,37 @@ const META_PREFIX_RES: RegExp[] = [
   /^executive\s+pre-call\s+brief:\s*[^.:]{0,80}?(?=source\s+limitation:)/i,
   /^executive\s+pre-call\s+brief:\s*/i,
   /^summary:\s*(?:-\s*)?/i,
+  // "Here's a concise executive brief on X tailored to <seller>…:" / "Here is a focused briefing …"
+  /^here(?:['’]s|\s+is)\s+(?:a|an)\s+(?:[^.:]|\.(?=\S)){0,160}?\b(?:brief|briefing|summary|overview|snapshot)\b(?:[^.:]|\.(?=\S)){0,240}?(?:[:.]|\s[-–—]\s)\s*/i,
+  /^(?:primary-source\s+summary|what\s+this\s+page\s+is|purpose\s+of\s+[^:\-–]{2,40})\s*[:\-–]\s*/i,
+  /^what\s+this\s+(?:case\s+study|page|document|report|article)\s+(?:covers|provides|shows)(?:\s+and\s+relevance)?\s*[:\-–]?\s*/i,
+  /^key\s+takeaways?(?:\s+aligned\s+to\s+[^:]{2,40})?\s*[:\-–]?\s*/i,
+  // "Summary tailored to your query", "Comprehensive executive brief on X tailored to <seller> needs"
+  /^(?:comprehensive\s+|concise\s+|short\s+)?(?:executive\s+)?(?:brief|briefing|summary)(?:\s+of\s+the\s+page)?\s+(?:tailored|aligned|focused|for|on|based|of)\b[^:]{0,200}?(?::|\s[-–—]\s|(?=\s(?:What|Context|Scope|Key|Purpose|Focus|Target)\b))\s*/i,
+  // "Executive Brief: X (x.com) Purpose: Align <seller> offerings …"
+  /^executive\s+brief:\s*[^:]{0,120}?(?=purpose\b)/i,
 ];
 
+// Section labels the research step adds ("What this page covers -", "Context -", "Purpose:")
+const META_LABEL_RE =
+  /(?:^|\s)(?:what\s+(?:this|the)\s+(?:page|article|case\s+study|brief|source|document|report)\s+covers(?:\s*\([^)]{0,60}\))?|scope\s+and\s+relevance|purpose\s+and\s+scope|context|purpose|focus|target|job\s+listing\s+context|key\s+takeaways?|immediate\s+takeaways[^:\-–]{0,80}|\d\)\s*immediate\s+takeaways[^:\-–]{0,80})\s*[:\-–]\s*(?:-\s*)?/gi;
+
 const META_SENTENCE_RE =
-  /\b(?:(?:does|did)\s+not\s+(?:provide|identify|cover|specify|show|include|establish|name|list|disclose|give|mention|state|describe|report|address|discuss|detail|confirm|indicate)|do\s+not\s+(?:identify|provide|include|specify|name|list)|provides?\s+no\s+(?:biograph|detail|financial|names?)|(?:is\s+)?not\s+a\s+source\s+for|source\s+limitation|the\s+(?:supplied|provided|given)\s+(?:material|excerpt|page|content|information|text|source|document)|in\s+the\s+provided\s+information|\bexcerpts?\b|research\s+request|pre-call\s+brief|relevance\s+to\s+(?:the|this|your)|useful\s+for\s+framing|what\s+this\s+source\s+establishes|cannot\s+be\s+reliably\s+established|no\s+(?:further|other)\s+details\s+(?:are|were)\s+(?:given|provided))\b/i;
+  /\b(?:relevance:|could\s+adopt|synthesi[sz]es\s+available|your\s+specified|user['’]s\s+needs|note:\s+the\s+page|for\s+(?:executive\s+)?briefing|as\s+referenced\s+on|in\s+the\s+provided|useful\s+for\s+context|does\s+not\s+supply|offerings\s*\(|tailored\s+to|aligned\s+(?:to|with)\s+your|your\s+(?:query|request|brief|briefing|needs|research)|pre-call\s+research|for\s+discussion\s+on|sources?-grounded|to\s+support\s+(?:your|the)\s+(?:brief|call|meeting)|gaps\s+to\s+fill|focus\s+on\s+latest|use\s+case\b|there\s+is\s+no\s+information|not\s+a\s+source\s+on|does\s+not\s+offer|doesn['’]t\s+(?:offer|provide|include)|(?:does|did)\s+not\s+(?:provide|identify|cover|specify|show|include|establish|name|list|disclose|give|mention|state|describe|report|address|discuss|detail|confirm|indicate)|do\s+not\s+(?:identify|provide|include|specify|name|list)|provides?\s+no\s+(?:biograph|detail|financial|names?)|(?:is\s+)?not\s+a\s+source\s+for|source\s+limitation|the\s+(?:supplied|provided|given)\s+(?:material|excerpt|page|content|information|text|source|document)|in\s+the\s+provided\s+information|\bexcerpts?\b|research\s+request|pre-call\s+brief|relevance\s+to\s+(?:the|this|your)|useful\s+for\s+framing|what\s+this\s+source\s+establishes|cannot\s+be\s+reliably\s+established|no\s+(?:further|other)\s+details\s+(?:are|were)\s+(?:given|provided))\b/i;
 
 const SELLER_RELEVANCE_LABEL_RE =
   /\b(?:key\s+points|strategic\s+priorities|points|findings|highlights|signals)\s+relevant\s+to\s+[A-Za-z0-9&.' ]{2,60}?\s*(?::|\s[-–—]\s)\s*/gi;
+
+let sellerNameRe: RegExp | null = null;
+
+/** The seller's own name: any summary sentence that mentions it is a research note, not a fact. */
+export function setSellerNameForSignalHygiene(name?: string | null): void {
+  const words = String(name || '')
+    .split(/\s+/)
+    .map((w) => w.replace(/[^A-Za-z0-9]/g, ''))
+    .filter((w) => w.length >= 4);
+  sellerNameRe = words.length ? new RegExp(`\\b${words[0]}\\b`, 'i') : null;
+}
 
 /** Removes research-pipeline commentary from a summary while keeping its facts. */
 export function stripPipelineCommentary(text?: string | null): string {
@@ -735,8 +759,11 @@ export function stripPipelineCommentary(text?: string | null): string {
   if (!out) return '';
   for (const re of META_PREFIX_RES) out = out.replace(re, '');
   out = out.replace(SELLER_RELEVANCE_LABEL_RE, '');
-  const sentences = out.split(/(?<=[.!?])\s+(?=[A-Z0-9"“(])/);
-  const kept = sentences.filter((s) => !META_SENTENCE_RE.test(s));
+  out = out.replace(META_LABEL_RE, ' ').replace(/\s+-\s+-\s+/g, ' - ');
+  // "The page reports that X…" -> "X…"
+  out = out.replace(/^(?:the|this)\s+(?:page|article|report|source)\s+(?:reports|says|states|notes|confirms)\s+that\s+/i, '');
+  const sentences = out.split(/(?<=[.!?])\s+(?=[A-Z0-9"“(])/).flatMap((s) => s.split(/\s+-\s+(?=[A-Z])/));
+  const kept = sentences.filter((s) => !META_SENTENCE_RE.test(s) && !(sellerNameRe && sellerNameRe.test(s)));
   return kept.join(' ').replace(/\s+/g, ' ').trim();
 }
 
@@ -798,13 +825,13 @@ export function displaySignalSummary(summary?: string | null, title?: string | n
 // ============================================================================
 
 const PROFILE_DIRECTORY_HOST_RE =
-  /(?:^|\.)(?:theorg\.com|globaldata\.com|equilar\.com|zoominfo\.com|crunchbase\.com|rocketreach\.co|craft\.co|owler\.com|cbinsights\.com|pitchbook\.com|dnb\.com|stockanalysis\.com|wikipedia\.org|glassdoor\.[a-z.]+|comparably\.com|leadiq\.com|signalhire\.com|apollo\.io|theofficialboard\.[a-z.]+|casestudies\.com|marketscreener\.com|craft\.co|tracxn\.com|growjo\.com|cbinsights\.com|kompass\.com|emis\.com|macrotrends\.net|companiesmarketcap\.com|usearch\.com|zaubacorp\.com|bizapedia\.com)$/i;
+  /(?:^|\.)(?:theorg\.com|globaldata\.com|equilar\.com|zoominfo\.com|crunchbase\.com|rocketreach\.co|craft\.co|owler\.com|cbinsights\.com|pitchbook\.com|dnb\.com|stockanalysis\.com|wikipedia\.org|glassdoor\.[a-z.]+|comparably\.com|leadiq\.com|signalhire\.com|apollo\.io|theofficialboard\.[a-z.]+|casestudies\.com|exa\.ai|grokipedia\.com|people\.bayt\.com|bold\.pro|dubaicon\.app|marketscreener\.com|craft\.co|tracxn\.com|growjo\.com|cbinsights\.com|kompass\.com|emis\.com|macrotrends\.net|companiesmarketcap\.com|usearch\.com|zaubacorp\.com|bizapedia\.com)$/i;
 
 const PROFILE_DIRECTORY_PATH_RE =
   /\/(?:company|companies|profile|profiles|people|leadership|management|management-team|leadership-team|our-leadership|top-management|board-of-directors|executive-team|wiki)(?:\/[^/]+)?\/?$/i;
 
 const PROFILE_TITLE_RE =
-  /\b(?:executive\s+bio|top\s+execut\w*|executive\s*(?:&|and)\s*employee\s+information|employee\s+information|leadership\s+team|management\s+team|executive\s+team|key\s+executives|board\s+of\s+directors|org\s*chart|company\s+profile|company\s+overview|company\s+description|who\s+leads|who\s+runs|\|\s*the\s+org|-\s*wikipedia|-\s*usearch|company\s+leadership|our\s+leadership|prospectus|jobs\s*\+\s*careers|careers\s*\|\s*built\s+in|news,\s*partnerships,\s*mergers|top\s+management)\b/i;
+  /\b(?:executive\s+bio|top\s+execut\w*|executive\s*(?:&|and)\s*employee\s+information|employee\s+information|leadership\s+team|management\s+team|executive\s+team|key\s+executives|board\s+of\s+directors|org\s*chart|company\s+profile|company\s+overview|company\s+description|who\s+leads|who\s+runs|\|\s*the\s+org|-\s*wikipedia|-\s*usearch|company\s+leadership|people\s+(?:and|&)\s+culture|customer\s+support|help\s+cent(?:er|re)|contact\s+us|^contact\b|^speakers\b|\|\s*partners\s*$|partner\s+programme|partner\s+program\b|our\s+leadership|prospectus|jobs\s*\+\s*careers|careers\s*\|\s*built\s+in|news,\s*partnerships,\s*mergers|top\s+management)\b/i;
 
 function hostAndPath(url: string): { host: string; path: string } {
   try {
@@ -816,6 +843,25 @@ function hostAndPath(url: string): { host: string; path: string } {
 }
 
 /** Profile, org-chart, directory and encyclopedia pages (not dated events). */
+const NAME_STOPWORDS = new Set(
+  'the and of for with a an in on at to by from new our group bank company results report reports annual quarter q1 q2 q3 q4 fy h1 h2 news launches launch signs partners partnership announces appoints names joins acquires award awards plans digital cloud ai cyber security data saudi uae dubai riyadh middle east global international holding holdings investment systems services solutions technology technologies telecom financial interim strategy update case study release releases earnings investor relations statement chairman chairman’s message corporate governance executive management about profile media kit press overview highlights performance review sustainability'.split(' ')
+);
+const ROLE_WORD_RE = /\b(?:ceo|cfo|cio|cto|ciso|cdo|coo|chief|vp|vice\s+president|head|director|officer|manager|founder|partner|president|chair(?:man)?|lead|specialist|architect|consultant)\b/i;
+
+/** "Abeer Alfassi", "Yogesh Gupta - VP, Cloud - Network International": a person's profile, not an event. */
+export function isPersonProfileTitle(rawTitle?: string | null): boolean {
+  const title = sanitizeSignalText(rawTitle);
+  if (!title) return false;
+  const parts = title.split(/\s+[-–—|·]\s+/);
+  const name = parts[0].trim();
+  const words = name.split(/\s+/);
+  if (words.length < 2 || words.length > 4) return false;
+  if (!words.every((w) => /^(?:[A-Za-z][a-z'’.-]+|al|bin|bint|el|Al|Dr\.?)$/.test(w))) return false;
+  if (words.some((w) => NAME_STOPWORDS.has(w.toLowerCase()))) return false;
+  // Name alone, or name followed by a role / site name (a profile page)
+  return parts.length === 1 || ROLE_WORD_RE.test(parts.slice(1).join(' ')) || /\b(?:people|profile|linkedin|bayt|conferences?)\b/i.test(parts.slice(1).join(' '));
+}
+
 export function isProfileOrDirectorySignal(
   sig: { title?: string; summary?: string; sourceUrl?: string; origin?: string },
   accountName?: string
@@ -825,6 +871,17 @@ export function isProfileOrDirectorySignal(
   const { host, path } = hostAndPath(String(sig.sourceUrl || ''));
   if (host && PROFILE_DIRECTORY_HOST_RE.test(host)) return true;
   if (PROFILE_TITLE_RE.test(title)) return true;
+  if (isPersonProfileTitle(title)) return true;
+  // "Waleed Abdullah Al-Mogbel | Alrajhi Bank", "Executive Management | Alrajhi Bank": the company's own people / index pages
+  if (accountName) {
+    const parts = title.split(/\s+[|–—-]\s+/);
+    const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
+    if (parts.length >= 2 && squash(parts[parts.length - 1]) === squash(accountName)) {
+      const head = parts[0].trim();
+      if (/^(?:executive\s+management|board\s+of\s+directors|leadership(?:\s+team)?|media\s+cent(?:er|re)|news(?:room)?|about(?:\s+us)?|careers?|contact(?:\s+us)?|investor\s+relations)$/i.test(head)) return true;
+      if (/^[A-Z][a-z'’-]+(?:\s+(?:[A-Z][a-z'’-]+|Al-[A-Z][a-z'’-]+|al|bin)){1,4}$/.test(head) && !head.split(/\s+/).some((w) => NAME_STOPWORDS.has(w.toLowerCase()))) return true;
+    }
+  }
   // A page titled only with the company's own name is its homepage / profile, not news
   const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   if (accountName && title && norm(title) === norm(accountName)) return true;

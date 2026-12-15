@@ -95,6 +95,7 @@ import { computeDealProgress, DealStageNumber } from './utils/dealProgress';
 import { computeAccountSignalScore } from './utils/signalScoring';
 import { formatAccountPlace, normalizeAccountsOnLoad, resolveMergedAccountId } from './utils/accountNormalization';
 import { filterUsableAccountSignals } from './utils/accountSignals';
+import { setSellerNameForSignalHygiene } from './utils/signalHygiene';
 import { cleanContactIdentity } from './utils/contactHygiene';
 
 const STORAGE_VERSION = 'v3';
@@ -1030,6 +1031,7 @@ export function App() {
   const activeApproachAccounts = accounts.filter((account) => isApproachNowVerdict(account.timingVerdict)).length;
   // Matches the Accounts view: only the top 3 active accounts carry the "Act now" call
   const readyAccounts = Math.min(3, activeApproachAccounts);
+  setSellerNameForSignalHygiene(profile.companyName);
   // Same rule as the Accounts page: the top 3 active accounts by signal score are "Act now"
   const topActNowIds = useMemo(() => {
     return new Set(
