@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -17,6 +17,7 @@ import {
   Sparkles,
   Trash2,
   UploadCloud,
+  User,
   Users,
   Wand2,
   X,
@@ -86,11 +87,16 @@ const INITIAL_GENERATION_STATE: GenerationState = {
   completedAccounts: [],
 };
 
+const SOLO_WIZARD_STEPS = [
+  { num: 1, label: '1. Company & Offer', short: 'Company', hint: 'Website & what you sell' },
+  { num: 2, label: '2. Proof & Launch', short: 'Launch', hint: '1 customer win & first brief' },
+] as const;
+
 const WIZARD_STEPS = [
   { num: 1, label: '1. Company', short: 'Company', hint: 'Your company & services' },
-  { num: 2, label: '2. Target ICP', short: 'Target ICP', hint: 'ICP & account list choice' },
+  { num: 2, label: '2. Target ICP', short: 'Target ICP', hint: 'ICP, framework & account list' },
   { num: 3, label: '3. Discovery', short: 'Discovery', hint: 'AI discovery & outreach' },
-  { num: 4, label: '4. Ready', short: 'Ready', hint: 'Generate accounts & launch' },
+  { num: 4, label: '4. Ready', short: 'Ready', hint: 'Customer win & team launch' },
 ] as const;
 
 const ALL_INDUSTRIES = [
@@ -335,6 +341,29 @@ export function SetupWizard({
   onReplaceWorkspaceAccounts,
   onStartRole,
 }: SetupWizardProps) {
+  const [setupPath, setSetupPath] = useState<'solo' | 'team'>(() =>
+    profile.isSalesManager ? 'team' : 'solo'
+  );
+  const prevIsSalesManagerRef = useRef<boolean>(Boolean(profile.isSalesManager));
+
+  useEffect(() => {
+    const isManager = Boolean(profile.isSalesManager);
+    if (prevIsSalesManagerRef.current === isManager) return;
+    prevIsSalesManagerRef.current = isManager;
+
+    const nextPath: 'solo' | 'team' = isManager ? 'team' : 'solo';
+    setSetupPath(nextPath);
+    if (step > 2) {
+      setStep(2);
+    }
+  }, [profile.isSalesManager, step, setStep]);
+  const [quickWinCustomer, setQuickWinCustomer] = useState('');
+  const [quickWinOutcome, setQuickWinOutcome] = useState('');
+  const [quickWinPermission, setQuickWinPermission] = useState<
+    'Public' | 'Named in meeting' | 'Anonymised'
+  >('Named in meeting');
+  const [winSkippedForNow, setWinSkippedForNow] = useState(false);
+  const [soloExtrasOpen, setSoloExtrasOpen] = useState(false);
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
   const [addingDomain, setAddingDomain] = useState<string | null>(null);
   const [addedDomains, setAddedDomains] = useState<Record<string, boolean>>({});
@@ -485,6 +514,82 @@ export function SetupWizard({
       ...prev,
       wins: prev.wins.filter((w) => w.id !== winId),
     }));
+  };
+
+  const validWins = profile.wins.filter(
+    (w) => w.customer.trim().length > 0 || w.outcome.trim().length > 0
+  );
+
+  const handleSelectSetupPath = (nextPath: 'solo' | 'team') => {
+    const switchingFromSoloToTeam = setupPath === 'solo' && nextPath === 'team';
+    prevIsSalesManagerRef.current = nextPath === 'team';
+    setSetupPath(nextPath);
+    setProfile((prev) => ({
+      ...prev,
+      isSalesManager: nextPath === 'team',
+    }));
+    if ((nextPath === 'solo' || switchingFromSoloToTeam) && step > 2) {
+      setStep(2);
+    }
+  };
+
+  const handleQuickAddWin = () => {
+    const customer = quickWinCustomer.trim();
+    const outcome = quickWinOutcome.trim();
+    if (!customer && !outcome) return;
+    setProfile((prev) => ({
+      ...prev,
+      wins: [
+        ...prev.wins,
+        {
+          id: `win-${Date.now()}`,
+          customer: customer || 'Enterprise peer',
+          outcome: outcome || 'Verified measurable outcome',
+          permission: quickWinPermission,
+        },
+      ],
+    }));
+    setQuickWinCustomer('');
+    setQuickWinOutcome('');
+    setWinSkippedForNow(false);
+  };
+
+  const handleCycleQuickWinPermission = () => {
+    const order: Array<'Public' | 'Named in meeting' | 'Anonymised'> = [
+      'Public',
+      'Named in meeting',
+      'Anonymised',
+    ];
+    setQuickWinPermission((prev) => order[(order.indexOf(prev) + 1) % order.length]);
+  };
+
+  const handleLaunchWorkspace = (targetRole: UserRole) => {
+    const pendingCustomer = quickWinCustomer.trim();
+    const pendingOutcome = quickWinOutcome.trim();
+    const shouldEnableManager = setupPath === 'team' || targetRole === 'leader';
+
+    setProfile((prev) => ({
+      ...prev,
+      isSalesManager: shouldEnableManager,
+      ...(pendingCustomer || pendingOutcome
+        ? {
+            wins: [
+              ...prev.wins,
+              {
+                id: `win-${Date.now()}`,
+                customer: pendingCustomer || 'Enterprise peer',
+                outcome: pendingOutcome || 'Verified measurable outcome',
+                permission: quickWinPermission,
+              },
+            ],
+          }
+        : {}),
+    }));
+    if (pendingCustomer || pendingOutcome) {
+      setQuickWinCustomer('');
+      setQuickWinOutcome('');
+    }
+    onStartRole(targetRole);
   };
 
   const handleStartBlankCompany = () => {
@@ -833,7 +938,7 @@ export function SetupWizard({
       }));
 
       window.setTimeout(() => {
-        onStartRole('ae');
+        handleLaunchWorkspace('ae');
       }, 650);
     } catch (err) {
       setGenState((prev) => ({
@@ -890,8 +995,10 @@ export function SetupWizard({
     </div>
   );
 
-  const currentStep = Math.min(Math.max(step, 1), 4);
-  const activeStepObj = WIZARD_STEPS.find((s) => s.num === currentStep) || WIZARD_STEPS[0];
+  const activeSteps = setupPath === 'solo' ? SOLO_WIZARD_STEPS : WIZARD_STEPS;
+  const maxStep = activeSteps.length;
+  const currentStep = Math.min(Math.max(step, 1), maxStep);
+  const activeStepObj = activeSteps.find((s) => s.num === currentStep) || activeSteps[0];
   const isGenerating = genState.status === 'discovering' || genState.status === 'briefing';
   const progressPct =
     genState.status === 'done'
@@ -902,10 +1009,186 @@ export function SetupWizard({
           ? Math.min(98, Math.round(16 + (genState.completedCount / genState.totalCount) * 82))
           : 0;
 
+  const renderQuickCustomerWinCard = () => {
+    if (validWins.length > 0) {
+      return (
+        <div className="mt-5 rounded-2xl border border-[#12804A]/25 bg-[#E7F8EE]/60 p-4 sm:p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 text-[#12804A]" />
+                <h3 className="font-display text-base font-bold text-[#111827]">
+                  Customer Proof Ready ({validWins.length} win{validWins.length === 1 ? '' : 's'})
+                </h3>
+              </div>
+              <p className="mt-0.5 text-xs text-[#4B5563]">
+                Powers real proof points in every brief — skip if you prefer proof points hidden for now.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-2">
+            {validWins.map((win) => (
+              <div
+                key={win.id}
+                className="flex items-start justify-between gap-2 rounded-xl border border-[#12804A]/20 bg-white/90 px-3 py-2.5 text-xs"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold text-[#111827]">{win.customer || 'Enterprise peer'}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleCycleWinPermission(win.id, win.permission)}
+                      title="Click to cycle permission"
+                      className="rounded border border-[#8B5CF6]/35 bg-[#F3EFFE] px-1.5 py-0.5 text-[10px] font-semibold text-[#6D28D9] cursor-pointer"
+                    >
+                      {win.permission}
+                    </button>
+                  </div>
+                  {win.outcome && (
+                    <p className="mt-0.5 text-[11.5px] text-[#4B5563]">{win.outcome}</p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveWin(win.id)}
+                  aria-label="Remove customer win"
+                  className="rounded p-0.5 text-[#6B7280] hover:text-[#8C2434] cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center pt-1">
+            <input
+              value={quickWinCustomer}
+              onChange={(e) => setQuickWinCustomer(e.target.value)}
+              placeholder="Add another customer / peer..."
+              className="flex-1 rounded-xl border border-[#C4B5FD] bg-white px-3 py-2 text-xs text-[#111827] placeholder:text-[#8F877D] outline-none focus:border-[#8B5CF6]"
+            />
+            <input
+              value={quickWinOutcome}
+              onChange={(e) => setQuickWinOutcome(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleQuickAddWin();
+                }
+              }}
+              placeholder="Outcome metric (e.g. cut audit prep 5 wks/qtr)..."
+              className="flex-[1.3] rounded-xl border border-[#C4B5FD] bg-white px-3 py-2 text-xs text-[#111827] placeholder:text-[#8F877D] outline-none focus:border-[#8B5CF6]"
+            />
+            <button
+              type="button"
+              onClick={handleQuickAddWin}
+              disabled={!quickWinCustomer.trim() && !quickWinOutcome.trim()}
+              className="btn-parchment compact-pill inline-flex shrink-0 items-center justify-center gap-1 rounded-xl px-3 py-2 text-xs font-semibold text-[#111827] cursor-pointer disabled:opacity-45"
+            >
+              <Plus className="h-3.5 w-3.5 text-[#6D28D9]" /> Add Win
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div
+        className={`mt-5 rounded-2xl border p-4 sm:p-5 transition ${
+          winSkippedForNow
+            ? 'border-[#ECEEF4] bg-[#F8F9FC]/90'
+            : 'border-[#F59E0B]/45 bg-[#FFFBEB]/90 shadow-xs'
+        }`}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                  winSkippedForNow
+                    ? 'bg-[#ECEEF4] text-[#4B5563]'
+                    : 'bg-[#FEF3C7] text-[#92400E] border border-[#F59E0B]/35'
+                }`}
+              >
+                <Sparkles className="h-3 w-3" />
+                {winSkippedForNow ? 'Proof points hidden for now' : '1-Line Proof Point · Recommended'}
+              </span>
+              <h3 className="font-display text-base font-bold text-[#111827]">
+                Add 1 customer win before launching
+              </h3>
+            </div>
+            <p className="mt-1 text-xs text-[#4B5563]">
+              Powers real proof points in every brief — skip if you prefer proof points hidden for now.
+            </p>
+          </div>
+          {!winSkippedForNow ? (
+            <button
+              type="button"
+              onClick={() => setWinSkippedForNow(true)}
+              className="text-[11px] font-semibold text-[#6B7280] hover:text-[#111827] underline cursor-pointer"
+            >
+              Skip for now
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setWinSkippedForNow(false)}
+              className="text-[11px] font-semibold text-[#6D28D9] hover:underline cursor-pointer"
+            >
+              Add 1 win instead
+            </button>
+          )}
+        </div>
+
+        {!winSkippedForNow && (
+          <div className="mt-3.5 flex flex-col gap-2 sm:flex-row sm:items-center">
+            <input
+              value={quickWinCustomer}
+              onChange={(e) => setQuickWinCustomer(e.target.value)}
+              placeholder="Customer / peer (e.g. Tier-1 UAE Bank)"
+              className="flex-1 rounded-xl border border-[#F59E0B]/40 bg-white px-3.5 py-2.5 text-xs text-[#111827] placeholder:text-[#8F877D] outline-none focus:border-[#8B5CF6] focus:ring-2 focus:ring-[#8B5CF6]/20"
+            />
+            <input
+              value={quickWinOutcome}
+              onChange={(e) => setQuickWinOutcome(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleQuickAddWin();
+                }
+              }}
+              placeholder="Outcome metric (e.g. Cut audit prep from 5 wks to 3 days)"
+              className="flex-[1.35] rounded-xl border border-[#F59E0B]/40 bg-white px-3.5 py-2.5 text-xs text-[#111827] placeholder:text-[#8F877D] outline-none focus:border-[#8B5CF6] focus:ring-2 focus:ring-[#8B5CF6]/20"
+            />
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleCycleQuickWinPermission}
+                title="Click to cycle permission: Public → Named in meeting → Anonymised"
+                className="compact-pill rounded-xl border border-[#8B5CF6]/40 bg-[#F3EFFE] px-2.5 py-2.5 text-[11px] font-semibold text-[#6D28D9] cursor-pointer whitespace-nowrap"
+              >
+                {quickWinPermission}
+              </button>
+              <button
+                type="button"
+                onClick={handleQuickAddWin}
+                disabled={!quickWinCustomer.trim() && !quickWinOutcome.trim()}
+                className="btn-claret compact-pill inline-flex items-center gap-1 rounded-xl px-3.5 py-2.5 text-xs font-semibold cursor-pointer disabled:opacity-45 whitespace-nowrap"
+              >
+                <Plus className="h-3.5 w-3.5" /> Save Win
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-5">
       {/* ====================================================================
-          OBSIDIAN LACQUER 4-STEP PROGRESS HEADER (Rounded-Square Stepper)
+          OBSIDIAN LACQUER PROGRESS HEADER (2-Step Solo or 4-Step Team)
          ==================================================================== */}
       <div className="claret-velvet-hero relative overflow-hidden rounded-2xl p-5 sm:p-6 text-[#F8F9FC]">
         <div
@@ -921,34 +1204,42 @@ export function SetupWizard({
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="eyebrow-rule text-[#C4B5FD]">
-                  Admin · One-Time Workspace Setup
-                </span>
-                <span className="rounded-md border border-[#8B5CF6]/30 bg-white/[0.07] px-2 py-0.5 text-[10.5px] font-semibold text-[#A1A1AA]">
-                  Sales Ops &amp; Founders
+                <span className="eyebrow-rule text-[#C4B5FD]">Workspace Setup</span>
+                <span className="rounded-md border border-[#8B5CF6]/30 bg-white/[0.07] px-2 py-0.5 text-[10.5px] font-semibold text-[#E9D5FF]">
+                  {setupPath === 'team'
+                    ? 'VP Sales / Sales Manager · 4-Step Team Setup'
+                    : 'Individual Seller · 2-Step Fast Setup'}
                 </span>
               </div>
               <h1 className="font-display mt-1.5 text-2xl sm:text-3xl font-bold leading-tight text-[#F8F9FC]">
                 {profile.companyName || 'WhyLine Workspace'}
               </h1>
               <p className="mt-1 text-xs text-[#A1A1AA]">
-                Configured once for the whole team — individual reps jump straight into daily selling.
+                {setupPath === 'team'
+                  ? 'Full team setup: company pitch, ICP, qualification framework, discovery rules, and the VP Sales Team view.'
+                  : 'Fast solo setup: enter your website, confirm what you sell, optionally add 1 customer win, and launch straight into your first brief.'}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-md border border-white/18 bg-white/[0.07] px-2.5 py-1 text-[11px] font-semibold text-[#F8F9FC] backdrop-blur-md">
-                {FRAMEWORK_LABELS[profile.framework]}
-              </span>
+              {setupPath === 'team' && (
+                <span className="rounded-md border border-white/18 bg-white/[0.07] px-2.5 py-1 text-[11px] font-semibold text-[#F8F9FC] backdrop-blur-md">
+                  {FRAMEWORK_LABELS[profile.framework]}
+                </span>
+              )}
               <span className="rounded-md border border-[#C4B5FD]/45 bg-[#8B5CF6]/15 px-2.5 py-1 text-[11px] font-semibold text-[#C4B5FD]">
                 {activeStepObj.label}
               </span>
             </div>
           </div>
 
-          {/* Connected 4-Step Onboarding Bar — crisp 4 columns on Desktop & 430px Phone */}
+          {/* Connected Onboarding Stepper Bar */}
           <div className="claret-refracted-bar rounded-xl px-2 py-2.5 sm:px-3">
-            <div className="grid grid-cols-4 keep-4-col gap-1 sm:gap-1.5">
-              {WIZARD_STEPS.map((st) => {
+            <div
+              className={`grid gap-1 sm:gap-1.5 ${
+                setupPath === 'solo' ? 'grid-cols-2 keep-2-col' : 'grid-cols-4 keep-4-col'
+              }`}
+            >
+              {activeSteps.map((st) => {
                 const isDone = st.num < currentStep;
                 const isActive = st.num === currentStep;
                 return (
@@ -996,18 +1287,107 @@ export function SetupWizard({
       </div>
 
       {/* ====================================================================
-          STEP 1: YOUR COMPANY
+          STEP 1: ROLE PATH SELECTOR + YOUR COMPANY
          ==================================================================== */}
       {currentStep === 1 && (
         <div className="glass-card rounded-2xl p-5 sm:p-6">
+          {/* Explicit 2-Path Role Selector */}
+          <div className="mb-6 rounded-2xl border border-[#E9E3FC] bg-[#F8F9FC]/85 p-3.5 sm:p-4">
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+              <span className="eyebrow-rule text-[#6D28D9]">Choose Your Setup Path</span>
+              <span className="text-[11px] text-[#6B7280]">Switch anytime — all settings stay saved</span>
+            </div>
+            <div className="grid gap-3 md:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => handleSelectSetupPath('solo')}
+                className={`group rounded-xl border p-4 text-left transition cursor-pointer ${
+                  setupPath === 'solo'
+                    ? 'border-[#8B5CF6] bg-white shadow-sm ring-2 ring-[#8B5CF6]/20'
+                    : 'border-[#ECEEF4] bg-white/75 hover:border-[#C4B5FD]'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                        setupPath === 'solo'
+                          ? 'bg-[#111827] text-[#C4B5FD]'
+                          : 'bg-[#F3EFFE] text-[#6D28D9]'
+                      }`}
+                    >
+                      <User className="h-4 w-4" />
+                    </span>
+                    <div>
+                      <div className="font-display text-sm sm:text-base font-bold text-[#111827]">
+                        Individual Seller
+                      </div>
+                      <span className="text-[10.5px] font-semibold text-[#6D28D9]">
+                        Fast Solo Setup · 2 steps
+                      </span>
+                    </div>
+                  </div>
+                  {setupPath === 'solo' && (
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[#12804A]" />
+                  )}
+                </div>
+                <p className="mt-2 text-xs leading-relaxed text-[#4B5563]">
+                  Enter your company website, confirm what you sell (+ optional 1-line customer win), and launch straight into your first brief.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSelectSetupPath('team')}
+                className={`group rounded-xl border p-4 text-left transition cursor-pointer ${
+                  setupPath === 'team'
+                    ? 'border-[#8B5CF6] bg-white shadow-sm ring-2 ring-[#8B5CF6]/20'
+                    : 'border-[#ECEEF4] bg-white/75 hover:border-[#C4B5FD]'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                        setupPath === 'team'
+                          ? 'bg-[#111827] text-[#C4B5FD]'
+                          : 'bg-[#F3EFFE] text-[#6D28D9]'
+                      }`}
+                    >
+                      <Users className="h-4 w-4" />
+                    </span>
+                    <div>
+                      <div className="font-display text-sm sm:text-base font-bold text-[#111827]">
+                        VP Sales / Sales Manager
+                      </div>
+                      <span className="text-[10.5px] font-semibold text-[#12804A]">
+                        Full Team Setup · 4 steps · Enables Team View
+                      </span>
+                    </div>
+                  </div>
+                  {setupPath === 'team' && (
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[#12804A]" />
+                  )}
+                </div>
+                <p className="mt-2 text-xs leading-relaxed text-[#4B5563]">
+                  Configure ICP, team qualification framework (MEDDPICC / BANT / SPICED), account discovery, and unlock the Team leader view immediately.
+                </p>
+              </button>
+            </div>
+          </div>
+
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <span className="eyebrow-rule">1. Company · Your company, services &amp; pitch</span>
+              <span className="eyebrow-rule">
+                {setupPath === 'solo'
+                  ? '1. Company & Offer · Enter website & confirm what you sell'
+                  : '1. Company · Your company, services & pitch'}
+              </span>
               <h2 className="font-display mt-1.5 text-3xl font-bold leading-tight text-[#111827]">
                 Your Company
               </h2>
               <p className="mt-1 text-xs sm:text-sm text-[#4B5563]">
-                Enter any company name and the services you sell — Deep Analysis will tailor every discovered account and sales brief to your exact offering.
+                Enter your company website — WhyLine extracts what you sell so every brief and outreach draft matches your exact offering.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -1170,280 +1550,478 @@ export function SetupWizard({
               )}
             </div>
 
-            <div>
-              <label className="mb-2 block text-xs font-semibold text-[#191626]">
-                Primary competitors
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {profile.competitors.map((comp) => (
-                  <span
-                    key={comp}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-[#ECEEF4] bg-[#F3EFFE] px-2.5 py-1 text-xs font-medium text-[#2A2724]"
-                  >
-                    <span>{comp}</span>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveCompetitor(comp)}
-                      aria-label={`Remove ${comp}`}
-                      className="compact-pill rounded p-0.5 text-[#6B7280] transition hover:bg-white/80 hover:text-[#8C2434] cursor-pointer"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </span>
-                ))}
-              </div>
-              <div className="mt-2 flex items-center gap-2">
-                <input
-                  value={newCompetitor}
-                  onChange={(e) => setNewCompetitor(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleAddCompetitor();
-                    }
-                  }}
-                  placeholder="Add competitor (press Enter)..."
-                  className="flex-1 rounded-xl border border-[#C4B5FD] bg-white/92 px-3 py-1.5 text-xs text-[#111827] placeholder:text-[#8F877D] outline-none transition focus:border-[#8B5CF6] focus:ring-2 focus:ring-[#8B5CF6]/20"
-                />
-                <button
-                  type="button"
-                  onClick={handleAddCompetitor}
-                  disabled={!newCompetitor.trim()}
-                  className="btn-parchment compact-pill inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer disabled:opacity-45"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Add
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <label className="mb-2 block text-xs font-semibold text-[#191626]">
-                Sales collateral drop (optional)
-              </label>
-              <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#8B5CF6]/50 bg-[#F3EFFE]/75 px-4 py-3 text-xs font-semibold text-[#6D28D9] transition hover:border-[#8B5CF6] hover:bg-[#F3EFFE]">
-                <UploadCloud className="h-4 w-4 text-[#7C3AED]" />
-                {uploadedFileName ? `Attached: ${uploadedFileName}` : 'Drop pitch deck or case study PDF'}
-                <input
-                  type="file"
-                  className="hidden"
-                  onChange={(e) => setUploadedFileName(e.target.files?.[0]?.name || null)}
-                />
-              </label>
-            </div>
-          </div>
-
-          {/* Why Customers Pick Us (Editable) */}
-          <div className="mt-6">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="eyebrow-rule">Why Customers Pick Us</h3>
-              <button
-                type="button"
-                onClick={handleAddPickReason}
-                className="btn-parchment compact-pill inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
-              >
-                <Plus className="h-3 w-3 text-[#6D28D9]" />
-                Add reason
-              </button>
-            </div>
-            {profile.whyCustomersPickUs.length === 0 ? (
-              <p className="mt-2 text-xs text-[#6B7280]">
-                No differentiators added yet — click <strong className="text-[#111827]">Add reason</strong> to include why buyers choose your company.
-              </p>
-            ) : (
-              <div className="mt-2.5 grid gap-2.5 md:grid-cols-3">
-                {profile.whyCustomersPickUs.map((reason, idx) => (
-                  <div
-                    key={idx}
-                    className="glass-inset group relative flex items-start gap-2 rounded-xl p-3 text-xs text-[#2A2724]"
-                  >
-                    <CheckCircle2 className="mt-1 h-3.5 w-3.5 shrink-0 text-[#19674B]" />
-                    <textarea
-                      rows={2}
-                      value={reason}
-                      onChange={(e) => handleUpdatePickReason(idx, e.target.value)}
-                      placeholder="e.g. Fast deployment with full GCC data residency..."
-                      className="min-w-0 flex-1 resize-none bg-transparent text-xs leading-relaxed text-[#111827] placeholder:text-[#8F877D] outline-none"
+            {setupPath === 'team' && (
+              <>
+                <div>
+                  <label className="mb-2 block text-xs font-semibold text-[#191626]">
+                    Primary competitors
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {profile.competitors.map((comp) => (
+                      <span
+                        key={comp}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-[#ECEEF4] bg-[#F3EFFE] px-2.5 py-1 text-xs font-medium text-[#2A2724]"
+                      >
+                        <span>{comp}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveCompetitor(comp)}
+                          aria-label={`Remove ${comp}`}
+                          className="compact-pill rounded p-0.5 text-[#6B7280] transition hover:bg-white/80 hover:text-[#8C2434] cursor-pointer"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                  <div className="mt-2 flex items-center gap-2">
+                    <input
+                      value={newCompetitor}
+                      onChange={(e) => setNewCompetitor(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddCompetitor();
+                        }
+                      }}
+                      placeholder="Add competitor (press Enter)..."
+                      className="flex-1 rounded-xl border border-[#C4B5FD] bg-white/92 px-3 py-1.5 text-xs text-[#111827] placeholder:text-[#8F877D] outline-none transition focus:border-[#8B5CF6] focus:ring-2 focus:ring-[#8B5CF6]/20"
                     />
                     <button
                       type="button"
-                      onClick={() => handleRemovePickReason(idx)}
-                      aria-label="Remove reason"
-                      className="compact-pill shrink-0 rounded p-0.5 text-[#8F877D] opacity-70 transition hover:bg-white hover:text-[#8C2434] hover:opacity-100 cursor-pointer"
+                      onClick={handleAddCompetitor}
+                      disabled={!newCompetitor.trim()}
+                      className="btn-parchment compact-pill inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer disabled:opacity-45"
                     >
-                      <X className="h-3.5 w-3.5" />
+                      <Plus className="h-3.5 w-3.5" />
+                      Add
                     </button>
                   </div>
-                ))}
-              </div>
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-xs font-semibold text-[#191626]">
+                    Sales collateral drop (optional)
+                  </label>
+                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#8B5CF6]/50 bg-[#F3EFFE]/75 px-4 py-3 text-xs font-semibold text-[#6D28D9] transition hover:border-[#8B5CF6] hover:bg-[#F3EFFE]">
+                    <UploadCloud className="h-4 w-4 text-[#7C3AED]" />
+                    {uploadedFileName ? `Attached: ${uploadedFileName}` : 'Drop pitch deck or case study PDF'}
+                    <input
+                      type="file"
+                      className="hidden"
+                      onChange={(e) => setUploadedFileName(e.target.files?.[0]?.name || null)}
+                    />
+                  </label>
+                </div>
+              </>
             )}
           </div>
 
-          {/* Customer Wins & Permission Chips (Editable) */}
-          <div className="mt-6">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="eyebrow-rule">Customer Wins &amp; Permission Chips</h3>
+          {setupPath === 'solo' && (
+            <div className="mt-5 rounded-xl border border-[#ECEEF4] bg-[#F8F9FC]/70 p-3.5">
               <button
                 type="button"
-                onClick={handleAddWin}
-                className="btn-parchment compact-pill inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
+                onClick={() => setSoloExtrasOpen((v) => !v)}
+                aria-expanded={soloExtrasOpen}
+                className="flex w-full items-center justify-between gap-2 text-left text-xs font-semibold text-[#4B5563] hover:text-[#111827] cursor-pointer"
               >
-                <Plus className="h-3 w-3 text-[#6D28D9]" />
-                Add customer win
+                <span>
+                  Optional: competitors, differentiators &amp; collateral (
+                  {profile.competitors.length} competitors · {profile.whyCustomersPickUs.length}{' '}
+                  differentiators)
+                </span>
+                <ChevronDown
+                  className={`h-4 w-4 shrink-0 transition-transform ${soloExtrasOpen ? 'rotate-180' : ''}`}
+                />
               </button>
-            </div>
-            {profile.wins.length === 0 ? (
-              <p className="mt-2 text-xs text-[#6B7280]">
-                No customer wins added yet — click <strong className="text-[#111827]">Add customer win</strong> if you have proof points to reference in briefs.
-              </p>
-            ) : (
-              <div className="mt-3 grid gap-3 md:grid-cols-3">
-                {profile.wins.map((win) => (
-                  <div key={win.id} className="glass-inset rounded-xl p-3.5 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <input
-                        value={win.customer}
-                        onChange={(e) => handleUpdateWin(win.id, { customer: e.target.value })}
-                        placeholder="Customer name..."
-                        className="font-display min-w-0 flex-1 bg-transparent text-sm font-semibold text-[#111827] placeholder:text-[#8F877D] outline-none"
-                      />
-                      <div className="flex shrink-0 items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => handleCycleWinPermission(win.id, win.permission)}
-                          title="Click to cycle permission: Public → Named in meeting → Anonymised"
-                          className={`compact-pill rounded-md border px-2 py-0.5 text-[10px] font-semibold transition hover:brightness-95 cursor-pointer ${
-                            win.permission === 'Public'
-                              ? 'border-[#12804A]/25 bg-[#E7F8EE] text-[#12804A]'
-                              : win.permission === 'Named in meeting'
-                                ? 'border-[#8B5CF6]/40 bg-[#F3EFFE] text-[#6D28D9]'
-                                : 'border-[#ECEEF4] bg-[#F3EFFE] text-[#4B5563]'
-                          }`}
+              {soloExtrasOpen && (
+                <div className="mt-4 grid gap-4 border-t border-[#ECEEF4] pt-4 md:grid-cols-2">
+                  <div>
+                    <label className="mb-2 block text-xs font-semibold text-[#191626]">
+                      Primary competitors
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      {profile.competitors.map((comp) => (
+                        <span
+                          key={comp}
+                          className="inline-flex items-center gap-1.5 rounded-md border border-[#ECEEF4] bg-[#F3EFFE] px-2.5 py-1 text-xs font-medium text-[#2A2724]"
                         >
-                          {win.permission}
-                        </button>
+                          <span>{comp}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveCompetitor(comp)}
+                            aria-label={`Remove ${comp}`}
+                            className="compact-pill rounded p-0.5 text-[#6B7280] transition hover:bg-white/80 hover:text-[#8C2434] cursor-pointer"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                    <div className="mt-2 flex items-center gap-2">
+                      <input
+                        value={newCompetitor}
+                        onChange={(e) => setNewCompetitor(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddCompetitor();
+                          }
+                        }}
+                        placeholder="Add competitor (press Enter)..."
+                        className="flex-1 rounded-xl border border-[#C4B5FD] bg-white/92 px-3 py-1.5 text-xs text-[#111827] placeholder:text-[#8F877D] outline-none focus:border-[#8B5CF6]"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddCompetitor}
+                        disabled={!newCompetitor.trim()}
+                        className="btn-parchment compact-pill inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer disabled:opacity-45"
+                      >
+                        <Plus className="h-3.5 w-3.5" /> Add
+                      </button>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="mb-2 block text-xs font-semibold text-[#191626]">
+                      Sales collateral drop (optional)
+                    </label>
+                    <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#8B5CF6]/50 bg-[#F3EFFE]/75 px-4 py-3 text-xs font-semibold text-[#6D28D9] transition hover:border-[#8B5CF6] hover:bg-[#F3EFFE]">
+                      <UploadCloud className="h-4 w-4 text-[#7C3AED]" />
+                      {uploadedFileName
+                        ? `Attached: ${uploadedFileName}`
+                        : 'Drop pitch deck or case study PDF'}
+                      <input
+                        type="file"
+                        className="hidden"
+                        onChange={(e) => setUploadedFileName(e.target.files?.[0]?.name || null)}
+                      />
+                    </label>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {setupPath === 'team' && (
+            <>
+              {/* Why Customers Pick Us (Editable) */}
+              <div className="mt-6">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="eyebrow-rule">Why Customers Pick Us</h3>
+                  <button
+                    type="button"
+                    onClick={handleAddPickReason}
+                    className="btn-parchment compact-pill inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
+                  >
+                    <Plus className="h-3 w-3 text-[#6D28D9]" />
+                    Add reason
+                  </button>
+                </div>
+                {profile.whyCustomersPickUs.length === 0 ? (
+                  <p className="mt-2 text-xs text-[#6B7280]">
+                    No differentiators added yet — click <strong className="text-[#111827]">Add reason</strong> to include why buyers choose your company.
+                  </p>
+                ) : (
+                  <div className="mt-2.5 grid gap-2.5 md:grid-cols-3">
+                    {profile.whyCustomersPickUs.map((reason, idx) => (
+                      <div
+                        key={idx}
+                        className="glass-inset group relative flex items-start gap-2 rounded-xl p-3 text-xs text-[#2A2724]"
+                      >
+                        <CheckCircle2 className="mt-1 h-3.5 w-3.5 shrink-0 text-[#19674B]" />
+                        <textarea
+                          rows={2}
+                          value={reason}
+                          onChange={(e) => handleUpdatePickReason(idx, e.target.value)}
+                          placeholder="e.g. Fast deployment with full GCC data residency..."
+                          className="min-w-0 flex-1 resize-none bg-transparent text-xs leading-relaxed text-[#111827] placeholder:text-[#8F877D] outline-none"
+                        />
                         <button
                           type="button"
-                          onClick={() => handleRemoveWin(win.id)}
-                          aria-label="Remove customer win"
-                          className="compact-pill rounded p-0.5 text-[#8F877D] transition hover:bg-white hover:text-[#8C2434] cursor-pointer"
+                          onClick={() => handleRemovePickReason(idx)}
+                          aria-label="Remove reason"
+                          className="compact-pill shrink-0 rounded p-0.5 text-[#8F877D] opacity-70 transition hover:bg-white hover:text-[#8C2434] hover:opacity-100 cursor-pointer"
                         >
                           <X className="h-3.5 w-3.5" />
                         </button>
                       </div>
-                    </div>
-                    <textarea
-                      rows={2}
-                      value={win.outcome}
-                      onChange={(e) => handleUpdateWin(win.id, { outcome: e.target.value })}
-                      placeholder="Measurable outcome achieved for this customer..."
-                      className="w-full resize-none bg-transparent text-xs leading-relaxed text-[#4B5563] placeholder:text-[#8F877D] outline-none"
-                    />
+                    ))}
                   </div>
-                ))}
+                )}
               </div>
-            )}
-          </div>
 
-          {/* Collapsible Sales Process by Deal Type (E1) */}
-          <div className="glass-inset mt-6 rounded-xl p-4">
-            <button
-              type="button"
-              onClick={() => setSalesProcessOpen((v) => !v)}
-              aria-expanded={salesProcessOpen}
-              className="flex w-full items-center justify-between gap-3 text-left cursor-pointer"
-            >
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-bold uppercase tracking-[0.12em] text-[#6D28D9]">
-                    Sales Process by Deal Type
-                  </span>
-                  <span className="rounded-md border border-[#8B5CF6]/40 bg-[#F3EFFE] px-2.5 py-0.5 text-[10px] font-semibold text-[#6D28D9]">
-                    New business · Add-on · Renewal
-                  </span>
+              {/* Customer Wins & Permission Chips (Editable) */}
+              <div className="mt-6">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="eyebrow-rule">Customer Wins &amp; Permission Chips</h3>
+                    <p className="mt-0.5 text-[11.5px] text-[#4B5563]">
+                      Powers real proof points in every brief — skip if you prefer proof points hidden for now.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleAddWin}
+                    className="btn-parchment compact-pill inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
+                  >
+                    <Plus className="h-3 w-3 text-[#6D28D9]" />
+                    Add customer win
+                  </button>
                 </div>
-                <p className="mt-0.5 text-xs text-[#4B5563]">
-                  Define stages, exit criteria, and approvers per deal type so WhyLine tailors Pre-Call Briefs and commit checks.
-                </p>
+                {profile.wins.length === 0 ? (
+                  <p className="mt-2 text-xs text-[#6B7280]">
+                    No customer wins added yet — add 1 win now or right before launching in Step 4.
+                  </p>
+                ) : (
+                  <div className="mt-3 grid gap-3 md:grid-cols-3">
+                    {profile.wins.map((win) => (
+                      <div key={win.id} className="glass-inset rounded-xl p-3.5 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <input
+                            value={win.customer}
+                            onChange={(e) => handleUpdateWin(win.id, { customer: e.target.value })}
+                            placeholder="Customer name..."
+                            className="font-display min-w-0 flex-1 bg-transparent text-sm font-semibold text-[#111827] placeholder:text-[#8F877D] outline-none"
+                          />
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleCycleWinPermission(win.id, win.permission)}
+                              title="Click to cycle permission: Public → Named in meeting → Anonymised"
+                              className={`compact-pill rounded-md border px-2 py-0.5 text-[10px] font-semibold transition hover:brightness-95 cursor-pointer ${
+                                win.permission === 'Public'
+                                  ? 'border-[#12804A]/25 bg-[#E7F8EE] text-[#12804A]'
+                                  : win.permission === 'Named in meeting'
+                                    ? 'border-[#8B5CF6]/40 bg-[#F3EFFE] text-[#6D28D9]'
+                                    : 'border-[#ECEEF4] bg-[#F3EFFE] text-[#4B5563]'
+                              }`}
+                            >
+                              {win.permission}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveWin(win.id)}
+                              aria-label="Remove customer win"
+                              className="compact-pill rounded p-0.5 text-[#8F877D] transition hover:bg-white hover:text-[#8C2434] cursor-pointer"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                        <textarea
+                          rows={2}
+                          value={win.outcome}
+                          onChange={(e) => handleUpdateWin(win.id, { outcome: e.target.value })}
+                          placeholder="Measurable outcome achieved for this customer..."
+                          className="w-full resize-none bg-transparent text-xs leading-relaxed text-[#4B5563] placeholder:text-[#8F877D] outline-none"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-              <span className="btn-parchment compact-pill inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#4B5563]">
-                <ChevronDown
-                  className={`h-4 w-4 transition-transform duration-200 ${salesProcessOpen ? 'rotate-180' : ''}`}
-                />
-              </span>
-            </button>
 
-            {salesProcessOpen && (
-              <div className="animate-accordion mt-4 grid gap-3 border-t border-[#ECEEF4] pt-4 lg:grid-cols-3">
-                {DEAL_PROCESS_META.map(({ key, label, badge }) => {
-                  const proc = salesProcesses[key] || DEFAULT_SALES_PROCESSES[key];
-                  return (
-                    <div
-                      key={key}
-                      className="rounded-xl border border-[#ECEEF4] bg-white p-3.5 space-y-2.5"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-[#111827]">{label}</span>
-                        <span className="rounded-md bg-[#F3EFFE] border border-[#8B5CF6]/40 px-2 py-0.5 text-[10px] font-semibold text-[#6D28D9]">
-                          {badge}
-                        </span>
-                      </div>
-                      <div>
-                        <label className="mb-1 block text-[10px] font-bold uppercase tracking-[0.14em] text-[#6B7280]">
-                          Stages
-                        </label>
-                        <textarea
-                          rows={2}
-                          value={proc.stages}
-                          onChange={(e) => updateSalesProcess(key, 'stages', e.target.value)}
-                          className="w-full rounded-lg border border-[#C4B5FD] bg-white/92 px-2.5 py-1.5 text-xs leading-snug text-[#111827] outline-none focus:border-[#8B5CF6] focus:ring-4 focus:ring-[#8B5CF6]/18"
-                        />
-                      </div>
-                      <div>
-                        <label className="mb-1 block text-[10px] font-bold uppercase tracking-[0.14em] text-[#6B7280]">
-                          Exit Criteria
-                        </label>
-                        <textarea
-                          rows={2}
-                          value={proc.exitCriteria}
-                          onChange={(e) => updateSalesProcess(key, 'exitCriteria', e.target.value)}
-                          className="w-full rounded-lg border border-[#C4B5FD] bg-white/92 px-2.5 py-1.5 text-xs leading-snug text-[#111827] outline-none focus:border-[#8B5CF6] focus:ring-4 focus:ring-[#8B5CF6]/18"
-                        />
-                      </div>
-                      <div>
-                        <label className="mb-1 block text-[10px] font-bold uppercase tracking-[0.14em] text-[#6B7280]">
-                          Approver
-                        </label>
-                        <input
-                          value={proc.approver}
-                          onChange={(e) => updateSalesProcess(key, 'approver', e.target.value)}
-                          className="w-full rounded-lg border border-[#C4B5FD] bg-white/92 px-2.5 py-1.5 text-xs text-[#111827] outline-none focus:border-[#8B5CF6] focus:ring-4 focus:ring-[#8B5CF6]/18"
-                        />
-                      </div>
+              {/* Collapsible Sales Process by Deal Type (E1) */}
+              <div className="glass-inset mt-6 rounded-xl p-4">
+                <button
+                  type="button"
+                  onClick={() => setSalesProcessOpen((v) => !v)}
+                  aria-expanded={salesProcessOpen}
+                  className="flex w-full items-center justify-between gap-3 text-left cursor-pointer"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-bold uppercase tracking-[0.12em] text-[#6D28D9]">
+                        Sales Process by Deal Type
+                      </span>
+                      <span className="rounded-md border border-[#8B5CF6]/40 bg-[#F3EFFE] px-2.5 py-0.5 text-[10px] font-semibold text-[#6D28D9]">
+                        New business · Add-on · Renewal
+                      </span>
                     </div>
-                  );
-                })}
+                    <p className="mt-0.5 text-xs text-[#4B5563]">
+                      Define stages, exit criteria, and approvers per deal type so WhyLine tailors Pre-Call Briefs and commit checks.
+                    </p>
+                  </div>
+                  <span className="btn-parchment compact-pill inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#4B5563]">
+                    <ChevronDown
+                      className={`h-4 w-4 transition-transform duration-200 ${salesProcessOpen ? 'rotate-180' : ''}`}
+                    />
+                  </span>
+                </button>
+
+                {salesProcessOpen && (
+                  <div className="animate-accordion mt-4 grid gap-3 border-t border-[#ECEEF4] pt-4 lg:grid-cols-3">
+                    {DEAL_PROCESS_META.map(({ key, label, badge }) => {
+                      const proc = salesProcesses[key] || DEFAULT_SALES_PROCESSES[key];
+                      return (
+                        <div
+                          key={key}
+                          className="rounded-xl border border-[#ECEEF4] bg-white p-3.5 space-y-2.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-[#111827]">{label}</span>
+                            <span className="rounded-md bg-[#F3EFFE] border border-[#8B5CF6]/40 px-2 py-0.5 text-[10px] font-semibold text-[#6D28D9]">
+                              {badge}
+                            </span>
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-[10px] font-bold uppercase tracking-[0.14em] text-[#6B7280]">
+                              Stages
+                            </label>
+                            <textarea
+                              rows={2}
+                              value={proc.stages}
+                              onChange={(e) => updateSalesProcess(key, 'stages', e.target.value)}
+                              className="w-full rounded-lg border border-[#C4B5FD] bg-white/92 px-2.5 py-1.5 text-xs leading-snug text-[#111827] outline-none focus:border-[#8B5CF6] focus:ring-4 focus:ring-[#8B5CF6]/18"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-[10px] font-bold uppercase tracking-[0.14em] text-[#6B7280]">
+                              Exit Criteria
+                            </label>
+                            <textarea
+                              rows={2}
+                              value={proc.exitCriteria}
+                              onChange={(e) => updateSalesProcess(key, 'exitCriteria', e.target.value)}
+                              className="w-full rounded-lg border border-[#C4B5FD] bg-white/92 px-2.5 py-1.5 text-xs leading-snug text-[#111827] outline-none focus:border-[#8B5CF6] focus:ring-4 focus:ring-[#8B5CF6]/18"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-[10px] font-bold uppercase tracking-[0.14em] text-[#6B7280]">
+                              Approver
+                            </label>
+                            <input
+                              value={proc.approver}
+                              onChange={(e) => updateSalesProcess(key, 'approver', e.target.value)}
+                              className="w-full rounded-lg border border-[#C4B5FD] bg-white/92 px-2.5 py-1.5 text-xs text-[#111827] outline-none focus:border-[#8B5CF6] focus:ring-4 focus:ring-[#8B5CF6]/18"
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-            )}
-          </div>
+            </>
+          )}
 
           <div className="mt-6 flex items-center justify-between border-t border-[#ECEEF4] pt-5">
-            <span className="text-xs font-medium text-[#6B7280]">Step 1 of 4</span>
+            <span className="text-xs font-medium text-[#6B7280]">
+              Step 1 of {setupPath === 'solo' ? 2 : 4}
+            </span>
             <button
               type="button"
               onClick={() => setStep(2)}
               className="btn-claret inline-flex items-center gap-2 rounded-[10px] px-5 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer"
             >
-              Continue <ArrowRight className="h-4 w-4" />
+              {setupPath === 'solo' ? 'Confirm Offer & Finish' : 'Continue'}{' '}
+              <ArrowRight className="h-4 w-4" />
             </button>
           </div>
         </div>
       )}
 
       {/* ====================================================================
-          STEP 2: TARGET ICP & ACCOUNTS
+          SOLO STEP 2: CONFIRM WHAT YOU SELL + 1-LINE CUSTOMER WIN + LAUNCH
          ==================================================================== */}
-      {currentStep === 2 && (
+      {setupPath === 'solo' && currentStep === 2 && (
+        <div className="glass-card rounded-2xl p-5 sm:p-6">
+          <span className="eyebrow-rule text-[#12804A]">
+            2. Proof &amp; Launch · Fast Solo Setup
+          </span>
+          <h2 className="font-display mt-1.5 text-3xl font-bold leading-tight text-[#111827]">
+            Confirm What You Sell &amp; Launch
+          </h2>
+          <p className="mt-1 text-xs sm:text-sm text-[#4B5563]">
+            Your company context is ready. Optionally add 1 customer win to power real proof points, then jump straight into your first brief.
+          </p>
+
+          {/* Compact What-You-Sell Confirmation Card */}
+          <div className="glass-inset mt-5 rounded-xl p-4 flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <Building2 className="h-4 w-4 text-[#7C3AED]" />
+                <span className="font-display text-base font-bold text-[#111827]">
+                  {profile.companyName || 'Your Company'}
+                </span>
+                {profile.website && (
+                  <span className="rounded-md border border-[#ECEEF4] bg-white px-2 py-0.5 text-[11px] text-[#4B5563]">
+                    {profile.website}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs leading-relaxed text-[#4B5563]">
+                {profile.servicesProvided ||
+                  profile.productSpec ||
+                  'Add a short description of what you sell in Step 1 so briefs tailor your value proposition.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setStep(1)}
+              className="btn-parchment compact-pill shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold text-[#111827] cursor-pointer"
+            >
+              Edit Offer
+            </button>
+          </div>
+
+          {/* Issue #22: Prominent 1-Line Customer Win Quick-Add right before Launch */}
+          {renderQuickCustomerWinCard()}
+
+          {/* Launch Buttons */}
+          <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => handleLaunchWorkspace('ae')}
+              className="btn-claret min-w-0 rounded-xl p-4 text-left transition cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-2 font-display text-base font-bold">
+                <span>Launch Straight Into Your First Brief</span>
+                <ArrowRight className="h-4 w-4 shrink-0 text-[#C4B5FD]" />
+              </div>
+              <p className="mt-1 text-xs text-[#D1D5DB]">
+                Open your Accounts portfolio &amp; build executive pre-call briefs right away.
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleLaunchWorkspace('sdr')}
+              className="btn-parchment hover:border-[#8B5CF6]/50 min-w-0 rounded-xl p-4 text-left transition cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-2 font-display text-base font-bold text-[#111827]">
+                <span>Open Contacts &amp; Outreach (SDR)</span>
+                <ArrowRight className="h-4 w-4 shrink-0 text-[#7C3AED]" />
+              </div>
+              <p className="mt-1 text-xs text-[#4B5563]">
+                Find named executives and draft personalized Act Now outreach.
+              </p>
+            </button>
+          </div>
+
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[#ECEEF4] pt-5">
+            <button
+              type="button"
+              onClick={() => setStep(1)}
+              className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-semibold cursor-pointer"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" /> Back
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectSetupPath('team')}
+              className="text-xs font-semibold text-[#6D28D9] hover:underline cursor-pointer"
+            >
+              Need ICP, Framework &amp; VP Sales Team View? Switch to Full Team Setup →
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ====================================================================
+          STEP 2 (TEAM): TARGET ICP & ACCOUNTS
+         ==================================================================== */}
+      {setupPath === 'team' && currentStep === 2 && (
         <div className="glass-card rounded-2xl p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -1842,9 +2420,9 @@ export function SetupWizard({
       )}
 
       {/* ====================================================================
-          STEP 3: DISCOVERY (STEP 2 CHOICE REFLECTION + EXA DISCOVERY + OUTREACH)
+          STEP 3 (TEAM): DISCOVERY (STEP 2 CHOICE REFLECTION + EXA DISCOVERY + OUTREACH)
          ==================================================================== */}
-      {currentStep === 3 && (
+      {setupPath === 'team' && currentStep === 3 && (
         <div className="space-y-5">
           {/* Reflect Step 2 Account Source Choice */}
           {aiDiscoverySelected && (
@@ -2178,9 +2756,9 @@ export function SetupWizard({
       )}
 
       {/* ====================================================================
-          STEP 4: READY — LIVE 10-ACCOUNT DISCOVERY & BRIEF GENERATION STUDIO
+          STEP 4 (TEAM): READY — LIVE 10-ACCOUNT DISCOVERY & WORKSPACE LAUNCH
          ==================================================================== */}
-      {currentStep === 4 && (
+      {setupPath === 'team' && currentStep === 4 && (
         <div className="glass-card rounded-2xl p-5 sm:p-6">
           <span className="eyebrow-rule text-[#12804A]">
             4. Ready · Live account discovery &amp; workspace launch
@@ -2442,6 +3020,13 @@ export function SetupWizard({
                 <li className="flex items-center gap-2">
                   <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#19674B]" />
                   <span>
+                    Team Leader view:{' '}
+                    <strong>Enabled</strong> (VP Sales / Manager pipeline &amp; deal evidence visible)
+                  </span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#19674B]" />
+                  <span>
                     Enrichment:{' '}
                     {profile.contactEnrichmentEnabled
                       ? `${profile.enrichmentProvider} ($${profile.enrichmentUnitCostUsd}/reveal)`
@@ -2452,25 +3037,28 @@ export function SetupWizard({
             </div>
           </div>
 
+          {/* Issue #22: Prominent 1-Line Customer Win Quick-Add right before Launch */}
+          {renderQuickCustomerWinCard()}
+
           <div className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
             {(
               [
                 {
+                  role: 'leader',
+                  title: 'Sales Manager (Team)',
+                  desc: 'Team pipeline, verified evidence & overdue debriefs',
+                  primary: !aiDiscoverySelected && !hasUploadedList,
+                },
+                {
                   role: 'ae',
                   title: 'Accounts (AE / BD)',
                   desc: 'Target accounts, deep briefs & Act Now outreach',
-                  primary: !aiDiscoverySelected && !hasUploadedList,
+                  primary: false,
                 },
                 {
                   role: 'sdr',
                   title: 'Contacts (SDR)',
                   desc: 'Verified decision makers & outreach triggers',
-                  primary: false,
-                },
-                {
-                  role: 'leader',
-                  title: 'Sales Manager (Team)',
-                  desc: 'Team pipeline, qualification & deal evidence',
                   primary: false,
                 },
               ] as const
@@ -2479,7 +3067,7 @@ export function SetupWizard({
                 key={btn.role}
                 type="button"
                 disabled={isGenerating}
-                onClick={() => onStartRole(btn.role)}
+                onClick={() => handleLaunchWorkspace(btn.role)}
                 className={`min-w-0 rounded-xl p-3 sm:p-4 text-left transition cursor-pointer disabled:opacity-50 ${
                   btn.primary ? 'btn-claret' : 'btn-parchment hover:border-[#8B5CF6]/50'
                 }`}
@@ -2511,10 +3099,10 @@ export function SetupWizard({
             <button
               type="button"
               disabled={isGenerating}
-              onClick={() => onStartRole('ae')}
+              onClick={() => handleLaunchWorkspace('leader')}
               className="btn-sage inline-flex items-center gap-2 rounded-[10px] px-5 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer disabled:opacity-50"
             >
-              Launch AE Workspace <ArrowRight className="h-4 w-4" />
+              Launch Team View <ArrowRight className="h-4 w-4" />
             </button>
           </div>
         </div>

@@ -89,6 +89,35 @@ function hostnameFromUrl(url: string): string {
   }
 }
 
+function extractPublishedDateFromResult(rawDate?: string, title = '', url = ''): string {
+  const clean = String(rawDate || '').trim();
+  const iso = clean.match(/^\d{4}-\d{2}-\d{2}/);
+  if (iso) return iso[0];
+  if (url) {
+    const urlFull = url.match(/(?:\/|[_-])(20(?:1\d|2\d))[-_/\.](0[1-9]|1[0-2])[-_/\.](0[1-9]|[12]\d|3[01])(?:\/|[_.\-]|$)/);
+    if (urlFull) return `${urlFull[1]}-${urlFull[2]}-${urlFull[3]}`;
+    const urlYm = url.match(/(?:\/|[_-])(20(?:1\d|2\d))[-_/](0[1-9]|1[0-2])(?:\/|[_.\-]|$)/);
+    if (urlYm) return `${urlYm[1]}-${urlYm[2]}`;
+  }
+  const titlePeriod = title.match(
+    /\b(Q[1-4]\s*20(?:1\d|2\d)|H[12]\s*20(?:1\d|2\d)|9M\s*20(?:1\d|2\d)|FY\s*20(?:1\d|2\d)|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+20(?:1\d|2\d))\b/i
+  );
+  if (titlePeriod) return titlePeriod[1].replace(/\s+/g, ' ');
+  return '';
+}
+
+function inferRegionLabelFromDomain(domain: string): string {
+  const d = domain.trim().toLowerCase();
+  if (d.endsWith('.sa') || /\/sa(\/|$)/.test(d)) return 'Saudi Arabia (KSA)';
+  if (d.endsWith('.ae') || /\/ae(\/|$)/.test(d)) return 'UAE';
+  if (d.endsWith('.qa') || /\/qa(\/|$)/.test(d)) return 'Qatar';
+  if (d.endsWith('.kw')) return 'Kuwait';
+  if (d.endsWith('.bh')) return 'Bahrain';
+  if (d.endsWith('.om')) return 'Oman';
+  if (d.endsWith('.uk')) return 'the UK';
+  return 'in-country';
+}
+
 async function callExaSearch(
   apiKey: string,
   body: Record<string, unknown>
@@ -120,6 +149,8 @@ export async function searchPublicSignals(
   apiKey: string
 ): Promise<{ signals: SignalItem[]; mode: 'live_exa' | 'fallback'; note: string }> {
   if (!apiKey) {
+    const regionLabel = inferRegionLabelFromDomain(domain);
+    const regionPhrase = regionLabel === 'in-country' ? 'in-country' : `in ${regionLabel}`;
     return {
       mode: 'fallback',
       note: 'No Deep Search key configured — generated structured public-source baseline. Add your Deep Search key in the top bar for live public web signals.',
@@ -127,22 +158,22 @@ export async function searchPublicSignals(
         {
           id: `sig-sim-${Date.now()}-1`,
           title: `${companyName} accelerates sovereign cloud & AI governance roadmap`,
-          summary: `Public executive commentary indicates ${companyName} (${domain}) is consolidating hybrid cloud infrastructure and tightening zero-trust compliance across GCC operations.`,
+          summary: `Public executive commentary indicates ${companyName} (${domain}) is consolidating hybrid cloud infrastructure and tightening zero-trust compliance across ${regionLabel === 'in-country' ? 'in-country' : regionLabel} operations.`,
           label: 'Assumed',
           sourceName: domain,
           sourceUrl: `https://${domain}`,
-          publishedDate: new Date().toISOString().slice(0, 10),
+          publishedDate: 'Undated',
           doNotMention: false,
           origin: 'public_news',
         },
         {
           id: `sig-sim-${Date.now()}-2`,
           title: `Regional regulatory alignment window for ${companyName}`,
-          summary: `New data residency and operational resilience mandates in UAE/KSA create a Q1–Q2 audit cycle for enterprise platforms.`,
+          summary: `New data residency and operational resilience mandates ${regionPhrase} create an upcoming audit cycle for enterprise platforms.`,
           label: 'Hypothesis',
-          sourceName: 'GCC Regulatory Monitor',
+          sourceName: regionLabel === 'in-country' ? 'Regulatory Monitor' : `${regionLabel} Regulatory Monitor`,
           sourceUrl: `https://${domain}`,
-          publishedDate: new Date().toISOString().slice(0, 10),
+          publishedDate: 'Undated',
           doNotMention: false,
           origin: 'public_filing',
         },
@@ -168,14 +199,15 @@ export async function searchPublicSignals(
       (r.highlights && r.highlights.join(' ')) ||
       (r.text ? r.text.slice(0, 220) : `Public announcement referenced on ${hostnameFromUrl(r.url)}.`);
     const dnm = detectDoNotMention(`${r.title || ''} ${snippet}`);
+    const realDate = extractPublishedDateFromResult(r.publishedDate, r.title || '', r.url);
     return {
       id: `exa-sig-${Date.now()}-${idx}`,
       title: r.title || `${companyName} public signal`,
       summary: snippet.trim(),
-      label: r.publishedDate ? 'Known' : 'Assumed',
+      label: realDate ? 'Known' : 'Assumed',
       sourceName: hostnameFromUrl(r.url),
       sourceUrl: r.url,
-      publishedDate: r.publishedDate ? r.publishedDate.slice(0, 10) : new Date().toISOString().slice(0, 10),
+      publishedDate: realDate || 'Undated',
       doNotMention: dnm.flagged,
       doNotMentionReason: dnm.reason,
       origin: 'public_exa',
@@ -184,7 +216,7 @@ export async function searchPublicSignals(
 
   return {
     mode: 'live_exa',
-    note: `Pulled ${signals.length} public primary sources via Live Deep Search (social & contact directories excluded per Behaviour 13).`,
+    note: `Pulled ${signals.length} public primary sources via Live Deep Search (social & contact directories excluded).`,
     signals,
   };
 }

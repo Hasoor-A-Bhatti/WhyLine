@@ -161,7 +161,7 @@ export const initialAccounts: AccountRecord[] = [
         sourceUrl: 'https://example.com/regional-monitor',
         publishedDate: '2026-09-19',
         doNotMention: true,
-        doNotMentionReason: 'Flagged incident signal (X5 · Behaviour 12) — NEVER mention in opener, email, or WhatsApp.',
+        doNotMentionReason: 'Flagged sensitive incident signal — NEVER mention in opener, email, or WhatsApp.',
         origin: 'public_news',
       },
     ],
@@ -414,7 +414,7 @@ export const initialAccounts: AccountRecord[] = [
         ],
       },
       yearTimelineHygieneCheck:
-        'One sensitive signal detected in public sources (September third-party vendor portal latency report) — logged strictly under Do Not Raise and excluded from all openers per Behaviour 12.',
+        'One sensitive signal detected in public sources (September third-party vendor portal latency report) — logged strictly under Do Not Raise and excluded from all openers.',
       yearTimeline: [
         {
           date: '18 Nov 2026',
@@ -758,10 +758,10 @@ export const initialAccounts: AccountRecord[] = [
           'Invite Tariq to challenge your Hypothesis items — it builds peer-level advisor trust immediately.',
         ],
         doNots: [
-          'NEVER mention the September third-party portal latency incident (Behaviour 12 guardrail active).',
+          'NEVER mention the September third-party portal latency incident (sensitive signal guardrail active).',
           'Do not pitch generic US/EU SOC2 templates — anchor strictly in CBUAE & ADGM compliance controls.',
           'Do not go over Tariq’s head directly to Group CFO Reem Al-Dhaheri without his agreement.',
-          'Never reference LinkedIn/enrichment contact notes as research evidence (Behaviour 13 firewall).',
+          'Never reference LinkedIn/enrichment contact notes as research evidence (strict public-source separation).',
         ],
         beforeYouGoInVerify: [
           'Confirm Tariq’s current title and whether Cloud Risk & ServiceNow GRC reports directly into him post-September. [3]',
@@ -770,7 +770,7 @@ export const initialAccounts: AccountRecord[] = [
           'Check whether AWS UAE co-sell funding applies to Al Mizan’s me-central-1 workload migration.',
         ],
         doNotRaise: [
-          'The September third-party vendor portal latency report (Behaviour 12 flagged sensitive signal — NEVER use as a hook).',
+          'The September third-party vendor portal latency report (flagged sensitive signal — NEVER use as a hook).',
           'Multi-year enterprise pricing before scope, workload count, and audit-hour savings are confirmed.',
           'Replacing ServiceNow GRC or CrowdStrike Falcon (both are active strategic standards).',
         ],
@@ -900,7 +900,7 @@ export const initialAccounts: AccountRecord[] = [
           id: 'am-s7',
           number: 7,
           title: 'Public Stakeholder Map (Primary Sources Only)',
-          summary: 'Strictly from public filings & press announcements (Behaviour 13 enforced).',
+          summary: 'Strictly from public filings & press announcements (contact enrichment excluded).',
           claims: [
             {
               id: 'am-c11',
@@ -1851,7 +1851,7 @@ export const initialAccounts: AccountRecord[] = [
         doNots: [
           'Do not propose SaaS hosted outside Saudi Arabia.',
           'Never propose installing active agents on live SCADA or substation controllers.',
-          'Never mix Outreach contact notes into technical evidence (Behaviour 13).',
+          'Never mix Outreach contact notes into technical evidence.',
         ],
         beforeYouGoInVerify: [
           'Confirm named Legal counsel and exact turnaround SLA on the standard NDA/MSA.',
@@ -2686,7 +2686,7 @@ export const initialAccounts: AccountRecord[] = [
         doNots: [
           'Do not position AegisCloud strictly as an IT defence cost centre.',
           'Do not ignore the Q2 budget reality or push prematurely for a Q1 PO without CFO alignment.',
-          'Never cite enrichment databases as public research evidence (Behaviour 13).',
+          'Never cite enrichment databases as public research evidence.',
         ],
         beforeYouGoInVerify: [
           'Confirm Dr. Khalid’s direct budget authority versus CFO Maryam Al-Kuwari.',
@@ -2846,7 +2846,7 @@ export const initialAccounts: AccountRecord[] = [
       sourceCount: 5,
       liveExaEnriched: false,
       disclaimerNote:
-        'Built from public sources on 20 Nov 2026. No active meeting booked — Behaviour 11 Timing Verdict is LEAVE UNTIL Q4 2027 due to SAP S/4HANA cutover freeze. Dunes Global Logistics has not reviewed this brief.',
+        'Built from public sources on 20 Nov 2026. No active meeting booked — Timing Verdict is LEAVE UNTIL Q4 2027 due to SAP S/4HANA cutover freeze. Dunes Global Logistics has not reviewed this brief.',
       companyCheck: {
         matchedEntity: 'Dunes Global Logistics PJSC (Jebel Ali / Dubai, UAE)',
         parentGroup: 'Dunes Maritime & Port Holdings',
@@ -3265,7 +3265,7 @@ export const initialAccounts: AccountRecord[] = [
           id: 'dn-s1',
           number: 1,
           title: '01 Timing Verdict: Leave Until Q4 2027',
-          summary: 'Behaviour 11 automatically sinks Leave until accounts to the bottom of Call Lists and Account Lists.',
+          summary: 'Frozen accounts automatically sink to the bottom of Call Lists and Account Lists until the change freeze lifts.',
           claims: [
             {
               id: 'dn-c1',

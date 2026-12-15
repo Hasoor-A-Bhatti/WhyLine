@@ -181,7 +181,7 @@ export async function handleOutreachReveal(ctx: RouteContext): Promise<RouteResu
           email: liveEmail || '',
           phone: livePhone || '',
           provider: 'Lusha',
-          note: `Enriched live via Lusha Person API (Behaviour 13 outreach-only — never enters Brief or Qualification).`,
+          note: `Enriched live via Lusha Person API (outreach-only — kept separate from briefs and deal evidence).`,
         },
       };
     } catch (err) {
@@ -271,7 +271,7 @@ export async function handleOutreachReveal(ctx: RouteContext): Promise<RouteResu
         email: liveEmail || '',
         phone: livePhone || '',
         provider: 'Apollo',
-        note: `Enriched live via Apollo People Match API (Behaviour 13 outreach-only — never enters Brief or Qualification).`,
+        note: `Enriched live via Apollo People Match API (outreach-only — kept separate from briefs and deal evidence).`,
       },
     };
   } catch (err) {

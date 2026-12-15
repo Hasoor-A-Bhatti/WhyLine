@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Activity,
   Briefcase,
+  Calendar,
   CheckCircle2,
+  Clock,
   Cpu,
   ExternalLink,
   FileCheck2,
@@ -22,6 +24,12 @@ import {
 } from '../../utils/signalScoring';
 import { ClaimBadge, SourceTypeBadge } from '../shared/UiPrimitives';
 import { SignalScoreBadge } from '../shared/SignalScoreBadge';
+import {
+  isBoilerplateSignal,
+  isGeoMismatchSignal,
+  resolveSignalEventDate,
+  sanitizeSignalText,
+} from './SignalDetailDrawer';
 
 interface AeSignalsPanelProps {
   account: AccountRecord;
@@ -45,6 +53,22 @@ export function AeSignalsPanel({
 }: AeSignalsPanelProps) {
   const signalScore = computeAccountSignalScore(account, sellerProfile);
   const [feedbackById, setFeedbackById] = useState<Record<string, 'valuable' | 'noise'>>({});
+
+  const visibleMatchedCategories = useMemo(() => {
+    return signalScore.matchedCategories
+      .map((cat) => {
+        const cleaned = cat.signals.filter(
+          (sig) => !isBoilerplateSignal(sig) && !isGeoMismatchSignal(account, sig)
+        );
+        const sorted = cleaned.slice().sort((a, b) => {
+          const tsA = resolveSignalEventDate(a.publishedDate, a.title, a.summary).timestamp ?? 0;
+          const tsB = resolveSignalEventDate(b.publishedDate, b.title, b.summary).timestamp ?? 0;
+          return tsB - tsA;
+        });
+        return { ...cat, signals: sorted };
+      })
+      .filter((cat) => cat.signals.length > 0);
+  }, [signalScore.matchedCategories, account]);
 
   const toggleFeedback = (id: string, vote: 'valuable' | 'noise') => {
     setFeedbackById((prev) => {
@@ -172,9 +196,9 @@ export function AeSignalsPanel({
       </section>
 
       {/* Matched Trigger Category Cards (Clean 2-Column Glass Grid) */}
-      {signalScore.matchedCategories.length > 0 ? (
+      {visibleMatchedCategories.length > 0 ? (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-          {signalScore.matchedCategories.map((cat) => {
+          {visibleMatchedCategories.map((cat) => {
             const Icon = CATEGORY_ICONS[cat.id];
             const fillPct = Math.min(100, Math.round((cat.pointsEarned / Math.max(1, cat.verticalWeight)) * 100));
 
@@ -222,12 +246,54 @@ export function AeSignalsPanel({
                   <div className="divide-y divide-[#E9E3FC]/80">
                     {cat.signals.slice(0, 4).map((sig) => {
                       const vote = feedbackById[sig.id];
+                      const cleanTitle = sanitizeSignalText(sig.title);
+                      const cleanSummary = sanitizeSignalText(sig.summary);
+                      const eventDate = resolveSignalEventDate(
+                        sig.publishedDate,
+                        cleanTitle,
+                        cleanSummary
+                      );
                       return (
                         <div key={sig.id} className="px-4 py-3 space-y-1.5">
                           <div className="flex items-start justify-between gap-2">
-                            <p className="text-xs font-semibold leading-snug text-[#111827]">
-                              {sig.title}
-                            </p>
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <p className="text-xs font-semibold leading-snug text-[#111827]">
+                                {cleanTitle}
+                              </p>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span
+                                  title={
+                                    eventDate.hasDate
+                                      ? `Event date: ${eventDate.eventDateLabel}`
+                                      : 'No publication date reported on source'
+                                  }
+                                  className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                                    eventDate.hasDate
+                                      ? 'border-[#ECEEF4] bg-white text-[#191626]'
+                                      : 'border-[#ECEEF4] bg-[#F8F9FC] text-[#6B7280]'
+                                  }`}
+                                >
+                                  <Calendar
+                                    className={`h-2.5 w-2.5 ${
+                                      eventDate.hasDate ? 'text-[#6D28D9]' : 'text-[#9CA3AF]'
+                                    }`}
+                                  />
+                                  {eventDate.eventDateLabel}
+                                </span>
+                                {eventDate.hasDate && eventDate.recencyLabel && (
+                                  <span
+                                    className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                                      eventDate.isRecent30d
+                                        ? 'border-[#12804A]/25 bg-[#E7F8EE] text-[#12804A]'
+                                        : 'border-[#ECEEF4] bg-[#F8F9FC] text-[#4B5563]'
+                                    }`}
+                                  >
+                                    <Clock className="h-2.5 w-2.5" />
+                                    {eventDate.recencyLabel}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
                             <div className="inline-flex shrink-0 items-center gap-0.5 rounded-lg border border-[#ECEEF4] bg-white/70 p-0.5">
                               <button
                                 type="button"
@@ -256,16 +322,15 @@ export function AeSignalsPanel({
                             </div>
                           </div>
 
-                          {sig.summary && sig.summary !== sig.title && (
+                          {cleanSummary && cleanSummary !== cleanTitle && (
                             <p className="text-[11.5px] leading-relaxed text-[#4B5563] line-clamp-2">
-                              {sig.summary}
+                              {cleanSummary}
                             </p>
                           )}
 
                           <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10.5px] text-[#6B7280]">
                             <ClaimBadge label={sig.label} />
                             <SourceTypeBadge sourceType={sig.sourceType} />
-                            <span className="font-medium">{sig.recencyLabel}</span>
                             {sig.sourceUrl ? (
                               <a
                                 href={sig.sourceUrl}
@@ -329,17 +394,21 @@ export function AeSignalsPanel({
             </span>
           </div>
           <div className="space-y-1.5">
-            {signalScore.sensitiveSignals.map((item) => (
-              <div
-                key={item.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#8B5CF6]/25 bg-white/70 px-3 py-2 text-xs"
-              >
-                <span className="font-medium text-[#191626]">{item.title}</span>
-                <span className="text-[11px] text-[#5B21B6]">
-                  {item.sourceName} {item.publishedDate ? `· ${item.publishedDate}` : ''}
-                </span>
-              </div>
-            ))}
+            {signalScore.sensitiveSignals.map((item) => {
+              const cleanTitle = sanitizeSignalText(item.title);
+              const eventDate = resolveSignalEventDate(item.publishedDate, cleanTitle);
+              return (
+                <div
+                  key={item.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#8B5CF6]/25 bg-white/70 px-3 py-2 text-xs"
+                >
+                  <span className="font-medium text-[#191626]">{cleanTitle}</span>
+                  <span className="text-[11px] text-[#5B21B6] tabular-nums">
+                    {item.sourceName} · {eventDate.eventDateLabel}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </section>
       )}

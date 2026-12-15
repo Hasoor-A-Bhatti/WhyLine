@@ -34,11 +34,69 @@ function resolveRegionDefaultCity(region?: string): string {
   return '';
 }
 
+type FastFactProvenance = 'Known' | 'Hypothesis' | 'Unknown';
+
+const GENERIC_FALLBACK_VALUES = new Set([
+  'private / unlisted',
+  'private/unlisted',
+  'regional enterprise',
+  'enterprise',
+  'global',
+  'unknown',
+  'n/a',
+  'tbd',
+  'unverified',
+  'none',
+  '-',
+  '—',
+]);
+
+const LEGACY_EMPLOYEE_BAND_RE = /^1,?000\s*[–—-]\s*5,?000$/i;
+
+function cleanNonGenericValue(raw?: string | null): string {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  if (GENERIC_FALLBACK_VALUES.has(trimmed.toLowerCase())) return '';
+  return trimmed;
+}
+
+function FastFactProvenanceBadge({ provenance }: { provenance: FastFactProvenance }) {
+  const toneClass =
+    provenance === 'Known'
+      ? 'border-[#12804A]/25 bg-[#EFF7F3] text-[#12804A]'
+      : provenance === 'Hypothesis'
+        ? 'border-[#8B5CF6]/35 bg-[#F3EFFE] text-[#6D28D9]'
+        : 'border-[#D1D5DB] bg-[#F3F4F6] text-[#6B7280]';
+  const dotClass =
+    provenance === 'Known'
+      ? 'bg-[#12804A]'
+      : provenance === 'Hypothesis'
+        ? 'bg-[#7C3AED]'
+        : 'bg-[#9CA3AF]';
+  const titleText =
+    provenance === 'Known'
+      ? 'Verified from public filings or company sources'
+      : provenance === 'Hypothesis'
+        ? 'Inferred from account metadata — confirm live'
+        : 'Not verified in public sources';
+
+  return (
+    <span
+      title={titleText}
+      className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold leading-none tracking-normal normal-case ${toneClass}`}
+    >
+      <span className={`h-1 w-1 rounded-full ${dotClass}`} aria-hidden="true" />
+      {provenance}
+    </span>
+  );
+}
+
 export function resolveSafeHqCity(hqCity?: string, region?: string): string {
-  const city = String(hqCity || '').trim();
+  const city = cleanNonGenericValue(hqCity);
+  if (!city) return '';
   const isNonUsRegion = Boolean(region) && !/\b(united states|usa|us|north america|global)\b/i.test(String(region));
   if (isNonUsRegion && US_CONFLICT_HQ_RE.test(city)) {
-    return resolveRegionDefaultCity(region) || city;
+    return resolveRegionDefaultCity(region);
   }
   return city;
 }
@@ -67,43 +125,78 @@ export function AccountFastFactsStrip({
 }: AccountFastFactsStripProps) {
   const fastFacts = account.brief.fastFacts;
   const safeCity = resolveSafeHqCity(account.hqCity, account.region);
+  const safeRegion = cleanNonGenericValue(account.region);
   const isNonUsAccount =
-    Boolean(account.region) && !/\b(united states|usa|us|north america|global)\b/i.test(account.region);
+    Boolean(safeRegion) && !/\b(united states|usa|us|north america|global)\b/i.test(safeRegion);
   const hasRegionalSubpath = /\/[a-z]{2,4}(?:\/|$)/i.test(account.domain || '');
   const fastFactsIsUsConflict =
     (isNonUsAccount || hasRegionalSubpath) &&
     (US_CONFLICT_HQ_RE.test(fastFacts?.headquarters || '') ||
       US_CONFLICT_DESC_RE.test(fastFacts?.description || ''));
 
-  const rawHqCandidate =
-    (!fastFactsIsUsConflict && fastFacts?.headquarters) ||
-    [safeCity, account.region].filter(Boolean).join(', ') ||
-    'Global';
-  const headquarters = (() => {
-    const parts = rawHqCandidate.split(',').map((p) => p.trim()).filter(Boolean);
-    if (parts.length >= 2 && parts[0].toLowerCase() === parts[1].toLowerCase()) {
-      return [parts[0], account.region].filter(Boolean).join(', ');
-    }
-    return rawHqCandidate;
+  const verifiedHq = !fastFactsIsUsConflict ? cleanNonGenericValue(fastFacts?.headquarters) : '';
+  const inferredHq = [safeCity, safeRegion].filter(Boolean).join(', ');
+  const hqFact: { value: string; provenance: FastFactProvenance } = (() => {
+    const raw = verifiedHq || inferredHq;
+    if (!raw) return { value: 'Unknown', provenance: 'Unknown' };
+    const parts = raw.split(',').map((p) => p.trim()).filter(Boolean);
+    const deduped =
+      parts.length >= 2 && parts[0].toLowerCase() === parts[1].toLowerCase()
+        ? [parts[0], safeRegion].filter((v, idx, arr) => Boolean(v) && arr.indexOf(v) === idx).join(', ')
+        : raw;
+    return {
+      value: deduped || 'Unknown',
+      provenance: verifiedHq ? 'Known' : 'Hypothesis',
+    };
   })();
-  const industry = fastFacts?.industry || account.industry || 'Enterprise';
+
+  const verifiedIndustry = cleanNonGenericValue(fastFacts?.industry);
+  const inferredIndustry = cleanNonGenericValue(account.industry);
+  const industryFact: { value: string; provenance: FastFactProvenance } = verifiedIndustry
+    ? { value: verifiedIndustry, provenance: 'Known' }
+    : inferredIndustry
+      ? { value: inferredIndustry, provenance: 'Hypothesis' }
+      : { value: 'Unknown', provenance: 'Unknown' };
+
   const regionalEmployeeFromKpi = account.brief.accountAtAGlance?.kpiTiles?.find((t) =>
     /\b(employees|headcount|staff|people|professionals|partners)\b/i.test(`${t.label} ${t.value}`)
   );
-  const employeeCount =
-    (!fastFactsIsUsConflict && fastFacts?.employeeCount) ||
-    (regionalEmployeeFromKpi ? `${regionalEmployeeFromKpi.value} (${regionalEmployeeFromKpi.label})` : '') ||
-    (!fastFactsIsUsConflict ? account.employeeBand : '') ||
-    'Regional Enterprise';
-  const stockSymbol =
-    (!fastFactsIsUsConflict && fastFacts?.stockSymbol) ||
-    extractTickerFromEntity(account.brief.companyCheck?.matchedEntity) ||
-    'Private / Unlisted';
+  const verifiedEmployeeCount = !fastFactsIsUsConflict
+    ? cleanNonGenericValue(fastFacts?.employeeCount)
+    : '';
+  const rawAccountBand = !fastFactsIsUsConflict ? cleanNonGenericValue(account.employeeBand) : '';
+  // Never surface legacy hardcoded "1,000–5,000" employeeBand unless it actually came from fastFacts.employeeCount
+  const safeAccountBand =
+    rawAccountBand && !LEGACY_EMPLOYEE_BAND_RE.test(rawAccountBand) ? rawAccountBand : '';
+  const employeeFact: { value: string; provenance: FastFactProvenance } = verifiedEmployeeCount
+    ? { value: verifiedEmployeeCount, provenance: 'Known' }
+    : regionalEmployeeFromKpi
+      ? {
+          value: `${regionalEmployeeFromKpi.value} (${regionalEmployeeFromKpi.label})`,
+          provenance: regionalEmployeeFromKpi.claimLabel === 'Known' ? 'Known' : 'Hypothesis',
+        }
+      : safeAccountBand
+        ? { value: safeAccountBand, provenance: 'Hypothesis' }
+        : { value: 'Unknown', provenance: 'Unknown' };
+
+  const verifiedStockSymbol = !fastFactsIsUsConflict
+    ? cleanNonGenericValue(fastFacts?.stockSymbol)
+    : '';
+  const matchedEntityTicker = extractTickerFromEntity(account.brief.companyCheck?.matchedEntity);
+  const summaryTicker = extractTickerFromEntity(account.brief.accountAtAGlance?.entitySummary);
+  const stockFact: { value: string; provenance: FastFactProvenance } = verifiedStockSymbol
+    ? { value: verifiedStockSymbol, provenance: 'Known' }
+    : matchedEntityTicker
+      ? { value: matchedEntityTicker, provenance: 'Known' }
+      : summaryTicker
+        ? { value: summaryTicker, provenance: 'Hypothesis' }
+        : { value: 'Unknown', provenance: 'Unknown' };
+
   const fiscalOrTiming =
-    fastFacts?.fiscalYearSummary ||
-    account.brief.sixtySecondCard?.timingActBy ||
-    account.actByLine ||
-    'Active window';
+    cleanNonGenericValue(fastFacts?.fiscalYearSummary) ||
+    cleanNonGenericValue(account.brief.sixtySecondCard?.timingActBy) ||
+    cleanNonGenericValue(account.actByLine) ||
+    'Unknown';
   const summaryLine = stripHighlightMarkup(
     (!fastFactsIsUsConflict && fastFacts?.description) ||
       account.brief.accountAtAGlance?.entitySummary ||
@@ -221,42 +314,82 @@ export function AccountFastFactsStrip({
       {/* 5-Cell Standardized Firmographic & Timing Grid */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 divide-y md:divide-y-0 divide-x divide-[#E9E3FC]/85 bg-white/30">
         <div className="px-4 py-3 min-w-0">
-          <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[#6B7280]">
-            <MapPin className="h-3 w-3 shrink-0 text-[#7C3AED]" />
-            <span>Headquarters</span>
+          <div className="flex items-center justify-between gap-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#6B7280]">
+            <span className="inline-flex min-w-0 items-center gap-1 truncate">
+              <MapPin className="h-3 w-3 shrink-0 text-[#7C3AED]" />
+              <span className="truncate">Headquarters</span>
+            </span>
+            <FastFactProvenanceBadge provenance={hqFact.provenance} />
           </div>
-          <div className="mt-1 truncate text-xs font-semibold text-[#111827]" title={headquarters}>
-            {headquarters}
-          </div>
-        </div>
-
-        <div className="px-4 py-3 min-w-0">
-          <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[#6B7280]">
-            <Building2 className="h-3 w-3 shrink-0 text-[#7C3AED]" />
-            <span>Industry</span>
-          </div>
-          <div className="mt-1 truncate text-xs font-semibold text-[#111827]" title={industry}>
-            {industry}
-          </div>
-        </div>
-
-        <div className="px-4 py-3 min-w-0">
-          <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[#6B7280]">
-            <Users className="h-3 w-3 shrink-0 text-[#7C3AED]" />
-            <span>Company Size</span>
-          </div>
-          <div className="mt-1 truncate text-xs font-semibold text-[#111827] tabular-nums" title={employeeCount}>
-            {employeeCount}
+          <div
+            className={`mt-1 truncate text-xs ${
+              hqFact.provenance === 'Unknown'
+                ? 'font-medium text-[#6B7280]'
+                : 'font-semibold text-[#111827]'
+            }`}
+            title={hqFact.value}
+          >
+            {hqFact.value}
           </div>
         </div>
 
         <div className="px-4 py-3 min-w-0">
-          <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[#6B7280]">
-            <Landmark className="h-3 w-3 shrink-0 text-[#7C3AED]" />
-            <span>Ticker / Structure</span>
+          <div className="flex items-center justify-between gap-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#6B7280]">
+            <span className="inline-flex min-w-0 items-center gap-1 truncate">
+              <Building2 className="h-3 w-3 shrink-0 text-[#7C3AED]" />
+              <span className="truncate">Industry</span>
+            </span>
+            <FastFactProvenanceBadge provenance={industryFact.provenance} />
           </div>
-          <div className="mt-1 truncate text-xs font-semibold text-[#111827]" title={stockSymbol}>
-            {stockSymbol}
+          <div
+            className={`mt-1 truncate text-xs ${
+              industryFact.provenance === 'Unknown'
+                ? 'font-medium text-[#6B7280]'
+                : 'font-semibold text-[#111827]'
+            }`}
+            title={industryFact.value}
+          >
+            {industryFact.value}
+          </div>
+        </div>
+
+        <div className="px-4 py-3 min-w-0">
+          <div className="flex items-center justify-between gap-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#6B7280]">
+            <span className="inline-flex min-w-0 items-center gap-1 truncate">
+              <Users className="h-3 w-3 shrink-0 text-[#7C3AED]" />
+              <span className="truncate">Company Size</span>
+            </span>
+            <FastFactProvenanceBadge provenance={employeeFact.provenance} />
+          </div>
+          <div
+            className={`mt-1 truncate text-xs tabular-nums ${
+              employeeFact.provenance === 'Unknown'
+                ? 'font-medium text-[#6B7280]'
+                : 'font-semibold text-[#111827]'
+            }`}
+            title={employeeFact.value}
+          >
+            {employeeFact.value}
+          </div>
+        </div>
+
+        <div className="px-4 py-3 min-w-0">
+          <div className="flex items-center justify-between gap-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#6B7280]">
+            <span className="inline-flex min-w-0 items-center gap-1 truncate">
+              <Landmark className="h-3 w-3 shrink-0 text-[#7C3AED]" />
+              <span className="truncate">Listing / Ticker</span>
+            </span>
+            <FastFactProvenanceBadge provenance={stockFact.provenance} />
+          </div>
+          <div
+            className={`mt-1 truncate text-xs ${
+              stockFact.provenance === 'Unknown'
+                ? 'font-medium text-[#6B7280]'
+                : 'font-semibold text-[#111827]'
+            }`}
+            title={stockFact.value}
+          >
+            {stockFact.value}
           </div>
         </div>
 
@@ -265,7 +398,14 @@ export function AccountFastFactsStrip({
             <CalendarClock className="h-3 w-3 shrink-0 text-[#7C3AED]" />
             <span>Fiscal / Timing</span>
           </div>
-          <div className="mt-1 truncate text-xs font-semibold text-[#111827]" title={fiscalOrTiming}>
+          <div
+            className={`mt-1 truncate text-xs ${
+              fiscalOrTiming === 'Unknown'
+                ? 'font-medium text-[#6B7280]'
+                : 'font-semibold text-[#111827]'
+            }`}
+            title={fiscalOrTiming}
+          >
             {fiscalOrTiming}
           </div>
         </div>

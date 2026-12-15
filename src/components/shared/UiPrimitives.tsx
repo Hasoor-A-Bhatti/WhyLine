@@ -160,8 +160,8 @@ export function Behaviour13Badge({ context }: { context: 'brief' | 'outreach' })
     <span
       title={
         context === 'brief'
-          ? 'Behaviour 13 enforced: Briefs and Qualification records use dated public primary sources only — never outreach contacts.'
-          : 'Behaviour 13 enforced: People Finder & Enrichment data stays isolated for outreach only and never enters Brief evidence.'
+          ? 'Public primary sources only — kept separate from outreach contacts.'
+          : 'Outreach contacts stay isolated from briefs and deal evidence.'
       }
       className={`${PILL_CLASS} ${context === 'brief' ? 'status-positive' : 'status-info'}`}
     >
@@ -205,6 +205,48 @@ function normalizeLogoDomain(domain?: string): string {
     .replace(/[^a-z0-9.-]/g, '');
 }
 
+const NON_PUBLIC_LOGO_DOMAINS = new Set([
+  'almizanbank.ae',
+  'gulfgrid.sa',
+  'crescentcloud.qa',
+  'duneslogistics.ae',
+  'desertretail.ae',
+  'aegiscloud.ae',
+  'alnoorholdings.com',
+  'gulfhorizongroup.com',
+  'crescentpeakindustries.com',
+  'meridiancapitalpartners.com',
+  'atlasbaylogistics.com',
+  'sovereigngridenergy.com',
+  'falconcresttelecom.com',
+  'oasiscarehealthsystems.com',
+  'dunelineinfrastructure.com',
+  'redseacommercialbank.com',
+  'example.com',
+  'example.org',
+  'example.net',
+  'localhost',
+  '127.0.0.1',
+]);
+
+const NON_PUBLIC_LOGO_TLDS = ['.local', '.localhost', '.internal', '.test', '.invalid', '.example'];
+
+// Session-level cache so a domain whose favicon fails once is never requested again
+const FAILED_LOGO_DOMAINS = new Set<string>();
+
+function shouldUseMonogramOnly(cleanDomain: string): boolean {
+  if (!cleanDomain || !cleanDomain.includes('.')) return true;
+  if (FAILED_LOGO_DOMAINS.has(cleanDomain)) return true;
+  if (NON_PUBLIC_LOGO_DOMAINS.has(cleanDomain)) return true;
+  for (const blocked of NON_PUBLIC_LOGO_DOMAINS) {
+    if (cleanDomain.endsWith(`.${blocked}`)) return true;
+  }
+  for (const tld of NON_PUBLIC_LOGO_TLDS) {
+    if (cleanDomain.endsWith(tld)) return true;
+  }
+  return false;
+}
+
 const ACCOUNT_LOGO_SIZES = {
   sm: { box: 'h-8 w-8 rounded-full', img: 'h-5 w-5', text: 'text-[11px]' },
   md: { box: 'h-9 w-9 rounded-full', img: 'h-5 w-5', text: 'text-xs' },
@@ -213,7 +255,7 @@ const ACCOUNT_LOGO_SIZES = {
 
 /**
  * Corporate Account Logo with automatic clean monogram fallback when a domain
- * has no real public logo/favicon (or returns a generic 16px globe icon).
+ * is a demo/non-public domain or has no real public logo/favicon.
  */
 export function AccountLogo({
   name,
@@ -229,19 +271,21 @@ export function AccountLogo({
   dark?: boolean;
 }) {
   const cleanDomain = normalizeLogoDomain(domain);
-  const [logoFailed, setLogoFailed] = useState(!cleanDomain || !cleanDomain.includes('.'));
+  const monogramOnly = shouldUseMonogramOnly(cleanDomain);
+  const [logoFailed, setLogoFailed] = useState(monogramOnly);
   const [logoReady, setLogoReady] = useState(false);
 
   useEffect(() => {
-    setLogoFailed(!cleanDomain || !cleanDomain.includes('.'));
+    setLogoFailed(shouldUseMonogramOnly(cleanDomain));
     setLogoReady(false);
   }, [cleanDomain]);
 
   const dims = ACCOUNT_LOGO_SIZES[size];
   const initials = getLogoInitials(name);
-  const faviconUrl = cleanDomain
-    ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(cleanDomain)}&sz=128`
-    : '';
+  const faviconUrl =
+    !monogramOnly && cleanDomain
+      ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(cleanDomain)}&sz=128`
+      : '';
 
   if (!logoFailed && faviconUrl) {
     return (
@@ -271,12 +315,16 @@ export function AccountLogo({
           onLoad={(e) => {
             // Google returns a 16x16 generic globe when no favicon exists for a domain
             if (e.currentTarget.naturalWidth <= 16 && e.currentTarget.naturalHeight <= 16) {
+              FAILED_LOGO_DOMAINS.add(cleanDomain);
               setLogoFailed(true);
             } else {
               setLogoReady(true);
             }
           }}
-          onError={() => setLogoFailed(true)}
+          onError={() => {
+            FAILED_LOGO_DOMAINS.add(cleanDomain);
+            setLogoFailed(true);
+          }}
           className={`${dims.img} object-contain ${logoReady ? 'opacity-100' : 'opacity-0 absolute'}`}
         />
       </div>

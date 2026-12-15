@@ -27,7 +27,7 @@ import {
   handleOutreachReveal,
   handleSearchOutreachPeople,
 } from './routes/outreach';
-import { handleGoogleAuthVerify } from './routes/googleAuth';
+import { handleGoogleAuthVerify, handleMicrosoftAuthVerify } from './routes/googleAuth';
 import {
   handleMediaDownload,
   handleMediaUpload,
@@ -137,7 +137,7 @@ function createWhylineMiddleware(): Connect.NextHandleFunction {
       return;
     }
 
-    if (method === 'GET' && pathname === '/workspace') {
+    if (method === 'GET' && (pathname === '/workspace' || pathname === '/workspace/load')) {
       try {
         const result = await handleWorkspaceLoad({
           headers: req.headers,
@@ -187,6 +187,7 @@ function createWhylineMiddleware(): Connect.NextHandleFunction {
       '/outreach/draft': handleDraftOutreachMessage,
       '/outreach/reveal': handleOutreachReveal,
       '/auth/google': handleGoogleAuthVerify,
+      '/auth/microsoft': handleMicrosoftAuthVerify,
       '/workspace/load': handleWorkspaceLoad,
       '/workspace/save': handleWorkspaceSave,
       '/media/upload': handleMediaUpload,

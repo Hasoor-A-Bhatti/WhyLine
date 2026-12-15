@@ -23,9 +23,14 @@ import {
   QualificationStatus,
 } from '../../types/whyline';
 import {
+  CHAMPION_LADDER_GUIDANCE,
+  DisplayQualificationStatus,
+  EVIDENCE_STATUSES,
   FRAMEWORK_LABELS,
   FrameworkViewItem,
+  MEDDPICC_PLAIN_NAMES,
   mapQualificationToFramework,
+  normalizeDisplayStatus,
 } from '../../services/frameworkMapper';
 import {
   EDITORIAL_WHEEL_COLORS,
@@ -34,6 +39,7 @@ import {
 } from './QualificationWheel';
 import { GlassModal, StatusPill } from '../shared/UiPrimitives';
 import { formatQualificationStrip, upsertCrmField } from '../../utils/crmFields';
+import { extractScheduledMeetingDate } from '../../services/dealIntelligence/briefBuilder';
 
 export interface CustomCriterionItem {
   code: string;
@@ -77,7 +83,7 @@ function parseCustomCriteriaLines(raw: string): CustomCriterionItem[] {
       const parts = line.split(',').map((p) => p.trim().replace(/^"|"$/g, ''));
       if (parts.length >= 2) {
         return {
-          code: (parts[0] || `C${idx + 1}`).slice(0, 4).toUpperCase(),
+          code: (parts[0] || `G${idx + 1}`).slice(0, 4).toUpperCase(),
           name: parts[1] || `Criterion ${idx + 1}`,
           definition: parts.slice(2).join(', ') || `Custom qualification gate ${idx + 1}.`,
         };
@@ -86,7 +92,7 @@ function parseCustomCriteriaLines(raw: string): CustomCriterionItem[] {
 
     // Support "P1: Executive Priority - Board mandate confirmed in writing"
     const colonMatch = line.match(/^([A-Za-z0-9]{1,4})\s*:\s*(.+)$/);
-    const code = colonMatch ? colonMatch[1].toUpperCase() : `C${idx + 1}`;
+    const code = colonMatch ? colonMatch[1].toUpperCase() : `G${idx + 1}`;
     const rest = colonMatch ? colonMatch[2].trim() : line;
 
     const dashParts = rest.split(/\s+[-–—]\s+/);
@@ -106,21 +112,122 @@ function parseCustomCriteriaLines(raw: string): CustomCriterionItem[] {
   });
 }
 
-const ALL_STATUSES: QualificationStatus[] = [
-  'Unknown',
-  'Hypothesis',
-  'Buyer stated',
-  'Confirmed verbal',
-  'Confirmed',
-];
+const ALL_STATUSES: readonly DisplayQualificationStatus[] = EVIDENCE_STATUSES;
 
-const PROOF_STEP_INDEX: Record<QualificationStatus, number> = {
+const PROOF_STEP_INDEX: Record<DisplayQualificationStatus, number> = {
   Unknown: 0,
   Hypothesis: 1,
   'Buyer stated': 2,
-  'Confirmed verbal': 3,
-  Confirmed: 4,
+  Confirmed: 3,
 };
+
+const RAW_FINANCIAL_FIGURE_RE =
+  /\b(revenue|revenues|net\s+income|net\s+profit|earnings|ebitda|ebit|operating\s+income|gross\s+profit|turnover|market\s+cap|fy\s*\d{2,4}|q[1-4]\s*\d{2,4}|full[- ]year\s+results|annual\s+results|quarterly\s+results|financial\s+results|sar|aed|qar|usd|eur|gbp|billion|million|bn|mn)\b|\$\s*\d|\b\d+(?:\.\d+)?\s*(?:b|m|bn|mn)\b/i;
+
+const BUYER_PROBLEM_SIGNAL_RE =
+  /\b(pain|problem|problems|bottleneck|bottlenecks|friction|gap|gaps|risk|risks|manual|delay|delays|delayed|lag|stall|stalls|stalled|slow|cost\s+of\s+inaction|burn|burns|burning|waste|wasted|backlog|overload|shortage|breach|audit\s+finding|non[- ]compliance|compliance\s+gap|fragmented|silo|siloed|rework|downtime|outage|churn|attrition|freeze|blocker|struggl\w*|challeng\w*|pressure|inefficien\w*|error|errors|overrun|overruns|failing|breaks|diverts|legacy|debt|exposure|vulnerabilit\w*)\b/i;
+
+const PLACEHOLDER_EVIDENCE_RE =
+  /^(none\.?|not\s+yet\s+discussed\.?|not\s+discussed\.?|unknown\.?|tbd\.?|n\/a\.?)$/i;
+
+const FALLBACK_FINANCIAL_PAIN_PROMPT =
+  'Public financial results noted — validate the specific operational pain in discovery.';
+
+function stripCitationMarkers(text: string): string {
+  return text.replace(/\s*\[\d+\]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function looksLikeRawFinancialFigure(text: string | undefined): boolean {
+  const cleaned = (text || '').trim();
+  if (!cleaned) return false;
+  return RAW_FINANCIAL_FIGURE_RE.test(cleaned) && !BUYER_PROBLEM_SIGNAL_RE.test(cleaned);
+}
+
+function isSubstantivePainCandidate(text: string | undefined): boolean {
+  const cleaned = stripCitationMarkers(text || '');
+  if (cleaned.length < 16) return false;
+  if (PLACEHOLDER_EVIDENCE_RE.test(cleaned)) return false;
+  return !looksLikeRawFinancialFigure(cleaned);
+}
+
+function resolveBuyerPainEvidence(
+  account: AccountRecord,
+  rawEvidence: string,
+  rawSource: string
+): { evidence: string; source: string } {
+  if (!looksLikeRawFinancialFigure(rawEvidence)) {
+    return { evidence: rawEvidence, source: rawSource };
+  }
+
+  const cleanFallbackSource =
+    rawSource && !PLACEHOLDER_EVIDENCE_RE.test(rawSource.trim()) ? rawSource : 'Pre-call brief';
+
+  // 1. Pre-call brief Qualification Evidence table (matching Pain)
+  const painRow = account.brief.qualificationEvidence?.find((row) =>
+    /pain|problem/i.test(row.element)
+  );
+  if (painRow && isSubstantivePainCandidate(painRow.whereItStands)) {
+    return {
+      evidence: stripCitationMarkers(painRow.whereItStands),
+      source: painRow.sourceName || cleanFallbackSource,
+    };
+  }
+
+  // 2. Strategy-to-Question Mapping (likelyProblem)
+  const mappingPain = account.brief.mappingRows?.find((row) =>
+    isSubstantivePainCandidate(row.likelyProblem)
+  );
+  if (mappingPain) {
+    return {
+      evidence: stripCitationMarkers(mappingPain.likelyProblem),
+      source: cleanFallbackSource,
+    };
+  }
+
+  // 3. Brief executive summary / 60-second card / point of view (only when expressing an operational problem)
+  const briefExtended = account.brief as typeof account.brief & { executiveSummary?: string };
+  const cardExtended = account.brief.sixtySecondCard as typeof account.brief.sixtySecondCard & {
+    whatYouShouldSay?: string;
+  };
+  const narrativeCandidates: Array<{ text?: string; source: string }> = [
+    { text: briefExtended.executiveSummary, source: cleanFallbackSource },
+    {
+      text: cardExtended.whatYouShouldSay,
+      source: account.brief.sixtySecondCard.whyNowSource || cleanFallbackSource,
+    },
+    { text: account.brief.pointOfView?.thesis, source: cleanFallbackSource },
+    {
+      text: account.brief.sixtySecondCard.yourView,
+      source: account.brief.sixtySecondCard.whyNowSource || cleanFallbackSource,
+    },
+    {
+      text: account.brief.sixtySecondCard.whyNow,
+      source: account.brief.sixtySecondCard.whyNowSource || cleanFallbackSource,
+    },
+  ];
+
+  for (const candidate of narrativeCandidates) {
+    if (
+      candidate.text &&
+      isSubstantivePainCandidate(candidate.text) &&
+      BUYER_PROBLEM_SIGNAL_RE.test(candidate.text)
+    ) {
+      return {
+        evidence: stripCitationMarkers(candidate.text),
+        source: candidate.source,
+      };
+    }
+  }
+
+  // 4. Honest discovery prompt preserving the public source
+  return {
+    evidence: FALLBACK_FINANCIAL_PAIN_PROMPT,
+    source:
+      rawSource && !PLACEHOLDER_EVIDENCE_RE.test(rawSource.trim())
+        ? rawSource
+        : 'Public financial results',
+  };
+}
 
 const SURFACE_EMERALD =
   'border border-[#12804A]/25 bg-[#E7F8EE]/85 shadow-[inset_0_1px_0_rgba(255,255,255,0.94),0_10px_24px_-14px_rgba(18,128,74,0.12)] backdrop-blur-xl';
@@ -134,18 +241,17 @@ const SURFACE_GOLD_SILK =
 const SURFACE_VENETIAN_RISK =
   'border border-[#8C2434]/22 bg-[#FAF0F1]/88 shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_10px_24px_-14px_rgba(140,36,52,0.10)] backdrop-blur-xl';
 
-const LUXURY_STATUS_ACTIVE_STYLES: Record<QualificationStatus, string> = {
+const LUXURY_STATUS_ACTIVE_STYLES: Record<DisplayQualificationStatus, string> = {
   Confirmed: 'bg-[#E7F8EE] text-[#12804A] border-[#12804A]/35',
-  'Confirmed verbal': 'bg-[#191626] text-[#C4B5FD] border-[#8B5CF6]/50',
-  'Buyer stated': 'bg-[#F3EFFE] text-[#6D28D9] border-[#8B5CF6]/45',
+  'Buyer stated': 'bg-[#FEF5DF] text-[#986108] border-[#D97706]/40',
   Hypothesis: 'bg-[#F3EFFE] text-[#6D28D9] border-[#6D28D9]/35',
-  Unknown: 'bg-[#F3EFFE] text-[#4B5563] border-[#A1A1AA]',
+  Unknown: 'bg-[#F3F4F6] text-[#4B5563] border-[#A1A1AA]',
 };
 
 /**
  * AE / BD Stage 3: Qualify Deal (Qualification Wheel & Evidence Rows)
  * ------------------------------------------------------------------
- * Behaviour 6: Exact 5 statuses; ONLY a seller click moves a status; Tone & silence never count.
+ * Behaviour 6: Exact 4 statuses; ONLY a seller click moves a status; Tone & silence never count.
  * Behaviour 7: Framework is a setting, not a rebuild (MEDDPICC stored underneath).
  * Behaviour 8: NO single score or "deal health %". Every letter shown explicitly.
  */
@@ -186,11 +292,27 @@ export function AeQualificationStep({
       ? customFrameworkName
       : FRAMEWORK_LABELS[framework];
 
-  const items = mapQualificationToFramework(
+  const rawItems = mapQualificationToFramework(
     account.qualification.letters,
     framework,
     effectiveCustomCriteria
   );
+  const items: FrameworkViewItem[] = rawItems.map((item) => {
+    const normalizedStatus = normalizeDisplayStatus(item.status);
+    if (item.primaryLetter === 'I') {
+      const resolvedPain = resolveBuyerPainEvidence(account, item.evidence, item.evidenceSource);
+      return {
+        ...item,
+        status: normalizedStatus,
+        evidence: resolvedPain.evidence,
+        evidenceSource: resolvedPain.source,
+      };
+    }
+    return {
+      ...item,
+      status: normalizedStatus,
+    };
+  });
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [expandAll, setExpandAll] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -251,21 +373,22 @@ export function AeQualificationStep({
     });
   };
 
-  // Evidence-based commit verdict (strictly letter-backed — NEVER a single %)
+  // Evidence-based commit verdict (strictly criterion-backed — NEVER a single %; requires written Confirmed)
   const l = account.qualification.letters;
-  const COMMIT_LETTER_LABELS: Record<'M' | 'E' | 'I' | 'C1', string> = {
-    M: 'Metrics (M)',
-    E: 'Economic Buyer (E)',
-    I: 'Identified Pain (I)',
-    C1: 'Champion (C1)',
+  const COMMIT_CRITERION_LABELS: Record<'M' | 'E' | 'I' | 'C1', string> = {
+    M: 'Metrics',
+    E: 'Economic Buyer',
+    I: 'Identify Pain',
+    C1: 'Champion',
   };
   const missingForCommit = (['M', 'E', 'I', 'C1'] as const).filter(
-    (k) => l[k].status !== 'Confirmed' && l[k].status !== 'Confirmed verbal'
+    (k) => normalizeDisplayStatus(l[k]?.status) !== 'Confirmed'
   );
+  const missingChampion = missingForCommit.includes('C1');
   const commitVerdict =
     missingForCommit.length === 0
       ? 'Evidence-backed for Commit'
-      : `Not ready for Commit — missing confirmed ${missingForCommit.map((k) => COMMIT_LETTER_LABELS[k]).join(', ')}`;
+      : `Not ready for Commit — missing written confirmation on ${missingForCommit.map((k) => COMMIT_CRITERION_LABELS[k]).join(', ')}`;
 
   const handleSelectWheel = (item: FrameworkViewItem) => {
     const key = `${item.displayCode}-${item.displayName}`;
@@ -356,6 +479,11 @@ export function AeQualificationStep({
                 <p className="font-display mt-1.5 text-base sm:text-lg font-bold text-[#111827] break-words">
                   {commitVerdict}
                 </p>
+                {missingChampion && (
+                  <p className="mt-1.5 text-xs leading-relaxed text-[#4B5563]">
+                    <strong className="text-[#111827]">Champion check:</strong> {CHAMPION_LADDER_GUIDANCE}
+                  </p>
+                )}
                 <p className="mt-1.5 text-xs text-[#4B5563]">
                   Deal value: <strong className="text-[#111827]">${account.qualification.dealValueUsd.toLocaleString()}</strong> · Target{' '}
                   <strong className="text-[#111827]">{account.qualification.targetCloseQuarter}</strong> · Owner: {account.qualification.ownerName}
@@ -412,7 +540,7 @@ export function AeQualificationStep({
         <div className="mt-4 border-t border-[#ECEEF4] pt-3.5">
           {/* Desktop: Always visible 1-row glossy status key */}
           <div className="desktop-only-view">
-            <div className="glass-inset grid grid-cols-5 gap-2 rounded-xl px-3 py-2.5">
+            <div className="glass-inset grid grid-cols-4 gap-2 rounded-xl px-3 py-2.5">
               {ALL_STATUSES.map((st, idx) => (
                 <div
                   key={st}
@@ -459,7 +587,7 @@ export function AeQualificationStep({
                   </span>
                 </div>
                 <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6D28D9]">
-                  {mobileLegendOpen ? 'Hide' : '5 levels'}
+                  {mobileLegendOpen ? 'Hide' : '4 levels'}
                   {mobileLegendOpen ? (
                     <ChevronUp className="h-3.5 w-3.5" />
                   ) : (
@@ -514,11 +642,12 @@ export function AeQualificationStep({
       <div className="space-y-2.5">
         {items.map((item) => {
           const rowKey = `${item.displayCode}-${item.displayName}`;
+          const displayStatus = normalizeDisplayStatus(item.status);
           const isSelected = activeKey === rowKey;
           const isExpanded = expandAll || isSelected;
-          const proofStep = PROOF_STEP_INDEX[item.status];
+          const proofStep = PROOF_STEP_INDEX[displayStatus];
           const nextStatus = proofStep < ALL_STATUSES.length - 1 ? ALL_STATUSES[proofStep + 1] : null;
-          const badgeTextClass = item.status === 'Unknown' ? 'text-[#191626]' : 'text-[#F8F9FC]';
+          const badgeTextClass = displayStatus === 'Unknown' ? 'text-[#191626]' : 'text-[#F8F9FC]';
 
           if (!isExpanded) {
             return (
@@ -540,7 +669,7 @@ export function AeQualificationStep({
                 <div className="flex min-w-0 flex-1 items-center gap-3">
                   <span
                     className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold shadow-xs ${badgeTextClass}`}
-                    style={{ backgroundColor: EDITORIAL_WHEEL_COLORS[item.status] }}
+                    style={{ backgroundColor: EDITORIAL_WHEEL_COLORS[displayStatus] }}
                   >
                     {item.displayCode}
                   </span>
@@ -557,11 +686,11 @@ export function AeQualificationStep({
                 </div>
 
                 <div className="flex shrink-0 items-center gap-2">
-                  <span title={`${item.status} — ${STATUS_PLAIN_ENGLISH[item.status]}`}>
-                    <StatusPill status={item.status} compact />
+                  <span title={`${displayStatus} — ${STATUS_PLAIN_ENGLISH[displayStatus]}`}>
+                    <StatusPill status={displayStatus} compact />
                   </span>
 
-                  {/* Desktop 1-Click Interactive 5-Dot Status Progression + Quick Advance */}
+                  {/* Desktop 1-Click Interactive 4-Dot Status Progression + Quick Advance */}
                   <div
                     className="desktop-only-view items-center gap-1.5 md:flex"
                     onClick={(e) => e.stopPropagation()}
@@ -572,7 +701,7 @@ export function AeQualificationStep({
                       aria-label={`Quick status for ${item.displayName}`}
                     >
                       {ALL_STATUSES.map((st, idx) => {
-                        const isCurrent = item.status === st;
+                        const isCurrent = displayStatus === st;
                         const isFilled = idx <= proofStep;
                         return (
                           <button
@@ -597,7 +726,7 @@ export function AeQualificationStep({
                               }`}
                               style={{
                                 backgroundColor: isFilled
-                                  ? EDITORIAL_WHEEL_COLORS[item.status]
+                                  ? EDITORIAL_WHEEL_COLORS[displayStatus]
                                   : '#ECEEF4',
                               }}
                             />
@@ -668,7 +797,7 @@ export function AeQualificationStep({
                 <div className="flex items-start gap-3">
                   <span
                     className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold shadow-sm ${badgeTextClass}`}
-                    style={{ backgroundColor: EDITORIAL_WHEEL_COLORS[item.status] }}
+                    style={{ backgroundColor: EDITORIAL_WHEEL_COLORS[displayStatus] }}
                   >
                     {item.displayCode}
                   </span>
@@ -681,16 +810,16 @@ export function AeQualificationStep({
                       >
                         <Info className="h-3 w-3" /> Definition
                       </span>
-                      <StatusPill status={item.status} compact />
+                      <StatusPill status={displayStatus} compact />
                       <span className="text-[11px] font-medium text-[#6B7280]">
-                        ({STATUS_PLAIN_ENGLISH[item.status]})
+                        ({STATUS_PLAIN_ENGLISH[displayStatus]})
                       </span>
                     </div>
                     <p className="mt-1 text-xs text-[#4B5563]">{item.definition}</p>
                   </div>
                 </div>
 
-                {/* Interactive 5-segment Proof Bar + Collapse Chevron */}
+                {/* Interactive 4-segment Proof Bar + Collapse Chevron */}
                 <div className="flex items-center gap-3">
                   <div
                     className="flex flex-col items-end gap-1"
@@ -713,7 +842,7 @@ export function AeQualificationStep({
                           className="h-2.5 w-6 rounded-sm transition hover:opacity-85 cursor-pointer"
                           style={{
                             backgroundColor:
-                              idx <= proofStep ? EDITORIAL_WHEEL_COLORS[item.status] : '#ECEEF4',
+                              idx <= proofStep ? EDITORIAL_WHEEL_COLORS[displayStatus] : '#ECEEF4',
                           }}
                         />
                       ))}
@@ -760,9 +889,9 @@ export function AeQualificationStep({
                     Last updated by {item.lastUpdatedBy} · {item.lastUpdatedAt}
                   </span>
                 </div>
-                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                   {ALL_STATUSES.map((st) => {
-                    const active = item.status === st;
+                    const active = displayStatus === st;
                     return (
                       <button
                         key={st}
@@ -782,12 +911,7 @@ export function AeQualificationStep({
                           <span className="inline-flex items-center gap-1.5 truncate">
                             <span
                               className="h-2 w-2 shrink-0 rounded-[2px] ring-1 ring-black/10"
-                              style={{
-                                backgroundColor:
-                                  active && st === 'Confirmed verbal'
-                                    ? '#C4B5FD'
-                                    : EDITORIAL_WHEEL_COLORS[st],
-                              }}
+                              style={{ backgroundColor: EDITORIAL_WHEEL_COLORS[st] }}
                             />
                             <span className="truncate">{st}</span>
                           </span>
@@ -901,7 +1025,7 @@ export function AeQualificationStep({
                   </span>
                   <span>{c.name}</span>
                   <span className="text-[10px] font-bold text-[#7C3AED]">
-                    → {MEDDPICC_MAP_ORDER[idx % MEDDPICC_MAP_ORDER.length]}
+                    → {MEDDPICC_PLAIN_NAMES[MEDDPICC_MAP_ORDER[idx % MEDDPICC_MAP_ORDER.length]]}
                   </span>
                 </span>
               ))}
@@ -938,14 +1062,23 @@ export function AeQualificationStep({
       >
         {(() => {
           const letters = account.qualification.letters;
+          const painEvidence = resolveBuyerPainEvidence(
+            account,
+            letters.I.evidence,
+            letters.I.evidenceSource
+          );
+          const painStatus = normalizeDisplayStatus(letters.I.status);
+          const metricsStatus = normalizeDisplayStatus(letters.M.status);
+          const ebStatus = normalizeDisplayStatus(letters.E.status);
+          const paperStatus = normalizeDisplayStatus(letters.P.status);
           const checks = [
-            { label: 'Priorities confirmed in writing', ok: letters.I.status === 'Confirmed' || letters.M.status === 'Confirmed' },
-            { label: 'Session date agreed', ok: Boolean(account.meetingDate) },
+            { label: 'Priorities confirmed in writing', ok: painStatus === 'Confirmed' || metricsStatus === 'Confirmed' },
+            { label: 'Session date agreed', ok: Boolean(extractScheduledMeetingDate(account.meetingDate)) },
             { label: 'Technical owner named', ok: Boolean(account.meetingPersona) },
-            { label: 'Budget owner met', ok: letters.E.status === 'Confirmed' || letters.E.status === 'Confirmed verbal' },
+            { label: 'Budget owner met', ok: ebStatus === 'Confirmed' || ebStatus === 'Buyer stated' },
           ];
           const met = checks.filter((c) => c.ok).length;
-          const packText = `PRESALES PACK: ${account.name}\nReadiness: ${met}/4 checks met\n\nVERIFIED PAIN: ${letters.I.evidence}\nMETRICS: ${letters.M.evidence}\nCRITERIA: ${letters.D1.evidence}\nOPEN GAPS: E (${letters.E.status}), P (${letters.P.status})`;
+          const packText = `PRESALES PACK: ${account.name}\nReadiness: ${met}/4 checks met\n\nVERIFIED PAIN: ${painEvidence.evidence}\nMETRICS: ${letters.M.evidence}\nCRITERIA: ${letters.D1.evidence}\nOPEN GAPS: Economic Buyer (${ebStatus}), Paper Process (${paperStatus})`;
 
           return (
             <div className="space-y-4 text-xs">
@@ -992,7 +1125,7 @@ export function AeQualificationStep({
                 <div className="space-y-2.5">
                   <div className={`rounded-xl p-3.5 ${SURFACE_EMERALD}`}>
                     <div className="font-bold text-[#12804A]">What the Buyer Stated / Confirmed</div>
-                    <p className="mt-1 text-[#111827]">{letters.I.evidence}</p>
+                    <p className="mt-1 text-[#111827]">{painEvidence.evidence}</p>
                     <p className="mt-1 text-[#111827]">{letters.M.evidence}</p>
                   </div>
                   <div className="glass-inset rounded-xl p-3.5">
@@ -1004,7 +1137,7 @@ export function AeQualificationStep({
                   <div className={`rounded-xl p-3.5 ${SURFACE_VENETIAN_RISK}`}>
                     <div className="font-bold text-[#8C2434]">Avoid &amp; Open Gaps</div>
                     <p className="mt-1 text-[#5C1A25]">
-                      Economic Buyer: <strong>{letters.E.status}</strong> · Paper Process: <strong>{letters.P.status}</strong>. Do not reference any flagged sensitive signals (Do Not Mention).
+                      Economic Buyer: <strong>{ebStatus}</strong> · Paper Process: <strong>{paperStatus}</strong>. Do not reference any flagged sensitive signals (Do Not Mention).
                     </p>
                   </div>
                 </div>

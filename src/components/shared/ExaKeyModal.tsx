@@ -49,17 +49,24 @@ export function ExaKeyModal({ open, onClose, apiKey, onSaveKey }: ExaKeyModalPro
     <GlassModal
       open={open}
       onClose={onClose}
-      title="Exa.ai API Configuration"
-      subtitle="Power live public WhyNow signals, seller-domain account suggestions, and isolated People Finder."
+      title="Search API Override (Admin)"
+      subtitle="Admin Override Only — WhyLine manages Search, AI, and Voice keys on the server."
     >
       <div className="space-y-4">
+        <div className="rounded-xl border border-[#8B5CF6]/30 bg-[#F3EFFE]/90 px-3.5 py-2.5 text-xs leading-relaxed text-[#51228C]">
+          <strong className="font-semibold text-[#111827]">
+            Admin Override Only — WhyLine manages Search, AI, and Voice keys on the server.
+          </strong>{' '}
+          Only enter a key below if you are an administrator testing a local search key override.
+        </div>
+
         <div className="glass-tint-sky rounded-2xl p-3.5 text-xs text-[#233b2e]">
           <div className="flex items-center gap-1.5 font-semibold text-[#1f593c]">
             <ShieldCheck className="h-4 w-4 text-[#2f7b55]" />
-            Behaviour 13 Enforced at the API Layer
+            Outreach contacts stay isolated from briefs and deal evidence
           </div>
           <p className="mt-1 leading-relaxed text-[#334f40]">
-            WhyLine calls Exa.ai through two strictly isolated pipelines: <strong>Public Primary Sources</strong> (news,
+            WhyLine separates search into two isolated pipelines: <strong>Public Primary Sources</strong> (news,
             press releases, filings — excludes LinkedIn/Lusha/Apollo) for Pre-Call Briefs, and{' '}
             <strong>Outreach People Finder</strong> (never mixed into brief evidence).
           </p>
@@ -67,7 +74,7 @@ export function ExaKeyModal({ open, onClose, apiKey, onSaveKey }: ExaKeyModalPro
 
         <div>
           <label className="mb-1.5 block text-xs font-semibold text-[#2d1b20]">
-            Exa API Key (stored locally in browser)
+            Admin Exa API Key Override (local browser override only)
           </label>
           <div className="relative">
             <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B7280]" />
@@ -80,8 +87,7 @@ export function ExaKeyModal({ open, onClose, apiKey, onSaveKey }: ExaKeyModalPro
             />
           </div>
           <p className="mt-1.5 text-[11px] text-[#6B7280]">
-            Leave blank to run in full interactive Demo Mode, or paste your key from dashboard.exa.ai for live searches
-            via the built-in Vite <code className="rounded bg-[#F3EFFE] px-1 py-0.5 text-[#491120]">/api/exa</code> proxy.
+            Leave blank to use WhyLine&apos;s server-managed search configuration.
           </p>
         </div>
 

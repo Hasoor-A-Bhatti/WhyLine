@@ -1,11 +1,65 @@
 import React from 'react';
 import { BriefSourceItem } from '../../types/whyline';
 
+/**
+ * Strips internal rule labels, prompt/spec jargon, and stray formatting artifacts
+ * so sellers never see internal terminology even in older cached or seeded briefs.
+ */
+export function sanitizeBriefText(
+  text?: string | null,
+  options?: { preserveNewlines?: boolean }
+): string {
+  if (!text) return '';
+  const preserveNewlines = Boolean(options?.preserveNewlines);
+
+  let cleaned = text
+    // Strip parenthetical or bracketed internal rule/guardrail tags, e.g. "(Behaviour 12 guardrail active)", "(X5 · Behaviour 12)", "(Rule 12m)"
+    .replace(
+      /\s*[\(\[]\s*(?:[A-Z]\d+\s*[·\-–—]\s*)?(?:Behaviour|Behavior)\s*\d+[a-z]?(?:\s+(?:guardrail\s*(?:active|enabled|applied)?|firewall|enforced|rule|compliance))?\s*[\)\]]/gi,
+      ''
+    )
+    .replace(/\s*[\(\[]\s*Rule\s*\d+[a-z]?\b[^)\]]*[\)\]]/gi, '')
+    // Strip "per Behaviour 12" / "under Behaviour 13" / "per Rule 12"
+    .replace(
+      /\s*\b(?:per|under|by)\s+(?:Behaviour|Behavior)\s*\d+[a-z]?(?:\s+(?:guardrail|firewall|rule|compliance))?\b/gi,
+      ''
+    )
+    .replace(/\s*\b(?:per|under|by)\s+Rule\s*\d+[a-z]?\b/gi, '')
+    // Strip any remaining inline Behaviour 12/13 or Rule 12 mentions (e.g. inside longer parentheticals)
+    .replace(
+      /\b(?:Behaviour|Behavior)\s*\d+[a-z]?(?:\s+(?:guardrail\s*(?:active|enabled|applied)?|firewall|enforced|rule|compliance))?\s*[:\-–—]?\s*/gi,
+      ''
+    )
+    .replace(/\bRule\s*12[a-z]?\b\s*[:\-–—]?\s*/gi, '')
+    // Strip internal platform jargon
+    .replace(/\bWhyLine\s+Super\s+Intelligence\s+Control\s+Tower\b/gi, 'WhyLine')
+    .replace(/\bSuper\s+Intelligence\s+Control\s+Tower\b/gi, 'account brief')
+    // Clean punctuation artifacts left behind after stripping
+    .replace(/\(\s*\)/g, '')
+    .replace(/\[\s*\]/g, '')
+    .replace(/\(\s*[·\-–—:]\s*/g, '(')
+    .replace(/\s*[·\-–—:]\s*\)/g, ')')
+    .replace(/\s+([.,;:])/g, '$1');
+
+  if (preserveNewlines) {
+    cleaned = cleaned
+      .replace(/[ \t]{2,}/g, ' ')
+      .replace(/[ \t]+\n/g, '\n')
+      .replace(/\n[ \t]+/g, '\n')
+      .trim();
+  } else {
+    cleaned = cleaned.replace(/\s+/g, ' ').trim();
+  }
+
+  return cleaned;
+}
+
 export function stripHighlightMarkup(text?: string | null): string {
   if (!text) return '';
-  return text
+  return sanitizeBriefText(text, { preserveNewlines: false })
     .replace(/==([^=]+)==/g, '$1')
     .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*\*/g, '')
     .replace(
       /\s*\[(?:win-\d+(?:\s*,\s*win-\d+)*|dossier|Product\s*Spec|Wins|Profile|Services|Seller\s*Profile|Rep\s*Context|Hypothesis|Assumed|Known|Gap|Unknown)\]/gi,
       ''
@@ -17,7 +71,7 @@ export function stripHighlightMarkup(text?: string | null): string {
 }
 
 const AUTO_KEYPOINT_REGEX =
-  /(\b(?:AED|SAR|USD|GBP|EUR|QAR|\$|£|€)\s?\d[\d.,]*(?:\s?(?:million|billion|mn|bn|m|b|k))?\b|\b\d[\d.,]*\s?(?:%|percent|days?|weeks?|months?|years?|hours?|applications?|markets?|products?|systems?|workloads?|accounts?|times)\b|\b(?:Q[1-4]\s?20\d{2}|20\d{2}\/\d{2}|H[12]\s?20\d{2}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+20\d{2})\b|\b(?:CBUAE|NCA\s+ECC(?:-\d)?|SAMA(?:\s+CSF)?|UAE\s+PDPL|QCB|ISO\s*27001|PCI-DSS|90-day|48-hour|in-country data residency|zero external AI training)\b)/gi;
+  /(\b(?:AED|SAR|USD|GBP|EUR|QAR|\$|£|€)\s?\d[\d.,]*(?:\s?(?:million|billion|mn|bn|m|b|k))?\b|\b\d[\d.,]*\s?(?:%|percent|days?|weeks?|months?|years?|hours?|applications?|markets?|products?|systems?|workloads?|accounts?|times)\b|\b(?:Q[1-4]\s?20\d{2}|20\d{2}\/\d{2}|H[12]\s?20\d{2}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+20\d{2})\b|\b(?:CBUAE|NCA\s+ECC(?:-\d)?|SAMA(?:\s+CSF)?|UAE\s+PDPL|QCB|FCA|SEC|GDPR|DORA|NIS2|SOC\s*2|HIPAA|ISO\s*27001|PCI-DSS|90-day|48-hour|in-country data residency|zero external AI training)\b)/gi;
 
 interface BriefHighlightTextProps {
   text?: string | null;
@@ -33,9 +87,10 @@ interface BriefHighlightTextProps {
  * emitted by LLMs so raw markdown tokens never leak into rendered prose.
  */
 function normalizeNestedMarkup(raw: string): string {
-  return raw
+  return sanitizeBriefText(raw, { preserveNewlines: true })
     .replace(/\*\*==([^=]+)==\*\*/g, '==$1==')
     .replace(/==\*\*([^*]+)\*\*==/g, '==$1==')
+    .replace(/==([^=]+)==/g, (_m, inner: string) => `==${inner.replace(/\*\*/g, '')}==`)
     .replace(
       /\s*\[(?:win-\d+(?:\s*,\s*win-\d+)*|dossier|Product\s*Spec|Wins|Profile|Services|Seller\s*Profile|Rep\s*Context|Hypothesis|Assumed|Known|Gap|Unknown)\]/gi,
       ''
@@ -97,10 +152,10 @@ function renderFormattedInline(
   const hasBoldMarks = normalized.includes('**');
 
   if (hasExplicitMarks || hasBoldMarks) {
-    const tokens = normalized.split(/(==[^=]+==|\*\*[^*]+\*\*)/g).filter(Boolean);
+    const tokens = normalized.split(/(==[^=]+==|\*\*[^*\n]+\*\*)/g).filter(Boolean);
     return tokens.map((tok, idx) => {
       if (tok.startsWith('==') && tok.endsWith('==') && tok.length > 4) {
-        const inner = tok.slice(2, -2);
+        const inner = tok.slice(2, -2).replace(/\*\*/g, '');
         return (
           <mark key={`${keyPrefix}-${idx}`} className={markClass}>
             {renderInlineCitations(inner, dark, sourceMap, `${keyPrefix}-m-${idx}`)}
@@ -108,7 +163,7 @@ function renderFormattedInline(
         );
       }
       if (tok.startsWith('**') && tok.endsWith('**') && tok.length > 4) {
-        const inner = tok.slice(2, -2);
+        const inner = tok.slice(2, -2).replace(/\*\*/g, '');
         return (
           <strong
             key={`${keyPrefix}-${idx}`}
@@ -118,9 +173,10 @@ function renderFormattedInline(
           </strong>
         );
       }
+      const cleanTok = tok.replace(/\*\*/g, '');
       return (
         <React.Fragment key={`${keyPrefix}-${idx}`}>
-          {renderInlineCitations(tok, dark, sourceMap, `${keyPrefix}-t-${idx}`)}
+          {renderInlineCitations(cleanTok, dark, sourceMap, `${keyPrefix}-t-${idx}`)}
         </React.Fragment>
       );
     });

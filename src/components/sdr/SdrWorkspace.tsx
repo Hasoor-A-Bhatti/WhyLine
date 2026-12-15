@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -13,6 +14,7 @@ import {
   Send,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import {
   AccountRecord,
@@ -71,14 +73,33 @@ const VERDICT_SORT: Record<TimingVerdict, number> = {
   'Leave until': 4,
 };
 
+const LEGACY_DEMO_CONTACT_NAMES = new Set(['tariq al-mansoori', 'nadia al-harbi']);
+
+function normalizePersonName(name: string): string {
+  return name.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function isLegacyDemoContact(name?: string | null): boolean {
+  if (!name) return false;
+  return LEGACY_DEMO_CONTACT_NAMES.has(normalizePersonName(name));
+}
+
 interface SdrProspectRow {
   rowKey: string;
   account: AccountRecord;
   prospect: OutreachProspect | null;
   displayName: string;
   displayTitle: string;
+  isNamedPerson: boolean;
   isApproachNow: boolean;
   isParked: boolean;
+}
+
+interface PendingDuplicateCandidate {
+  id: string;
+  prospect: OutreachProspect;
+  targetAccount: AccountRecord;
+  existingAccountNames: string[];
 }
 
 export function SdrWorkspace({
@@ -114,8 +135,18 @@ export function SdrWorkspace({
   const [revealingId, setRevealingId] = useState<string | null>(null);
   const [findingAccountId, setFindingAccountId] = useState<string | null>(null);
   const [expandedAccountIds, setExpandedAccountIds] = useState<Record<string, boolean>>({});
+  const [confirmedDuplicateKeys, setConfirmedDuplicateKeys] = useState<Record<string, boolean>>({});
+  const [pendingDuplicateCandidates, setPendingDuplicateCandidates] = useState<
+    PendingDuplicateCandidate[]
+  >([]);
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const enrichmentReady = hasLiveEnrichment(connections);
+
+  // Filter out legacy fabricated demo contacts if any remain in persisted state
+  const sanitizedProspects = useMemo(
+    () => outreachProspects.filter((p) => !isLegacyDemoContact(p.fullName)),
+    [outreachProspects]
+  );
 
   const sortedAccounts = useMemo(
     () =>
@@ -131,7 +162,7 @@ export function SdrWorkspace({
     for (const account of sortedAccounts) {
       const isApproachNow = isApproachNowVerdict(account.timingVerdict);
       const isParked = account.timingVerdict === 'Leave until';
-      const prospectsForAccount = outreachProspects.filter((p) => p.accountId === account.id);
+      const prospectsForAccount = sanitizedProspects.filter((p) => p.accountId === account.id);
 
       if (prospectsForAccount.length > 0) {
         for (const prospect of prospectsForAccount) {
@@ -141,12 +172,20 @@ export function SdrWorkspace({
             prospect,
             displayName: prospect.fullName,
             displayTitle: prospect.title,
+            isNamedPerson: true,
             isApproachNow,
             isParked,
           });
         }
       } else {
-        const namedFromBrief = account.brief.personProfile?.name?.trim();
+        const rawNamedFromBrief =
+          account.brief.personProfile?.matchType !== 'role_fallback'
+            ? account.brief.personProfile?.name?.trim()
+            : undefined;
+        const namedFromBrief =
+          rawNamedFromBrief && !isLegacyDemoContact(rawNamedFromBrief)
+            ? rawNamedFromBrief
+            : undefined;
         const hasPersonName =
           Boolean(namedFromBrief) &&
           namedFromBrief?.toLowerCase() !== account.meetingPersona.toLowerCase();
@@ -156,13 +195,58 @@ export function SdrWorkspace({
           prospect: null,
           displayName: hasPersonName ? namedFromBrief! : account.meetingPersona,
           displayTitle: hasPersonName ? account.meetingPersona : 'Target Decision Maker',
+          isNamedPerson: hasPersonName,
           isApproachNow,
           isParked,
         });
       }
     }
     return rows;
-  }, [sortedAccounts, outreachProspects]);
+  }, [sortedAccounts, sanitizedProspects]);
+
+  // Cross-account duplicate person index: normalized fullName -> distinct accounts
+  const personAccountsMap = useMemo(() => {
+    const map = new Map<string, Array<{ accountId: string; accountName: string }>>();
+    for (const row of allRows) {
+      if (!row.isNamedPerson) continue;
+      const norm = normalizePersonName(row.displayName);
+      if (!norm) continue;
+      const list = map.get(norm) || [];
+      if (!list.some((item) => item.accountId === row.account.id)) {
+        list.push({ accountId: row.account.id, accountName: row.account.name });
+        map.set(norm, list);
+      }
+    }
+    return map;
+  }, [allRows]);
+
+  const getOtherAccountsForPerson = (accountId: string, fullName: string): string[] => {
+    const norm = normalizePersonName(fullName);
+    const list = personAccountsMap.get(norm);
+    if (!list || list.length < 2) return [];
+    return list.filter((item) => item.accountId !== accountId).map((item) => item.accountName);
+  };
+
+  const handleConfirmDuplicatePerson = (accountId: string, fullName: string) => {
+    const key = `${accountId}::${normalizePersonName(fullName)}`;
+    setConfirmedDuplicateKeys((prev) => ({ ...prev, [key]: true }));
+    setStatusNote(`Confirmed ${fullName} at this account.`);
+  };
+
+  const handleConfirmPendingDuplicate = (candidate: PendingDuplicateCandidate) => {
+    const key = `${candidate.targetAccount.id}::${normalizePersonName(candidate.prospect.fullName)}`;
+    setConfirmedDuplicateKeys((prev) => ({ ...prev, [key]: true }));
+    onAddOutreachProspects([candidate.prospect]);
+    setExpandedAccountIds((prev) => ({ ...prev, [candidate.targetAccount.id]: true }));
+    setPendingDuplicateCandidates((prev) => prev.filter((item) => item.id !== candidate.id));
+    setStatusNote(
+      `Confirmed and added ${candidate.prospect.fullName} to ${candidate.targetAccount.name}.`
+    );
+  };
+
+  const handleDismissPendingDuplicate = (candidateId: string) => {
+    setPendingDuplicateCandidates((prev) => prev.filter((item) => item.id !== candidateId));
+  };
 
   const counts = useMemo(() => {
     const ready = allRows.filter((r) => r.isApproachNow && !reachedOutKeys[r.rowKey]).length;
@@ -250,7 +334,11 @@ export function SdrWorkspace({
         sourceUrl?: string;
         snippet?: string;
       }> = [];
-      if (account.brief.personProfile?.name && account.brief.personProfile.matchType !== 'role_fallback') {
+      if (
+        account.brief.personProfile?.name &&
+        account.brief.personProfile.matchType !== 'role_fallback' &&
+        !isLegacyDemoContact(account.brief.personProfile.name)
+      ) {
         briefExecutives.push({
           fullName: account.brief.personProfile.name,
           title: account.brief.personProfile.roleSubtitle || account.meetingPersona,
@@ -258,7 +346,7 @@ export function SdrWorkspace({
         });
       }
       for (const dm of account.brief.decisionMakers || []) {
-        if (dm.name && dm.label !== 'Gap') {
+        if (dm.name && dm.label !== 'Gap' && !isLegacyDemoContact(dm.name)) {
           briefExecutives.push({
             fullName: dm.name,
             title: dm.title,
@@ -277,10 +365,67 @@ export function SdrWorkspace({
         targetRoles: profile.icpRoles,
         briefExecutives,
       });
-      if (res.prospects.length > 0) {
-        onAddOutreachProspects(res.prospects);
-        setExpandedAccountIds((prev) => ({ ...prev, [account.id]: true }));
-        setStatusNote(res.note || `Added ${res.prospects.length} verified contact${res.prospects.length === 1 ? '' : 's'} for ${account.name}.`);
+      const cleanedResults = res.prospects.filter((p) => !isLegacyDemoContact(p.fullName));
+      if (cleanedResults.length > 0) {
+        const safeToAdd: OutreachProspect[] = [];
+        const flaggedDuplicates: PendingDuplicateCandidate[] = [];
+
+        for (const prospect of cleanedResults) {
+          const norm = normalizePersonName(prospect.fullName);
+          const existingAtOtherAccounts = (personAccountsMap.get(norm) || [])
+            .filter((item) => item.accountId !== account.id)
+            .map((item) => item.accountName);
+          const alreadyConfirmed = Boolean(confirmedDuplicateKeys[`${account.id}::${norm}`]);
+
+          if (existingAtOtherAccounts.length > 0 && !alreadyConfirmed) {
+            flaggedDuplicates.push({
+              id: `${account.id}::${norm}::${prospect.id}`,
+              prospect,
+              targetAccount: account,
+              existingAccountNames: existingAtOtherAccounts,
+            });
+          } else {
+            safeToAdd.push(prospect);
+          }
+        }
+
+        if (safeToAdd.length > 0) {
+          onAddOutreachProspects(safeToAdd);
+          setExpandedAccountIds((prev) => ({ ...prev, [account.id]: true }));
+        }
+
+        if (flaggedDuplicates.length > 0) {
+          setPendingDuplicateCandidates((prev) => {
+            const existingKeys = new Set(
+              prev.map(
+                (item) =>
+                  `${item.targetAccount.id}::${normalizePersonName(item.prospect.fullName)}`
+              )
+            );
+            const nextNew = flaggedDuplicates.filter(
+              (item) =>
+                !existingKeys.has(
+                  `${item.targetAccount.id}::${normalizePersonName(item.prospect.fullName)}`
+                )
+            );
+            return [...prev, ...nextNew];
+          });
+        }
+
+        if (safeToAdd.length > 0 && flaggedDuplicates.length > 0) {
+          setStatusNote(
+            `Added ${safeToAdd.length} verified contact${safeToAdd.length === 1 ? '' : 's'} for ${account.name}. ${flaggedDuplicates.length} cross-account match${flaggedDuplicates.length === 1 ? '' : 'es'} held for confirmation below.`
+          );
+        } else if (flaggedDuplicates.length > 0) {
+          setStatusNote(
+            `Held ${flaggedDuplicates.length} contact${flaggedDuplicates.length === 1 ? '' : 's'} for ${account.name} — already listed at another account. Confirm below to add.`
+          );
+        } else {
+          setStatusNote(
+            res.note ||
+              `Added ${safeToAdd.length} verified contact${safeToAdd.length === 1 ? '' : 's'} for ${account.name}.`
+          );
+        }
       } else {
         setStatusNote(res.note || `No verified named contacts found for ${account.name} yet.`);
       }
@@ -413,6 +558,65 @@ export function SdrWorkspace({
         </div>
       </section>
 
+      {pendingDuplicateCandidates.length > 0 && (
+        <div className="rounded-2xl border border-[#F59E0B]/40 bg-[#FFFBEB]/95 px-4 py-3.5 text-xs text-[#92400E] shadow-xs space-y-2.5">
+          <div className="flex items-center gap-2 font-semibold text-[#92400E]">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-[#D97706]" />
+            <span>
+              Cross-account duplicate check — confirm before adding{' '}
+              {pendingDuplicateCandidates.length === 1
+                ? 'this contact'
+                : `${pendingDuplicateCandidates.length} contacts`}
+            </span>
+          </div>
+          <div className="space-y-2">
+            {pendingDuplicateCandidates.map((candidate) => (
+              <div
+                key={candidate.id}
+                className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#F59E0B]/30 bg-white/90 px-3.5 py-2.5"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold text-[#111827]">
+                    {candidate.prospect.fullName}
+                    {candidate.prospect.title ? (
+                      <span className="font-normal text-[#4B5563]">
+                        {' '}
+                        · {candidate.prospect.title}
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-[#92400E]">
+                    Already listed at{' '}
+                    <strong>{candidate.existingAccountNames.join(', ')}</strong>. Confirm they
+                    also hold a role at <strong>{candidate.targetAccount.name}</strong> before
+                    adding.
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleConfirmPendingDuplicate(candidate)}
+                    className="compact-pill inline-flex items-center gap-1 rounded-lg border border-[#D97706]/35 bg-[#FEF3C7] px-3 py-1.5 text-[11px] font-semibold text-[#92400E] hover:bg-[#FDE68A] cursor-pointer"
+                  >
+                    <CheckCircle2 className="h-3 w-3" />
+                    Confirm &amp; Add
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDismissPendingDuplicate(candidate.id)}
+                    aria-label={`Skip ${candidate.prospect.fullName}`}
+                    className="btn-parchment compact-pill inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-[#4B5563] hover:text-[#111827] cursor-pointer"
+                  >
+                    <X className="h-3 w-3" />
+                    Skip
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {statusNote && (
         <div className="flex items-center justify-between rounded-xl border border-[#12804A]/25 bg-[#EFF7F3]/90 px-4 py-2.5 text-xs font-medium text-[#12804A] backdrop-blur-md">
           <span>{statusNote}</span>
@@ -451,11 +655,14 @@ export function SdrWorkspace({
             const isExpanded = hasActiveSearch || Boolean(expandedAccountIds[account.id]);
             const isFinding = findingAccountId === account.id;
             const safeCity = resolveSafeHqCity(account.hqCity, account.region);
-            const previewNames = rows
-              .slice(0, 2)
-              .map((r) => r.displayName)
-              .join(', ');
+            const previewRows = rows.slice(0, 2);
             const extraCount = Math.max(0, rows.length - 2);
+            const unconfirmedDupCount = rows.filter((r) => {
+              if (!r.isNamedPerson) return false;
+              const others = getOtherAccountsForPerson(account.id, r.displayName);
+              const dupKey = `${account.id}::${normalizePersonName(r.displayName)}`;
+              return others.length > 0 && !confirmedDuplicateKeys[dupKey];
+            }).length;
 
             return (
               <section
@@ -478,7 +685,7 @@ export function SdrWorkspace({
                   }}
                   className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5 sm:py-4 transition-colors hover:bg-[#F8F9FC]/75 cursor-pointer"
                 >
-                  {/* Left: Account Logo + Name + Safe Location + Preview Names */}
+                  {/* Left: Account Logo + Name + Safe Location + Preview Names & Titles */}
                   <div className="flex min-w-0 flex-1 items-center gap-3">
                     <AccountLogo
                       name={account.name}
@@ -501,15 +708,44 @@ export function SdrWorkspace({
                             {reachedOutCount} reached out
                           </span>
                         )}
+                        {unconfirmedDupCount > 0 && (
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#F59E0B]/40 bg-[#FEF3C7] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#92400E]">
+                            <AlertTriangle className="h-3 w-3 text-[#D97706]" />
+                            Listed at multiple accounts — confirm
+                          </span>
+                        )}
                       </div>
                       <p className="mt-0.5 truncate text-xs text-[#6B7280]">
                         {safeCity ? `${safeCity}, ` : ''}{account.region} · {account.industry}
                       </p>
                       {!isExpanded && (
-                        <p className="mt-1 truncate text-[11.5px] text-[#4B5563]">
-                          {previewNames}
-                          {extraCount > 0 ? ` +${extraCount} more` : ''}
-                        </p>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-[#4B5563]">
+                          {previewRows.map((r, idx) => {
+                            const showTitle =
+                              Boolean(r.displayTitle) &&
+                              normalizePersonName(r.displayTitle) !==
+                                normalizePersonName(r.displayName);
+                            return (
+                              <span
+                                key={r.rowKey}
+                                className="inline-flex max-w-full items-center truncate"
+                              >
+                                <span className="font-medium text-[#111827]">{r.displayName}</span>
+                                {showTitle && (
+                                  <span className="text-[#6B7280]"> · {r.displayTitle}</span>
+                                )}
+                                {idx < previewRows.length - 1 && (
+                                  <span className="ml-2 text-[#D1D5DB]" aria-hidden="true">
+                                    |
+                                  </span>
+                                )}
+                              </span>
+                            );
+                          })}
+                          {extraCount > 0 && (
+                            <span className="font-medium text-[#6D28D9]">+{extraCount} more</span>
+                          )}
+                        </div>
                       )}
                     </div>
                   </div>
@@ -567,6 +803,13 @@ export function SdrWorkspace({
                       {rows.map((row) => {
                         const sentChannel = reachedOutKeys[row.rowKey];
                         const isRevealing = row.prospect && revealingId === row.prospect.id;
+                        const otherAccounts = row.isNamedPerson
+                          ? getOtherAccountsForPerson(account.id, row.displayName)
+                          : [];
+                        const dupConfirmKey = `${account.id}::${normalizePersonName(row.displayName)}`;
+                        const isDuplicateConfirmed = Boolean(confirmedDuplicateKeys[dupConfirmKey]);
+                        const showDuplicateWarning =
+                          otherAccounts.length > 0 && !isDuplicateConfirmed;
 
                         return (
                           <div
@@ -582,6 +825,32 @@ export function SdrWorkspace({
                                 {sentChannel && (
                                   <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#12804A]/25 bg-[#E7F8EE] px-2 py-0.5 text-[10px] font-semibold text-[#12804A]">
                                     <CheckCircle2 className="h-2.5 w-2.5" /> Reached out
+                                  </span>
+                                )}
+                                {showDuplicateWarning && (
+                                  <span
+                                    title={`Also listed at: ${otherAccounts.join(', ')}`}
+                                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#F59E0B]/40 bg-[#FEF3C7] pl-2.5 pr-1 py-0.5 text-[10.5px] font-semibold text-[#92400E]"
+                                  >
+                                    <AlertTriangle className="h-3 w-3 shrink-0 text-[#D97706]" />
+                                    <span>Listed at multiple accounts — confirm</span>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleConfirmDuplicatePerson(account.id, row.displayName)
+                                      }
+                                      className="compact-pill rounded-full bg-[#D97706] px-2 py-0.5 text-[10px] font-bold text-white hover:bg-[#B45309] cursor-pointer"
+                                    >
+                                      Confirm
+                                    </button>
+                                  </span>
+                                )}
+                                {otherAccounts.length > 0 && isDuplicateConfirmed && (
+                                  <span
+                                    title={`Confirmed dual listing (also at ${otherAccounts.join(', ')})`}
+                                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#12804A]/25 bg-[#E7F8EE] px-2 py-0.5 text-[10px] font-semibold text-[#12804A]"
+                                  >
+                                    <CheckCircle2 className="h-2.5 w-2.5" /> Multi-account confirmed
                                   </span>
                                 )}
                               </div>

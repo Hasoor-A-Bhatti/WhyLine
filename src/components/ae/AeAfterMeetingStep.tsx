@@ -33,6 +33,7 @@ import {
   AccountRecord,
   DebriefRecord,
   MeddpiccLetter,
+  QualificationStatus,
   ReplyPointAssessment,
   SellerProfile,
 } from '../../types/whyline';
@@ -49,6 +50,108 @@ import {
 } from '../../services/liveApiClient';
 import type { GoogleAuthUser } from '../../services/googleAuth';
 import { uploadMediaToCloud } from '../../services/cloudStorageClient';
+
+const MEDDPICC_FULL_NAMES: Record<MeddpiccLetter, string> = {
+  M: 'Metrics',
+  E: 'Economic Buyer',
+  D1: 'Decision Criteria',
+  D2: 'Decision Process',
+  P: 'Paper Process',
+  I: 'Identify Pain',
+  C1: 'Champion',
+  C2: 'Competition',
+};
+
+function getMeddpiccLabel(letter: MeddpiccLetter): string {
+  return MEDDPICC_FULL_NAMES[letter] || letter;
+}
+
+type FourStateEvidenceStatus = 'Unknown' | 'Hypothesis' | 'Buyer stated' | 'Confirmed';
+
+function normalizeEvidenceStatus(status?: QualificationStatus): FourStateEvidenceStatus {
+  if (status === 'Confirmed') return 'Confirmed';
+  if (status === 'Buyer stated' || status === 'Confirmed verbal') return 'Buyer stated';
+  if (status === 'Hypothesis') return 'Hypothesis';
+  return 'Unknown';
+}
+
+const PLACEHOLDER_RECIPIENT_RE = /^(to confirm|name to confirm|tbd|unknown|n\/a|none|role fallback)$/i;
+const LEGACY_PREFILLED_GREETING_RE =
+  /^Dear\s+\S+\s+team,\s+thank you for the candid conversation today/i;
+
+function extractFirstAttendeeName(attendees?: string): string | null {
+  if (!attendees) return null;
+  const entries = attendees
+    .split(/[\n,;]+|\s+&\s+/)
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  for (const entry of entries) {
+    const cleaned = entry
+      .replace(/\([^)]*\)/g, '')
+      .replace(/\s+[—–|-]\s+.*$/, '')
+      .replace(/<[^>]*>/g, '')
+      .trim();
+    if (cleaned.length >= 2 && !PLACEHOLDER_RECIPIENT_RE.test(cleaned)) {
+      return cleaned;
+    }
+  }
+  return null;
+}
+
+function resolveRecapRecipientName(acc: AccountRecord): string {
+  const profile = acc.brief?.personProfile;
+  const profileName = profile?.name?.trim();
+  if (
+    profileName &&
+    profile?.matchType !== 'role_fallback' &&
+    !PLACEHOLDER_RECIPIENT_RE.test(profileName)
+  ) {
+    return profileName;
+  }
+
+  const attendeeName = extractFirstAttendeeName(acc.repIntake?.attendees);
+  if (attendeeName) {
+    return attendeeName;
+  }
+
+  const fullPersona = acc.meetingPersona?.trim();
+  if (fullPersona && !PLACEHOLDER_RECIPIENT_RE.test(fullPersona)) {
+    return fullPersona;
+  }
+
+  return `${acc.name} team`;
+}
+
+function normalizeRecapGreetingEn(rawGreeting: string | undefined, acc: AccountRecord): string {
+  const recipient = resolveRecapRecipientName(acc);
+  const trimmed = (rawGreeting || '').trim();
+  if (!trimmed) {
+    return `Dear ${recipient}, thank you for the conversation today. To make sure we captured everything accurately, here is a concise recap of what we discussed and agreed:`;
+  }
+
+  const recipientTokens = recipient
+    .replace(/^(dr\.?|mr\.?|mrs\.?|ms\.?|eng\.?|prof\.?)\s+/i, '')
+    .split(/\s+/)
+    .filter(Boolean);
+  const firstName = recipientTokens[0] || '';
+
+  const dearMatch = trimmed.match(/^Dear\s+([^,\n]+),/i);
+  if (dearMatch) {
+    const existingAddressee = dearMatch[1].trim();
+    const isGenericTeamGreeting = /\bteam$/i.test(existingAddressee);
+    const matchesRecipient =
+      existingAddressee.toLowerCase() === recipient.toLowerCase() ||
+      (firstName.length >= 2 &&
+        !isGenericTeamGreeting &&
+        existingAddressee.toLowerCase().includes(firstName.toLowerCase()));
+
+    if (isGenericTeamGreeting || !matchesRecipient) {
+      return trimmed.replace(/^Dear\s+[^,\n]+,/i, `Dear ${recipient},`);
+    }
+  }
+
+  return trimmed;
+}
 
 function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -140,6 +243,7 @@ export function AeAfterMeetingStep({
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const consentAuditRef = useRef<DebriefRecord['consentAudit']>(account.debrief.consentAudit);
+  const recapSeqRef = useRef<number>(0);
 
   useEffect(() => {
     if (initialSubTab) {
@@ -148,6 +252,7 @@ export function AeAfterMeetingStep({
   }, [initialSubTab]);
 
   useEffect(() => {
+    recapSeqRef.current += 1;
     setCaptureMode('voice_note');
     setConsentChecked(account.debrief.consentGiven);
     setRemoteTool(account.debrief.remoteTool || 'Teams');
@@ -155,10 +260,13 @@ export function AeAfterMeetingStep({
     setReplyInput(account.recap.buyerReplyRaw || '');
     setIsEditingRecap(false);
     setRecapActioned(false);
+    setRegeneratingRecap(false);
     setAppliedPointIds({});
     setAppliedBanner(null);
     setReplyParseNote(null);
     setRecapStatusNote(null);
+    setRecapModeBadge(null);
+    setDebriefModeBadge(null);
     setMicMessage(null);
     setSpokenConsentNoticeActive(Boolean(account.debrief.consentAudit?.spokenNoticePlayed));
     consentAuditRef.current = account.debrief.consentAudit;
@@ -259,59 +367,194 @@ export function AeAfterMeetingStep({
     }
   };
 
+  const buildCommittedDebrief = (
+    acc: AccountRecord,
+    mode: DebriefRecord['mode'],
+    transcript: string,
+    durationSec: number,
+    extra?: Partial<DebriefRecord>
+  ): DebriefRecord => {
+    const cleanTranscript = transcript.trim();
+    const transcriptSentences = cleanTranscript
+      .split(/(?<=[.!?\n])\s+/)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 6);
+
+    const extraSummary = extra?.structuredSummary;
+    const hasExtraSummary = Boolean(
+      extraSummary &&
+        (extraSummary.buyerPriorities.length > 0 ||
+          extraSummary.confirmedPains.length > 0 ||
+          extraSummary.objectionsRaised.length > 0 ||
+          extraSummary.commitments.length > 0 ||
+          extraSummary.openRisks.length > 0)
+    );
+
+    const tookTexts = (extra?.tookItems || []).map((item) => item.text.trim()).filter(Boolean);
+
+    const nextStructuredSummary: DebriefRecord['structuredSummary'] = hasExtraSummary
+      ? {
+          buyerPriorities:
+            extraSummary!.buyerPriorities.length > 0
+              ? extraSummary!.buyerPriorities
+              : tookTexts.slice(0, 2).length > 0
+                ? tookTexts.slice(0, 2)
+                : transcriptSentences.slice(0, 2),
+          confirmedPains: extraSummary!.confirmedPains,
+          objectionsRaised: extraSummary!.objectionsRaised,
+          commitments: extraSummary!.commitments,
+          openRisks: extraSummary!.openRisks,
+        }
+      : {
+          buyerPriorities:
+            tookTexts.slice(0, 2).length > 0
+              ? tookTexts.slice(0, 2)
+              : transcriptSentences.slice(0, 2).length > 0
+                ? transcriptSentences.slice(0, 2)
+                : cleanTranscript
+                  ? [cleanTranscript]
+                  : acc.debrief.structuredSummary.buyerPriorities,
+          confirmedPains: transcriptSentences
+            .filter((s) => /pain|manual|slow|risk|audit|delay|problem|issue|challenge|مشكلة|بطء/i.test(s))
+            .slice(0, 2),
+          objectionsRaised: transcriptSentences
+            .filter(
+              (s) =>
+                /concern|worry|blocker|hesitat|pushback|objection|too high|expensive|no budget|residency|security|ميزانية|أمن/i.test(
+                  s
+                ) && !/\bbudget\s+(?:is\s+)?approved\b/i.test(s)
+            )
+            .slice(0, 2),
+          commitments: transcriptSentences
+            .filter((s) => /send|share|next|week|follow|recap|meeting|pilot|demo|proposal|الأسبوع|ملخص/i.test(s))
+            .slice(0, 2),
+          openRisks: ['Written buyer confirmation via bilingual recap is still pending (Stage 2 gate).'],
+        };
+
+    return {
+      ...acc.debrief,
+      mode,
+      consentGiven: consentChecked,
+      recordedAt: new Date().toLocaleString(),
+      durationSec,
+      languageDetected: extra?.languageDetected || acc.debrief.languageDetected || 'Gulf Arabic + English (Mixed)',
+      transcript: cleanTranscript,
+      summaryChips: extra?.summaryChips,
+      ...extra,
+      structuredSummary: nextStructuredSummary,
+    };
+  };
+
   const commitDebriefAndSyncCrm = (
     mode: DebriefRecord['mode'],
     transcript: string,
     durationSec: number,
     extra?: Partial<DebriefRecord>
-  ) => {
-    const summaryText = `(${mode.replace('_', ' ')}) ${transcript.slice(0, 150)}${transcript.length > 150 ? '…' : ''}`;
+  ): DebriefRecord => {
+    const nextDebrief = buildCommittedDebrief(account, mode, transcript, durationSec, extra);
+    const summaryText = `(${mode.replace('_', ' ')}) ${nextDebrief.transcript.slice(0, 150)}${nextDebrief.transcript.length > 150 ? '…' : ''}`;
     onUpdateAccount((acc) => {
-      const nextStructuredSummary =
-        extra?.structuredSummary &&
-        (extra.structuredSummary.buyerPriorities.length > 0 ||
-          extra.structuredSummary.confirmedPains.length > 0 ||
-          extra.structuredSummary.commitments.length > 0)
-          ? extra.structuredSummary
-          : acc.debrief.structuredSummary.buyerPriorities.length > 0
-            ? acc.debrief.structuredSummary
-            : {
-                buyerPriorities: [
-                  'Automate regional cloud compliance evidence without data egress.',
-                  'Secure executive sponsor sign-off on initial scope and next-step timeline.',
-                ],
-                confirmedPains: ['Manual audit reporting bottleneck slowing cloud rollout.'],
-                objectionsRaised: ['InfoSec residency checklist required before read-only onboarding.'],
-                commitments: ['Send bilingual recap today and confirm priorities in writing.'],
-                openRisks: ['Procurement paper process duration still unknown.'],
-              };
-
+      if (acc.id !== account.id) return acc;
       let updatedCrm = upsertCrmField(acc.crmFields, acc.id, 'stage1_rep_says', summaryText);
-      if (nextStructuredSummary.commitments.length > 0) {
+      if (nextDebrief.structuredSummary.commitments.length > 0) {
         updatedCrm = upsertCrmField(
           updatedCrm,
           acc.id,
           'next_steps_activity',
-          nextStructuredSummary.commitments.join(' · ')
+          nextDebrief.structuredSummary.commitments.join(' · ')
         );
       }
 
       return {
         ...acc,
         debrief: {
-          ...acc.debrief,
-          mode,
-          consentGiven: consentChecked,
-          recordedAt: new Date().toLocaleString(),
-          durationSec,
-          languageDetected: extra?.languageDetected || acc.debrief.languageDetected || 'Gulf Arabic + English (Mixed)',
-          transcript,
-          ...extra,
-          structuredSummary: nextStructuredSummary,
+          ...nextDebrief,
+          // Preserve any async cloud media path that landed while debrief was committing
+          cloudMediaPath: nextDebrief.cloudMediaPath || acc.debrief.cloudMediaPath,
+          cloudMediaMimeType: nextDebrief.cloudMediaMimeType || acc.debrief.cloudMediaMimeType,
         },
         crmFields: updatedCrm,
       };
     });
+    return nextDebrief;
+  };
+
+  const syncRecapFromAccount = async (
+    targetAccount: AccountRecord,
+    options?: { clearBuyerReply?: boolean; autoSyncedFromDebrief?: boolean }
+  ) => {
+    const seq = ++recapSeqRef.current;
+    const targetAccountId = targetAccount.id;
+    setRegeneratingRecap(true);
+    setRecapStatusNote(
+      options?.autoSyncedFromDebrief
+        ? 'Incorporating your latest debrief into the Follow-Up Recap email...'
+        : null
+    );
+    setRecapModeBadge(null);
+
+    try {
+      const res = await generateBilingualRecap(connections, {
+        account: targetAccount,
+        sellerProfile,
+      });
+      if (recapSeqRef.current !== seq) return;
+
+      if (res?.recap) {
+        const normalizedGreetingEn = normalizeRecapGreetingEn(res.recap.greetingEn, targetAccount);
+        onUpdateAccount((acc) => {
+          if (acc.id !== targetAccountId) return acc;
+          const prevWasLegacy = LEGACY_PREFILLED_GREETING_RE.test((acc.recap.greetingEn || '').trim());
+          return {
+            ...acc,
+            recap: {
+              ...acc.recap,
+              subjectEn: res.recap.subjectEn || (prevWasLegacy ? `${acc.name} × ${sellerProfile.companyName || 'WhyLine'} — Meeting Follow-Up & Next Steps` : acc.recap.subjectEn),
+              subjectAr: res.recap.subjectAr || acc.recap.subjectAr,
+              greetingEn: normalizedGreetingEn,
+              greetingAr: res.recap.greetingAr || acc.recap.greetingAr,
+              closingEn: res.recap.closingEn || acc.recap.closingEn,
+              closingAr: res.recap.closingAr || acc.recap.closingAr,
+              points:
+                res.recap.points && res.recap.points.length > 0
+                  ? res.recap.points
+                  : prevWasLegacy
+                    ? []
+                    : acc.recap.points,
+              nativeSpeakerReviewed: false,
+              ...(options?.clearBuyerReply
+                ? {
+                    buyerReplyRaw: '',
+                    buyerReplyDate: undefined,
+                    parsedPoints: [],
+                  }
+                : {}),
+            },
+          };
+        });
+        if (options?.clearBuyerReply) {
+          setReplyInput('');
+          setAppliedPointIds({});
+          setAppliedBanner(null);
+          setRecapActioned(false);
+          setIsEditingRecap(false);
+        }
+      }
+      setRecapModeBadge(res?.mode === 'live' ? 'live' : 'fallback');
+      setRecapStatusNote(
+        options?.autoSyncedFromDebrief
+          ? 'Follow-Up Recap automatically updated from your latest debrief.'
+          : res?.note || 'Regenerated EN & AR recap with glossary & back-translation check.'
+      );
+    } catch (err) {
+      if (recapSeqRef.current !== seq) return;
+      setRecapModeBadge('fallback');
+      setRecapStatusNote(err instanceof Error ? err.message : 'Unable to regenerate bilingual recap.');
+    } finally {
+      if (recapSeqRef.current === seq) {
+        setRegeneratingRecap(false);
+      }
+    }
   };
 
   const runLiveDebriefExtraction = async (params: {
@@ -366,6 +609,7 @@ export function AeAfterMeetingStep({
         });
     }
 
+    let nextDebrief: DebriefRecord;
     try {
       const res = await transcribeAndExtractDebrief(connections, {
         account,
@@ -378,16 +622,24 @@ export function AeAfterMeetingStep({
       });
 
       const finalTranscript = res?.transcript?.trim() || params.fallbackTranscript;
-      commitDebriefAndSyncCrm(params.mode, finalTranscript, params.durationSec, {
+      nextDebrief = commitDebriefAndSyncCrm(params.mode, finalTranscript, params.durationSec, {
         ...params.extraRecord,
         languageDetected: res?.languageDetected || 'Gulf Arabic + English (Mixed)',
-        tookItems: res?.tookItems && res.tookItems.length > 0 ? res.tookItems : account.debrief.tookItems,
+        tookItems: res?.tookItems && res.tookItems.length > 0 ? res.tookItems : [],
         structuredSummary: res?.structuredSummary,
       });
       setDebriefModeBadge(res?.mode === 'live' ? 'live' : 'fallback');
       setMicMessage(res?.note || 'Debrief extracted and queued for CRM Stage 1.');
     } catch (err) {
-      commitDebriefAndSyncCrm(params.mode, params.fallbackTranscript, params.durationSec, params.extraRecord);
+      nextDebrief = commitDebriefAndSyncCrm(
+        params.mode,
+        params.fallbackTranscript,
+        params.durationSec,
+        {
+          ...params.extraRecord,
+          tookItems: [],
+        }
+      );
       setDebriefModeBadge('fallback');
       setMicMessage(
         err instanceof Error
@@ -397,6 +649,16 @@ export function AeAfterMeetingStep({
     } finally {
       setProcessingDebrief(false);
     }
+
+    // Automatically pass the captured recording/transcript & extracted points into Step 2B Follow-Up Recap
+    const accountWithFreshDebrief: AccountRecord = {
+      ...account,
+      debrief: nextDebrief,
+    };
+    void syncRecapFromAccount(accountWithFreshDebrief, {
+      clearBuyerReply: true,
+      autoSyncedFromDebrief: true,
+    });
   };
 
   const stopRecording = async () => {
@@ -456,38 +718,7 @@ export function AeAfterMeetingStep({
   };
 
   const handleRegenerateRecap = async () => {
-    setRegeneratingRecap(true);
-    setRecapStatusNote(null);
-    setRecapModeBadge(null);
-    try {
-      const res = await generateBilingualRecap(connections, {
-        account,
-        sellerProfile,
-      });
-      if (res?.recap) {
-        onUpdateAccount((acc) => ({
-          ...acc,
-          recap: {
-            ...acc.recap,
-            subjectEn: res.recap.subjectEn || acc.recap.subjectEn,
-            subjectAr: res.recap.subjectAr || acc.recap.subjectAr,
-            greetingEn: res.recap.greetingEn || acc.recap.greetingEn,
-            greetingAr: res.recap.greetingAr || acc.recap.greetingAr,
-            closingEn: res.recap.closingEn || acc.recap.closingEn,
-            closingAr: res.recap.closingAr || acc.recap.closingAr,
-            points: res.recap.points && res.recap.points.length > 0 ? res.recap.points : acc.recap.points,
-            nativeSpeakerReviewed: false,
-          },
-        }));
-      }
-      setRecapModeBadge(res?.mode === 'live' ? 'live' : 'fallback');
-      setRecapStatusNote(res?.note || 'Regenerated EN & AR recap with glossary & back-translation check.');
-    } catch (err) {
-      setRecapModeBadge('fallback');
-      setRecapStatusNote(err instanceof Error ? err.message : 'Unable to regenerate bilingual recap.');
-    } finally {
-      setRegeneratingRecap(false);
-    }
+    await syncRecapFromAccount(account, { clearBuyerReply: false });
   };
 
   const buildFullRecapText = (lang: 'en' | 'ar') => {
@@ -645,7 +876,7 @@ export function AeAfterMeetingStep({
     const lines = text.split(/\n+/).map((l) => l.trim()).filter(Boolean);
     return account.recap.points.map((pt, idx) => {
       const pointNum = idx + 1;
-      const existingStatus = account.qualification.letters[pt.letter]?.status || 'Unknown';
+      const existingStatus = normalizeEvidenceStatus(account.qualification.letters[pt.letter]?.status);
       const matchingLine =
         lines.find((l) => new RegExp(`(^|\\s)#?${pointNum}[.):\\s]`).test(l)) || '';
 
@@ -737,7 +968,7 @@ export function AeAfterMeetingStep({
 
       onUpdateAccount((acc) => {
         const summaryLine = parsed
-          .map((p) => `[${p.letter}: ${p.verdict}] ${p.buyerQuote.slice(0, 80)}`)
+          .map((p) => `[${getMeddpiccLabel(p.letter)}: ${p.verdict}] ${p.buyerQuote.slice(0, 80)}`)
           .join(' | ');
         const confirmedQuotes = parsed
           .filter((p) => p.verdict === 'Confirmed')
@@ -772,7 +1003,7 @@ export function AeAfterMeetingStep({
       const parsed = parseBuyerReplyLocally(text);
       onUpdateAccount((acc) => {
         const summaryLine = parsed
-          .map((p) => `[${p.letter}: ${p.verdict}] ${p.buyerQuote.slice(0, 80)}`)
+          .map((p) => `[${getMeddpiccLabel(p.letter)}: ${p.verdict}] ${p.buyerQuote.slice(0, 80)}`)
           .join(' | ');
         return {
           ...acc,
@@ -795,17 +1026,19 @@ export function AeAfterMeetingStep({
   };
 
   const handleApplyParsedPoint = (assessment: ReplyPointAssessment) => {
+    const criterionName = getMeddpiccLabel(assessment.letter);
     if (assessment.verdict === 'Not mentioned') {
-      setAppliedBanner(`No change applied to Letter ${assessment.letter} — silence never advances qualification.`);
+      setAppliedBanner(`No change applied to ${criterionName} — silence never advances qualification.`);
       return;
     }
-    const nextStatus =
+    const normalizedRecommended = normalizeEvidenceStatus(assessment.recommendedStatus);
+    const nextStatus: FourStateEvidenceStatus =
       assessment.verdict === 'Correction'
         ? 'Buyer stated'
         : assessment.verdict === 'Not a priority'
-          ? assessment.recommendedStatus === 'Confirmed'
+          ? normalizedRecommended === 'Confirmed'
             ? 'Unknown'
-            : assessment.recommendedStatus
+            : normalizedRecommended
           : 'Confirmed';
     onUpdateAccount((acc) => {
       const existing = acc.qualification.letters[assessment.letter];
@@ -835,7 +1068,7 @@ export function AeAfterMeetingStep({
       };
     });
     setAppliedPointIds((prev) => ({ ...prev, [assessment.recapPointId]: true }));
-    setAppliedBanner(`Seller click applied: Letter ${assessment.letter} moved to "${nextStatus}" in Qualification Wheel.`);
+    setAppliedBanner(`Seller click applied: ${criterionName} moved to "${nextStatus}" in Qualification Wheel.`);
   };
 
   const handleToggleTookTag = (itemId: string) => {
@@ -850,8 +1083,21 @@ export function AeAfterMeetingStep({
     }));
   };
 
-  const debriefDone = Boolean(account.debrief.transcript);
+  const hasDebriefCaptured = Boolean(
+    (account.debrief.transcript?.trim().length ?? 0) > 0 ||
+      (account.debrief.structuredSummary?.buyerPriorities?.length ?? 0) > 0 ||
+      (account.debrief.structuredSummary?.confirmedPains?.length ?? 0) > 0 ||
+      (account.debrief.structuredSummary?.commitments?.length ?? 0) > 0 ||
+      (account.debrief.durationSec ?? 0) > 0
+  );
+  const isLegacyPrefilledRecap =
+    !hasDebriefCaptured &&
+    LEGACY_PREFILLED_GREETING_RE.test((account.recap.greetingEn || '').trim());
+  const showRecapEmptyState = !hasDebriefCaptured || isLegacyPrefilledRecap;
+
+  const debriefDone = hasDebriefCaptured;
   const recapReadyAndReviewed =
+    !showRecapEmptyState &&
     account.recap.points.length > 0 &&
     (recapActioned || account.recap.nativeSpeakerReviewed || account.recap.parsedPoints.length > 0);
   const replyVerified = account.recap.parsedPoints.length > 0;
@@ -1502,14 +1748,36 @@ export function AeAfterMeetingStep({
             </div>
           );
         })()}
-        <div className="mt-5 flex items-center justify-end border-t border-[#ECEEF4] pt-4">
-          <button
-            type="button"
-            onClick={() => changeSubTab('recap')}
-            className="btn-sage inline-flex items-center gap-2 rounded-[10px] px-5 py-2.5 text-xs font-semibold cursor-pointer"
-          >
-            Continue to Edit &amp; Send Recap <ArrowRight className="h-3.5 w-3.5" />
-          </button>
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#ECEEF4] pt-4">
+          <div className="text-xs font-medium">
+            {regeneratingRecap ? (
+              <span className="inline-flex items-center gap-1.5 text-[#6D28D9]">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#7C3AED]" />
+                Updating Follow-Up Recap email from your debrief...
+              </span>
+            ) : recapStatusNote ? (
+              <span className="inline-flex items-center gap-1.5 text-[#12804A]">
+                <CheckCircle2 className="h-3.5 w-3.5 text-[#19674B]" />
+                Follow-Up Recap updated from your latest debrief
+              </span>
+            ) : null}
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            {!hasDebriefCaptured && (
+              <span className="text-xs font-medium text-[#6B7280]">
+                Record a voice note or add meeting notes first
+              </span>
+            )}
+            <button
+              type="button"
+              disabled={!hasDebriefCaptured || processingDebrief}
+              onClick={() => changeSubTab('recap')}
+              title={!hasDebriefCaptured ? 'Record a voice note or add meeting notes first' : undefined}
+              className="btn-sage inline-flex items-center gap-2 rounded-[10px] px-5 py-2.5 text-xs font-semibold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+            >
+              Continue to Edit &amp; Send Recap <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
       </div>
       )}
@@ -1535,6 +1803,7 @@ export function AeAfterMeetingStep({
             </p>
           </div>
 
+          {!showRecapEmptyState && (
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -1589,9 +1858,43 @@ export function AeAfterMeetingStep({
               </button>
             </div>
           </div>
+          )}
         </div>
 
-        {recapStatusNote && (
+        {showRecapEmptyState ? (
+          <div className="glass-inset mt-5 rounded-2xl border border-dashed border-[#8B5CF6]/40 p-6 sm:p-8 text-center space-y-4">
+            <div className="mx-auto inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[#8B5CF6]/30 bg-[#F3EFFE] text-[#6D28D9]">
+              <Mic className="h-5 w-5" />
+            </div>
+            <div className="mx-auto max-w-md space-y-1.5">
+              <h3 className="font-display text-lg font-bold text-[#111827]">
+                No recap drafted yet
+              </h3>
+              <p className="text-xs sm:text-sm leading-relaxed text-[#4B5563]">
+                No recap drafted yet — capture your voice note or meeting notes in Step 2A first so WhyLine drafts this from what actually happened.
+              </p>
+            </div>
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() => changeSubTab('debrief')}
+                className="btn-claret inline-flex items-center gap-2 rounded-[10px] px-5 py-2.5 text-xs font-semibold cursor-pointer"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" /> Go to Step 2A · Capture Debrief
+              </button>
+            </div>
+          </div>
+        ) : (
+        <>
+
+        {regeneratingRecap && (
+          <div className="glass-tint-violet mt-3 flex items-center gap-2 rounded-xl border border-[#8B5CF6]/35 px-3.5 py-2.5 text-xs font-semibold text-[#6D28D9]">
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#7C3AED]" />
+            <span>Drafting Follow-Up Recap from your latest voice note / debrief...</span>
+          </div>
+        )}
+
+        {recapStatusNote && !regeneratingRecap && (
           <div
             className={`mt-3 flex flex-wrap items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-medium ${
               recapModeBadge === 'live'
@@ -1624,7 +1927,9 @@ export function AeAfterMeetingStep({
         {/* Recap Preview / Inline-Editable Card (Roadmap E9) */}
         <div
           dir={recapLang === 'ar' ? 'rtl' : 'ltr'}
-          className={`glass-inset mt-3.5 rounded-2xl border-[#8B5CF6]/28 p-3.5 sm:p-5 ${recapLang === 'ar' ? 'font-arabic text-right' : ''}`}
+          className={`glass-inset mt-3.5 rounded-2xl border-[#8B5CF6]/28 p-3.5 sm:p-5 transition-opacity ${
+            recapLang === 'ar' ? 'font-arabic text-right' : ''
+          } ${regeneratingRecap ? 'opacity-55 pointer-events-none' : ''}`}
         >
           {/* Subject */}
           <div className="border-b border-[#ECEEF4] pb-2.5 text-xs font-bold text-[#4B5563] break-words">
@@ -1713,16 +2018,16 @@ export function AeAfterMeetingStep({
                   {isEditingRecap ? (
                     <div className="flex shrink-0 items-center gap-1">
                       <select
-                        aria-label={`Qualification letter for bullet ${idx + 1}`}
+                        aria-label={`Qualification criterion for bullet ${idx + 1}`}
                         value={pt.letter}
                         onChange={(e) =>
                           handleUpdateRecapBulletLetter(pt.id, e.target.value as MeddpiccLetter)
                         }
-                        className="rounded-md border border-[#ECEEF4] bg-[#F3EFFE] px-1.5 py-1 text-[10.5px] font-bold text-[#111827] outline-none focus:border-[#8B5CF6]/70 cursor-pointer"
+                        className="rounded-md border border-[#ECEEF4] bg-[#F3EFFE] px-2 py-1 text-[10.5px] font-bold text-[#111827] outline-none focus:border-[#8B5CF6]/70 cursor-pointer"
                       >
                         {MEDDPICC_LETTERS.map((l) => (
                           <option key={l} value={l}>
-                            {l}
+                            {getMeddpiccLabel(l)}
                           </option>
                         ))}
                       </select>
@@ -1738,8 +2043,8 @@ export function AeAfterMeetingStep({
                     </div>
                   ) : (
                     <div className="flex shrink-0 items-center gap-1.5">
-                      <span className="rounded-md border border-[#ECEEF4] bg-[#F3EFFE] px-1.5 py-0.5 text-[10px] font-bold text-[#4B5563]">
-                        {pt.letter}
+                      <span className="rounded-md border border-[#ECEEF4] bg-[#F3EFFE] px-2 py-0.5 text-[10px] font-bold text-[#4B5563]">
+                        {getMeddpiccLabel(pt.letter)}
                       </span>
                       <Pencil className="h-3 w-3 text-[#6B7280] opacity-0 transition group-hover:opacity-100" />
                     </div>
@@ -1858,11 +2163,12 @@ export function AeAfterMeetingStep({
         <p className="mt-4 text-[11px] font-medium text-[#4B5563]">
           Opens a pre-filled draft in your app — WhyLine never sends automatically.
         </p>
-        <div className="mt-2 grid grid-cols-2 keep-2-col gap-2 sm:grid-cols-4">
+        <div className={`mt-2 grid grid-cols-2 keep-2-col gap-2 sm:grid-cols-4 ${regeneratingRecap ? 'opacity-50 pointer-events-none' : ''}`}>
           <button
             type="button"
+            disabled={regeneratingRecap}
             onClick={handleCopyRecap}
-            className="btn-claret touch-cta inline-flex items-center justify-center gap-1.5 rounded-[10px] px-3 py-2 text-xs font-semibold cursor-pointer"
+            className="btn-claret touch-cta inline-flex items-center justify-center gap-1.5 rounded-[10px] px-3 py-2 text-xs font-semibold cursor-pointer disabled:cursor-not-allowed"
           >
             {copiedNotice ? <Check className="h-3.5 w-3.5 shrink-0" /> : <Copy className="h-3.5 w-3.5 shrink-0" />}
             <span className="truncate">{copiedNotice ? 'Copied' : 'Copy Recap'}</span>
@@ -1917,6 +2223,8 @@ export function AeAfterMeetingStep({
             Continue to Buyer Reply <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
+        </>
+        )}
         </div>
 
         {/* Prototype p. 6 Side-by-Side E9 Confirmation per Priority Live Ladder (Collapsible on Mobile/iPhone) */}
@@ -1929,55 +2237,77 @@ export function AeAfterMeetingStep({
                   Confirmation per Priority
                 </span>
                 <span className="rounded-md border border-[#8B5CF6]/35 bg-[#F8F9FC] px-2 py-0.5 text-[10px] font-bold text-[#6D28D9]">
-                  {account.recap.points.length} rungs
+                  {showRecapEmptyState ? 0 : account.recap.points.length} rungs
                 </span>
               </div>
               <p className="mt-1 text-xs text-[#4B5563]">
-                Only written buyer replies move priorities up the ladder.
+                Only written buyer replies move priorities up the ladder (Unknown → Hypothesis → Buyer stated → Confirmed).
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setLadderOpen((v) => !v)}
-              aria-expanded={ladderOpen}
-              className="mobile-only-flex btn-parchment compact-pill shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[#6D28D9] cursor-pointer"
-            >
-              {ladderOpen ? 'Hide' : 'View'}
-              {ladderOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-            </button>
+            {!showRecapEmptyState && (
+              <button
+                type="button"
+                onClick={() => setLadderOpen((v) => !v)}
+                aria-expanded={ladderOpen}
+                className="mobile-only-flex btn-parchment compact-pill shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[#6D28D9] cursor-pointer"
+              >
+                {ladderOpen ? 'Hide' : 'View'}
+                {ladderOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              </button>
+            )}
           </div>
 
+          {showRecapEmptyState ? (
+            <div className="rounded-xl border border-dashed border-[#8B5CF6]/40 bg-[#F8F9FC]/75 p-4 text-xs leading-relaxed text-[#4B5563]">
+              Priorities appear here once you capture your debrief in Step 2A so WhyLine never invents unverified buyer items.
+            </div>
+          ) : (
+          <>
           <div className={ladderOpen ? 'animate-accordion space-y-2.5' : 'desktop-only-view space-y-2.5'}>
             {account.recap.points.map((pt, idx) => {
               const parsed =
                 account.recap.parsedPoints.find((p) => p.recapPointId === pt.id) ||
                 account.recap.parsedPoints.find((p) => p.letter === pt.letter);
-              const letterStatus = account.qualification.letters[pt.letter]?.status;
+              const normalizedStatus = normalizeEvidenceStatus(
+                account.qualification.letters[pt.letter]?.status
+              );
 
-              let rungLabel: 'Confirmed' | 'Corrected' | 'Rep says' | 'Not a priority' = 'Rep says';
-              let rungStyle = 'border-[#8B5CF6]/35 bg-[#F3EFFE] text-[#6D28D9]';
-              let rungDot = 'bg-[#191626]';
-              let rungLevel = 2;
-              let rungHint = 'In recap — waiting for written buyer reply.';
+              let rungLabel: FourStateEvidenceStatus = normalizedStatus;
+              let rungStyle = 'border-[#ECEEF4] bg-[#F3F4F6] text-[#4B5563]';
+              let rungDot = 'bg-[#9CA3AF]';
+              let rungLevel = 1;
+              let rungHint = 'In recap — awaiting written buyer confirmation.';
 
-              if (parsed?.verdict === 'Correction') {
-                rungLabel = 'Corrected';
-                rungStyle = 'border-[#8B5CF6]/45 bg-[#F3EFFE] text-[#6D28D9]';
-                rungDot = 'bg-[#8B5CF6]';
-                rungLevel = 3;
-                rungHint = 'Buyer adjusted scope or figure — dropped to Buyer stated.';
-              } else if (parsed?.verdict === 'Not a priority') {
-                rungLabel = 'Not a priority';
-                rungStyle = 'border-[#8C2434]/22 bg-[#FAF0F1] text-[#8C2434]';
-                rungDot = 'bg-[#8C2434]';
-                rungLevel = 1;
-                rungHint = 'Buyer flagged as out of scope.';
-              } else if (parsed?.verdict === 'Confirmed' || letterStatus === 'Confirmed') {
+              if (parsed?.verdict === 'Confirmed' || normalizedStatus === 'Confirmed') {
                 rungLabel = 'Confirmed';
                 rungStyle = 'border-[#12804A]/25 bg-[#E7F8EE] text-[#12804A]';
-                rungDot = 'bg-[#12804A]';
+                rungDot = 'bg-[#16A34A]';
                 rungLevel = 4;
                 rungHint = 'Confirmed in writing by the buyer.';
+              } else if (parsed?.verdict === 'Correction') {
+                rungLabel = 'Buyer stated';
+                rungStyle = 'border-[#F9DF9E] bg-[#FEF5DF] text-[#986108]';
+                rungDot = 'bg-[#F59E0B]';
+                rungLevel = 3;
+                rungHint = 'Buyer adjusted scope or figure — remains Buyer stated until re-confirmed in writing.';
+              } else if (parsed?.verdict === 'Not a priority') {
+                rungLabel = 'Unknown';
+                rungStyle = 'border-[#ECEEF4] bg-[#F3F4F6] text-[#4B5563]';
+                rungDot = 'bg-[#9CA3AF]';
+                rungLevel = 1;
+                rungHint = 'Buyer flagged as not a priority — reset to Unknown.';
+              } else if (normalizedStatus === 'Buyer stated') {
+                rungLabel = 'Buyer stated';
+                rungStyle = 'border-[#F9DF9E] bg-[#FEF5DF] text-[#986108]';
+                rungDot = 'bg-[#F59E0B]';
+                rungLevel = 3;
+                rungHint = 'Stated in meeting — waiting for written buyer confirmation.';
+              } else if (normalizedStatus === 'Hypothesis') {
+                rungLabel = 'Hypothesis';
+                rungStyle = 'border-[#DDD6FE] bg-[#F3EFFE] text-[#6D28D9]';
+                rungDot = 'bg-[#8B5CF6]';
+                rungLevel = 2;
+                rungHint = 'Working hypothesis in recap — waiting for written buyer reply.';
               }
 
               return (
@@ -1985,17 +2315,17 @@ export function AeAfterMeetingStep({
                   key={pt.id}
                   className="rounded-xl border border-[#8B5CF6]/28 bg-[#F8F9FC]/92 p-3.5 shadow-2xs"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-[#F3EFFE] border border-[#8B5CF6]/35 text-[10px] font-bold text-[#6D28D9]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#F3EFFE] border border-[#8B5CF6]/35 text-[10px] font-bold text-[#6D28D9]">
                         {idx + 1}
                       </span>
-                      <span className="rounded-md border border-[#ECEEF4] bg-[#F3EFFE] px-1.5 py-0.5 text-[10px] font-bold text-[#4B5563]">
-                        {pt.letter}
+                      <span className="truncate rounded-md border border-[#ECEEF4] bg-[#F3EFFE] px-2 py-0.5 text-[10px] font-bold text-[#4B5563]">
+                        {getMeddpiccLabel(pt.letter)}
                       </span>
                     </div>
                     <span
-                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold ${rungStyle}`}
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold ${rungStyle}`}
                     >
                       <span className={`h-1.5 w-1.5 rounded-[2px] ${rungDot}`} />
                       {rungLabel}
@@ -2019,7 +2349,7 @@ export function AeAfterMeetingStep({
               );
             })}
 
-            {/* Open risks shown as Guessed — Not in the recap */}
+            {/* Open risks shown as Hypothesis — Not in the recap */}
             {account.debrief.structuredSummary.openRisks.slice(0, 2).map((risk, rIdx) => (
               <div
                 key={`risk-rung-${rIdx}`}
@@ -2029,9 +2359,9 @@ export function AeAfterMeetingStep({
                   <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#6B7280]">
                     Open risk
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-md border border-[#ECEEF4] bg-[#F3EFFE] px-2 py-0.5 text-[10px] font-bold text-[#4B5563]">
-                    <span className="h-1.5 w-1.5 rounded-[2px] bg-[#A1A1AA]" />
-                    Guessed
+                  <span className="inline-flex items-center gap-1 rounded-md border border-[#DDD6FE] bg-[#F3EFFE] px-2 py-0.5 text-[10px] font-bold text-[#6D28D9]">
+                    <span className="h-1.5 w-1.5 rounded-[2px] bg-[#8B5CF6]" />
+                    Hypothesis
                   </span>
                 </div>
                 <p className="mt-1.5 text-xs leading-snug text-[#4B5563]">{risk}</p>
@@ -2049,6 +2379,8 @@ export function AeAfterMeetingStep({
           >
             Paste Buyer Reply to Update Ladder <ArrowRight className="h-3.5 w-3.5 text-[#6D28D9]" />
           </button>
+          </>
+          )}
         </aside>
       </div>
       )}
@@ -2179,15 +2511,15 @@ export function AeAfterMeetingStep({
                       {pt.verdict === 'Confirmed' ? <Check className="h-3.5 w-3.5" /> : idx + 1}
                     </span>
                     <span className="rounded-md border border-[#8B5CF6]/35 bg-[#191626] px-2 py-0.5 text-[11px] font-bold text-[#C4B5FD]">
-                      Letter {pt.letter}
+                      {getMeddpiccLabel(pt.letter)}
                     </span>
                     <span
                       className={`rounded-md border px-2 py-0.5 text-[11px] font-bold ${
                         pt.verdict === 'Confirmed'
                           ? 'border-[#12804A]/25 bg-[#E7F8EE] text-[#12804A]'
                           : pt.verdict === 'Correction'
-                            ? 'border-[#8B5CF6]/35 bg-[#F3EFFE] text-[#6D28D9]'
-                            : 'border-[#ECEEF4] bg-[#F3EFFE] text-[#4B5563]'
+                            ? 'border-[#F9DF9E] bg-[#FEF5DF] text-[#986108]'
+                            : 'border-[#ECEEF4] bg-[#F3F4F6] text-[#4B5563]'
                       }`}
                     >
                       {pt.verdict === 'Correction' ? 'Correction (→ Buyer stated)' : pt.verdict}
@@ -2195,8 +2527,8 @@ export function AeAfterMeetingStep({
                   </div>
 
                   {pt.verdict === 'Not mentioned' ? (
-                    <span className="inline-flex items-center gap-1 rounded-md border border-[#ECEEF4] bg-[#F3EFFE] px-2.5 py-1 text-[11px] font-semibold text-[#4B5563]">
-                      No change ({pt.recommendedStatus})
+                    <span className="inline-flex items-center gap-1 rounded-md border border-[#ECEEF4] bg-[#F3F4F6] px-2.5 py-1 text-[11px] font-semibold text-[#4B5563]">
+                      No change ({normalizeEvidenceStatus(pt.recommendedStatus)})
                     </span>
                   ) : isAlreadyApplied ? (
                     <span className="inline-flex items-center gap-1 rounded-lg border border-[#12804A]/25 bg-[#E7F8EE] px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-[#12804A]">
@@ -2212,9 +2544,13 @@ export function AeAfterMeetingStep({
                       <span>Approve &amp; Update Wheel →</span>
                       <StatusPill
                         status={
-                          pt.verdict === 'Not a priority' && pt.recommendedStatus === 'Confirmed'
-                            ? 'Unknown'
-                            : pt.recommendedStatus
+                          pt.verdict === 'Correction'
+                            ? 'Buyer stated'
+                            : pt.verdict === 'Not a priority'
+                              ? normalizeEvidenceStatus(pt.recommendedStatus) === 'Confirmed'
+                                ? 'Unknown'
+                                : normalizeEvidenceStatus(pt.recommendedStatus)
+                              : normalizeEvidenceStatus(pt.recommendedStatus)
                         }
                         compact
                       />

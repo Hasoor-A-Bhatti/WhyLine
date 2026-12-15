@@ -152,52 +152,60 @@ const VERTICAL_PROFILES: Record<
   enterprise_software: {
     label: 'Enterprise Software & Tech',
     weights: {
-      leadership_change: 20,
-      rfp_tender: 19,
-      digital_ai_initiative: 19,
-      strategic_hiring: 13,
-      financial_fiscal: 12,
-      regulatory_compliance: 10,
+      leadership_change: 16,
+      rfp_tender: 15,
+      digital_ai_initiative: 14,
+      strategic_hiring: 11,
+      financial_fiscal: 10,
+      regulatory_compliance: 8,
     },
   },
   financial_services: {
     label: 'Banking & Financial Services',
     weights: {
-      regulatory_compliance: 21,
-      digital_ai_initiative: 18,
-      leadership_change: 18,
-      rfp_tender: 16,
-      financial_fiscal: 12,
-      strategic_hiring: 11,
+      regulatory_compliance: 17,
+      digital_ai_initiative: 14,
+      leadership_change: 14,
+      rfp_tender: 12,
+      financial_fiscal: 9,
+      strategic_hiring: 8,
     },
   },
   education: {
     label: 'Education & Academic',
     weights: {
-      financial_fiscal: 22,
-      rfp_tender: 20,
-      digital_ai_initiative: 15,
-      leadership_change: 15,
-      regulatory_compliance: 12,
-      strategic_hiring: 10,
+      financial_fiscal: 17,
+      rfp_tender: 16,
+      digital_ai_initiative: 12,
+      leadership_change: 12,
+      regulatory_compliance: 9,
+      strategic_hiring: 8,
     },
   },
   enterprise_general: {
     label: 'Enterprise & Operations',
     weights: {
-      rfp_tender: 20,
-      digital_ai_initiative: 18,
-      leadership_change: 18,
-      financial_fiscal: 14,
-      strategic_hiring: 13,
-      regulatory_compliance: 12,
+      rfp_tender: 16,
+      digital_ai_initiative: 14,
+      leadership_change: 14,
+      financial_fiscal: 11,
+      strategic_hiring: 10,
+      regulatory_compliance: 9,
     },
   },
 };
 
-function stripMarkup(text: string): string {
+export function stripMarkup(text: string): string {
   return String(text || '')
+    .replace(/\[([^\]]+)\]\((?:https?:\/\/|mailto:|\/)[^)]+\)/g, '$1')
+    .replace(/(^|\n)\s*#{1,6}\s+/g, '$1')
     .replace(/==([^=]+)==/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/(^|[^\w*])\*([^*\n]+?)\*(?=[^\w*]|$)/g, '$1$2')
+    .replace(/(^|[^\w_])_([^_\n]+?)_(?=[^\w_]|$)/g, '$1$2')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\*\*/g, '')
     .replace(/\[\d+\]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -223,16 +231,338 @@ export function detectVerticalProfile(
   return 'enterprise_general';
 }
 
-function computeRecency(publishedDate?: string): { multiplier: number; label: string } {
-  const s = String(publishedDate || '').trim();
-  const match = s.match(/\d{4}-\d{2}-\d{2}/);
-  if (!match) return { multiplier: 0.85, label: 'Recent' };
-  const parsed = Date.parse(match[0]);
-  if (Number.isNaN(parsed)) return { multiplier: 0.85, label: 'Recent' };
-  const ageDays = Math.max(0, Math.floor((Date.now() - parsed) / (1000 * 60 * 60 * 24)));
-  if (ageDays <= 60) return { multiplier: 1.0, label: ageDays <= 14 ? 'Last 14d' : `${ageDays}d ago` };
-  if (ageDays <= 180) return { multiplier: 0.88, label: `${Math.round(ageDays / 30)}mo ago` };
-  return { multiplier: 0.7, label: '6mo+ ago' };
+const MONTH_INDEX: Record<string, number> = {
+  jan: 0, january: 0,
+  feb: 1, february: 1,
+  mar: 2, march: 2,
+  apr: 3, april: 3,
+  may: 4,
+  jun: 5, june: 5,
+  jul: 6, july: 6,
+  aug: 7, august: 7,
+  sep: 8, sept: 8, september: 8,
+  oct: 9, october: 9,
+  nov: 10, november: 10,
+  dec: 11, december: 11,
+};
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+type ParsedDatePrecision = 'day' | 'month' | 'quarter' | 'half' | 'year';
+
+interface ParsedEventDate {
+  timestamp: number;
+  year: number;
+  precision: ParsedDatePrecision;
+  periodLabel?: string;
+}
+
+function makeUtcDate(year: number, monthIdx: number, day: number): number | null {
+  if (year < 2000 || year > 2035 || monthIdx < 0 || monthIdx > 11 || day < 1 || day > 31) {
+    return null;
+  }
+  return Date.UTC(year, monthIdx, day);
+}
+
+function formatShortMonthYear(timestamp: number): string {
+  const d = new Date(timestamp);
+  return `${SHORT_MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
+function parseDateString(raw?: string): ParsedEventDate | null {
+  const s = String(raw || '').trim();
+  if (!s || /^(undated|unknown|recent|n\/a|none|tbd|-|—)$/i.test(s)) return null;
+
+  // 1. ISO YYYY-MM-DD
+  const isoDay = s.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/);
+  if (isoDay) {
+    const year = Number(isoDay[1]);
+    const month = Number(isoDay[2]) - 1;
+    const day = Number(isoDay[3]);
+    const ts = makeUtcDate(year, month, day);
+    if (ts !== null) return { timestamp: ts, year, precision: 'day' };
+  }
+
+  // 2. Day Month Year (e.g. "18 Nov 2026", "14 February 2025")
+  const dmy = s.match(
+    /\b(\d{1,2})\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?,?\s+(20\d{2})\b/i
+  );
+  if (dmy) {
+    const day = Number(dmy[1]);
+    const month = MONTH_INDEX[dmy[2].toLowerCase()];
+    const year = Number(dmy[3]);
+    const ts = makeUtcDate(year, month, day);
+    if (ts !== null) return { timestamp: ts, year, precision: 'day' };
+  }
+
+  // 3. Month Day, Year (e.g. "Feb 14, 2025", "February 14 2025")
+  const mdy = s.match(
+    /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+(\d{1,2}),?\s+(20\d{2})\b/i
+  );
+  if (mdy) {
+    const month = MONTH_INDEX[mdy[1].toLowerCase()];
+    const day = Number(mdy[2]);
+    const year = Number(mdy[3]);
+    const ts = makeUtcDate(year, month, day);
+    if (ts !== null) return { timestamp: ts, year, precision: 'day' };
+  }
+
+  // 4. Year-Month (e.g. "2025-02")
+  const ym = s.match(/\b(20\d{2})-(\d{2})\b/);
+  if (ym) {
+    const year = Number(ym[1]);
+    const month = Number(ym[2]) - 1;
+    const ts = makeUtcDate(year, month, 15);
+    if (ts !== null) return { timestamp: ts, year, precision: 'month' };
+  }
+
+  // 5. Month Year (e.g. "Feb 2025", "February 2025")
+  const my = s.match(
+    /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?,?\s+(20\d{2})\b/i
+  );
+  if (my) {
+    const month = MONTH_INDEX[my[1].toLowerCase()];
+    const year = Number(my[2]);
+    const ts = makeUtcDate(year, month, 15);
+    if (ts !== null) return { timestamp: ts, year, precision: 'month' };
+  }
+
+  // 6. Quarter ("Q1 2025", "Q3 FY2024", "2025 Q1", "Q1'25")
+  const qtr =
+    s.match(/\bQ([1-4])\s*(?:FY\s*)?(?:'?(\d{2})|(20\d{2}))\b/i) ||
+    s.match(/\b(20\d{2})\s*Q([1-4])\b/i);
+  if (qtr) {
+    const isYearFirst = /^20\d{2}$/.test(qtr[1]);
+    const qNum = Number(isYearFirst ? qtr[2] : qtr[1]);
+    const rawYear = isYearFirst ? qtr[1] : qtr[3] || `20${qtr[2]}`;
+    const year = Number(rawYear);
+    const monthIdx = (qNum - 1) * 3 + 1;
+    const ts = makeUtcDate(year, monthIdx, 15);
+    if (ts !== null) {
+      return { timestamp: ts, year, precision: 'quarter', periodLabel: `Q${qNum} ${year}` };
+    }
+  }
+
+  // 7. Half-year ("H1 2022", "H2 FY2024")
+  const half = s.match(/\bH([12])\s*(?:FY\s*)?(20\d{2})\b/i);
+  if (half) {
+    const hNum = Number(half[1]);
+    const year = Number(half[2]);
+    const monthIdx = hNum === 1 ? 2 : 8;
+    const ts = makeUtcDate(year, monthIdx, 30);
+    if (ts !== null) {
+      return { timestamp: ts, year, precision: 'half', periodLabel: `H${hNum} ${year}` };
+    }
+  }
+
+  // 8. Fiscal year ("FY2024", "FY 2024", "FY24")
+  const fy = s.match(/\bFY\s*(?:'?(\d{2})|(20\d{2}))\b/i);
+  if (fy) {
+    const year = Number(fy[2] || `20${fy[1]}`);
+    const ts = makeUtcDate(year, 11, 31);
+    if (ts !== null) {
+      return { timestamp: ts, year, precision: 'year', periodLabel: `FY${year}` };
+    }
+  }
+
+  // 9. Bare year ("2022", "2025")
+  const bareYear = s.match(/\b(20\d{2})\b/);
+  if (bareYear) {
+    const year = Number(bareYear[1]);
+    const ts = makeUtcDate(year, 5, 30);
+    if (ts !== null) return { timestamp: ts, year, precision: 'year' };
+  }
+
+  return null;
+}
+
+/**
+ * Extracts explicit historical fiscal/reporting periods from a signal's title or summary
+ * (e.g. "FY2024 results", "H1 2022", "2023 annual report") while ignoring forward-looking
+ * roadmaps ("Vision 2030", "by 2028") or company founding years ("founded in 2015").
+ */
+function extractHistoricalEventDateFromText(contextText?: string): ParsedEventDate | null {
+  const text = String(contextText || '').trim();
+  if (!text) return null;
+
+  const currentYear = new Date().getUTCFullYear();
+  const candidates: ParsedEventDate[] = [];
+
+  // Strip forward-looking / founding phrases so they aren't mistaken for event dates
+  const cleaned = text
+    .replace(/\b(?:vision|by|until|through|target(?:ing)?|roadmap|plan(?:ned)?|strategy|horizon|outlook|forecast|expected\s+in|founded\s+in|established\s+in|since)\s+(?:Q[1-4]\s+)?(?:FY\s*)?20\d{2}\b/gi, '')
+    .replace(/\b20\d{2}\s*[–-]\s*20\d{2}\b/g, '');
+
+  const patterns: RegExp[] = [
+    /\bH[12]\s*(?:FY\s*)?20\d{2}\b/gi,
+    /\bQ[1-4]\s*(?:FY\s*)?20\d{2}\b/gi,
+    /\bFY\s*20\d{2}\b/gi,
+    /\b(20(?:1\d|2\d))\s+(?:full[- ]year|annual|financial|fiscal|earnings|results|revenue|report|10-k|filing|audit|performance)\b/gi,
+    /\b(?:results|earnings|annual report|financials|report|filing)\s+(?:for\s+)?(?:FY\s*)?(20(?:1\d|2\d))\b/gi,
+  ];
+
+  for (const re of patterns) {
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(cleaned)) !== null) {
+      const parsed = parseDateString(m[0]);
+      if (parsed && parsed.year <= currentYear) {
+        candidates.push(parsed);
+      }
+    }
+  }
+
+  if (candidates.length === 0) return null;
+  // Pick the most recent historical reporting period mentioned in the text
+  candidates.sort((a, b) => b.timestamp - a.timestamp);
+  return candidates[0];
+}
+
+function computeRecency(
+  publishedDate?: string,
+  contextText?: string
+): { multiplier: number; label: string; hasVerifiedDate: boolean } {
+  const fromField = parseDateString(publishedDate);
+  const fromContext = extractHistoricalEventDateFromText(contextText);
+
+  let effective: ParsedEventDate | null = fromField;
+  if (!effective && fromContext) {
+    effective = fromContext;
+  } else if (effective && fromContext) {
+    const gapDays = Math.floor((effective.timestamp - fromContext.timestamp) / (1000 * 60 * 60 * 24));
+    // If title/summary explicitly references a much older fiscal/event period (e.g. FY2024 or H1 2022)
+    // than a fresh scrape/republish date, anchor recency to the actual event period
+    if (gapDays > 120) {
+      effective = fromContext;
+    }
+  }
+
+  if (!effective) {
+    return { multiplier: 0.35, label: 'Undated', hasVerifiedDate: false };
+  }
+
+  const now = Date.now();
+  const ageDays = Math.floor((now - effective.timestamp) / (1000 * 60 * 60 * 24));
+
+  // Future-dated / ahead-of-clock seed dates: never mislabel as "Last 14d"
+  if (ageDays < 0) {
+    const label =
+      effective.precision === 'year'
+        ? String(effective.year)
+        : effective.periodLabel || formatShortMonthYear(effective.timestamp);
+    return { multiplier: 0.9, label, hasVerifiedDate: true };
+  }
+
+  if (ageDays <= 14 && effective.precision === 'day') {
+    return { multiplier: 1.0, label: 'Last 14d', hasVerifiedDate: true };
+  }
+  if (ageDays <= 30) {
+    return {
+      multiplier: 0.96,
+      label:
+        effective.precision === 'day'
+          ? `${ageDays}d ago`
+          : effective.periodLabel || formatShortMonthYear(effective.timestamp),
+      hasVerifiedDate: true,
+    };
+  }
+  if (ageDays <= 90) {
+    return {
+      multiplier: 0.88,
+      label:
+        effective.precision === 'day'
+          ? `${ageDays}d ago`
+          : effective.periodLabel || formatShortMonthYear(effective.timestamp),
+      hasVerifiedDate: true,
+    };
+  }
+  if (ageDays <= 180) {
+    return {
+      multiplier: 0.7,
+      label:
+        effective.precision === 'year'
+          ? String(effective.year)
+          : effective.periodLabel || formatShortMonthYear(effective.timestamp),
+      hasVerifiedDate: true,
+    };
+  }
+  if (ageDays <= 365) {
+    return {
+      multiplier: 0.5,
+      label:
+        effective.precision === 'year'
+          ? String(effective.year)
+          : effective.periodLabel || formatShortMonthYear(effective.timestamp),
+      hasVerifiedDate: true,
+    };
+  }
+  if (ageDays <= 730) {
+    return {
+      multiplier: 0.32,
+      label:
+        effective.precision === 'year'
+          ? String(effective.year)
+          : effective.precision === 'quarter' || effective.precision === 'half'
+            ? effective.periodLabel || String(effective.year)
+            : '1y+ ago',
+      hasVerifiedDate: true,
+    };
+  }
+  return {
+    multiplier: 0.22,
+    label: String(effective.year),
+    hasVerifiedDate: true,
+  };
+}
+
+const BOILERPLATE_URL_PATTERNS: RegExp[] = [
+  /reuters\.com\/markets\/companies\b/i,
+  /finance\.yahoo\.com\/quote\b/i,
+  /bloomberg\.com\/quote\b/i,
+  /google\.com\/finance\b/i,
+  /marketwatch\.com\/investing\/stock\b/i,
+  /investing\.com\/equities\b/i,
+  /tradingview\.com\/symbols\b/i,
+  /morningstar\.com\/stocks\b/i,
+  /nasdaq\.com\/market-activity\/stocks\b/i,
+  /wsj\.com\/market-data\/quotes\b/i,
+  /\/(?:pricing|products|solutions|services|features|about|about-us|contact|contact-us|company|overview|platform|legal|privacy|terms|login|signin|signup|register|faq|help|support)\/?(?:\?.*)?$/i,
+];
+
+const BOILERPLATE_TITLE_PATTERNS: RegExp[] = [
+  /\b(stock price|share price|quote & news|stock quote|company profile & overview)\b/i,
+  /^(products|solutions|services|pricing|about us|contact us|home|overview|platform)(\s*[|\-–—:]\s*.+)?$/i,
+];
+
+function isBoilerplateNonEvent(
+  item: { title: string; summary: string; sourceUrl: string; sourceType?: SourceType },
+  hasVerifiedDate: boolean
+): boolean {
+  if (hasVerifiedDate) return false;
+  if (item.sourceType === 'Rep context') return false;
+
+  const url = String(item.sourceUrl || '').trim();
+  const title = String(item.title || '').trim();
+
+  if (url && BOILERPLATE_URL_PATTERNS.some((re) => re.test(url))) {
+    return true;
+  }
+  if (title && BOILERPLATE_TITLE_PATTERNS.some((re) => re.test(title))) {
+    return true;
+  }
+  // Undated root homepage URLs (e.g. https://example.com or https://example.com/) with generic title
+  if (url) {
+    try {
+      const parsedUrl = new URL(url);
+      if (parsedUrl.pathname === '/' || parsedUrl.pathname === '') {
+        if (!/\b(announc|launch|appoint|award|tender|rfp|acquir|partner|mandate|directive|hiring)\b/i.test(`${title} ${item.summary}`)) {
+          return true;
+        }
+      }
+    } catch {
+      // Ignore invalid URL syntax
+    }
+  }
+  return false;
 }
 
 function computeCredibility(sourceType?: SourceType, label?: ClaimLabel): number {
@@ -244,15 +574,15 @@ function computeCredibility(sourceType?: SourceType, label?: ClaimLabel): number
       return 1.0;
     case 'Major news':
     case 'Job advert':
-      return 0.95;
+      return 0.93;
     case 'Rep context':
       return 0.92;
     case 'Industry data':
-      return 0.85;
+      return 0.82;
     case 'Blog / Opinion':
-      return 0.72;
+      return 0.65;
     default:
-      return label === 'Known' ? 0.95 : 0.82;
+      return label === 'Known' ? 0.92 : 0.78;
   }
 }
 
@@ -277,9 +607,21 @@ export function computeAccountSignalScore(
     label: ClaimLabel;
     catalogueId?: string;
     group?: string;
+    recency: { multiplier: number; label: string; hasVerifiedDate: boolean };
   }> = [];
 
-  const seenKeys = new Set<string>();
+  const seenUrls = new Set<string>();
+  const seenTitles = new Set<string>();
+
+  const registerIfUnique = (url: string, title: string): boolean => {
+    const normUrl = url.trim().toLowerCase().replace(/\/+$/, '');
+    const normTitle = title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 64);
+    if (normUrl && seenUrls.has(normUrl)) return false;
+    if (normTitle && seenTitles.has(normTitle)) return false;
+    if (normUrl) seenUrls.add(normUrl);
+    if (normTitle) seenTitles.add(normTitle);
+    return true;
+  };
 
   for (const sig of account.signals || []) {
     if (!sig || !sig.title) continue;
@@ -296,9 +638,24 @@ export function computeAccountSignalScore(
       });
       continue;
     }
-    const key = (sig.sourceUrl || cleanTitle).toLowerCase();
-    if (seenKeys.has(key)) continue;
-    seenKeys.add(key);
+
+    const recency = computeRecency(sig.publishedDate, `${cleanTitle} ${cleanSummary}`);
+    if (
+      isBoilerplateNonEvent(
+        {
+          title: cleanTitle,
+          summary: cleanSummary,
+          sourceUrl: sig.sourceUrl || '',
+          sourceType: sig.sourceType,
+        },
+        recency.hasVerifiedDate
+      )
+    ) {
+      continue;
+    }
+
+    if (!registerIfUnique(sig.sourceUrl || '', cleanTitle)) continue;
+
     rawSafeEvidence.push({
       id: sig.id,
       title: cleanTitle,
@@ -310,6 +667,7 @@ export function computeAccountSignalScore(
       label: sig.label || 'Assumed',
       catalogueId: sig.catalogueId,
       group: sig.group,
+      recency,
     });
   }
 
@@ -318,33 +676,49 @@ export function computeAccountSignalScore(
     const ev = timelineItems[idx];
     if (!ev || !ev.event) continue;
     const cleanEvent = stripMarkup(ev.event);
-    const key = (ev.sourceUrl || cleanEvent.slice(0, 72)).toLowerCase();
-    if (seenKeys.has(key)) continue;
-    seenKeys.add(key);
     const headline = cleanEvent.split(/(?<=[.!?])\s+/)[0].slice(0, 125);
+    const publishedDate = ev.date || '';
+    const recency = computeRecency(publishedDate, cleanEvent);
+
+    if (
+      isBoilerplateNonEvent(
+        {
+          title: headline,
+          summary: cleanEvent,
+          sourceUrl: ev.sourceUrl || '',
+          sourceType: ev.sourceType,
+        },
+        recency.hasVerifiedDate
+      )
+    ) {
+      continue;
+    }
+
+    if (!registerIfUnique(ev.sourceUrl || '', headline)) continue;
+
     rawSafeEvidence.push({
       id: `tl-${account.id}-${idx}`,
       title: headline,
       summary: cleanEvent,
-      publishedDate: ev.date || account.brief.generatedAt || '',
+      publishedDate,
       sourceName: ev.sourceName || account.domain,
       sourceType: ev.sourceType || 'Major news',
       sourceUrl: ev.sourceUrl || '',
       label: ev.label || 'Assumed',
+      recency,
     });
   }
 
   // Classify every safe signal into its matching trigger category (or categories)
-  const bucketMap = new Map<SignalCategoryId, ScoredSignalEvidence[]>();
+  const bucketMap = new Map<SignalCategoryId, Array<ScoredSignalEvidence & { hasVerifiedDate: boolean }>>();
   for (const def of CATEGORY_DEFINITIONS) {
     bucketMap.set(def.id, []);
   }
 
   for (const item of rawSafeEvidence) {
     const hay = `${item.title} ${item.summary}`;
-    const recency = computeRecency(item.publishedDate);
     const credibility = computeCredibility(item.sourceType, item.label);
-    const evidence: ScoredSignalEvidence = {
+    const evidence: ScoredSignalEvidence & { hasVerifiedDate: boolean } = {
       id: item.id,
       title: item.title,
       summary: item.summary,
@@ -353,9 +727,10 @@ export function computeAccountSignalScore(
       sourceType: item.sourceType,
       sourceUrl: item.sourceUrl,
       label: item.label,
-      recencyLabel: recency.label,
-      recencyMultiplier: recency.multiplier,
+      recencyLabel: item.recency.label,
+      recencyMultiplier: item.recency.multiplier,
       credibilityMultiplier: credibility,
+      hasVerifiedDate: item.recency.hasVerifiedDate,
     };
 
     const matchedIds = new Set<SignalCategoryId>();
@@ -389,11 +764,12 @@ export function computeAccountSignalScore(
       }
     }
 
-    // Cap a single signal to at most 2 highest-weight categories so one generic press release
-    // cannot artificially inflate 4 different trigger buckets
+    // Dated signals can contribute to at most 2 highest-weight categories;
+    // undated items are restricted to 1 category so vague blurbs never inflate convergence
+    const maxCats = item.recency.hasVerifiedDate ? 2 : 1;
     const prioritized = Array.from(matchedIds)
       .sort((a, b) => vertical.weights[b] - vertical.weights[a])
-      .slice(0, 2);
+      .slice(0, maxCats);
 
     for (const catId of prioritized) {
       bucketMap.get(catId)!.push(evidence);
@@ -408,11 +784,12 @@ export function computeAccountSignalScore(
     account.installedBaseTiming
   ) {
     const t = account.installedBaseTiming;
-    const recency = computeRecency(t.basisDate);
+    const cleanBasis = stripMarkup(t.basisLine);
+    const recency = computeRecency(t.basisDate, cleanBasis);
     bucketMap.get('rfp_tender')!.push({
       id: `timing-${account.id}`,
       title: `${account.timingVerdict}: ${t.currentTools}`,
-      summary: stripMarkup(t.basisLine),
+      summary: cleanBasis,
       publishedDate: t.basisDate || '',
       sourceName: t.basisSourceName || account.domain,
       sourceType: t.basisSourceType || 'Major news',
@@ -421,10 +798,12 @@ export function computeAccountSignalScore(
       recencyLabel: recency.label,
       recencyMultiplier: recency.multiplier,
       credibilityMultiplier: computeCredibility(t.basisSourceType, t.basisLabel),
+      hasVerifiedDate: recency.hasVerifiedDate,
     });
   }
 
   // Score each category transparently
+  let datedCategoryCount = 0;
   const categories: ScoredTriggerCategory[] = CATEGORY_DEFINITIONS.map((def) => {
     const items = bucketMap.get(def.id) || [];
     const verticalWeight = vertical.weights[def.id];
@@ -449,11 +828,20 @@ export function computeAccountSignalScore(
         a.recencyMultiplier * a.credibilityMultiplier
     );
     const strongest = sorted[0];
-    const corroborated = sorted.length >= 2;
+    const hasDatedSignal = sorted.some((s) => s.hasVerifiedDate && s.recencyMultiplier >= 0.5);
+    if (hasDatedSignal) datedCategoryCount += 1;
+
+    const corroborated = sorted.length >= 2 && sorted.some((s) => s.hasVerifiedDate);
+    // Uncorroborated single-source categories earn up to 85% of weight; corroborated earn up to 100%
+    const corroborationFactor = corroborated ? 1.0 : 0.85;
     const rawPts =
-      verticalWeight * strongest.recencyMultiplier * strongest.credibilityMultiplier +
-      (corroborated ? 3 : 0);
-    const pointsEarned = Math.min(verticalWeight + 3, Math.round(rawPts));
+      verticalWeight *
+      strongest.recencyMultiplier *
+      strongest.credibilityMultiplier *
+      corroborationFactor;
+    const pointsEarned = Math.min(verticalWeight, Math.max(1, Math.round(rawPts)));
+
+    const publicSignals: ScoredSignalEvidence[] = sorted.map(({ hasVerifiedDate: _unused, ...rest }) => rest);
 
     return {
       id: def.id,
@@ -464,7 +852,7 @@ export function computeAccountSignalScore(
       pointsEarned,
       matched: true,
       corroborated,
-      signals: sorted,
+      signals: publicSignals,
     };
   });
 
@@ -491,7 +879,7 @@ export function computeAccountSignalScore(
 
   const basePoints = matchedCategories.reduce((sum, c) => sum + c.pointsEarned, 0);
 
-  // Multi-Signal Convergence Bonus & Single-Signal Cap
+  // Multi-Signal Convergence Bonus & Single-Signal Cap (spread cleanly across 15–96)
   let convergenceBonus = 0;
   let score = 0;
   let tier: ConvergenceTier = 'minimal';
@@ -514,29 +902,47 @@ export function computeAccountSignalScore(
   } else if (matchedCategoryCount === 1) {
     // Core client rule: a single isolated trigger (e.g. "mentioned AI") MUST NEVER rank hot
     const uncapped = basePoints + icpFitBonus;
-    score = Math.min(38, uncapped);
+    score = Math.min(36, Math.max(15, uncapped));
     cappedBySingleSignal = true;
     tier = 'single_signal';
     tierLabel = 'Single Signal · Monitor';
     summaryLine = `Only 1 trigger (${matchedCategories[0].shortLabel}) detected — capped until a 2nd converging signal confirms timing.`;
   } else if (matchedCategoryCount === 2) {
-    convergenceBonus = 8;
-    score = Math.min(72, basePoints + convergenceBonus + icpFitBonus);
+    convergenceBonus = datedCategoryCount >= 2 ? 6 : datedCategoryCount === 1 ? 3 : 0;
+    score = Math.min(68, Math.max(15, basePoints + convergenceBonus + icpFitBonus));
     tier = 'emerging';
-    tierLabel = 'Emerging Momentum';
-    summaryLine = `2 converging triggers (${matchedCategories.map((c) => c.shortLabel).join(' + ')}) point to an active window.`;
+    tierLabel = datedCategoryCount >= 1 ? 'Emerging Momentum' : 'Undated Signals · Monitor';
+    summaryLine =
+      datedCategoryCount >= 1
+        ? `2 converging triggers (${matchedCategories.map((c) => c.shortLabel).join(' + ')}) point to an active window.`
+        : `2 undated mentions (${matchedCategories.map((c) => c.shortLabel).join(' + ')}) — verify fresh dated catalysts before outreach.`;
   } else {
-    convergenceBonus = matchedCategoryCount >= 5 ? 16 : matchedCategoryCount === 4 ? 13 : 10;
-    score = Math.min(97, basePoints + convergenceBonus + icpFitBonus);
-    tier = 'high_convergence';
-    tierLabel = 'High Convergence';
+    if (matchedCategoryCount >= 6) {
+      convergenceBonus = datedCategoryCount >= 5 ? 16 : datedCategoryCount >= 3 ? 11 : 5;
+    } else if (matchedCategoryCount === 5) {
+      convergenceBonus = datedCategoryCount >= 4 ? 14 : datedCategoryCount >= 3 ? 9 : 4;
+    } else if (matchedCategoryCount === 4) {
+      convergenceBonus = datedCategoryCount >= 3 ? 11 : datedCategoryCount >= 2 ? 7 : 3;
+    } else {
+      convergenceBonus = datedCategoryCount >= 3 ? 8 : datedCategoryCount >= 2 ? 5 : 2;
+    }
+    score = Math.min(96, Math.max(15, basePoints + convergenceBonus + icpFitBonus));
+    const qualifiesHigh = datedCategoryCount >= 2 && score >= 58;
+    tier = qualifiesHigh ? 'high_convergence' : 'emerging';
+    tierLabel = qualifiesHigh
+      ? 'High Convergence'
+      : datedCategoryCount >= 1
+        ? 'Emerging Momentum'
+        : 'Stale / Undated Signals';
     const topThree = matchedCategories
       .slice(0, 3)
       .map((c) => c.shortLabel)
       .join(' + ');
-    summaryLine = `${matchedCategoryCount} converging triggers (${topThree}${
-      matchedCategoryCount > 3 ? ` +${matchedCategoryCount - 3}` : ''
-    }) confirm a high-priority buying window.`;
+    summaryLine = qualifiesHigh
+      ? `${matchedCategoryCount} converging triggers (${topThree}${
+          matchedCategoryCount > 3 ? ` +${matchedCategoryCount - 3}` : ''
+        }) confirm a high-priority buying window.`
+      : `${matchedCategoryCount} trigger categories detected (${topThree}), but most signals are older or undated — monitor for fresher catalysts.`;
   }
 
   return {

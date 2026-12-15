@@ -23,12 +23,85 @@ export const FRAMEWORK_LABELS: Record<FrameworkKey, string> = {
   CUSTOM: 'Upload your own',
 };
 
+export type DisplayQualificationStatus = 'Unknown' | 'Hypothesis' | 'Buyer stated' | 'Confirmed';
+
+export const EVIDENCE_STATUSES: readonly DisplayQualificationStatus[] = [
+  'Unknown',
+  'Hypothesis',
+  'Buyer stated',
+  'Confirmed',
+] as const;
+
+export const EVIDENCE_STATUS_DESCRIPTIONS: Record<DisplayQualificationStatus, string> = {
+  Unknown: 'Not discussed',
+  Hypothesis: 'Our assumption',
+  'Buyer stated': 'Buyer said on call',
+  Confirmed: 'Verified in writing',
+};
+
+/**
+ * Normalizes legacy 'Confirmed verbal' (or unexpected values) onto WhyLine's
+ * canonical 4-state evidence model: Unknown | Hypothesis | Buyer stated | Confirmed.
+ */
+export function normalizeDisplayStatus(
+  status: QualificationStatus | string | undefined
+): DisplayQualificationStatus {
+  if (status === 'Confirmed') return 'Confirmed';
+  if (status === 'Buyer stated' || status === 'Confirmed verbal') return 'Buyer stated';
+  if (status === 'Hypothesis') return 'Hypothesis';
+  return 'Unknown';
+}
+
+export const MEDDPICC_DISPLAY_CODE: Record<MeddpiccLetter, string> = {
+  M: 'M',
+  E: 'E',
+  D1: 'D',
+  D2: 'D',
+  P: 'P',
+  I: 'I',
+  C1: 'C',
+  C2: 'C',
+};
+
+export const MEDDPICC_PLAIN_NAMES: Record<MeddpiccLetter, string> = {
+  M: 'Metrics',
+  E: 'Economic Buyer',
+  D1: 'Decision Criteria',
+  D2: 'Decision Process',
+  P: 'Paper Process',
+  I: 'Identify Pain',
+  C1: 'Champion',
+  C2: 'Competition',
+};
+
+export const CHAMPION_LADDER_GUIDANCE =
+  'Contact → Coach → Champion: a true Champion has power and influence, feels the pain, and actively sells for you when you are not in the room.';
+
+function formatLetterDisplayName(key: MeddpiccLetter, rawName?: string): string {
+  const trimmed = (rawName || '').trim();
+  if (!trimmed || /\b[CD][12]\b/i.test(trimmed)) {
+    return MEDDPICC_PLAIN_NAMES[key];
+  }
+  return trimmed;
+}
+
+function formatLetterDefinition(key: MeddpiccLetter, rawDefinition?: string): string {
+  const trimmed = (rawDefinition || '').trim();
+  if (key === 'C1') {
+    if (/contact\s*(?:→|->)\s*coach\s*(?:→|->)\s*champion/i.test(trimmed)) {
+      return trimmed;
+    }
+    return CHAMPION_LADDER_GUIDANCE;
+  }
+  return trimmed || MEDDPICC_PLAIN_NAMES[key];
+}
+
 const STATUS_RANK: Record<QualificationStatus, number> = {
   Unknown: 0,
   Hypothesis: 1,
   'Buyer stated': 2,
-  'Confirmed verbal': 3,
-  Confirmed: 4,
+  'Confirmed verbal': 2,
+  Confirmed: 3,
 };
 
 const DEFAULT_CUSTOM_CRITERIA: Array<{ code: string; name: string; definition: string }> = [
@@ -55,12 +128,12 @@ export function mapQualificationToFramework(
     return order.map((key) => {
       const item = letters[key];
       return {
-        displayCode: item.code,
-        displayName: item.name,
+        displayCode: MEDDPICC_DISPLAY_CODE[key],
+        displayName: formatLetterDisplayName(key, item.name),
         mappedLetters: [key],
         primaryLetter: key,
-        definition: item.definition,
-        status: item.status,
+        definition: formatLetterDefinition(key, item.definition),
+        status: normalizeDisplayStatus(item.status),
         evidence: item.evidence,
         evidenceSource: item.evidenceSource,
         whatIsMissing: item.whatIsMissing,
@@ -78,12 +151,12 @@ export function mapQualificationToFramework(
       const mappedKey = baseOrder[idx % baseOrder.length];
       const item = letters[mappedKey];
       return {
-        displayCode: c.code || `C${idx + 1}`,
+        displayCode: c.code || `G${idx + 1}`,
         displayName: c.name,
         mappedLetters: [mappedKey],
         primaryLetter: mappedKey,
-        definition: `${c.definition} (Mapped to MEDDPICC ${mappedKey})`,
-        status: item.status,
+        definition: `${c.definition} (Tracks: ${MEDDPICC_PLAIN_NAMES[mappedKey]})`,
+        status: normalizeDisplayStatus(item.status),
         evidence: item.evidence,
         evidenceSource: item.evidenceSource,
         whatIsMissing: item.whatIsMissing,
@@ -108,7 +181,7 @@ export function mapQualificationToFramework(
       {
         code: 'A',
         name: 'Authority',
-        definition: 'Economic Buyer with final budget and commercial sign-off authority.',
+        definition: 'Economic Buyer with final budget sign-off authority and a true internal Champion (Contact → Coach → Champion).',
         mapped: ['E', 'C1'],
       },
       {
@@ -152,7 +225,7 @@ export function mapQualificationToFramework(
       {
         code: 'E',
         name: 'Economic / Decision',
-        definition: 'Economic Buyer, internal Champion, and formal selection criteria.',
+        definition: 'Economic Buyer, formal selection criteria, and an internal Champion (Contact → Coach → Champion).',
         mapped: ['E', 'D1', 'C1'],
       },
     ],
@@ -166,7 +239,7 @@ export function mapQualificationToFramework(
       {
         code: '2',
         name: 'Who Decides',
-        definition: 'Economic Buyer authority and an active internal Champion.',
+        definition: 'Economic Buyer authority and an active internal Champion (Contact → Coach → Champion).',
         mapped: ['E', 'C1'],
       },
       {
@@ -182,15 +255,15 @@ export function mapQualificationToFramework(
     const primary = letters[group.mapped[0]];
     const lowest = group.mapped
       .map((k) => letters[k])
-      .sort((a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status])[0];
+      .sort((a, b) => STATUS_RANK[normalizeDisplayStatus(a.status)] - STATUS_RANK[normalizeDisplayStatus(b.status)])[0];
 
     return {
       displayCode: group.code,
       displayName: group.name,
       mappedLetters: group.mapped,
       primaryLetter: group.mapped[0],
-      definition: `${group.definition} (Mapped from MEDDPICC: ${group.mapped.join(', ')})`,
-      status: lowest.status,
+      definition: `${group.definition} (Tracks: ${group.mapped.map((k) => MEDDPICC_PLAIN_NAMES[k]).join(', ')})`,
+      status: normalizeDisplayStatus(lowest.status),
       evidence: primary.evidence,
       evidenceSource: primary.evidenceSource,
       whatIsMissing: lowest.whatIsMissing,
@@ -216,40 +289,40 @@ export const STATUS_META: Record<
     bg: 'bg-[#F3F4F6]',
     text: 'text-[#4B5563]',
     border: 'border-[#ECEEF4]',
-    dot: 'bg-[#9CA3AF]',
-    hex: '#9CA3AF',
+    dot: 'bg-[#A1A1AA]',
+    hex: '#A1A1AA',
     short: 'Unknown',
   },
   Hypothesis: {
     bg: 'bg-[#F3EFFE]',
     text: 'text-[#6D28D9]',
     border: 'border-[#DDD6FE]',
-    dot: 'bg-[#8B5CF6]',
-    hex: '#8B5CF6',
+    dot: 'bg-[#6D28D9]',
+    hex: '#6D28D9',
     short: 'Hypothesis',
   },
   'Buyer stated': {
     bg: 'bg-[#FEF5DF]',
     text: 'text-[#986108]',
     border: 'border-[#F9DF9E]',
-    dot: 'bg-[#F59E0B]',
-    hex: '#F59E0B',
+    dot: 'bg-[#D97706]',
+    hex: '#B45309',
     short: 'Buyer stated',
   },
   'Confirmed verbal': {
-    bg: 'bg-[#E7F8EE]',
-    text: 'text-[#12804A]',
-    border: 'border-[#C8ECD8]',
-    dot: 'bg-[#16A34A]',
-    hex: '#16A34A',
-    short: 'Confirmed verbal',
+    bg: 'bg-[#FEF5DF]',
+    text: 'text-[#986108]',
+    border: 'border-[#F9DF9E]',
+    dot: 'bg-[#D97706]',
+    hex: '#B45309',
+    short: 'Buyer stated',
   },
   Confirmed: {
     bg: 'bg-[#E7F8EE]',
     text: 'text-[#12804A]',
     border: 'border-[#C8ECD8]',
-    dot: 'bg-[#16A34A]',
-    hex: '#16A34A',
+    dot: 'bg-[#12804A]',
+    hex: '#12804A',
     short: 'Confirmed',
   },
 };

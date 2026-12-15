@@ -16,6 +16,48 @@ import {
   SourceType,
   TimingVerdict,
 } from '../../types/whyline';
+import { sanitizeCrmBriefSummary } from '../../utils/crmFields';
+
+const PLACEHOLDER_MEETING_DATE_RE = /^this week\s*[·,\-–]\s*11:00\s*gst$/i;
+const REAL_MEETING_DATE_RE =
+  /\b(mon|tue|tues|wed|thu|thurs|fri|sat|sun|monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow|next week|jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december|\d{1,2}[:.]\d{2}(?:\s*(?:am|pm|gst|ast|utc|cet|gmt))?|\d{1,2}\s*(?:am|pm|gst|ast|utc|cet|gmt)|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}|q[1-4]\s*202\d)\b/i;
+
+/**
+ * Returns a real scheduled meeting date/time string only when the input contains
+ * an actual date, day-of-week, or time indicator and is not the legacy placeholder.
+ * Pure meeting goals (e.g. "Pre-outreach account research") return ''.
+ */
+export function extractScheduledMeetingDate(raw?: string): string {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  const withoutVenue = trimmed.replace(/\s*\([^)]*\)\s*/g, ' ').trim();
+  if (!withoutVenue) return '';
+  if (PLACEHOLDER_MEETING_DATE_RE.test(withoutVenue) || PLACEHOLDER_MEETING_DATE_RE.test(trimmed)) {
+    return '';
+  }
+  return REAL_MEETING_DATE_RE.test(withoutVenue) ? trimmed : '';
+}
+
+function summarizeQualificationCounts(
+  letters: Record<MeddpiccLetter, QualificationLetterItem>
+): string {
+  const keys: MeddpiccLetter[] = ['M', 'E', 'D1', 'D2', 'P', 'I', 'C1', 'C2'];
+  let confirmed = 0;
+  let buyerStated = 0;
+  let hypothesis = 0;
+  let unknown = 0;
+  for (const k of keys) {
+    const status = letters[k]?.status;
+    if (status === 'Confirmed') confirmed += 1;
+    else if (status === 'Buyer stated' || status === 'Confirmed verbal') buyerStated += 1;
+    else if (status === 'Hypothesis') hypothesis += 1;
+    else unknown += 1;
+  }
+  const parts = [`${confirmed} Confirmed`];
+  if (buyerStated > 0) parts.push(`${buyerStated} Buyer stated`);
+  parts.push(`${hypothesis} Hypothesis`, `${unknown} Unknown`);
+  return parts.join(' · ');
+}
 
 /**
  * E5 Claim-Label & Source-Type Validator:
@@ -82,6 +124,176 @@ function validateClaimE5(claim: BriefClaim): BriefClaim {
   };
 }
 
+function stripBriefMarkup(raw: string): string {
+  return String(raw || '')
+    .replace(/\[([^\]]+)\]\((?:https?:\/\/|mailto:|\/)[^)]+\)/g, '$1')
+    .replace(/(^|\n)\s*#{1,6}\s+/g, '$1')
+    .replace(/==([^=]+)==/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/(^|[^\w*])\*([^*\n]+?)\*(?=[^\w*]|$)/g, '$1$2')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\*\*/g, '')
+    .replace(/\s*\[\d+\]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function deriveHqCityFromRegion(region?: string): string {
+  const r = String(region || '').trim().toLowerCase();
+  if (!r) return '';
+  if (/\b(ksa|saudi|saudi arabia)\b/.test(r)) return 'Riyadh';
+  if (/\b(uae|united arab emirates|dubai|abu dhabi)\b/.test(r)) return 'Dubai';
+  if (/\bqatar\b/.test(r)) return 'Doha';
+  if (/\bbahrain\b/.test(r)) return 'Manama';
+  if (/\bkuwait\b/.test(r)) return 'Kuwait City';
+  if (/\boman\b/.test(r)) return 'Muscat';
+  return '';
+}
+
+function isRecentDatedSignal(signal: SignalItem): boolean {
+  if (!signal || signal.doNotMention) return false;
+  const raw = String(signal.publishedDate || '').trim();
+  if (!raw || /^(undated|unknown|recent|n\/a|none|-|—)$/i.test(raw)) return false;
+
+  let ts: number | null = null;
+  const iso = raw.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/);
+  if (iso) {
+    ts = Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+  } else {
+    const ym = raw.match(/\b(20\d{2})-(\d{2})\b/);
+    if (ym) {
+      ts = Date.UTC(Number(ym[1]), Number(ym[2]) - 1, 15);
+    } else {
+      const parsed = Date.parse(raw);
+      if (!Number.isNaN(parsed)) ts = parsed;
+    }
+  }
+  if (ts === null) return false;
+  const ageDays = Math.floor((Date.now() - ts) / (1000 * 60 * 60 * 24));
+  return ageDays <= 180;
+}
+
+function countRecentDatedSignals(signals: SignalItem[]): number {
+  return signals.filter(isRecentDatedSignal).length;
+}
+
+const FINANCIAL_METRIC_RE =
+  /\b(revenue|revenues|earnings|eps|net income|operating income|profit|profits|ebitda|market cap|market capitalization|stock price|share price|stock quote|dividend|guidance|beat estimates|fiscal year|q[1-4]\s*20\d{2}\s+results|fy\s*20\d{2}\s+results|billion|million|\$\d|aed\s*\d|sar\s*\d|eur\s*\d|gbp\s*\d|yoy|year-over-year|52-week|trading at)\b/i;
+
+const BUYER_PAIN_CUE_RE =
+  /\b(bottleneck|friction|manual|legacy|fragment|risk|compliance|audit|delay|slow|outage|challenge|pain|struggl|gap|complexity|moderniz|modernis|migrat|replace|replacement|consolidat|silo|governance|security|residency|visibility|inefficien|overhead|backlog|pressure|mandate|directive|unify|automate|automation|bottlenecks|stalled|blocked)\b/i;
+
+const PURE_QUOTE_RE =
+  /\b(stock quote|share price|trading at|52-week|p\/e ratio|market capitalization|ticker symbol)\b/i;
+
+const PAIN_PLACEHOLDER_RE =
+  /^(unknown|none yet|not confirmed|not yet confirmed|no verified|initial public signal|n\/a|tbd)/i;
+
+function isFinancialMetricOnly(text: string): boolean {
+  const clean = stripBriefMarkup(text);
+  if (!clean) return true;
+  if (PURE_QUOTE_RE.test(clean)) return true;
+  if (FINANCIAL_METRIC_RE.test(clean) && !BUYER_PAIN_CUE_RE.test(clean)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Extracts a genuine operational buyer-pain hypothesis from brief evidence or safe signals.
+ * Never returns a raw revenue, earnings, or stock-quote metric as "Identify Pain".
+ */
+export function extractPainHypothesis(
+  brief: Partial<BriefV12> | undefined,
+  signals: SignalItem[]
+): { text: string; sourceName: string } | null {
+  // 1. Qualification Evidence row explicitly for Identify / Implicate Pain
+  const qualRows = brief?.qualificationEvidence || [];
+  const painRow = qualRows.find((row) =>
+    /(identify\s*pain|implicate\s*pain|\bpain\b)/i.test(row.element || '')
+  );
+  if (painRow?.whereItStands) {
+    const candidate = stripBriefMarkup(painRow.whereItStands);
+    if (
+      candidate.length >= 16 &&
+      !PAIN_PLACEHOLDER_RE.test(candidate) &&
+      !isFinancialMetricOnly(candidate)
+    ) {
+      return {
+        text: candidate,
+        sourceName: painRow.sourceName || 'Brief qualification analysis',
+      };
+    }
+  }
+
+  // 2. Strategy-to-Question mapping row's likelyProblem
+  for (const row of brief?.mappingRows || []) {
+    const candidate = stripBriefMarkup(row.likelyProblem || '');
+    if (
+      candidate.length >= 16 &&
+      !PAIN_PLACEHOLDER_RE.test(candidate) &&
+      !isFinancialMetricOnly(candidate)
+    ) {
+      return {
+        text: candidate,
+        sourceName: 'Brief strategy-to-pain mapping',
+      };
+    }
+  }
+
+  // 3. Executive Point of View thesis / whereYouFit (only if it expresses a buyer problem)
+  const povCandidate = stripBriefMarkup(
+    brief?.pointOfView?.thesis || brief?.pointOfView?.whereYouFit || ''
+  );
+  if (
+    povCandidate.length >= 20 &&
+    BUYER_PAIN_CUE_RE.test(povCandidate) &&
+    !isFinancialMetricOnly(povCandidate)
+  ) {
+    return {
+      text: povCandidate,
+      sourceName: 'Brief executive thesis',
+    };
+  }
+
+  // 4. Five Answers challenge/pain/priority entry
+  for (const ans of brief?.fiveAnswers || []) {
+    if (!/(challenge|pain|problem|risk|bottleneck|pressure|priority|friction)/i.test(ans.question || '')) {
+      continue;
+    }
+    const candidate = stripBriefMarkup(ans.answer || '');
+    if (
+      candidate.length >= 20 &&
+      BUYER_PAIN_CUE_RE.test(candidate) &&
+      !isFinancialMetricOnly(candidate)
+    ) {
+      return {
+        text: candidate,
+        sourceName: ans.sourceName || 'Brief analysis',
+      };
+    }
+  }
+
+  // 5. Safe non-sensitive signals ONLY when they describe an operational challenge (never raw earnings/revenue)
+  const safeSignals = (signals || []).filter((s) => s && !s.doNotMention);
+  for (const sig of safeSignals) {
+    const candidate = stripBriefMarkup(sig.summary || '');
+    if (
+      candidate.length >= 20 &&
+      BUYER_PAIN_CUE_RE.test(candidate) &&
+      !isFinancialMetricOnly(candidate)
+    ) {
+      return {
+        text: candidate,
+        sourceName: sig.sourceName || 'Public source',
+      };
+    }
+  }
+
+  return null;
+}
+
 export function buildBriefFromPublicSignals(
   accountId: string,
   companyName: string,
@@ -90,7 +302,8 @@ export function buildBriefFromPublicSignals(
   signals: SignalItem[],
   liveExaEnriched: boolean,
   existingBrief?: Partial<BriefV12>,
-  repIntake?: RepContextIntake
+  repIntake?: RepContextIntake,
+  region?: string
 ): BriefV12 {
   const validatedSignals = signals.map(validateSignalE5);
   // Behaviour 12: NEVER fall back to a doNotMention signal in openers or 60-second card
@@ -98,6 +311,8 @@ export function buildBriefFromPublicSignals(
   const topSignal = safeSignals[0] || null;
   const secondarySignal = safeSignals[1] || safeSignals[0] || null;
   const today = new Date().toISOString().slice(0, 10);
+  const regionLabel = (region || '').trim() || 'in-country';
+  const marketScope = (region || '').trim() || 'regional';
 
   const repKnown = repIntake?.repKnownContext?.trim() || '';
   const repAttendees = repIntake?.attendees?.trim() || '';
@@ -116,7 +331,7 @@ export function buildBriefFromPublicSignals(
         sourceName: 'Rep context (overrides conflicting web findings)',
         sourceType: 'Rep context',
         sourceDate: today,
-        moreDetail: 'Entered directly during pre-research intake (E2). Takes precedence over conflicting web results.',
+        moreDetail: 'Entered directly during pre-research intake. Takes precedence over conflicting web results.',
       })
     : null;
 
@@ -131,7 +346,7 @@ export function buildBriefFromPublicSignals(
     (repKnown
       ? {
           text: repKnown,
-          sourceName: 'Pre-Research Rep Context (E2)',
+          sourceName: 'Pre-Research Rep Context',
           sourceType: 'Rep context',
         }
       : secondarySignal
@@ -142,7 +357,7 @@ export function buildBriefFromPublicSignals(
             sourceUrl: secondarySignal.sourceUrl || undefined,
           }
         : {
-            text: `${companyName} operates regulated workloads across ${domain} where in-country residency and audit evidence velocity gate new vendor sign-off before commercials are discussed.`,
+            text: `${companyName} operates regulated workloads across ${domain} where ${regionLabel} residency and audit evidence velocity gate new vendor sign-off before commercials are discussed.`,
             sourceName: domain,
             sourceType: 'Industry data',
           });
@@ -154,16 +369,16 @@ export function buildBriefFromPublicSignals(
       : `A dated follow-up working session with ${personaTitle} and the operational owner, plus written confirmation of their top current priority.`);
 
   const openWith = repKnown
-    ? `Based on what we understand ahead of today — ${repKnown.slice(0, 140)} — peer GCC teams in ${companyName}'s tier tell us the real bottleneck is proving continuous compliance without stalling delivery.`
+    ? `Based on what we understand ahead of today — ${repKnown.slice(0, 140)} — peer ${marketScope} teams in ${companyName}'s tier tell us the real bottleneck is proving continuous compliance without stalling delivery.`
     : topSignal
-      ? `We saw the public update from ${topSignal.sourceName} on "${topSignal.title.slice(0, 96)}". Peer GCC leaders tell us the hardest part is moving fast on new workloads while keeping audit evidence effortless.`
-      : `Across peer GCC enterprises in ${companyName}'s tier, leadership teams are tightening cloud & AI governance ahead of H2 steering committees without slowing engineering.`;
+      ? `We saw the public update from ${topSignal.sourceName} on "${topSignal.title.slice(0, 96)}". Peer ${marketScope} leaders tell us the hardest part is moving fast on new workloads while keeping audit evidence effortless.`
+      : `Across peer ${marketScope} enterprises in ${companyName}'s tier, leadership teams are tightening cloud & AI governance ahead of upcoming steering committees without slowing engineering.`;
 
   const meetingBridge: BriefV12['meetingBridge'] = existingBrief?.meetingBridge ?? {
     openWith,
     questions: [
       'Where is the biggest friction today between moving fast on priority cloud/AI workloads and proving continuous compliance to internal audit or regulators?',
-      'Is strict in-country data residency with zero external AI model training a hard InfoSec gate before connecting read-only telemetry?',
+      `Is strict ${regionLabel} data residency with zero external AI model training a hard InfoSec gate before connecting read-only telemetry?`,
       'If an initial phase proved measurable operational impact, who besides you would need to co-sign the business case and next step?',
     ],
     closeWith: repMeetingGoal
@@ -215,12 +430,14 @@ export function buildBriefFromPublicSignals(
         ? repKnown
         : topSignal
           ? topSignal.title
-          : `${companyName} expanding regulated digital & cloud infrastructure across GCC`,
+          : `${companyName} expanding regulated digital & cloud infrastructure (${regionLabel})`,
       whyNowLabel,
       whyNowSource: repKnown
         ? 'Rep context (Pre-research intake)'
         : topSignal
-          ? `${topSignal.sourceName} (${topSignal.publishedDate})`
+          ? topSignal.publishedDate
+            ? `${topSignal.sourceName} (${topSignal.publishedDate})`
+            : topSignal.sourceName
           : domain,
       stakeholderFocus: repAttendees
         ? `${personaTitle} (${repAttendees}) balancing sovereign compliance velocity with operational resilience`
@@ -229,14 +446,14 @@ export function buildBriefFromPublicSignals(
         repIntake?.buyerStage === 'replacing_system'
           ? 'Position a phased, zero-downtime replacement path tied to board-visible operational outcomes.'
           : 'Position a clean layer sitting alongside existing platforms, tied to board-visible efficiency, governance, and speed outcomes.',
-      timingActBy: repMeetingGoal || 'Engage before Q2 architecture freeze',
+      timingActBy: repMeetingGoal || 'Confirm timing window before booking executive time',
     },
     sayThisThenAskThis: [
       {
         id: 'st-1',
         sayThis: topSignal
           ? `We saw the public update from ${topSignal.sourceName} on "${topSignal.title.slice(0, 88)}".`
-          : `Across peer GCC enterprises in ${companyName}'s tier, board audit teams are tightening cloud & AI governance ahead of H2.`,
+          : `Across peer ${marketScope} enterprises in ${companyName}'s tier, board audit teams are tightening cloud & AI governance.`,
         thenAsk:
           'Where is the biggest friction today between moving fast on new cloud/AI workloads and proving continuous compliance to regulators?',
         label: topSignal ? topSignal.label : 'Assumed',
@@ -253,7 +470,7 @@ export function buildBriefFromPublicSignals(
     personaDoAndDoNot: {
       personaTitle: repAttendees ? `${personaTitle} · ${repAttendees}` : personaTitle,
       dos: [
-        'Lead with GCC regulatory residency, sovereignty, and measurable audit-prep time saved.',
+        `Lead with ${regionLabel} regulatory residency, sovereignty, and measurable audit-prep time saved.`,
         'Anchor every claim as Known vs. Hypothesis and invite the executive to correct assumptions.',
         'Propose a scoped 2-week technical validation with clear exit criteria before discussing multi-year commercials.',
       ],
@@ -294,7 +511,7 @@ export function buildBriefFromPublicSignals(
             id: 'c3-1',
             text: `Budget cycles for ${companyName} typically lock strategic IT allocations ahead of mid-year committee review.`,
             label: 'Assumed',
-            sourceName: 'GCC Enterprise Benchmark',
+            sourceName: `${marketScope} Enterprise Benchmark`,
             sourceType: 'Industry data',
             sourceDate: today,
           }),
@@ -325,13 +542,13 @@ export function buildBriefFromPublicSignals(
         id: 'sec-5',
         number: 5,
         title: 'Regulatory & Sovereign Residency Posture',
-        summary: 'UAE PDPL, NCA ECC, SAMA, or QCB alignment requirements.',
+        summary: `${regionLabel} data residency, privacy, and sector regulatory alignment requirements.`,
         claims: [
           validateClaimE5({
             id: 'c5-1',
-            text: 'Strict in-country data residency and zero external AI model training are expected procurement gates across regulated GCC entities.',
-            label: 'Known',
-            sourceName: 'GCC Regulatory Standard',
+            text: `Strict ${regionLabel} data residency and zero external AI model training are expected procurement gates across regulated enterprises.`,
+            label: 'Assumed',
+            sourceName: `${regionLabel} Regulatory Standard`,
             sourceType: 'Official / Registry',
             sourceDate: today,
           }),
@@ -341,7 +558,7 @@ export function buildBriefFromPublicSignals(
         id: 'sec-6',
         number: 6,
         title: 'Hypothesis Map to Test Live',
-        summary: 'Three testable hypotheses to validate or invalidate in the first 15 minutes.',
+        summary: 'Testable hypotheses to validate or invalidate in the first 15 minutes.',
         claims: [
           validateClaimE5({
             id: 'c6-1',
@@ -350,7 +567,7 @@ export function buildBriefFromPublicSignals(
           }),
           validateClaimE5({
             id: 'c6-2',
-            text: 'Executive sponsor requires a sovereign UAE/KSA deployment guarantee before signing off a pilot.',
+            text: `Executive sponsor requires a sovereign ${regionLabel} deployment guarantee before signing off a pilot.`,
             label: 'Hypothesis',
           }),
         ],
@@ -381,7 +598,7 @@ export function buildBriefFromPublicSignals(
         claims: [
           validateClaimE5({
             id: 'c8-1',
-            text: 'Legacy global suites often require 6–9 month SI-heavy deployments without localized GCC compliance templates.',
+            text: `Legacy global suites often require 6–9 month SI-heavy deployments without localized ${regionLabel} compliance templates.`,
             label: 'Assumed',
             sourceName: 'Regional Market Benchmark',
             sourceType: 'Industry data',
@@ -392,12 +609,12 @@ export function buildBriefFromPublicSignals(
       {
         id: 'sec-9',
         number: 9,
-        title: 'Relevant GCC Proof Points',
+        title: `Relevant ${marketScope} Proof Points`,
         summary: 'Permission-cleared customer wins safe to reference in the meeting.',
         claims: [
           validateClaimE5({
             id: 'c9-1',
-            text: 'Regional Tier-1 financial group cut audit evidence prep from 6 weeks to 4 days with UAE-hosted deployment.',
+            text: `Peer enterprise cut audit evidence prep from 6 weeks to 4 days with an ${regionLabel} deployment.`,
             label: 'Known',
             sourceName: 'Seller Win Library (Named in meeting)',
             sourceType: 'Rep context',
@@ -439,6 +656,7 @@ export function createNewAccountFromExa(
 ): AccountRecord {
   const id = `acc-${Date.now()}`;
   const today = new Date().toISOString().slice(0, 10);
+  const regionLabel = (region || '').trim() || 'in-country';
 
   const repSignal: SignalItem[] = repIntake?.repKnownContext?.trim()
     ? [
@@ -460,7 +678,7 @@ export function createNewAccountFromExa(
     : [];
 
   const validatedSignals = [...repSignal, ...signals.map(validateSignalE5)];
-  const safePrimary = validatedSignals.find((s) => !s.doNotMention) || validatedSignals[0];
+  const safePrimary = validatedSignals.find((s) => !s.doNotMention) || null;
   const brief = buildBriefFromPublicSignals(
     id,
     name,
@@ -469,31 +687,39 @@ export function createNewAccountFromExa(
     validatedSignals,
     liveExaEnriched,
     undefined,
-    repIntake
+    repIntake,
+    region
   );
 
+  const recentDatedCount = countRecentDatedSignals(validatedSignals);
   const timingVerdict: TimingVerdict =
     repIntake?.buyerStage === 'replacing_system'
       ? 'Approach now: replace'
-      : 'Approach now: sit alongside';
+      : recentDatedCount >= 2
+        ? 'Approach now: sit alongside'
+        : 'Watch';
 
   const installedBaseTiming = {
-    currentTools: 'Azure UAE North + Microsoft 365 E5 + ServiceNow (inferred baseline)',
+    currentTools: 'Not yet verified from public disclosures',
     rolloutStatus:
       repIntake?.buyerStage === 'replacing_system'
         ? 'Active system replacement window flagged in pre-research intake.'
-        : 'Existing enterprise stack in production — position layered value alongside incumbents.',
+        : 'Verify incumbent systems and current rollout timeline in discovery.',
     basisLine: safePrimary
       ? `${safePrimary.title} — ${safePrimary.summary.slice(0, 140)}`
-      : `Public disclosures on ${domain} indicate active cloud & governance initiatives.`,
+      : `Public disclosures on ${domain} have not yet confirmed installed stack.`,
     basisLabel: safePrimary
       ? validateClaimLabel(safePrimary.label, safePrimary.sourceUrl, safePrimary.sourceType)
       : ('Assumed' as ClaimLabel),
     basisSourceName: safePrimary?.sourceName || domain,
     basisSourceType: safePrimary?.sourceType || ('Company release' as SourceType),
     basisSourceUrl: safePrimary?.sourceUrl || `https://${domain}`,
-    basisDate: safePrimary?.publishedDate || today,
+    basisDate: safePrimary?.publishedDate || '',
   };
+
+  const painHypothesis = extractPainHypothesis(brief, validatedSignals);
+  const defaultUnknownPain =
+    'No buyer pain hypothesis confirmed yet — probe operational bottlenecks in discovery.';
 
   const emptyLetter = (
     letter: MeddpiccLetter,
@@ -501,22 +727,48 @@ export function createNewAccountFromExa(
     title: string,
     definition: string,
     question: string
-  ): QualificationLetterItem => ({
-    letter,
-    code,
-    name: title,
-    definition,
-    status: letter === 'I' ? 'Hypothesis' : 'Unknown',
-    evidence:
-      letter === 'I'
-        ? safePrimary?.summary || 'Initial public signal hypothesis.'
-        : 'No verified buyer evidence yet.',
-    evidenceSource: letter === 'I' ? safePrimary?.sourceName || domain : 'None yet',
-    whatIsMissing: 'Needs direct buyer statement in discovery and written recap confirmation.',
-    closingQuestion: question,
-    lastUpdatedBy: 'System seed',
-    lastUpdatedAt: today,
-  });
+  ): QualificationLetterItem => {
+    const isPainWithHypothesis = letter === 'I' && Boolean(painHypothesis);
+    return {
+      letter,
+      code,
+      name: title,
+      definition,
+      status: isPainWithHypothesis ? 'Hypothesis' : 'Unknown',
+      evidence: isPainWithHypothesis
+        ? painHypothesis!.text
+        : letter === 'I'
+          ? defaultUnknownPain
+          : 'No verified buyer evidence yet.',
+      evidenceSource: isPainWithHypothesis ? painHypothesis!.sourceName : 'None yet',
+      whatIsMissing: 'Needs direct buyer statement in discovery and written recap confirmation.',
+      closingQuestion: question,
+      lastUpdatedBy: 'System seed',
+      lastUpdatedAt: today,
+    };
+  };
+
+  const doNotRaiseGuardrails = [
+    ...(brief.personaDoAndDoNot?.doNotRaise || []),
+    ...(repIntake?.avoidTopics?.trim()
+      ? repIntake.avoidTopics
+          .split(/[,;\n]+/)
+          .map((t) => t.trim())
+          .filter(Boolean)
+      : []),
+  ];
+  const sensitiveSignals = validatedSignals.filter((s) => s.doNotMention);
+  const sanitizedBriefSummary =
+    sanitizeCrmBriefSummary(
+      stripBriefMarkup(brief.sixtySecondCard.whyNow || ''),
+      doNotRaiseGuardrails,
+      sensitiveSignals
+    ) ||
+    (safePrimary ? stripBriefMarkup(safePrimary.title) : `${name} — pre-call brief ready`);
+
+  const isArabicRegion = /\b(uae|ksa|saudi|qatar|bahrain|kuwait|oman|gcc|mena|egypt|jordan|lebanon|morocco)\b/i.test(
+    region || ''
+  );
 
   return {
     id,
@@ -524,22 +776,23 @@ export function createNewAccountFromExa(
     domain,
     industry,
     region,
-    hqCity: region.includes('KSA') ? 'Riyadh' : region.includes('Qatar') ? 'Doha' : 'Dubai',
-    employeeBand: '1,000–5,000',
+    hqCity: deriveHqCityFromRegion(region),
+    employeeBand: '',
     hubspotCompanyId: `hs_comp_${Math.floor(100000 + Math.random() * 899999)}`,
     hubspotDealId: null,
-    meetingDate: repIntake?.meetingDateGoal?.trim() || 'This week · 11:00 GST',
+    meetingDate: extractScheduledMeetingDate(repIntake?.meetingDateGoal),
     meetingPersona: persona,
     timingVerdict,
-    actByLine: 'Act within 14 days while public signal is fresh',
+    actByLine:
+      repIntake?.meetingDateGoal?.trim() ||
+      (timingVerdict === 'Watch'
+        ? 'Monitor for fresh dated triggers before booking executive time'
+        : 'Act within 14 days while dated public signals are fresh'),
     fitTier: 'High Fit',
-    installedBase: ['Azure UAE North', 'Microsoft 365 E5', 'ServiceNow'],
+    installedBase: [],
     installedBaseTiming,
     repIntake,
-    vendorMatches: [
-      { vendor: 'AWS UAE (me-central-1)', matchReason: 'Sovereign UAE hosting mandate', coSellReady: true },
-      { vendor: 'Wiz', matchReason: 'Hybrid cloud posture alignment', coSellReady: false },
-    ],
+    vendorMatches: [],
     signals: validatedSignals,
     brief,
     debrief: {
@@ -548,7 +801,7 @@ export function createNewAccountFromExa(
       consentGiven: false,
       recordedAt: today,
       durationSec: 0,
-      languageDetected: 'Gulf Arabic + English (Mixed)',
+      languageDetected: isArabicRegion ? 'Arabic + English (Mixed)' : 'English',
       transcript: '',
       structuredSummary: {
         buyerPriorities: [],
@@ -560,36 +813,13 @@ export function createNewAccountFromExa(
     },
     recap: {
       accountId: id,
-      subjectEn: `${name} × WhyLine — Priorities & Next Steps Recap`,
-      subjectAr: `${name} — ملخص الأولويات والخطوات القادمة`,
-      greetingEn: `Dear ${persona.split(' ')[0]} team, thank you for the candid conversation today. To ensure we captured your priorities accurately, here is our point-by-point summary:`,
-      greetingAr: `تحية طيبة، نشكركم على اللقاء المثمر اليوم. لضمان دقة فهمنا لأولوياتكم، نضع بين أيديكم ملخصاً واضحاً للنقاط الرئيسية:`,
-      closingEn: 'Please reply directly to confirm if these points reflect your view or flag anything we should adjust.',
-      closingAr: 'نرجو الرد لتأكيد دقة هذه النقاط أو الإشارة إلى أي تعديل ترغبون بإضافته.',
-      points: [
-        {
-          id: 'rp-1',
-          letter: 'I',
-          english: `Address ${safePrimary?.title || 'cloud governance & compliance velocity'} without adding operational overhead.`,
-          arabic: `معالجة أولوية حوكمة السحابة وسرعة الامتثال دون زيادة العبء التشغيلي على الفريق.`,
-          backTranslation: `Address cloud governance and compliance speed priority without increasing operational burden on the team.`,
-          glossaryTerms: [
-            { en: 'Cloud governance', ar: 'حوكمة السحابة' },
-            { en: 'Operational overhead', ar: 'العبء التشغيلي' },
-          ],
-        },
-        {
-          id: 'rp-2',
-          letter: 'D2',
-          english: 'Confirm technical validation scope and UAE/KSA data residency checklist with InfoSec within 10 business days.',
-          arabic: 'اعتماد نطاق التحقق الفني وقائمة إقامة البيانات داخل الدولة مع فريق أمن المعلومات خلال 10 أيام عمل.',
-          backTranslation: 'Approve technical validation scope and in-country data residency checklist with InfoSec within 10 business days.',
-          glossaryTerms: [
-            { en: 'Data residency', ar: 'إقامة البيانات' },
-            { en: 'InfoSec', ar: 'أمن المعلومات' },
-          ],
-        },
-      ],
+      subjectEn: '',
+      subjectAr: '',
+      greetingEn: '',
+      greetingAr: '',
+      closingEn: '',
+      closingAr: '',
+      points: [],
       nativeSpeakerReviewed: false,
       buyerReplyRaw: '',
       parsedPoints: [],
@@ -604,7 +834,7 @@ export function createNewAccountFromExa(
       letters: {
         M: emptyLetter('M', 'M', 'Metrics', 'Quantified business outcomes tied to the initiative.', 'What measurable KPI will your steering committee judge success on?'),
         E: emptyLetter('E', 'E', 'Economic Buyer', 'Executive with final budget approval and veto power.', 'Who signs the commercial PO once technical validation succeeds?'),
-        D1: emptyLetter('D1', 'D', 'Decision Criteria', 'Technical, residency, and commercial criteria for selection.', `Outside ${region || 'in-country'} data residency and security compliance, what are the top 3 non-negotiable criteria?`),
+        D1: emptyLetter('D1', 'D', 'Decision Criteria', 'Technical, residency, and commercial criteria for selection.', `Outside ${regionLabel} data residency and security compliance, what are the top 3 non-negotiable criteria?`),
         D2: emptyLetter('D2', 'D', 'Decision Process', 'Internal steps, committees, and timeline to reach a decision.', 'Walk me through the milestones from technical evaluation to production approval.'),
         P: emptyLetter('P', 'P', 'Paper Process', 'Legal, InfoSec, vendor onboarding, and procurement steps.', 'How many weeks do vendor registration and InfoSec review typically take?'),
         I: emptyLetter('I', 'I', 'Identify Pain', 'Confirmed executive pain and cost of inaction.', 'What happens next quarter if these operational gaps remain unaddressed?'),
@@ -618,7 +848,7 @@ export function createNewAccountFromExa(
         stage: 1,
         hubspotProperty: 'whyline_brief_summary',
         label: 'WhyLine Pre-Call Brief (v12)',
-        value: brief.sixtySecondCard.whyNow,
+        value: sanitizedBriefSummary,
         ownerType: 'WhyLine-owned',
         ruleKey: 'brief_summary',
         status: 'Pending',
@@ -628,7 +858,7 @@ export function createNewAccountFromExa(
         stage: 1,
         hubspotProperty: 'whyline_last_debrief',
         label: 'Stage 1: Rep Says (Debrief Note)',
-        value: 'Awaiting voice-note debrief capture.',
+        value: '',
         ownerType: 'Activity Note',
         ruleKey: 'stage1_rep_says',
         status: 'Pending',
@@ -638,7 +868,7 @@ export function createNewAccountFromExa(
         stage: 2,
         hubspotProperty: 'whyline_buyer_confirmed_recap',
         label: 'Stage 2: Buyer Confirmed Priorities',
-        value: 'Awaiting buyer reply verification.',
+        value: '',
         ownerType: 'WhyLine-owned',
         ruleKey: 'stage2_buyer_confirmed',
         status: 'Pending',
@@ -648,21 +878,15 @@ export function createNewAccountFromExa(
         stage: 2,
         hubspotProperty: 'whyline_qualification_letters',
         label: 'Stage 2: Qualification Letters (MEDDPICC)',
-        value: '0 Confirmed · 1 Hypothesis · 7 Unknown',
+        value: painHypothesis
+          ? '0 Confirmed · 1 Hypothesis · 7 Unknown'
+          : '0 Confirmed · 0 Hypothesis · 8 Unknown',
         ownerType: 'WhyLine-owned',
         ruleKey: 'qualification_letters',
         status: 'Pending',
       },
     ],
   };
-}
-
-function stripBriefMarkup(raw: string): string {
-  return raw
-    .replace(/==([^=]+)==/g, '$1')
-    .replace(/\s*\[\d+\]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
 }
 
 /**
@@ -713,16 +937,23 @@ export function applyLiveBriefToAccount(
     .slice(0, 5);
   const nextInstalledBase = derivedStack.length > 0 ? derivedStack : acc.installedBase;
 
-  const safePrimary = mergedSignals.find((s) => !s.doNotMention) || mergedSignals[0];
-  const cleanWhyNow = stripBriefMarkup(mergedBrief.sixtySecondCard?.whyNow || '');
+  const safePrimary = mergedSignals.find((s) => !s.doNotMention) || null;
+  const rawWhyNow = stripBriefMarkup(mergedBrief.sixtySecondCard?.whyNow || '');
+  const doNotRaiseGuardrails = [
+    ...(mergedBrief.personaDoAndDoNot?.doNotRaise || []),
+    ...(acc.repIntake?.avoidTopics?.trim()
+      ? acc.repIntake.avoidTopics
+          .split(/[,;\n]+/)
+          .map((t) => t.trim())
+          .filter(Boolean)
+      : []),
+  ];
+  const sensitiveSignals = mergedSignals.filter((s) => s.doNotMention);
+  const cleanWhyNow =
+    sanitizeCrmBriefSummary(rawWhyNow, doNotRaiseGuardrails, sensitiveSignals) ||
+    (safePrimary ? stripBriefMarkup(safePrimary.title) : '');
   const cleanActBy = stripBriefMarkup(mergedBrief.sixtySecondCard?.timingActBy || '');
   const sellerLabel = sellerCompanyName?.trim();
-
-  const updatedCrmFields = acc.crmFields.map((field) =>
-    field.ruleKey === 'brief_summary' && cleanWhyNow
-      ? { ...field, value: cleanWhyNow }
-      : field
-  );
 
   const nextInstalledBaseTiming = acc.installedBaseTiming
     ? {
@@ -751,31 +982,74 @@ export function applyLiveBriefToAccount(
       }
     : undefined;
 
+  const livePainHypothesis = extractPainHypothesis(mergedBrief, mergedSignals);
+  const defaultUnknownPain =
+    'No buyer pain hypothesis confirmed yet — probe operational bottlenecks in discovery.';
+
   const nextQualification =
-    acc.qualification.letters.I.lastUpdatedBy === 'System seed' && safePrimary
+    acc.qualification.letters.I.lastUpdatedBy === 'System seed'
       ? {
           ...acc.qualification,
           ...(sellerLabel ? { dealName: `${acc.name} — ${sellerLabel} Pilot` } : {}),
           letters: {
             ...acc.qualification.letters,
-            I: {
-              ...acc.qualification.letters.I,
-              evidence: safePrimary.summary,
-              evidenceSource: safePrimary.sourceName || acc.domain,
-            },
+            I: livePainHypothesis
+              ? {
+                  ...acc.qualification.letters.I,
+                  status: 'Hypothesis' as const,
+                  evidence: livePainHypothesis.text,
+                  evidenceSource: livePainHypothesis.sourceName,
+                }
+              : {
+                  ...acc.qualification.letters.I,
+                  status: 'Unknown' as const,
+                  evidence: defaultUnknownPain,
+                  evidenceSource: 'None yet',
+                },
           },
         }
       : sellerLabel && acc.qualification.dealName === `${acc.name} — Enterprise Pilot`
         ? { ...acc.qualification, dealName: `${acc.name} — ${sellerLabel} Pilot` }
         : acc.qualification;
 
+  const qualificationLettersChanged = nextQualification.letters !== acc.qualification.letters;
+  const refreshedQualificationSummary = summarizeQualificationCounts(nextQualification.letters);
+
+  const updatedCrmFields = acc.crmFields.map((field) => {
+    if (field.ruleKey === 'brief_summary' && cleanWhyNow) {
+      return { ...field, value: cleanWhyNow };
+    }
+    if (
+      field.ruleKey === 'qualification_letters' &&
+      (qualificationLettersChanged || /^\d+\s+Confirmed\s*·/i.test(field.value.trim()))
+    ) {
+      return { ...field, value: refreshedQualificationSummary };
+    }
+    return field;
+  });
+
+  // Never pre-fill or mutate recap content before a debrief actually exists
+  const hasDebrief = Boolean(
+    acc.debrief?.transcript?.trim() ||
+      (acc.debrief?.structuredSummary?.buyerPriorities?.length || 0) > 0 ||
+      (acc.debrief?.structuredSummary?.confirmedPains?.length || 0) > 0 ||
+      (acc.debrief?.tookItems?.length || 0) > 0
+  );
   const nextRecap =
-    sellerLabel && acc.recap.subjectEn === `${acc.name} × WhyLine — Priorities & Next Steps Recap`
+    hasDebrief &&
+    acc.recap.points.length > 0 &&
+    sellerLabel &&
+    acc.recap.subjectEn === `${acc.name} × WhyLine — Priorities & Next Steps Recap`
       ? {
           ...acc.recap,
           subjectEn: `${acc.name} × ${sellerLabel} — Priorities & Next Steps Recap`,
         }
       : acc.recap;
+
+  const nextTimingVerdict: TimingVerdict =
+    acc.timingVerdict === 'Watch' && countRecentDatedSignals(mergedSignals) >= 2
+      ? 'Approach now: sit alongside'
+      : acc.timingVerdict;
 
   // Sync meetingPersona from the resolved brief executive's verified title so headers & Act Now
   // never display a stale default role (e.g., "CISO") when the brief actually profiled the CIO or CTO.
@@ -818,6 +1092,7 @@ export function applyLiveBriefToAccount(
     hqCity: syncedHqCity,
     employeeBand: mergedBrief.fastFacts?.employeeCount || acc.employeeBand,
     meetingPersona: syncedMeetingPersona,
+    timingVerdict: nextTimingVerdict,
     signals: mergedSignals,
     brief: mergedBrief,
     installedBase: nextInstalledBase,

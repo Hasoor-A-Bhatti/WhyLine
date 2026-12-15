@@ -1,4 +1,6 @@
 import { AccountRecord, MeddpiccLetter } from '../types/whyline';
+import { isCrmFieldPlaceholder } from './crmFields';
+import { extractScheduledMeetingDate } from '../services/dealIntelligence/briefBuilder';
 
 export type DealStageNumber = 1 | 2 | 3 | 4;
 export type DealStageStatus = 'done' | 'attention' | 'idle';
@@ -50,15 +52,16 @@ export function computeDealProgress(account: AccountRecord): DealProgress {
 
   const letters = account.qualification?.letters;
   const confirmedLettersCount = letters
-    ? MEDDPICC_KEYS.filter(
-        (k) => letters[k]?.status === 'Confirmed' || letters[k]?.status === 'Confirmed verbal'
-      ).length
+    ? MEDDPICC_KEYS.filter((k) => letters[k]?.status === 'Confirmed').length
     : 0;
   const totalLettersCount = MEDDPICC_KEYS.length;
 
   const crmFields = account.crmFields || [];
-  const crmPendingCount = crmFields.filter((f) => f.status === 'Pending').length;
-  const crmSynced = crmFields.length > 0 && crmPendingCount === 0;
+  const populatedCrmFields = crmFields.filter((f) => !isCrmFieldPlaceholder(f.value));
+  const crmPendingCount = populatedCrmFields.filter((f) => f.status === 'Pending').length;
+  const crmSynced = populatedCrmFields.length > 0 && crmPendingCount === 0;
+
+  const scheduledMeetingDate = extractScheduledMeetingDate(account.meetingDate);
 
   // Smart next step for a salesperson
   let nextAction: DealNextAction;
@@ -68,11 +71,11 @@ export function computeDealProgress(account: AccountRecord): DealProgress {
       stage: 1,
       subHint: 'Generate v12 pre-call brief from public sources',
     };
-  } else if (!debriefDone && account.meetingDate) {
+  } else if (!debriefDone && scheduledMeetingDate) {
     nextAction = {
       label: 'Open Brief',
       stage: 1,
-      subHint: `Prep 60-sec card for ${account.meetingDate}`,
+      subHint: `Prep 60-sec card for ${scheduledMeetingDate}`,
     };
   } else if (!debriefDone) {
     nextAction = {
@@ -113,7 +116,7 @@ export function computeDealProgress(account: AccountRecord): DealProgress {
   const stage2Status: DealStageStatus =
     debriefDone && replyVerified
       ? 'done'
-      : debriefDone || Boolean(account.meetingDate)
+      : debriefDone || Boolean(scheduledMeetingDate)
         ? 'attention'
         : 'idle';
 

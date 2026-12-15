@@ -49,10 +49,10 @@ function SecretInput({
         {value.trim() ? (
           <span className="inline-flex items-center gap-1 rounded-md border border-[#12804A]/25 bg-[#E7F8EE] px-2 py-0.5 text-[10px] font-semibold text-[#12804A]">
             <span className="h-1.5 w-1.5 rounded-full bg-[#19674B]" />
-            Key set
+            Override set
           </span>
         ) : (
-          <span className="text-[10px] font-medium text-[#6B7280]">Preview fallback</span>
+          <span className="text-[10px] font-medium text-[#6B7280]">Server-managed</span>
         )}
       </div>
       <div className="relative">
@@ -134,10 +134,17 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
     <GlassModal
       open={open}
       onClose={onClose}
-      title="Live API Connections"
-      subtitle={`Keys stay privately in your browser and connect through your local WhyLine API · ${connectedCount}/4 live`}
+      title="Admin API Overrides"
+      subtitle={`Admin Override Only — WhyLine manages Search, AI, and Voice keys on the server · ${connectedCount}/4 active`}
     >
       <div className="space-y-4">
+        <div className="rounded-xl border border-[#8B5CF6]/30 bg-[#F3EFFE]/90 px-3.5 py-2.5 text-[11.5px] leading-relaxed text-[#51228C]">
+          <strong className="font-semibold text-[#111827]">
+            Admin Override Only — WhyLine manages Search, AI, and Voice keys on the server.
+          </strong>{' '}
+          Sellers do not need to enter API keys. Only populate fields below when testing custom provider keys in this browser.
+        </div>
+
         {/* Segmented Liquid Glass Tab Bar */}
         <div className="glass-pill grid grid-cols-3 keep-3-col gap-1 rounded-xl p-1">
           {tabs.map((item) => {
@@ -343,8 +350,8 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
                 hint={
                   (draft.sttProvider === 'gemini' && draft.llmProvider === 'gemini' && draft.llmApiKey.trim()) ||
                   (draft.sttProvider === 'openai' && draft.llmProvider === 'openai' && draft.llmApiKey.trim())
-                    ? 'Reusing your Search & AI key automatically if left blank.'
-                    : 'Leave blank to test debrief extraction with typed notes or preview fallback.'
+                    ? 'Reusing your Search & AI override key automatically if left blank.'
+                    : 'Leave blank to use WhyLine’s server-managed Voice STT key.'
                 }
               />
             </div>
@@ -403,7 +410,7 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
         {/* Footer Actions */}
         <div className="flex items-center justify-between gap-3 border-t border-[#ECEEF4] pt-3.5">
           <p className="text-[11px] text-[#4B5563]">
-            Unconfigured services fall back cleanly to preview mode.
+            Leave fields blank to use WhyLine&apos;s server-managed keys.
           </p>
           <div className="flex items-center gap-2">
             <button
@@ -418,7 +425,7 @@ export function ConnectionsModal({ open, onClose, config, onSaveConfig }: Connec
               onClick={handleSave}
               className="btn-claret rounded-[10px] px-4 py-2 text-xs font-semibold cursor-pointer"
             >
-              Save Connections
+              Save Admin Overrides
             </button>
           </div>
         </div>

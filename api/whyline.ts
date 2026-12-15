@@ -28,7 +28,7 @@ import {
   handleOutreachReveal,
   handleSearchOutreachPeople,
 } from '../server/routes/outreach.js';
-import { handleGoogleAuthVerify } from '../server/routes/googleAuth.js';
+import { handleGoogleAuthVerify, handleMicrosoftAuthVerify } from '../server/routes/googleAuth.js';
 import {
   handleMediaDownload,
   handleMediaUpload,
@@ -150,6 +150,7 @@ const ROUTES: Record<string, (ctx: RouteContext) => Promise<RouteResult>> = {
   '/outreach/draft': handleDraftOutreachMessage,
   '/outreach/reveal': handleOutreachReveal,
   '/auth/google': handleGoogleAuthVerify,
+  '/auth/microsoft': handleMicrosoftAuthVerify,
   '/workspace/load': handleWorkspaceLoad,
   '/workspace/save': handleWorkspaceSave,
   '/media/upload': handleMediaUpload,
@@ -184,7 +185,7 @@ export default async function handler(
     return;
   }
 
-  if (method === 'GET' && pathname === '/workspace') {
+  if (method === 'GET' && (pathname === '/workspace' || pathname === '/workspace/load')) {
     try {
       const result = await handleWorkspaceLoad({
         headers: req.headers,

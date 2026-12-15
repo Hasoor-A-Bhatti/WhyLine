@@ -37,9 +37,12 @@ import {
 } from 'lucide-react';
 import {
   AccountRecord,
+  BriefKpiTile,
+  BriefSourceItem,
   ClaimLabel,
   FrameworkKey,
   SellerProfile,
+  SignalItem,
   SourceType,
 } from '../../types/whyline';
 import {
@@ -56,7 +59,7 @@ import { OutreachMessageModal } from '../shared/OutreachMessageModal';
 import { SignalScoreBadge } from '../shared/SignalScoreBadge';
 import { AeSignalsPanel } from './AeSignalsPanel';
 import { AccountFastFactsStrip, resolveSafeHqCity } from './AccountFastFactsStrip';
-import { BriefHighlightText, stripHighlightMarkup } from './BriefHighlightText';
+import { BriefHighlightText, sanitizeBriefText, stripHighlightMarkup } from './BriefHighlightText';
 import { computeAccountSignalScore } from '../../utils/signalScoring';
 import { FRAMEWORK_LABELS, mapQualificationToFramework } from '../../services/frameworkMapper';
 import { searchPublicSignals } from '../../services/exaService';
@@ -103,14 +106,405 @@ function stripLeadingNumber(text: string): string {
   return text.replace(/^\s*\d+\.\s+/, '').trim();
 }
 
+// ---------------------------------------------------------------------------
+// Defensive UI Audits: Dates & Period Mismatch, Do-Not-Raise Consistency,
+// Elapsed Target Years, and Unfilled Proof-Point Placeholders
+// ---------------------------------------------------------------------------
+
+type ExtendedKpiTile = BriefKpiTile & {
+  sourceDate?: string;
+  period?: string;
+};
+
+function extractReportingYears(text?: string | null): number[] {
+  if (!text) return [];
+  const years = new Set<number>();
+  const fourDigit = text.matchAll(/\b(20\d{2})\b/g);
+  for (const m of fourDigit) {
+    const y = Number(m[1]);
+    if (y >= 2005 && y <= 2040) years.add(y);
+  }
+  const fySlash = text.matchAll(/\bFY\s*['’]?(\d{2})\s*\/\s*(\d{2})\b/gi);
+  for (const m of fySlash) {
+    years.add(2000 + Number(m[1]));
+    years.add(2000 + Number(m[2]));
+  }
+  const shortPeriod = text.matchAll(/\b(?:FY|H[12]|Q[1-4])\s*['’]?(\d{2})\b/gi);
+  for (const m of shortPeriod) {
+    const y = 2000 + Number(m[1]);
+    if (y >= 2015 && y <= 2040) years.add(y);
+  }
+  return Array.from(years);
+}
+
+function extractExplicitPeriodLabel(text?: string | null): string | null {
+  if (!text) return null;
+  const periodMatch = text.match(
+    /\b(?:(?:H[12]|Q[1-4])\s*20\d{2}|FY\s*['’]?(?:20)?\d{2}(?:\/\d{2})?|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+20\d{2})\b/i
+  );
+  if (periodMatch) return periodMatch[0].replace(/\s+/g, ' ').trim();
+  const yearMatch = text.match(/\b(20\d{2})\b/);
+  return yearMatch ? yearMatch[1] : null;
+}
+
+function isForwardLookingTargetText(text: string): boolean {
+  return /\b(?:target|targets|vision|roadmap|plan|plans|guidance|forecast|goal|goals|by\s+20\d{2}|until\s+20\d{2}|through\s+20\d{2}|freeze)\b/i.test(
+    text
+  );
+}
+
+interface KpiTileAuditResult {
+  effectiveLabel: ClaimLabel;
+  displayDate: string;
+  sourceUrl?: string;
+  sourceName?: string;
+  hasDateMismatch: boolean;
+  mismatchNote?: string;
+}
+
+function resolveKpiTileAudit(
+  tile: ExtendedKpiTile,
+  sources: BriefSourceItem[]
+): KpiTileAuditResult {
+  const combinedText = `${tile.value || ''} ${tile.label || ''} ${tile.sourceName || ''}`;
+  const citeMatch = combinedText.match(/\[(\d{1,2})(?:\s*,|\])/);
+  let matchedSource: BriefSourceItem | undefined;
+
+  if (citeMatch) {
+    const num = Number(citeMatch[1]);
+    matchedSource = sources.find((s) => s.number === num);
+  }
+  if (!matchedSource && tile.sourceUrl) {
+    const normUrl = tile.sourceUrl.trim().replace(/\/+$/, '').toLowerCase();
+    matchedSource = sources.find(
+      (s) => s.url && s.url.trim().replace(/\/+$/, '').toLowerCase() === normUrl
+    );
+  }
+  if (!matchedSource && tile.sourceName) {
+    const needle = tile.sourceName.trim().toLowerCase();
+    matchedSource = sources.find(
+      (s) =>
+        s.sourceName.toLowerCase().includes(needle) ||
+        needle.includes(s.sourceName.toLowerCase()) ||
+        s.title.toLowerCase().includes(needle)
+    );
+  }
+
+  const rawTilePeriod = (tile.period || '').trim();
+  const rawSourceDate = (tile.sourceDate || matchedSource?.publishedDate || '').trim();
+  const sourceTitlePeriod = extractExplicitPeriodLabel(matchedSource?.title) || '';
+  const displayDate = rawTilePeriod || rawSourceDate || sourceTitlePeriod || '';
+
+  const claimText = `${tile.value || ''} ${tile.label || ''} ${rawTilePeriod}`;
+  const claimedYears = extractReportingYears(claimText);
+  const sourceTitleYears = extractReportingYears(
+    `${matchedSource?.title || ''} ${tile.sourceName || ''}`
+  );
+  const sourcePublishedYears = extractReportingYears(rawSourceDate);
+  const hasExplicitReportingPeriod = /\b(?:H[12]|Q[1-4]|FY)\s*['’]?(?:20)?\d{2}\b/i.test(claimText);
+
+  let hasDateMismatch = false;
+  if (claimedYears.length > 0) {
+    const maxClaimed = Math.max(...claimedYears);
+    if (
+      sourceTitleYears.length > 0 &&
+      !claimedYears.some((y) => sourceTitleYears.includes(y))
+    ) {
+      hasDateMismatch = true;
+    } else if (
+      sourcePublishedYears.length > 0 &&
+      maxClaimed > Math.max(...sourcePublishedYears) &&
+      (hasExplicitReportingPeriod || !isForwardLookingTargetText(claimText))
+    ) {
+      hasDateMismatch = true;
+    }
+  }
+
+  const actualSourceDateRef =
+    rawSourceDate ||
+    sourceTitlePeriod ||
+    (sourceTitleYears.length > 0 ? String(Math.max(...sourceTitleYears)) : '');
+
+  const effectiveLabel: ClaimLabel =
+    hasDateMismatch && tile.claimLabel === 'Known' ? 'Hypothesis' : tile.claimLabel;
+
+  return {
+    effectiveLabel,
+    displayDate,
+    sourceUrl: tile.sourceUrl || matchedSource?.url,
+    sourceName: tile.sourceName || matchedSource?.sourceName,
+    hasDateMismatch,
+    mismatchNote: hasDateMismatch
+      ? `Period mismatch — source dated ${actualSourceDateRef || 'earlier period'}`
+      : undefined,
+  };
+}
+
+function resolveClaimDateAudit(
+  claimText: string,
+  claimLabel: ClaimLabel,
+  sourceDate?: string,
+  sourceName?: string
+): { effectiveLabel: ClaimLabel; mismatchNote?: string } {
+  if (claimLabel !== 'Known') return { effectiveLabel: claimLabel };
+  const hasExplicitReportingPeriod = /\b(?:H[12]|Q[1-4]|FY)\s*['’]?(?:20)?\d{2}\b/i.test(claimText);
+  if (!hasExplicitReportingPeriod) return { effectiveLabel: claimLabel };
+  const claimedYears = extractReportingYears(claimText);
+  const sourceYears = extractReportingYears(`${sourceDate || ''} ${sourceName || ''}`);
+  if (
+    claimedYears.length > 0 &&
+    sourceYears.length > 0 &&
+    Math.max(...claimedYears) > Math.max(...sourceYears)
+  ) {
+    return {
+      effectiveLabel: 'Hypothesis',
+      mismatchNote: `Period mismatch — source dated ${sourceDate || sourceYears[0]}`,
+    };
+  }
+  return { effectiveLabel: claimLabel };
+}
+
+const DO_NOT_RAISE_STOPWORDS = new Set([
+  'about', 'above', 'after', 'again', 'against', 'always', 'among', 'around', 'avoid',
+  'before', 'being', 'below', 'between', 'bring', 'bringing', 'could', 'direct', 'directly',
+  'during', 'email', 'external', 'first', 'flagged', 'from', 'have', 'hook', 'incident',
+  'internal', 'into', 'issue', 'issues', 'item', 'items', 'meeting', 'mention', 'mentioned',
+  'mentioning', 'never', 'note', 'notes', 'only', 'opener', 'openers', 'other', 'outreach',
+  'public', 'question', 'questions', 'raise', 'raising', 'recent', 'recently', 'report',
+  'reported', 'reports', 'second', 'sensitive', 'should', 'signal', 'signals', 'source',
+  'sources', 'strictly', 'that', 'their', 'them', 'there', 'these', 'they', 'this', 'those',
+  'through', 'topic', 'topics', 'under', 'unless', 'until', 'using', 'whatsapp', 'where',
+  'which', 'while', 'with', 'without', 'would', 'your',
+]);
+
+const GENERIC_BUSINESS_WORDS = new Set([
+  'account', 'annual', 'board', 'business', 'client', 'cloud', 'company', 'compliance',
+  'corporate', 'customer', 'customers', 'data', 'digital', 'enterprise', 'executive',
+  'financial', 'global', 'governance', 'group', 'growth', 'infrastructure', 'initiative',
+  'launch', 'leader', 'leaders', 'leadership', 'management', 'market', 'markets', 'migration',
+  'operation', 'operations', 'partner', 'partners', 'platform', 'platforms', 'priority',
+  'priorities', 'product', 'products', 'program', 'programme', 'project', 'quarter',
+  'regional', 'revenue', 'risk', 'security', 'service', 'services', 'solution', 'solutions',
+  'strategy', 'strategic', 'system', 'systems', 'team', 'teams', 'technology', 'third',
+  'third-party', 'transformation', 'update', 'updates', 'vendor', 'vendors',
+]);
+
+const SINGLE_TOKEN_SENSITIVE_ANCHORS = new Set([
+  'breach', 'cyberattack', 'downtime', 'embezzlement', 'enforcement', 'fine', 'fines',
+  'fraud', 'insolvency', 'investigation', 'latency', 'lawsuit', 'lawsuits', 'layoff',
+  'layoffs', 'litigation', 'outage', 'outages', 'penalty', 'penalties', 'ransomware',
+  'redundancies', 'restructuring', 'sanction', 'sanctions', 'scandal', 'whistleblower',
+]);
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildDoNotRaiseMatcher(
+  doNotRaiseItems: string[],
+  flaggedSignals: SignalItem[],
+  ignoreEntityNames: string[]
+) {
+  const entityTokens = new Set<string>();
+  for (const name of ignoreEntityNames) {
+    const words = stripHighlightMarkup(name)
+      .toLowerCase()
+      .split(/[^a-z0-9-]+/)
+      .filter((w) => w.length >= 3);
+    words.forEach((w) => entityTokens.add(w));
+  }
+
+  const rawEntries = [
+    ...doNotRaiseItems.map((s) =>
+      stripHighlightMarkup(s)
+        .replace(
+          /\b(?:do\s+not\s+(?:raise|mention|bring\s+up)|never\s+(?:use|mention|raise|bring\s+up)[^.,;]*|unless\s+they\s+raise\s+it|in\s+meeting\s+one|flagged\s+sensitive\s+signal)\b/gi,
+          ' '
+        )
+        .trim()
+    ),
+    ...flaggedSignals.map((s) => stripHighlightMarkup(s.title)),
+  ].filter(Boolean);
+
+  interface DoNotRaiseTopic {
+    tokens: string[];
+    distinctiveTokens: string[];
+    bigrams: string[];
+  }
+
+  const topics: DoNotRaiseTopic[] = [];
+
+  for (const entry of rawEntries) {
+    const cleanWords = entry
+      .toLowerCase()
+      .replace(/[’']/g, '')
+      .split(/[^a-z0-9-]+/)
+      .filter((w) => w.length >= 4 && !DO_NOT_RAISE_STOPWORDS.has(w) && !entityTokens.has(w));
+
+    const uniqueTokens = Array.from(new Set(cleanWords));
+    if (uniqueTokens.length === 0) continue;
+
+    const distinctiveTokens = uniqueTokens.filter((w) => !GENERIC_BUSINESS_WORDS.has(w));
+    const bigrams: string[] = [];
+    for (let i = 0; i < cleanWords.length - 1; i += 1) {
+      const a = cleanWords[i];
+      const b = cleanWords[i + 1];
+      if (a === b) continue;
+      if (!GENERIC_BUSINESS_WORDS.has(a) || !GENERIC_BUSINESS_WORDS.has(b)) {
+        bigrams.push(`${a} ${b}`);
+      }
+    }
+
+    topics.push({
+      tokens: uniqueTokens,
+      distinctiveTokens,
+      bigrams: Array.from(new Set(bigrams)),
+    });
+  }
+
+  const matches = (candidate?: string | null): boolean => {
+    if (!candidate || topics.length === 0) return false;
+    const norm = stripHighlightMarkup(candidate)
+      .toLowerCase()
+      .replace(/[’']/g, '');
+    if (!norm) return false;
+
+    for (const topic of topics) {
+      for (const bg of topic.bigrams) {
+        if (norm.includes(bg)) return true;
+      }
+
+      if (topic.tokens.length === 1) {
+        const only = topic.tokens[0];
+        if (
+          SINGLE_TOKEN_SENSITIVE_ANCHORS.has(only) &&
+          new RegExp(`\\b${escapeRegExp(only)}\\b`, 'i').test(norm)
+        ) {
+          return true;
+        }
+        continue;
+      }
+
+      let matchedAll = 0;
+      let matchedDistinctive = 0;
+      for (const tok of topic.tokens) {
+        if (new RegExp(`\\b${escapeRegExp(tok)}\\b`, 'i').test(norm)) {
+          matchedAll += 1;
+          if (!GENERIC_BUSINESS_WORDS.has(tok)) matchedDistinctive += 1;
+        }
+      }
+
+      if (topic.tokens.length === 2 && matchedAll === 2) return true;
+      if (matchedAll >= 2 && matchedDistinctive >= 1) return true;
+      if (matchedDistinctive >= 1) {
+        const hitSensitive = topic.distinctiveTokens.some(
+          (tok) =>
+            SINGLE_TOKEN_SENSITIVE_ANCHORS.has(tok) &&
+            new RegExp(`\\b${escapeRegExp(tok)}\\b`, 'i').test(norm)
+        );
+        if (hitSensitive) return true;
+      }
+    }
+    return false;
+  };
+
+  const stripMatchingSentences = (text?: string | null): string => {
+    if (!text) return '';
+    if (!matches(text)) return text;
+    const paragraphs = text.split(/\n{2,}/);
+    const keptParagraphs = paragraphs
+      .map((para) => {
+        const sentences = para.split(/(?<=[.!?])\s+/);
+        const safeSentences = sentences.filter((s) => !matches(s));
+        return safeSentences.join(' ').trim();
+      })
+      .filter(Boolean);
+    return keptParagraphs.join('\n\n');
+  };
+
+  return {
+    hasTopics: topics.length > 0,
+    matches,
+    stripMatchingSentences,
+  };
+}
+
+function detectElapsedTargetYear(
+  text?: string | null,
+  nowYear: number = new Date().getFullYear()
+): number | null {
+  if (!text) return null;
+  const plain = stripHighlightMarkup(text);
+  const candidates: number[] = [];
+
+  const targetPrepositionRe =
+    /\b(?:by|for|through|until|into|towards?|ahead\s+of|targets?\s+(?:for\s+)?|kpis?\s+(?:for\s+)?|plan\s+(?:for\s+)?|roadmap\s+(?:for\s+)?|strategy\s+(?:for\s+)?|goals?\s+(?:for\s+)?|priorit(?:y|ies)\s+(?:for\s+)?|budget\s+(?:for\s+)?|fy\s*)\s*(202\d)\b/gi;
+  for (const m of plain.matchAll(targetPrepositionRe)) {
+    const y = Number(m[1]);
+    if (y >= 2020 && y < nowYear) candidates.push(y);
+  }
+
+  const yearTargetNounRe =
+    /\b(202\d)\s+(?:targets?|goals?|kpis?|plan|roadmap|strategy|priorit(?:y|ies)|vision|budget|mandate|commitments?|objectives?|ambition)\b/gi;
+  for (const m of plain.matchAll(yearTargetNounRe)) {
+    const y = Number(m[1]);
+    if (y >= 2020 && y < nowYear) candidates.push(y);
+  }
+
+  const shortFyRe = /\bFY\s*['’]?(2\d)\b/gi;
+  for (const m of plain.matchAll(shortFyRe)) {
+    const y = 2000 + Number(m[1]);
+    if (y >= 2020 && y < nowYear) candidates.push(y);
+  }
+
+  if (candidates.length === 0) return null;
+  return Math.min(...candidates);
+}
+
+function ElapsedTargetYearPill({ year, dark = false }: { year: number; dark?: boolean }) {
+  return (
+    <span
+      title={`Target year ${year} has already elapsed — ask what replaced it for the next planning cycle`}
+      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold leading-tight ${
+        dark
+          ? 'border-amber-400/45 bg-amber-500/15 text-amber-200'
+          : 'border-amber-600/30 bg-amber-50 text-amber-800'
+      }`}
+    >
+      <Clock className="h-2.5 w-2.5 shrink-0" />
+      Past target year ({year}) — ask about next plan
+    </span>
+  );
+}
+
+const PROOF_PLACEHOLDER_RE =
+  /\[(?:Process|Metric|Outcome|X%|N\s*weeks?|Similar[^\]]*|core\s+platform|specific\s+bottleneck|target\s+workflow|Customer(?:\s+Name)?|Client|Result|Timeframe|Industry|Company|Account|Role|Vendor|Tool|Number|Percent|KPI|Pain|Value|Insert[^\]]*|\.{2,}|_+)\]/i;
+
+function hasUnfilledProofPlaceholders(text?: string | null): boolean {
+  if (!text) return true;
+  const stripped = sanitizeBriefText(text, { preserveNewlines: true })
+    .replace(
+      /\s*\[(?:win-\d+(?:\s*,\s*win-\d+)*|dossier|Product\s*Spec|Wins|Profile|Services|Seller\s*Profile|Rep\s*Context|Hypothesis|Assumed|Known|Gap|Unknown)\]/gi,
+      ''
+    )
+    .trim();
+  if (!stripped) return true;
+  if (PROOF_PLACEHOLDER_RE.test(stripped)) return true;
+  // Catch any other bracketed fill-in-the-blank placeholder (excluding numeric [1] / [1, 2] citations and URLs)
+  const withoutUrlsAndCitations = stripped
+    .replace(/\[https?:\/\/[^\]]+\]/gi, '')
+    .replace(/\[\d{1,2}(?:\s*,\s*\d{1,2})*\]/g, '');
+  return /\[[A-Za-z%$€£][^\]\n]{0,44}\]/.test(withoutUrlsAndCitations);
+}
+
 /**
  * AE / BD Step 1: Flagship Executive Pre-Call Brief (60-Sec Brief + Complete Extended Brief)
  * ----------------------------------------------------------------------------------------------------
- * Behaviour 1: Opens in Light (60-Sec) view first; Full Brief is 1 click; Persona Do & Do Not is PROTECTED.
- * Behaviour 2 (Rule 12m): Strictly read-only brief — zero editable form controls inside this view.
- * Behaviour 8: Zero single % deal health score.
- * Behaviour 12: Flagged signals marked Do Not Mention and excluded from openers & 60s card.
- * Behaviour 13: Public primary sources ONLY (0 outreach contacts).
+ * Opens in Light (60-Sec) view first; Full Brief is 1 click; Persona Do & Do Not is protected.
+ * Strictly read-only brief — zero editable form controls inside this view.
+ * Zero single % deal health score.
+ * Flagged signals marked Do Not Mention and excluded from openers & 60s card.
+ * Public primary sources ONLY (0 outreach contacts).
  */
 export function AeBriefStep({
   account,
@@ -217,6 +611,15 @@ export function AeBriefStep({
   );
   const flaggedSignals = account.signals.filter((s) => s.doNotMention);
   const safeSignals = account.signals.filter((s) => !s.doNotMention);
+  const currentYear = new Date().getFullYear();
+
+  const accountCountry = (account.region || '').trim() || 'your country';
+  const safeHqCity = resolveSafeHqCity(account.hqCity, account.region);
+  const accountLocationLabel =
+    [safeHqCity, account.region].filter((p) => Boolean(p && p.trim())).join(', ') || accountCountry;
+  const accountLocationIndustryLine = [accountLocationLabel, account.industry]
+    .filter((p) => Boolean(p && p.trim()))
+    .join(' · ');
 
   const intakeGaps =
     brief.intakeGaps && brief.intakeGaps.length > 0
@@ -226,9 +629,13 @@ export function AeBriefStep({
         : [];
 
   // Numbered Sources Directory (powers clickable inline [1] [2] superscripts across EVERY section)
-  const resolvedSources =
-    brief.sourcesDirectory && brief.sourcesDirectory.length > 0
+  const rawBriefSources =
+    (brief.sourcesDirectory && brief.sourcesDirectory.length > 0
       ? brief.sourcesDirectory
+      : (brief as { sources?: BriefSourceItem[] }).sources) || [];
+  const resolvedSources: BriefSourceItem[] =
+    rawBriefSources.length > 0
+      ? rawBriefSources
       : account.signals
           .filter((s) => Boolean(s.sourceUrl))
           .slice(0, 22)
@@ -241,15 +648,34 @@ export function AeBriefStep({
             url: s.sourceUrl,
           }));
 
-  // E6: "The fact you could not have known" with E5-honest label
+  // Deterministic Do-Not-Raise consistency matcher (keeps hooks, openers, and questions aligned with Do Not Raise)
+  const doNotRaiseMatcher = useMemo(
+    () =>
+      buildDoNotRaiseMatcher(
+        brief.personaDoAndDoNot?.doNotRaise || [],
+        flaggedSignals,
+        [account.name, sellerProfile.companyName]
+      ),
+    [brief.personaDoAndDoNot?.doNotRaise, flaggedSignals, account.name, sellerProfile.companyName]
+  );
+
+  const safeSignalsForHooks = safeSignals.filter(
+    (s) => !doNotRaiseMatcher.matches(`${s.title} ${s.summary}`)
+  );
+
+  // "The fact you could not have known" — suppressed if it conflicts with Do Not Raise
   const factCallout: {
     text: string;
     label: ClaimLabel;
     sourceName: string;
     sourceType: SourceType;
     sourceUrl?: string;
-  } | null = brief.factYouCouldNotHaveKnown
-    ? {
+  } | null = (() => {
+    if (
+      brief.factYouCouldNotHaveKnown &&
+      !doNotRaiseMatcher.matches(brief.factYouCouldNotHaveKnown.text)
+    ) {
+      return {
         ...brief.factYouCouldNotHaveKnown,
         label:
           brief.factYouCouldNotHaveKnown.label ||
@@ -257,33 +683,41 @@ export function AeBriefStep({
           brief.factYouCouldNotHaveKnown.sourceType === 'Rep context'
             ? 'Known'
             : 'Assumed'),
-      }
-    : account.installedBaseTiming
-      ? {
-          text: account.installedBaseTiming.basisLine,
-          label: account.installedBaseTiming.basisLabel || 'Assumed',
-          sourceName: account.installedBaseTiming.basisSourceName,
-          sourceType: account.installedBaseTiming.basisSourceType,
-          sourceUrl: account.installedBaseTiming.basisSourceUrl || undefined,
-        }
-      : safeSignals[0]
-        ? {
-            text: `${safeSignals[0].title} — ${safeSignals[0].summary}`,
-            label: safeSignals[0].label || (safeSignals[0].sourceUrl ? 'Known' : 'Assumed'),
-            sourceName: safeSignals[0].sourceName,
-            sourceType: safeSignals[0].sourceType || 'Major news',
-            sourceUrl: safeSignals[0].sourceUrl || undefined,
-          }
-        : null;
+      };
+    }
+    if (
+      account.installedBaseTiming &&
+      !doNotRaiseMatcher.matches(account.installedBaseTiming.basisLine)
+    ) {
+      return {
+        text: account.installedBaseTiming.basisLine,
+        label: account.installedBaseTiming.basisLabel || 'Assumed',
+        sourceName: account.installedBaseTiming.basisSourceName,
+        sourceType: account.installedBaseTiming.basisSourceType,
+        sourceUrl: account.installedBaseTiming.basisSourceUrl || undefined,
+      };
+    }
+    const fallbackSig = safeSignalsForHooks[0];
+    if (fallbackSig) {
+      return {
+        text: `${fallbackSig.title} — ${fallbackSig.summary}`,
+        label: fallbackSig.label || (fallbackSig.sourceUrl ? 'Known' : 'Assumed'),
+        sourceName: fallbackSig.sourceName,
+        sourceType: fallbackSig.sourceType || 'Major news',
+        sourceUrl: fallbackSig.sourceUrl || undefined,
+      };
+    }
+    return null;
+  })();
 
-  // E6: "YOU LEAVE WITH"
+  // "YOU LEAVE WITH"
   const youLeaveWithText =
     brief.sixtySecondCard.leaveWith ||
     brief.youLeaveWith ||
     `Agreement to a ==focused working session== with the architecture/programme lead and clarity on who owns budget sign-off (${brief.sixtySecondCard.timingActBy}).`;
 
-  // E20: Meeting Bridge (Open with -> ordered questions -> Close)
-  const resolvedBridge = brief.meetingBridge || {
+  // Meeting Bridge (Open with -> ordered questions -> Close) — filtered against Do Not Raise
+  const rawBridge = brief.meetingBridge || {
     openWith:
       brief.sayThisThenAskThis[0]?.sayThis ||
       `We saw the public update on ${account.name} (${brief.sixtySecondCard.whyNowSource}) — I wanted to hear how you are approaching it before I say anything about ${sellerProfile.companyName}.`,
@@ -294,7 +728,7 @@ export function AeBriefStep({
         'Where is the biggest friction today between moving fast and keeping core systems clean?',
       brief.sayThisThenAskThis[1]?.thenAsk ||
         brief.mappingRows?.[1]?.questionToTest ||
-        'What are your non-negotiable residency, security, or cost-offset gates before any new initiative?',
+        `What are your non-negotiable residency, security, or cost-offset gates in ${accountCountry} before any new initiative?`,
       brief.mappingRows?.[2]?.questionToTest ||
         'If an initial phase proves measurable impact, who besides you needs to co-sign the business case?',
     ],
@@ -302,18 +736,74 @@ export function AeBriefStep({
     closeWith: `Book the next technical & sponsor alignment date on the calendar (${brief.sixtySecondCard.timingActBy}).`,
   };
 
-  // Real WhyLine 4-Quadrant 60-Second Brief content (E5 honest labels)
+  const filteredBridgePairs = (rawBridge.questions || [])
+    .map((q, idx) => ({
+      question: q,
+      label: rawBridge.questionLabels?.[idx],
+    }))
+    .filter((item) => Boolean(item.question?.trim()) && !doNotRaiseMatcher.matches(item.question));
+
+  const fallbackSafeQuestions = [
+    'Where is the biggest friction today between moving fast and keeping core systems clean?',
+    `What are your non-negotiable residency, security, or cost-offset gates in ${accountCountry} before any new initiative?`,
+    'If an initial phase proves measurable impact, who besides you needs to co-sign the business case?',
+  ];
+
+  const resolvedBridge = {
+    openWith: doNotRaiseMatcher.matches(rawBridge.openWith)
+      ? `We reviewed ${account.name}'s latest public priorities in ${accountCountry} — I wanted to hear how you are approaching them before I say anything about ${sellerProfile.companyName}.`
+      : rawBridge.openWith,
+    openWithLabel: doNotRaiseMatcher.matches(rawBridge.openWith)
+      ? ('Assumed' as ClaimLabel)
+      : rawBridge.openWithLabel,
+    questions:
+      filteredBridgePairs.length > 0
+        ? filteredBridgePairs.map((p) => p.question)
+        : fallbackSafeQuestions,
+    questionLabels:
+      filteredBridgePairs.length > 0
+        ? filteredBridgePairs.map((p) => p.label || ('Hypothesis' as ClaimLabel))
+        : (['Assumed', 'Assumed', 'Hypothesis'] as ClaimLabel[]),
+    closeWith: rawBridge.closeWith,
+  };
+
+  const filteredRapportHooks = (brief.rapportHooks || []).filter(
+    (hook) => !doNotRaiseMatcher.matches(hook.text)
+  );
+
+  // Real WhyLine 4-Quadrant 60-Second Brief content (honest labels + Do-Not-Raise guarded)
   const sixtyWho =
     brief.sixtySecondCard.who ||
     `${account.meetingPersona}${account.repIntake?.attendees ? ` (${account.repIntake.attendees})` : ''} at ${account.name}. ${brief.sixtySecondCard.stakeholderFocus}`;
   const sixtyWhoLabel: ClaimLabel =
     brief.sixtySecondCard.whoLabel || (account.repIntake?.attendees ? 'Known' : 'Assumed');
-  const sixtyYourView =
+
+  const rawSixtyYourView =
     brief.sixtySecondCard.yourView ||
     `${brief.sixtySecondCard.whyNow} ${brief.sixtySecondCard.commercialAngle}`;
-  const sixtyAskThem =
+  const sixtyYourView = (() => {
+    if (!doNotRaiseMatcher.matches(rawSixtyYourView)) return rawSixtyYourView;
+    const stripped = doNotRaiseMatcher.stripMatchingSentences(rawSixtyYourView);
+    if (stripped) return stripped;
+    const safeWhyNow = doNotRaiseMatcher.matches(brief.sixtySecondCard.whyNow)
+      ? ''
+      : brief.sixtySecondCard.whyNow;
+    const safeAngle = doNotRaiseMatcher.matches(brief.sixtySecondCard.commercialAngle)
+      ? ''
+      : brief.sixtySecondCard.commercialAngle;
+    return (
+      [safeWhyNow, safeAngle].filter(Boolean).join(' ') ||
+      `${account.name} is prioritising measurable operational and compliance progress in ${accountCountry}.`
+    );
+  })();
+
+  const rawSixtyAskThem =
     brief.sixtySecondCard.askThem ||
     `"${resolvedBridge.questions[0] || 'Where is the hardest operational bottleneck today?'}"`;
+  const sixtyAskThem = doNotRaiseMatcher.matches(rawSixtyAskThem)
+    ? `"${resolvedBridge.questions[0] || 'Where is the hardest operational bottleneck today?'}"`
+    : rawSixtyAskThem;
+
   const sixtyGoldenRule =
     brief.sixtySecondCard.goldenRule ||
     `Never present ${sellerProfile.companyName} as ==one more tool==. Anchor every point on what it lets ${account.name} ==simplify, retire, or accelerate== before ${brief.sixtySecondCard.timingActBy}.`;
@@ -324,9 +814,10 @@ export function AeBriefStep({
       : account.repIntake?.dealType === 'add_on'
         ? 'Expansion / add-on · sit alongside'
         : `${account.timingVerdict}`);
-  const disclaimerText =
+  const disclaimerText = sanitizeBriefText(
     brief.disclaimerNote ||
-    `Built from public sources on ${brief.generatedAt}. Meeting date, place, and length are assumed until you confirm them. ${account.name} has not reviewed this brief.`;
+      `Built from public sources on ${brief.generatedAt}. Meeting date, place, and length are assumed until you confirm them. ${account.name} has not reviewed this brief.`
+  );
 
   const personDisplayName =
     brief.personProfile?.name ||
@@ -365,7 +856,7 @@ export function AeBriefStep({
 
   const personRoleSubtitle =
     brief.personProfile?.roleSubtitle ||
-    `${account.meetingPersona}, ${account.name} · ${resolveSafeHqCity(account.hqCity, account.region)}`;
+    `${account.meetingPersona}, ${account.name}${safeHqCity ? ` · ${safeHqCity}` : account.region ? ` · ${account.region}` : ''}`;
 
   const resolvedHeaderRole = (() => {
     const raw = (brief.personProfile?.roleSubtitle || '').trim();
@@ -381,8 +872,8 @@ export function AeBriefStep({
       ? `${personDisplayName}, ${resolvedHeaderRole}`
       : resolvedHeaderRole;
 
-  // Meeting Objectives (with jump links mapped cleanly to sections 01..08)
-  const resolvedObjectives =
+  // Meeting Objectives (with jump links mapped cleanly to sections 01..08, Do-Not-Raise guarded)
+  const rawObjectives =
     brief.meetingObjectives && brief.meetingObjectives.length > 0
       ? brief.meetingObjectives
       : [
@@ -395,7 +886,7 @@ export function AeBriefStep({
           },
           {
             title: 'Bring a point of view',
-            detail: `Put it to them as a view to correct: ${brief.sixtySecondCard.whyNow}`,
+            detail: `Put it to them as a view to correct: ${sixtyYourView}`,
             label: 'Hypothesis' as ClaimLabel,
             jumpTarget: 'brief-m6',
             jumpLabel: 'How we got there →',
@@ -409,10 +900,37 @@ export function AeBriefStep({
           },
         ];
 
+  const resolvedObjectives = rawObjectives.map((obj) => {
+    if (!doNotRaiseMatcher.matches(obj.detail)) return obj;
+    const stripped = doNotRaiseMatcher.stripMatchingSentences(obj.detail);
+    return {
+      ...obj,
+      detail:
+        stripped ||
+        `Anchor on ==${account.name}=='s active public priorities in ${accountCountry} and let ${personFirstName} steer the conversation.`,
+    };
+  });
+
   const qualifyWithItems = [
     ...frameworkItems.filter((item) => item.status !== 'Confirmed'),
     ...frameworkItems.filter((item) => item.status === 'Confirmed'),
-  ].slice(0, 3);
+  ]
+    .slice(0, 3)
+    .map((item) =>
+      doNotRaiseMatcher.matches(item.closingQuestion)
+        ? {
+            ...item,
+            closingQuestion:
+              resolvedBridge.questions[0] ||
+              'What criteria matter most before committing to a focused pilot?',
+          }
+        : item
+    );
+
+  const safePointOfViewTestQuestion =
+    brief.pointOfView?.testQuestion && !doNotRaiseMatcher.matches(brief.pointOfView.testQuestion)
+      ? brief.pointOfView.testQuestion
+      : resolvedBridge.questions[0] || '';
 
   const toggleClaimDetail = (id: string) => {
     setExpandedClaims((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -720,104 +1238,188 @@ export function AeBriefStep({
     </div>
   );
 
-  // Reusable: Dark Obsidian 4-Quadrant "THE BRIEF IN 60 SECONDS" Card (rendered in BOTH Light & Full)
-  const renderSixtySecondObsidianCard = (showFullLink: boolean) => (
-    <div className="claret-velvet-hero print-avoid-break rounded-2xl p-5 sm:p-7 text-[#F8F9FC]">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="eyebrow-rule !text-[#C4B5FD]">The Brief in 60 Seconds</span>
-        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#A1A1AA]">
-          {brief.sixtySecondCard.whyNowSourceUrl ? (
-            <a
-              href={brief.sixtySecondCard.whyNowSourceUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 font-semibold text-[#C4B5FD] hover:underline"
+  // Reusable: Audited KPI Tiles Grid (every number carries its own source period/date + blocks Known on date mismatch)
+  const renderKpiTilesGrid = (tiles: BriefKpiTile[], variant: 'compact' | 'full') => (
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {tiles.map((tile, idx) => {
+        const audit = resolveKpiTileAudit(tile as ExtendedKpiTile, resolvedSources);
+        return (
+          <div
+            key={idx}
+            className={`${
+              variant === 'full' ? 'print-avoid-break p-4' : 'p-3.5'
+            } rounded-xl border ${
+              audit.hasDateMismatch
+                ? 'border-amber-500/45 bg-amber-50/35'
+                : 'border-[#E9E3FC] bg-[#F8F9FC]'
+            } space-y-1.5`}
+          >
+            <div className="flex flex-wrap items-baseline justify-between gap-1.5">
+              <div className="font-display text-xl font-bold text-[#111827] tabular-nums">
+                {sanitizeBriefText(tile.value)}
+              </div>
+              {audit.displayDate && (
+                <span
+                  title={
+                    audit.sourceName
+                      ? `Source period / date from ${audit.sourceName}`
+                      : 'Source period / date'
+                  }
+                  className={`inline-flex shrink-0 items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                    audit.hasDateMismatch
+                      ? 'border-amber-500/40 bg-amber-100/70 text-amber-900'
+                      : 'border-[#E9E3FC] bg-white text-[#6D28D9]'
+                  }`}
+                >
+                  {audit.displayDate}
+                </span>
+              )}
+            </div>
+            <div
+              className={`${
+                variant === 'full' ? 'text-[12.5px]' : 'text-[12px]'
+              } leading-snug text-[#4A4640]`}
             >
-              {brief.sixtySecondCard.whyNowSource}
-              <ExternalLink className="h-3 w-3 shrink-0" />
-            </a>
-          ) : (
-            <span>{brief.sixtySecondCard.whyNowSource}</span>
+              {sanitizeBriefText(tile.label)}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <ClaimBadge label={audit.effectiveLabel} />
+              {audit.sourceName &&
+                (audit.sourceUrl ? (
+                  <a
+                    href={audit.sourceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-0.5 text-[10.5px] font-semibold text-[#6D28D9] hover:underline truncate max-w-full"
+                    title={audit.sourceName}
+                  >
+                    <span className="truncate">{audit.sourceName}</span>
+                    <ExternalLink className="h-2.5 w-2.5 shrink-0" />
+                  </a>
+                ) : (
+                  <span className="text-[10.5px] text-[#6B7280] truncate">{audit.sourceName}</span>
+                ))}
+            </div>
+            {audit.hasDateMismatch && audit.mismatchNote && (
+              <div className="flex items-start gap-1 rounded-md border border-amber-500/35 bg-amber-50 px-2 py-1 text-[10.5px] font-medium leading-snug text-amber-900">
+                <AlertCircle className="mt-0.5 h-3 w-3 shrink-0 text-amber-700" />
+                <span>{audit.mismatchNote}</span>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+
+  // Reusable: Dark Obsidian 4-Quadrant "THE BRIEF IN 60 SECONDS" Card (rendered in BOTH Light & Full)
+  const renderSixtySecondObsidianCard = (showFullLink: boolean) => {
+    const viewElapsedYear = detectElapsedTargetYear(sixtyYourView, currentYear);
+    const askElapsedYear = detectElapsedTargetYear(sixtyAskThem, currentYear);
+    return (
+      <div className="claret-velvet-hero print-avoid-break rounded-2xl p-5 sm:p-7 text-[#F8F9FC]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="eyebrow-rule !text-[#C4B5FD]">The Brief in 60 Seconds</span>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#A1A1AA]">
+            {brief.sixtySecondCard.whyNowSourceUrl ? (
+              <a
+                href={brief.sixtySecondCard.whyNowSourceUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 font-semibold text-[#C4B5FD] hover:underline"
+              >
+                {sanitizeBriefText(brief.sixtySecondCard.whyNowSource)}
+                <ExternalLink className="h-3 w-3 shrink-0" />
+              </a>
+            ) : (
+              <span>{sanitizeBriefText(brief.sixtySecondCard.whyNowSource)}</span>
+            )}
+          </div>
+        </div>
+
+        {/* 2×2 Real WhyLine 60-Second Executive Grid: WHO · YOUR VIEW · ASK THEM · LEAVE WITH */}
+        <div className="mt-4 grid gap-3.5 md:grid-cols-2">
+          <div className="rounded-xl border border-white/12 bg-white/[0.045] p-4 sm:p-5 backdrop-blur-sm space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#C4B5FD]">Who</span>
+              <ClaimBadge label={sixtyWhoLabel} />
+            </div>
+            <BriefHighlightText
+              text={sixtyWho}
+              dark
+              multiline
+              sources={resolvedSources}
+              className="text-[13.5px] sm:text-sm text-[#F8F9FC]"
+            />
+          </div>
+
+          <div className="rounded-xl border border-white/12 bg-white/[0.045] p-4 sm:p-5 backdrop-blur-sm space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#C4B5FD]">Your View</span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {viewElapsedYear && <ElapsedTargetYearPill year={viewElapsedYear} dark />}
+                <ClaimBadge label="Hypothesis" />
+              </div>
+            </div>
+            <BriefHighlightText
+              text={sixtyYourView}
+              dark
+              multiline
+              sources={resolvedSources}
+              className="text-[13.5px] sm:text-sm text-[#F8F9FC]"
+            />
+          </div>
+
+          <div className="rounded-xl border border-[#8B5CF6]/35 bg-[#8B5CF6]/[0.08] p-4 sm:p-5 backdrop-blur-sm space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#C4B5FD]">Ask Them</span>
+              <div className="flex items-center gap-1.5">
+                {askElapsedYear && <ElapsedTargetYearPill year={askElapsedYear} dark />}
+                <MessageSquareQuote className="h-3.5 w-3.5 text-[#C4B5FD]" />
+              </div>
+            </div>
+            <BriefHighlightText
+              text={sixtyAskThem}
+              dark
+              multiline
+              sources={resolvedSources}
+              className="font-display text-[14.5px] sm:text-[15.5px] font-medium text-[#F8F9FC]"
+            />
+          </div>
+
+          <div className="rounded-xl border border-white/12 bg-white/[0.045] p-4 sm:p-5 backdrop-blur-sm space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#C4B5FD]">Leave With</span>
+              <Target className="h-3.5 w-3.5 text-[#C4B5FD]" />
+            </div>
+            <BriefHighlightText
+              text={youLeaveWithText}
+              dark
+              multiline
+              sources={resolvedSources}
+              className="text-[13.5px] sm:text-sm text-[#F8F9FC]"
+            />
+          </div>
+        </div>
+
+        {/* Bottom Tactical Golden Rule Strip */}
+        <div className="mt-4 flex flex-col gap-2.5 rounded-xl border border-[#8B5CF6]/35 bg-black/35 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs sm:text-[13px] leading-[1.68] text-[#ECEEF4]">
+            <BriefHighlightText text={sixtyGoldenRule} dark sources={resolvedSources} />
+          </p>
+          {showFullLink && (
+            <button
+              type="button"
+              onClick={() => setViewMode('full')}
+              className="no-print shrink-0 inline-flex items-center gap-1 text-[11.5px] font-bold text-[#C4B5FD] hover:text-white cursor-pointer"
+            >
+              Read Extended Brief <ArrowRight className="h-3.5 w-3.5" />
+            </button>
           )}
         </div>
       </div>
-
-      {/* 2×2 Real WhyLine 60-Second Executive Grid: WHO · YOUR VIEW · ASK THEM · LEAVE WITH */}
-      <div className="mt-4 grid gap-3.5 md:grid-cols-2">
-        <div className="rounded-xl border border-white/12 bg-white/[0.045] p-4 sm:p-5 backdrop-blur-sm space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#C4B5FD]">Who</span>
-            <ClaimBadge label={sixtyWhoLabel} />
-          </div>
-          <BriefHighlightText
-            text={sixtyWho}
-            dark
-            multiline
-            sources={resolvedSources}
-            className="text-[13.5px] sm:text-sm text-[#F8F9FC]"
-          />
-        </div>
-
-        <div className="rounded-xl border border-white/12 bg-white/[0.045] p-4 sm:p-5 backdrop-blur-sm space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#C4B5FD]">Your View</span>
-            <ClaimBadge label="Hypothesis" />
-          </div>
-          <BriefHighlightText
-            text={sixtyYourView}
-            dark
-            multiline
-            sources={resolvedSources}
-            className="text-[13.5px] sm:text-sm text-[#F8F9FC]"
-          />
-        </div>
-
-        <div className="rounded-xl border border-[#8B5CF6]/35 bg-[#8B5CF6]/[0.08] p-4 sm:p-5 backdrop-blur-sm space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#C4B5FD]">Ask Them</span>
-            <MessageSquareQuote className="h-3.5 w-3.5 text-[#C4B5FD]" />
-          </div>
-          <BriefHighlightText
-            text={sixtyAskThem}
-            dark
-            multiline
-            sources={resolvedSources}
-            className="font-display text-[14.5px] sm:text-[15.5px] font-medium text-[#F8F9FC]"
-          />
-        </div>
-
-        <div className="rounded-xl border border-white/12 bg-white/[0.045] p-4 sm:p-5 backdrop-blur-sm space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#C4B5FD]">Leave With</span>
-            <Target className="h-3.5 w-3.5 text-[#C4B5FD]" />
-          </div>
-          <BriefHighlightText
-            text={youLeaveWithText}
-            dark
-            multiline
-            sources={resolvedSources}
-            className="text-[13.5px] sm:text-sm text-[#F8F9FC]"
-          />
-        </div>
-      </div>
-
-      {/* Bottom Tactical Golden Rule Strip */}
-      <div className="mt-4 flex flex-col gap-2.5 rounded-xl border border-[#8B5CF6]/35 bg-black/35 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-xs sm:text-[13px] leading-[1.68] text-[#ECEEF4]">
-          <BriefHighlightText text={sixtyGoldenRule} dark sources={resolvedSources} />
-        </p>
-        {showFullLink && (
-          <button
-            type="button"
-            onClick={() => setViewMode('full')}
-            className="no-print shrink-0 inline-flex items-center gap-1 text-[11.5px] font-bold text-[#C4B5FD] hover:text-white cursor-pointer"
-          >
-            Read Extended Brief <ArrowRight className="h-3.5 w-3.5" />
-          </button>
-        )}
-      </div>
-    </div>
-  );
+    );
+  };
 
   // Reusable: 01 Your objective for this meeting + YOU LEAVE WITH + The Fact You Could Not Have Known
   const renderObjectivesCard = (withAnchorId: boolean) => (
@@ -967,22 +1569,26 @@ export function AeBriefStep({
               <Target className="h-4 w-4 shrink-0 text-[#7C3AED]" /> Qualify With
             </div>
             <div className="mt-3 space-y-2.5">
-              {qualifyWithItems.map((item) => (
-                <div
-                  key={item.displayCode + item.displayName}
-                  className="rounded-lg border border-[#8B5CF6]/30 bg-[#F8F9FC]/95 p-3 text-xs"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <span className="font-bold text-[#111827] break-words">
-                      {item.displayCode} · {item.displayName}
-                    </span>
-                    <StatusPill status={item.status} compact />
+              {qualifyWithItems.map((item) => {
+                const elapsedYear = detectElapsedTargetYear(item.closingQuestion, currentYear);
+                return (
+                  <div
+                    key={item.displayCode + item.displayName}
+                    className="rounded-lg border border-[#8B5CF6]/30 bg-[#F8F9FC]/95 p-3 text-xs space-y-1.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="font-bold text-[#111827] break-words">
+                        {item.displayCode} · {item.displayName}
+                      </span>
+                      <StatusPill status={item.status} compact />
+                    </div>
+                    <p className="text-[12px] leading-[1.58] text-[#4B5563] break-words">
+                      &ldquo;{sanitizeBriefText(item.closingQuestion)}&rdquo;
+                    </p>
+                    {elapsedYear && <ElapsedTargetYearPill year={elapsedYear} />}
                   </div>
-                  <p className="mt-1.5 text-[12px] leading-[1.58] text-[#4B5563] break-words">
-                    &ldquo;{item.closingQuestion}&rdquo;
-                  </p>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
@@ -1052,22 +1658,28 @@ export function AeBriefStep({
         <div className="px-1 text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#19674B]">
           Then Ask (In Order)
         </div>
-        {resolvedBridge.questions.slice(0, 5).map((q, idx) => (
-          <div
-            key={idx}
-            className="flex items-start gap-3 rounded-xl border border-[#12804A]/18 bg-[#F3EFFE] px-3.5 py-3"
-          >
-            <span className="compact-pill mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-[#8B5CF6]/35 bg-[#191626] text-[11px] font-bold text-[#C4B5FD]">
-              {idx + 1}
-            </span>
-            <p className="min-w-0 flex-1 text-[13px] sm:text-[13.5px] font-medium leading-[1.66] text-[#111827] break-words">
-              &ldquo;<BriefHighlightText text={q} sources={resolvedSources} />&rdquo;
-            </p>
-            {resolvedBridge.questionLabels?.[idx] && (
-              <ClaimBadge label={resolvedBridge.questionLabels[idx]} />
-            )}
-          </div>
-        ))}
+        {resolvedBridge.questions.slice(0, 5).map((q, idx) => {
+          const elapsedYear = detectElapsedTargetYear(q, currentYear);
+          return (
+            <div
+              key={idx}
+              className="flex items-start gap-3 rounded-xl border border-[#12804A]/18 bg-[#F3EFFE] px-3.5 py-3"
+            >
+              <span className="compact-pill mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-[#8B5CF6]/35 bg-[#191626] text-[11px] font-bold text-[#C4B5FD]">
+                {idx + 1}
+              </span>
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <p className="text-[13px] sm:text-[13.5px] font-medium leading-[1.66] text-[#111827] break-words">
+                  &ldquo;<BriefHighlightText text={q} sources={resolvedSources} />&rdquo;
+                </p>
+                {elapsedYear && <ElapsedTargetYearPill year={elapsedYear} />}
+              </div>
+              {resolvedBridge.questionLabels?.[idx] && (
+                <ClaimBadge label={resolvedBridge.questionLabels[idx]} />
+              )}
+            </div>
+          );
+        })}
       </div>
 
       <div className="flex items-start gap-2.5 rounded-xl border border-[#12804A]/25 bg-[#E7F8EE] px-4 py-3">
@@ -1192,7 +1804,7 @@ export function AeBriefStep({
                   title={headerMeetingLabel}
                 >
                   {headerMeetingLabel}
-                  {personMatchType === 'role_fallback' ? ` · ${resolveSafeHqCity(account.hqCity, account.region)}` : ''}
+                  {personMatchType === 'role_fallback' && safeHqCity ? ` · ${safeHqCity}` : ''}
                 </div>
               </div>
               <div className="rounded-xl border border-white/12 bg-white/[0.04] px-3 py-2 backdrop-blur-sm">
@@ -1231,13 +1843,15 @@ export function AeBriefStep({
                 />
                 {flaggedSignals.length > 0 && (
                   <DoNotMentionBadge
-                    reason={flaggedSignals[0]?.doNotMentionReason}
+                    reason={sanitizeBriefText(flaggedSignals[0]?.doNotMentionReason)}
                     dark
                   />
                 )}
-                <span className="text-[11px] font-medium text-[#A1A1AA]">
-                  {resolveSafeHqCity(account.hqCity, account.region)}, {account.region} · {account.industry}
-                </span>
+                {accountLocationIndustryLine && (
+                  <span className="text-[11px] font-medium text-[#A1A1AA]">
+                    {accountLocationIndustryLine}
+                  </span>
+                )}
               </div>
 
               <div className="relative flex items-center gap-2 text-[11px]">
@@ -1538,11 +2152,11 @@ export function AeBriefStep({
               {refreshMode === 'live' ? 'Deep Search Live' : 'Smart Local'}
             </span>
           )}
-          <span className="flex-1">{exaNote}</span>
+          <span className="flex-1">{sanitizeBriefText(exaNote)}</span>
         </div>
       )}
 
-      {/* Sensitive Signal Guardrail Banner (Behaviour 12) */}
+      {/* Sensitive Signal Guardrail Banner */}
       {flaggedSignals.length > 0 && (
         <div
           title="Flagged sensitive signals (incidents, fines, layoffs, website visits) are excluded from openers and outreach"
@@ -1557,7 +2171,8 @@ export function AeBriefStep({
           </div>
           {flaggedSignals.map((sig) => (
             <p key={sig.id} className="mt-1.5 text-xs leading-relaxed text-[#5C1A25]">
-              <strong>{sig.title}:</strong> {sig.doNotMentionReason || 'Do not mention directly in outreach or openers.'}
+              <strong>{sanitizeBriefText(sig.title)}:</strong>{' '}
+              {sanitizeBriefText(sig.doNotMentionReason) || 'Do not mention directly in outreach or openers.'}
             </p>
           ))}
         </div>
@@ -1626,9 +2241,11 @@ export function AeBriefStep({
                     {account.name} at a glance
                   </h3>
                 </div>
-                <span className="rounded-md border border-[#ECEEF4] bg-[#F8F9FC] px-2.5 py-1 text-[11px] font-semibold text-[#4B5563]">
-                  {resolveSafeHqCity(account.hqCity, account.region)}, {account.region} · {account.industry}
-                </span>
+                {accountLocationIndustryLine && (
+                  <span className="rounded-md border border-[#ECEEF4] bg-[#F8F9FC] px-2.5 py-1 text-[11px] font-semibold text-[#4B5563]">
+                    {accountLocationIndustryLine}
+                  </span>
+                )}
               </div>
 
               {brief.accountAtAGlance?.entitySummary ? (
@@ -1641,28 +2258,13 @@ export function AeBriefStep({
                 </p>
               ) : (
                 <p className="text-[13.5px] leading-[1.68] text-[#272438]">
-                  {account.name} ({account.domain}) — {account.industry} in {resolveSafeHqCity(account.hqCity, account.region)}, {account.region} ({account.employeeBand}).
+                  {account.name} ({account.domain}) — {account.industry || 'Company'} in {accountLocationLabel}.
                 </p>
               )}
 
-              {brief.accountAtAGlance?.kpiTiles && brief.accountAtAGlance.kpiTiles.length > 0 && (
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  {brief.accountAtAGlance.kpiTiles.map((tile, idx) => (
-                    <div
-                      key={idx}
-                      className="rounded-xl border border-[#E9E3FC] bg-[#F8F9FC] p-3.5 space-y-1.5"
-                    >
-                      <div className="font-display text-xl font-bold text-[#111827] tabular-nums">
-                        {tile.value}
-                      </div>
-                      <div className="text-[12px] leading-snug text-[#4A4640]">{tile.label}</div>
-                      <div className="pt-0.5">
-                        <ClaimBadge label={tile.claimLabel} />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+              {brief.accountAtAGlance?.kpiTiles &&
+                brief.accountAtAGlance.kpiTiles.length > 0 &&
+                renderKpiTilesGrid(brief.accountAtAGlance.kpiTiles, 'compact')}
 
               {brief.accountAtAGlance?.datedExecutiveQuotes &&
                 brief.accountAtAGlance.datedExecutiveQuotes.length > 0 && (
@@ -1677,10 +2279,15 @@ export function AeBriefStep({
                           className="grid gap-1.5 sm:grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)] items-baseline border-t border-[#8B5CF6]/20 pt-2 first:border-t-0 first:pt-0 text-[12.5px]"
                         >
                           <span className="font-semibold text-[#111827]">
-                            &ldquo;{q.quote.replace(/^["“]|["”]$/g, '')}&rdquo;
+                            &ldquo;{sanitizeBriefText(q.quote).replace(/^["“]|["”]$/g, '')}&rdquo;
                           </span>
                           <span className="text-[#4A4640]">
-                            <BriefHighlightText text={q.speakerAndContext} sources={resolvedSources} />{' '}
+                            <BriefHighlightText text={q.speakerAndContext} sources={resolvedSources} />
+                            {q.date && !q.speakerAndContext.includes(q.date) ? (
+                              <span className="ml-1.5 inline-block rounded bg-white/80 px-1.5 py-0.5 text-[10.5px] font-semibold text-[#6D28D9] tabular-nums">
+                                {q.date}
+                              </span>
+                            ) : null}{' '}
                             <ClaimBadge label={q.label} />
                           </span>
                         </div>
@@ -1928,7 +2535,7 @@ export function AeBriefStep({
             </LiquidGlassTrack>
           </nav>
 
-          {/* Floating over unblurred 4K Dubai sunset */}
+          {/* Floating over clean header surface */}
           {renderSixtySecondObsidianCard(false)}
 
           {/* ============================================================
@@ -1943,8 +2550,9 @@ export function AeBriefStep({
               {renderSectionHeader(
                 '02',
                 'Running the meeting',
-                brief.meetingPlan?.shortCallRule ||
-                  'A rough plan for 45 minutes. Let them talk most. If they give you 20 minutes, keep the opener, questions 1 and 2, and the close.',
+                brief.meetingPlan?.shortCallRule
+                  ? sanitizeBriefText(brief.meetingPlan.shortCallRule)
+                  : 'A rough plan for 45 minutes. Let them talk most. If they give you 20 minutes, keep the opener, questions 1 and 2, and the close.',
                 brief.meetingPlan && brief.meetingPlan.blocks.length > 0 ? (
                   <button
                     type="button"
@@ -2006,13 +2614,13 @@ export function AeBriefStep({
               {/* PDF-Style 2-Column Left-Label Editorial Script Grid (PDF Pages 2–4) */}
               <div className="rounded-2xl border border-[#E9E3FC] bg-[#FFFFFF] px-4 sm:px-6 divide-y divide-[#ECEEF4]">
                 {/* RAPPORT */}
-                {brief.rapportHooks && brief.rapportHooks.length > 0 && (
+                {filteredRapportHooks.length > 0 && (
                   <div className="print-avoid-break grid gap-2.5 py-5 md:grid-cols-[148px_1fr] md:gap-6">
                     <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#6D28D9] md:pt-1">
                       Rapport
                     </div>
                     <ul className="space-y-3 text-[13.5px] leading-[1.68] text-[#272438]">
-                      {brief.rapportHooks.map((hook, i) => (
+                      {filteredRapportHooks.map((hook, i) => (
                         <li key={i} className="flex items-start gap-2.5">
                           <span className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#8B5CF6]" />
                           <div className="min-w-0 flex-1 space-y-1">
@@ -2063,71 +2671,107 @@ export function AeBriefStep({
                     Then Ask
                   </div>
                   <ol className="space-y-3 text-[13.5px] leading-[1.68] text-[#272438]">
-                    {resolvedBridge.questions.slice(0, 5).map((q, idx) => (
-                      <li key={idx} className="flex items-start gap-2.5">
-                        <span className="mt-0.5 shrink-0 font-bold text-[#6D28D9] tabular-nums">
-                          {idx + 1}.
-                        </span>
-                        <div className="min-w-0 flex-1 break-words">
-                          <BriefHighlightText text={q} sources={resolvedSources} />
-                          {resolvedBridge.questionLabels?.[idx] && (
-                            <span className="ml-2 inline-flex align-middle">
-                              <ClaimBadge label={resolvedBridge.questionLabels[idx]} />
-                            </span>
-                          )}
-                        </div>
-                      </li>
-                    ))}
+                    {resolvedBridge.questions.slice(0, 5).map((q, idx) => {
+                      const elapsedYear = detectElapsedTargetYear(q, currentYear);
+                      return (
+                        <li key={idx} className="flex items-start gap-2.5">
+                          <span className="mt-0.5 shrink-0 font-bold text-[#6D28D9] tabular-nums">
+                            {idx + 1}.
+                          </span>
+                          <div className="min-w-0 flex-1 space-y-1.5 break-words">
+                            <div>
+                              <BriefHighlightText text={q} sources={resolvedSources} />
+                              {resolvedBridge.questionLabels?.[idx] && (
+                                <span className="ml-2 inline-flex align-middle">
+                                  <ClaimBadge label={resolvedBridge.questionLabels[idx]} />
+                                </span>
+                              )}
+                            </div>
+                            {elapsedYear && <ElapsedTargetYearPill year={elapsedYear} />}
+                          </div>
+                        </li>
+                      );
+                    })}
                   </ol>
                 </div>
 
                 {/* YOUR PROOF POINT (id="brief-m1-proof") */}
-                {brief.proofPoint && (
-                  <div
-                    id="brief-m1-proof"
-                    className="print-avoid-break scroll-mt-24 grid gap-2.5 py-5 md:grid-cols-[148px_1fr] md:gap-6"
-                  >
-                    <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#6D28D9] md:pt-2">
-                      Your Proof Point
-                    </div>
-                    <div className="rounded-xl border border-dashed border-[#8B5CF6]/70 bg-[#F3EFFE] p-4 sm:p-5 space-y-3 text-[13.5px] leading-[1.68]">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-[#4B5563]">
-                          One similar customer, one problem, one result. Bring it ready to tell in 60 seconds.
-                        </span>
-                        <ClaimBadge label={brief.proofPoint.label} />
+                {brief.proofPoint && (() => {
+                  const templateHasPlaceholders = hasUnfilledProofPlaceholders(
+                    brief.proofPoint.template
+                  );
+                  const hasVerifiedPublicExample = Boolean(
+                    brief.proofPoint.publicExample &&
+                      !hasUnfilledProofPlaceholders(brief.proofPoint.publicExample)
+                  );
+                  return (
+                    <div
+                      id="brief-m1-proof"
+                      className="print-avoid-break scroll-mt-24 grid gap-2.5 py-5 md:grid-cols-[148px_1fr] md:gap-6"
+                    >
+                      <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#6D28D9] md:pt-2">
+                        Your Proof Point
                       </div>
-                      <BriefHighlightText
-                        text={brief.proofPoint.template}
-                        multiline
-                        sources={resolvedSources}
-                        className="font-medium text-[#111827]"
-                      />
-                      {brief.proofPoint.publicExample && (
-                        <div className="rounded-lg border border-[#8B5CF6]/30 bg-white/85 px-3.5 py-3 text-[13px] leading-[1.66] text-[#272438]">
-                          <strong className="text-[#6D28D9]">What is public: </strong>
-                          <BriefHighlightText text={brief.proofPoint.publicExample} sources={resolvedSources} />
-                          {brief.proofPoint.sourceUrl && (
-                            <>
-                              {' '}
-                              <a
-                                href={brief.proofPoint.sourceUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex items-center gap-0.5 font-semibold text-[#6D28D9] hover:underline"
-                              >
-                                Source <ExternalLink className="h-3 w-3" />
-                              </a>
-                            </>
+                      {templateHasPlaceholders && !hasVerifiedPublicExample ? (
+                        <div className="rounded-xl border border-dashed border-[#D1D5DB] bg-[#F8F9FC] px-4 py-3.5 text-[13px] leading-[1.64] text-[#6B7280] flex items-start gap-2.5">
+                          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#6B7280]" />
+                          <span>
+                            Proof point hidden — add one customer win in Workspace Setup to include a tailored proof point here.
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="rounded-xl border border-dashed border-[#8B5CF6]/70 bg-[#F3EFFE] p-4 sm:p-5 space-y-3 text-[13.5px] leading-[1.68]">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-[#4B5563]">
+                              One similar customer, one problem, one result. Bring it ready to tell in 60 seconds.
+                            </span>
+                            <ClaimBadge label={brief.proofPoint.label} />
+                          </div>
+                          {!templateHasPlaceholders ? (
+                            <BriefHighlightText
+                              text={brief.proofPoint.template}
+                              multiline
+                              sources={resolvedSources}
+                              className="font-medium text-[#111827]"
+                            />
+                          ) : (
+                            <p className="text-xs text-[#6B7280]">
+                              Add one customer win in Workspace Setup to include a tailored proof point alongside this public reference.
+                            </p>
                           )}
+                          {hasVerifiedPublicExample && brief.proofPoint.publicExample && (
+                            <div className="rounded-lg border border-[#8B5CF6]/30 bg-white/85 px-3.5 py-3 text-[13px] leading-[1.66] text-[#272438]">
+                              <strong className="text-[#6D28D9]">What is public: </strong>
+                              <BriefHighlightText
+                                text={brief.proofPoint.publicExample}
+                                sources={resolvedSources}
+                              />
+                              {brief.proofPoint.sourceUrl && (
+                                <>
+                                  {' '}
+                                  <a
+                                    href={brief.proofPoint.sourceUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-0.5 font-semibold text-[#6D28D9] hover:underline"
+                                  >
+                                    Source <ExternalLink className="h-3 w-3" />
+                                  </a>
+                                </>
+                              )}
+                            </div>
+                          )}
+                          <p className="text-xs italic text-[#4B5563]">
+                            <BriefHighlightText
+                              text={brief.proofPoint.permissionNote}
+                              sources={resolvedSources}
+                            />
+                          </p>
                         </div>
                       )}
-                      <p className="text-xs italic text-[#4B5563]">
-                        <BriefHighlightText text={brief.proofPoint.permissionNote} sources={resolvedSources} />
-                      </p>
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* IF THEY SAY (Objections) */}
                 {brief.objections && brief.objections.length > 0 && (
@@ -2582,24 +3226,8 @@ export function AeBriefStep({
                         />
                       </p>
                     )}
-                    {brief.accountAtAGlance.kpiTiles.length > 0 && (
-                      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                        {brief.accountAtAGlance.kpiTiles.map((tile, idx) => (
-                          <div
-                            key={idx}
-                            className="print-avoid-break rounded-xl border border-[#E9E3FC] bg-[#F8F9FC] p-4 space-y-1.5"
-                          >
-                            <div className="font-display text-xl font-bold text-[#111827] tabular-nums">
-                              {tile.value}
-                            </div>
-                            <div className="text-[12.5px] leading-snug text-[#4A4640]">{tile.label}</div>
-                            <div className="pt-0.5">
-                              <ClaimBadge label={tile.claimLabel} />
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                    {brief.accountAtAGlance.kpiTiles.length > 0 &&
+                      renderKpiTilesGrid(brief.accountAtAGlance.kpiTiles, 'full')}
                     {brief.accountAtAGlance.datedExecutiveQuotes &&
                       brief.accountAtAGlance.datedExecutiveQuotes.length > 0 && (
                         <div className="print-avoid-break rounded-xl border border-[#8B5CF6]/40 bg-[#F3EFFE] p-4 sm:p-5 space-y-2.5">
@@ -2613,10 +3241,15 @@ export function AeBriefStep({
                                 className="grid gap-2 sm:grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)] items-baseline border-t border-[#8B5CF6]/20 pt-2.5 first:border-t-0 first:pt-0 text-[13px]"
                               >
                                 <span className="font-semibold text-[#111827]">
-                                  &ldquo;{q.quote.replace(/^["“]|["”]$/g, '')}&rdquo;
+                                  &ldquo;{sanitizeBriefText(q.quote).replace(/^["“]|["”]$/g, '')}&rdquo;
                                 </span>
                                 <span className="text-[#4A4640]">
-                                  <BriefHighlightText text={q.speakerAndContext} sources={resolvedSources} />{' '}
+                                  <BriefHighlightText text={q.speakerAndContext} sources={resolvedSources} />
+                                  {q.date && !q.speakerAndContext.includes(q.date) ? (
+                                    <span className="ml-1.5 inline-block rounded bg-white/80 px-1.5 py-0.5 text-[10.5px] font-semibold text-[#6D28D9] tabular-nums">
+                                      {q.date}
+                                    </span>
+                                  ) : null}{' '}
                                   <ClaimBadge label={q.label} />
                                 </span>
                               </div>
@@ -2653,60 +3286,67 @@ export function AeBriefStep({
                 {/* 5 Numbered Q&A Cards (PDF Pages 7–8) */}
                 {brief.fiveAnswers && brief.fiveAnswers.length > 0 && (
                   <div className="space-y-3.5">
-                    {brief.fiveAnswers.map((item, idx) => (
-                      <div
-                        key={idx}
-                        className="print-avoid-break rounded-xl border border-[#E9E3FC] bg-[#F3EFFE] p-4 sm:p-5 flex items-start gap-3.5"
-                      >
-                        <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#8B5CF6]/50 bg-[#111827] text-xs font-bold text-[#C4B5FD]">
-                          {idx + 1}
-                        </span>
-                        <div className="min-w-0 flex-1 space-y-2">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <h4 className="font-display text-[15px] sm:text-base font-bold text-[#111827]">
-                              {stripLeadingNumber(item.question)}
-                            </h4>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <ClaimBadge label={item.label} />
-                              {item.sourceName &&
-                                (item.sourceUrl ? (
-                                  <a
-                                    href={item.sourceUrl}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6D28D9] hover:underline"
-                                  >
-                                    {item.sourceName} <ExternalLink className="h-2.5 w-2.5" />
-                                  </a>
-                                ) : (
-                                  <span className="text-[11px] text-[#6B7280]">{item.sourceName}</span>
-                                ))}
+                    {brief.fiveAnswers.map((item, idx) => {
+                      const elapsedYear = detectElapsedTargetYear(
+                        `${item.answer} ${item.implication || ''}`,
+                        currentYear
+                      );
+                      return (
+                        <div
+                          key={idx}
+                          className="print-avoid-break rounded-xl border border-[#E9E3FC] bg-[#F3EFFE] p-4 sm:p-5 flex items-start gap-3.5"
+                        >
+                          <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#8B5CF6]/50 bg-[#111827] text-xs font-bold text-[#C4B5FD]">
+                            {idx + 1}
+                          </span>
+                          <div className="min-w-0 flex-1 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <h4 className="font-display text-[15px] sm:text-base font-bold text-[#111827]">
+                                {sanitizeBriefText(stripLeadingNumber(item.question))}
+                              </h4>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {elapsedYear && <ElapsedTargetYearPill year={elapsedYear} />}
+                                <ClaimBadge label={item.label} />
+                                {item.sourceName &&
+                                  (item.sourceUrl ? (
+                                    <a
+                                      href={item.sourceUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6D28D9] hover:underline"
+                                    >
+                                      {item.sourceName} <ExternalLink className="h-2.5 w-2.5" />
+                                    </a>
+                                  ) : (
+                                    <span className="text-[11px] text-[#6B7280]">{item.sourceName}</span>
+                                  ))}
+                              </div>
                             </div>
+                            <BriefHighlightText
+                              text={item.answer}
+                              multiline
+                              sources={resolvedSources}
+                              className="text-[13.5px] text-[#272438]"
+                            />
+                            {item.implication && (
+                              <div className="border-l-2 border-[#8B5CF6] pl-3 pt-0.5 space-y-1">
+                                <BriefHighlightText
+                                  text={item.implication}
+                                  multiline
+                                  sources={resolvedSources}
+                                  className="text-[13px] font-medium text-[#51228C]"
+                                />
+                                {item.implicationLabel && (
+                                  <div className="pt-0.5">
+                                    <ClaimBadge label={item.implicationLabel} />
+                                  </div>
+                                )}
+                              </div>
+                            )}
                           </div>
-                          <BriefHighlightText
-                            text={item.answer}
-                            multiline
-                            sources={resolvedSources}
-                            className="text-[13.5px] text-[#272438]"
-                          />
-                          {item.implication && (
-                            <div className="border-l-2 border-[#8B5CF6] pl-3 pt-0.5 space-y-1">
-                              <BriefHighlightText
-                                text={item.implication}
-                                multiline
-                                sources={resolvedSources}
-                                className="text-[13px] font-medium text-[#51228C]"
-                              />
-                              {item.implicationLabel && (
-                                <div className="pt-0.5">
-                                  <ClaimBadge label={item.implicationLabel} />
-                                </div>
-                              )}
-                            </div>
-                          )}
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
 
@@ -2788,83 +3428,110 @@ export function AeBriefStep({
                   <Compass className="h-5 w-5 text-[#6D28D9] hidden sm:block" />
                 )}
 
-                {brief.pointOfView && (
-                  <div className="space-y-4">
-                    {/* 3 Editorial Pillars: WHAT THEY WANT · WHAT THE NUMBERS ALLOW · WHERE YOU FIT */}
-                    <div className="grid gap-3.5 md:grid-cols-3">
-                      <div className="print-avoid-break rounded-xl border border-[#E9E3FC] bg-[#F8F9FC] p-4 sm:p-5 space-y-2">
-                        <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#6D28D9]">
-                          What They Want
+                {brief.pointOfView && (() => {
+                  const wantElapsedYear = detectElapsedTargetYear(
+                    brief.pointOfView.whatTheyWant,
+                    currentYear
+                  );
+                  const thesisElapsedYear = detectElapsedTargetYear(
+                    brief.pointOfView.thesis,
+                    currentYear
+                  );
+                  const testQElapsedYear = detectElapsedTargetYear(
+                    safePointOfViewTestQuestion,
+                    currentYear
+                  );
+                  return (
+                    <div className="space-y-4">
+                      {/* 3 Editorial Pillars: WHAT THEY WANT · WHAT THE NUMBERS ALLOW · WHERE YOU FIT */}
+                      <div className="grid gap-3.5 md:grid-cols-3">
+                        <div className="print-avoid-break rounded-xl border border-[#E9E3FC] bg-[#F8F9FC] p-4 sm:p-5 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#6D28D9]">
+                              What They Want
+                            </span>
+                            {wantElapsedYear && <ElapsedTargetYearPill year={wantElapsedYear} />}
+                          </div>
+                          <BriefHighlightText
+                            text={brief.pointOfView.whatTheyWant}
+                            multiline
+                            sources={resolvedSources}
+                            className="text-[13.5px] text-[#191626]"
+                          />
                         </div>
-                        <BriefHighlightText
-                          text={brief.pointOfView.whatTheyWant}
-                          multiline
-                          sources={resolvedSources}
-                          className="text-[13.5px] text-[#191626]"
-                        />
-                      </div>
-                      <div className="print-avoid-break rounded-xl border border-[#E9E3FC] bg-[#F8F9FC] p-4 sm:p-5 space-y-2">
-                        <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#6D28D9]">
-                          What the Numbers Allow
+                        <div className="print-avoid-break rounded-xl border border-[#E9E3FC] bg-[#F8F9FC] p-4 sm:p-5 space-y-2">
+                          <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#6D28D9]">
+                            What the Numbers Allow
+                          </div>
+                          <BriefHighlightText
+                            text={brief.pointOfView.whatNumbersAllow}
+                            multiline
+                            sources={resolvedSources}
+                            className="text-[13.5px] text-[#191626]"
+                          />
                         </div>
-                        <BriefHighlightText
-                          text={brief.pointOfView.whatNumbersAllow}
-                          multiline
-                          sources={resolvedSources}
-                          className="text-[13.5px] text-[#191626]"
-                        />
-                      </div>
-                      <div className="print-avoid-break rounded-xl border border-[#12804A]/22 bg-[#F2F8F5] p-4 sm:p-5 space-y-2">
-                        <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#12804A]">
-                          Where You Fit
+                        <div className="print-avoid-break rounded-xl border border-[#12804A]/22 bg-[#F2F8F5] p-4 sm:p-5 space-y-2">
+                          <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#12804A]">
+                            Where You Fit
+                          </div>
+                          <BriefHighlightText
+                            text={brief.pointOfView.whereYouFit}
+                            multiline
+                            sources={resolvedSources}
+                            className="text-[13.5px] text-[#191626]"
+                          />
                         </div>
-                        <BriefHighlightText
-                          text={brief.pointOfView.whereYouFit}
-                          multiline
-                          sources={resolvedSources}
-                          className="text-[13.5px] text-[#191626]"
-                        />
                       </div>
-                    </div>
 
-                    {/* Obsidian OUR POINT OF VIEW & TEST IT (PDF Page 9) */}
-                    <div className="claret-velvet-hero print-avoid-break rounded-2xl p-5 sm:p-6 text-[#F8F9FC] space-y-4">
-                      <div className="space-y-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#C4B5FD]">
-                            Our Point of View
-                          </span>
-                          <ClaimBadge label="Hypothesis" />
+                      {/* Obsidian OUR POINT OF VIEW & TEST IT (PDF Page 9) */}
+                      <div className="claret-velvet-hero print-avoid-break rounded-2xl p-5 sm:p-6 text-[#F8F9FC] space-y-4">
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-[#C4B5FD]">
+                              Our Point of View
+                            </span>
+                            <ClaimBadge label="Hypothesis" />
+                            {thesisElapsedYear && <ElapsedTargetYearPill year={thesisElapsedYear} dark />}
+                          </div>
+                          <BriefHighlightText
+                            text={brief.pointOfView.thesis}
+                            dark
+                            multiline
+                            sources={resolvedSources}
+                            className="font-display text-[15px] sm:text-[17px] font-medium text-[#F8F9FC]"
+                          />
                         </div>
-                        <BriefHighlightText
-                          text={brief.pointOfView.thesis}
-                          dark
-                          multiline
-                          sources={resolvedSources}
-                          className="font-display text-[15px] sm:text-[17px] font-medium text-[#F8F9FC]"
-                        />
+                        {safePointOfViewTestQuestion && (
+                          <div className="rounded-xl border border-[#8B5CF6]/40 bg-black/45 px-4 py-3.5 space-y-1.5">
+                            <div className="flex flex-wrap items-center justify-between gap-1.5">
+                              <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#C4B5FD]">
+                                Test It
+                              </span>
+                              {testQElapsedYear && <ElapsedTargetYearPill year={testQElapsedYear} dark />}
+                            </div>
+                            <p className="text-[13.5px] sm:text-[14.5px] font-semibold leading-[1.66] text-[#F8F9FC]">
+                              <BriefHighlightText
+                                text={safePointOfViewTestQuestion}
+                                dark
+                                sources={resolvedSources}
+                              />
+                            </p>
+                          </div>
+                        )}
                       </div>
-                      <div className="rounded-xl border border-[#8B5CF6]/40 bg-black/45 px-4 py-3.5 space-y-1">
-                        <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#C4B5FD]">
-                          Test It
-                        </div>
-                        <p className="text-[13.5px] sm:text-[14.5px] font-semibold leading-[1.66] text-[#F8F9FC]">
-                          <BriefHighlightText text={brief.pointOfView.testQuestion} dark sources={resolvedSources} />
-                        </p>
-                      </div>
-                    </div>
 
-                    {brief.pointOfView.fallbackPivot && (
-                      <div className="print-avoid-break rounded-xl border border-[#E9E3FC] bg-[#F3EFFE] px-4 py-3.5 text-[13px] text-[#4A4640]">
-                        <span className="font-bold text-[#111827]">Fallback pivot: </span>
-                        <BriefHighlightText
-                          text={brief.pointOfView.fallbackPivot}
-                          sources={resolvedSources}
-                        />
-                      </div>
-                    )}
-                  </div>
-                )}
+                      {brief.pointOfView.fallbackPivot && (
+                        <div className="print-avoid-break rounded-xl border border-[#E9E3FC] bg-[#F3EFFE] px-4 py-3.5 text-[13px] text-[#4A4640]">
+                          <span className="font-bold text-[#111827]">Fallback pivot: </span>
+                          <BriefHighlightText
+                            text={brief.pointOfView.fallbackPivot}
+                            sources={resolvedSources}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {/* From the CEO's goals to your questions — Clean 3-Row 5-Column Table (PDF Pages 9–10) */}
                 {brief.mappingRows && brief.mappingRows.length > 0 && (
@@ -2890,54 +3557,79 @@ export function AeBriefStep({
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[#ECEEF4]">
-                          {brief.mappingRows.map((row, idx) => (
-                            <tr key={idx} className="print-avoid-break align-top hover:bg-[#F3EFFE]">
-                              <td className="px-4 py-4 space-y-2">
-                                <div className="flex items-start gap-2">
-                                  <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#111827] text-[10px] font-bold text-[#C4B5FD]">
-                                    {idx + 1}
-                                  </span>
-                                  <span className="font-bold text-[#111827]">
-                                    <BriefHighlightText text={row.companyGoal} sources={resolvedSources} />
-                                  </span>
-                                </div>
-                                <div className="pl-7">
-                                  <ClaimBadge label={row.goalLabel} />
-                                </div>
-                              </td>
-                              <td className="px-4 py-4 space-y-2 text-[#272438]">
-                                <div>
-                                  <BriefHighlightText text={row.personaPriority} sources={resolvedSources} />
-                                </div>
-                                {row.personaPriorityLabel && (
-                                  <div>
-                                    <ClaimBadge label={row.personaPriorityLabel} />
+                          {brief.mappingRows.map((row, idx) => {
+                            const goalElapsedYear = detectElapsedTargetYear(row.companyGoal, currentYear);
+                            const priorityElapsedYear = detectElapsedTargetYear(
+                              row.personaPriority,
+                              currentYear
+                            );
+                            const safeRowQuestion = doNotRaiseMatcher.matches(row.questionToTest)
+                              ? resolvedBridge.questions[idx] ||
+                                resolvedBridge.questions[0] ||
+                                'Which active priority has executive sponsorship this quarter?'
+                              : row.questionToTest;
+                            const questionElapsedYear = detectElapsedTargetYear(
+                              safeRowQuestion,
+                              currentYear
+                            );
+                            return (
+                              <tr key={idx} className="print-avoid-break align-top hover:bg-[#F3EFFE]">
+                                <td className="px-4 py-4 space-y-2">
+                                  <div className="flex items-start gap-2">
+                                    <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#111827] text-[10px] font-bold text-[#C4B5FD]">
+                                      {idx + 1}
+                                    </span>
+                                    <span className="font-bold text-[#111827]">
+                                      <BriefHighlightText text={row.companyGoal} sources={resolvedSources} />
+                                    </span>
                                   </div>
-                                )}
-                              </td>
-                              <td className="px-4 py-4 space-y-2 text-[#272438]">
-                                <div>
-                                  <BriefHighlightText text={row.likelyProblem} sources={resolvedSources} />
-                                </div>
-                                {row.likelyProblemLabel && (
-                                  <div>
-                                    <ClaimBadge label={row.likelyProblemLabel} />
+                                  <div className="pl-7 flex flex-wrap items-center gap-1.5">
+                                    <ClaimBadge label={row.goalLabel} />
+                                    {goalElapsedYear && <ElapsedTargetYearPill year={goalElapsedYear} />}
                                   </div>
-                                )}
-                              </td>
-                              <td className="px-4 py-4 text-[#14392B]">
-                                <BriefHighlightText text={row.whereYouFit} sources={resolvedSources} />
-                              </td>
-                              <td className="px-4 py-4 bg-[#F3EFFE] font-semibold text-[#111827]">
-                                &ldquo;
-                                <BriefHighlightText
-                                  text={row.questionToTest.replace(/^["“”']+/, '').replace(/["“”']+$/, '').trim()}
-                                  sources={resolvedSources}
-                                />
-                                &rdquo;
-                              </td>
-                            </tr>
-                          ))}
+                                </td>
+                                <td className="px-4 py-4 space-y-2 text-[#272438]">
+                                  <div>
+                                    <BriefHighlightText text={row.personaPriority} sources={resolvedSources} />
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {row.personaPriorityLabel && (
+                                      <ClaimBadge label={row.personaPriorityLabel} />
+                                    )}
+                                    {priorityElapsedYear && (
+                                      <ElapsedTargetYearPill year={priorityElapsedYear} />
+                                    )}
+                                  </div>
+                                </td>
+                                <td className="px-4 py-4 space-y-2 text-[#272438]">
+                                  <div>
+                                    <BriefHighlightText text={row.likelyProblem} sources={resolvedSources} />
+                                  </div>
+                                  {row.likelyProblemLabel && (
+                                    <div>
+                                      <ClaimBadge label={row.likelyProblemLabel} />
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="px-4 py-4 text-[#14392B]">
+                                  <BriefHighlightText text={row.whereYouFit} sources={resolvedSources} />
+                                </td>
+                                <td className="px-4 py-4 bg-[#F3EFFE] space-y-2 font-semibold text-[#111827]">
+                                  <div>
+                                    &ldquo;
+                                    <BriefHighlightText
+                                      text={safeRowQuestion.replace(/^["“”']+/, '').replace(/["“”']+$/, '').trim()}
+                                      sources={resolvedSources}
+                                    />
+                                    &rdquo;
+                                  </div>
+                                  {questionElapsedYear && (
+                                    <ElapsedTargetYearPill year={questionElapsedYear} />
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
                         </tbody>
                       </table>
                     </div>
@@ -3106,7 +3798,9 @@ export function AeBriefStep({
                                   {mr.actionTag || 'ASK'}
                                 </span>
                               </div>
-                              <p className="text-[12.5px] leading-relaxed text-[#4A4640]">{mr.whyItMatters}</p>
+                              <p className="text-[12.5px] leading-relaxed text-[#4A4640]">
+                                <BriefHighlightText text={mr.whyItMatters} sources={resolvedSources} />
+                              </p>
                             </div>
                           ))}
                         </div>
@@ -3251,36 +3945,49 @@ export function AeBriefStep({
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[#ECEEF4]">
-                          {brief.qualificationEvidence.map((row, idx) => (
-                            <tr key={idx} className="print-avoid-break align-top hover:bg-[#F3EFFE]">
-                              <td className="px-4 py-3.5 space-y-1.5">
-                                <div className="font-bold text-[#111827]">{row.element}</div>
-                                <span
-                                  className={`inline-block rounded px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wider ${
-                                    row.status === 'HYPOTHESIS'
-                                      ? 'bg-[#F3EFFE] text-[#6D28D9] border border-[#8B5CF6]/40'
-                                      : row.status === 'KNOWN'
-                                        ? 'bg-[#E7F8EE] text-[#12804A] border border-[#12804A]/25'
-                                        : 'bg-[#F3EFFE] text-[#4B5563] border border-[#ECEEF4]'
-                                  }`}
-                                >
-                                  {row.status}
-                                </span>
-                              </td>
-                              <td className="px-4 py-3.5 space-y-1.5 text-[#272438]">
-                                <div>
-                                  <BriefHighlightText text={row.whereItStands} sources={resolvedSources} />
-                                </div>
-                                {row.questionToMoveIt && (
-                                  <div className="text-[#111827]">
-                                    <strong className="font-semibold">Ask:</strong> &ldquo;
-                                    {row.questionToMoveIt.replace(/^["“]|["”]$/g, '')}&rdquo;
+                          {brief.qualificationEvidence.map((row, idx) => {
+                            const showQuestion =
+                              Boolean(row.questionToMoveIt) &&
+                              !doNotRaiseMatcher.matches(row.questionToMoveIt);
+                            const qElapsedYear = showQuestion
+                              ? detectElapsedTargetYear(row.questionToMoveIt, currentYear)
+                              : null;
+                            return (
+                              <tr key={idx} className="print-avoid-break align-top hover:bg-[#F3EFFE]">
+                                <td className="px-4 py-3.5 space-y-1.5">
+                                  <div className="font-bold text-[#111827]">{row.element}</div>
+                                  <span
+                                    className={`inline-block rounded px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wider ${
+                                      row.status === 'HYPOTHESIS'
+                                        ? 'bg-[#F3EFFE] text-[#6D28D9] border border-[#8B5CF6]/40'
+                                        : row.status === 'KNOWN'
+                                          ? 'bg-[#E7F8EE] text-[#12804A] border border-[#12804A]/25'
+                                          : 'bg-[#F3EFFE] text-[#4B5563] border border-[#ECEEF4]'
+                                    }`}
+                                  >
+                                    {row.status}
+                                  </span>
+                                </td>
+                                <td className="px-4 py-3.5 space-y-1.5 text-[#272438]">
+                                  <div>
+                                    <BriefHighlightText text={row.whereItStands} sources={resolvedSources} />
                                   </div>
-                                )}
-                              </td>
-                              <td className="px-4 py-3.5 text-[#4A4640]">{row.evidenceNeededBeforeCommit}</td>
-                            </tr>
-                          ))}
+                                  {showQuestion && row.questionToMoveIt && (
+                                    <div className="space-y-1 text-[#111827]">
+                                      <div>
+                                        <strong className="font-semibold">Ask:</strong> &ldquo;
+                                        {sanitizeBriefText(row.questionToMoveIt).replace(/^["“]|["”]$/g, '')}&rdquo;
+                                      </div>
+                                      {qElapsedYear && <ElapsedTargetYearPill year={qElapsedYear} />}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="px-4 py-3.5 text-[#4A4640]">
+                                  {sanitizeBriefText(row.evidenceNeededBeforeCommit)}
+                                </td>
+                              </tr>
+                            );
+                          })}
                         </tbody>
                       </table>
                     </div>
@@ -3522,11 +4229,17 @@ export function AeBriefStep({
                           <div className="space-y-2.5 border-t border-[#ECEEF4] p-4">
                             {sec.claims.map((claim) => {
                               const isOpen = !!expandedClaims[claim.id];
+                              const claimDateAudit = resolveClaimDateAudit(
+                                claim.text,
+                                claim.label,
+                                claim.sourceDate,
+                                claim.sourceName
+                              );
                               return (
                                 <div key={claim.id} className="glass-inset min-w-0 rounded-xl p-3.5">
                                   <div className="flex flex-wrap items-start justify-between gap-2">
                                     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-                                      <ClaimBadge label={claim.label} />
+                                      <ClaimBadge label={claimDateAudit.effectiveLabel} />
                                       <SourceTypeBadge sourceType={claim.sourceType} />
                                       {claim.sourceName &&
                                         (claim.sourceUrl ? (
@@ -3546,6 +4259,12 @@ export function AeBriefStep({
                                             {claim.sourceName} {claim.sourceDate ? `(${claim.sourceDate})` : ''}
                                           </span>
                                         ))}
+                                      {claimDateAudit.mismatchNote && (
+                                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
+                                          <AlertCircle className="h-2.5 w-2.5 shrink-0 text-amber-700" />
+                                          {claimDateAudit.mismatchNote}
+                                        </span>
+                                      )}
                                     </div>
                                     {claim.moreDetail && (
                                       <button
@@ -3613,53 +4332,74 @@ export function AeBriefStep({
         subtitle="Three rows is the rule: maps public company goals to the executive's priority, likely problem, your fit, and the exact question to test."
       >
         <div className="max-h-[65vh] space-y-3 overflow-y-auto pr-1">
-          {(brief.mappingRows || []).map((row, idx) => (
-            <div key={idx} className="glass-inset rounded-xl p-4 text-xs space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-[#6D28D9]">Row {idx + 1} · CEO Goal</span>
-                <ClaimBadge label={row.goalLabel} />
-              </div>
-              <p className="text-sm font-semibold leading-relaxed text-[#111827]">
-                <BriefHighlightText text={row.companyGoal} sources={resolvedSources} />
-              </p>
-              <div className="grid gap-2.5 pt-1 sm:grid-cols-2">
-                <div className="rounded-lg border border-[#ECEEF4] bg-[#F8F9FC] p-3 space-y-1">
-                  <div className="flex items-center justify-between gap-1.5">
-                    <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#6B7280]">
-                      Buyer Priority
-                    </span>
-                    {row.personaPriorityLabel && <ClaimBadge label={row.personaPriorityLabel} />}
+          {(brief.mappingRows || []).map((row, idx) => {
+            const goalElapsedYear = detectElapsedTargetYear(row.companyGoal, currentYear);
+            const priorityElapsedYear = detectElapsedTargetYear(row.personaPriority, currentYear);
+            const safeModalQuestion = doNotRaiseMatcher.matches(row.questionToTest)
+              ? resolvedBridge.questions[idx] ||
+                resolvedBridge.questions[0] ||
+                'Which active priority has executive sponsorship this quarter?'
+              : row.questionToTest;
+            const questionElapsedYear = detectElapsedTargetYear(safeModalQuestion, currentYear);
+            return (
+              <div key={idx} className="glass-inset rounded-xl p-4 text-xs space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-[#6D28D9]">Row {idx + 1} · CEO Goal</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {goalElapsedYear && <ElapsedTargetYearPill year={goalElapsedYear} />}
+                    <ClaimBadge label={row.goalLabel} />
                   </div>
-                  <p className="leading-relaxed text-[#191626]">
-                    <BriefHighlightText text={row.personaPriority} sources={resolvedSources} />
-                  </p>
                 </div>
-                <div className="rounded-lg border border-[#8B5CF6]/30 bg-[#F3EFFE]/75 p-3 space-y-1">
-                  <div className="flex items-center justify-between gap-1.5">
-                    <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#6D28D9]">
-                      Likely Problem
-                    </span>
-                    {row.likelyProblemLabel && <ClaimBadge label={row.likelyProblemLabel} />}
+                <p className="text-sm font-semibold leading-relaxed text-[#111827]">
+                  <BriefHighlightText text={row.companyGoal} sources={resolvedSources} />
+                </p>
+                <div className="grid gap-2.5 pt-1 sm:grid-cols-2">
+                  <div className="rounded-lg border border-[#ECEEF4] bg-[#F8F9FC] p-3 space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#6B7280]">
+                        Buyer Priority
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1">
+                        {priorityElapsedYear && <ElapsedTargetYearPill year={priorityElapsedYear} />}
+                        {row.personaPriorityLabel && <ClaimBadge label={row.personaPriorityLabel} />}
+                      </div>
+                    </div>
+                    <p className="leading-relaxed text-[#191626]">
+                      <BriefHighlightText text={row.personaPriority} sources={resolvedSources} />
+                    </p>
                   </div>
-                  <p className="leading-relaxed text-[#191626]">
-                    <BriefHighlightText text={row.likelyProblem} sources={resolvedSources} />
-                  </p>
-                </div>
-                <div className="rounded-lg border border-[#12804A]/25 bg-[#E7F8EE]/80 p-3 space-y-1">
-                  <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#12804A]">Where You Fit</div>
-                  <p className="leading-relaxed text-[#14392B]">
-                    <BriefHighlightText text={row.whereYouFit} sources={resolvedSources} />
-                  </p>
-                </div>
-                <div className="rounded-lg border border-[#8B5CF6]/40 bg-[#F3EFFE] p-3 space-y-1">
-                  <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#6D28D9]">Question to Test It</div>
-                  <p className="font-semibold leading-relaxed text-[#111827]">
-                    &ldquo;<BriefHighlightText text={row.questionToTest} sources={resolvedSources} />&rdquo;
-                  </p>
+                  <div className="rounded-lg border border-[#8B5CF6]/30 bg-[#F3EFFE]/75 p-3 space-y-1">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#6D28D9]">
+                        Likely Problem
+                      </span>
+                      {row.likelyProblemLabel && <ClaimBadge label={row.likelyProblemLabel} />}
+                    </div>
+                    <p className="leading-relaxed text-[#191626]">
+                      <BriefHighlightText text={row.likelyProblem} sources={resolvedSources} />
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-[#12804A]/25 bg-[#E7F8EE]/80 p-3 space-y-1">
+                    <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#12804A]">Where You Fit</div>
+                    <p className="leading-relaxed text-[#14392B]">
+                      <BriefHighlightText text={row.whereYouFit} sources={resolvedSources} />
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-[#8B5CF6]/40 bg-[#F3EFFE] p-3 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#6D28D9]">
+                        Question to Test It
+                      </span>
+                      {questionElapsedYear && <ElapsedTargetYearPill year={questionElapsedYear} />}
+                    </div>
+                    <p className="font-semibold leading-relaxed text-[#111827]">
+                      &ldquo;<BriefHighlightText text={safeModalQuestion} sources={resolvedSources} />&rdquo;
+                    </p>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </GlassModal>
       {/* Act Now Outreach Message Generator Modal */}

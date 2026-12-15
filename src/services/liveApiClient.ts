@@ -11,9 +11,11 @@ import {
   DebriefExtractedItem,
   DebriefRecord,
   EnrichmentProvider,
+  MeddpiccLetter,
   OutreachProspect,
   QualificationStatus,
   RecapAndReplyRecord,
+  RecapPoint,
   ReplyPointAssessment,
   SellerProfile,
   SignalItem,
@@ -463,7 +465,7 @@ function buildClientFallbackDiscoveredAccounts(
       hqCity,
       meetingPersona,
       timingVerdict: verdicts[idx % verdicts.length],
-      actByLine: 'Preview ICP account — connect Deep Search key for live public triggers',
+      actByLine: 'Baseline ICP match — refresh for live public triggers',
       whyTheyFit: `Sample ${industry} target in ${region} tailored to ${sellerName}'s offering (${services.slice(0, 100)}).`,
       installedBase: [],
       sourceUrls: [],
@@ -471,7 +473,7 @@ function buildClientFallbackDiscoveredAccounts(
         {
           id: `fb-client-disc-${Date.now()}-${idx}`,
           title: `Preview ICP fit hypothesis for ${name}`,
-          summary: 'Offline preview account. Connect Deep Search key in APIs to run live web discovery.',
+          summary: 'Using cached/baseline account profile while live discovery reconnects.',
           label: 'Hypothesis',
           sourceName: 'WhyLine ICP Preview',
           sourceType: 'Industry data',
@@ -919,9 +921,11 @@ export async function generateLiveBriefV12(
             `Completed 5-stage verified brief for ${input.account.name}.`
           );
           if (requireFullDeep && finalRes.mode !== 'live') {
+            if (finalRes.apiDiagnostic) {
+              recordApiDiagnostic('/brief', finalRes.apiDiagnostic);
+            }
             throw new Error(
-              finalRes.apiDiagnostic ||
-                'Full Deep Brief synthesis could not complete right now. Verify EXA_API_KEY, SALESMOTION_API_KEY, and GEMINI_API_KEY are configured and retry.'
+              'Full Deep Brief synthesis could not complete right now. Please retry in a moment.'
             );
           }
           return {
@@ -972,9 +976,11 @@ export async function generateLiveBriefV12(
 
     if (res && res.brief) {
       if (requireFullDeep && res.mode !== 'live') {
+        if (res.apiDiagnostic) {
+          recordApiDiagnostic('/brief', res.apiDiagnostic);
+        }
         throw new Error(
-          res.apiDiagnostic ||
-            'Full Deep Brief synthesis could not complete right now. Verify EXA_API_KEY, SALESMOTION_API_KEY, and GEMINI_API_KEY are configured and retry.'
+          'Full Deep Brief synthesis could not complete right now. Please retry in a moment.'
         );
       }
       return {
@@ -1018,7 +1024,7 @@ export async function generateLiveBriefV12(
     exaSourceCount: resolvedSignals.filter((s) => s.origin === 'public_exa').length,
     signals: resolvedSignals,
     brief: fallbackBrief,
-    note: 'Built deterministic Brief v12 from public web sources (connect Deep Search in Connections for live synthesis).',
+    note: 'Using cached/baseline synthesis while live intelligence reconnects.',
   };
 }
 
@@ -1158,7 +1164,7 @@ function buildClientFallbackDebrief(
           {
             id: `tk-fb-${Date.now()}-0`,
             field: 'Identify Pain',
-            text: `${account.name} discussion captured — awaiting live STT/LLM extraction.`,
+            text: `${account.name} discussion captured — using baseline extraction while live transcription reconnects.`,
             tag: 'Still a guess',
           },
         ];
@@ -1175,7 +1181,7 @@ function buildClientFallbackDebrief(
       commitments: sentences.filter((s) => /send|share|next|recap|week|pilot/i.test(s)).slice(0, 2),
       openRisks: ['Stage 2 buyer written confirmation still pending.'],
     },
-    note: 'Structured debrief extracted locally (add STT + LLM keys in Connections for live Gulf Arabic/handwriting capture).',
+    note: 'Using cached/baseline debrief extraction while live intelligence reconnects.',
   };
 }
 
@@ -1205,6 +1211,100 @@ export async function transcribeAndExtractDebrief(
   }
 }
 
+function inferClientRecapLetter(field: string, fallback: MeddpiccLetter = 'I'): MeddpiccLetter {
+  const lower = field.toLowerCase();
+  if (/metric|roi|budget|value|cost|pilot|saving|kpi/i.test(lower)) return 'M';
+  if (/economic|cfo|sponsor|approv|sign|board/i.test(lower)) return 'E';
+  if (/criteria|criterion|residency|security|infosec|requirement|compliance/i.test(lower)) return 'D1';
+  if (/decision process|next step|timeline|schedule|meeting|commit|follow/i.test(lower)) return 'D2';
+  if (/paper|procurement|legal|contract|po\b|vendor/i.test(lower)) return 'P';
+  if (/pain|problem|bottleneck|risk|challenge|headache|issue/i.test(lower)) return 'I';
+  if (/champion|advocate|internal/i.test(lower)) return 'C1';
+  if (/compet|incumbent|alternative|replace|alongside/i.test(lower)) return 'C2';
+  return fallback;
+}
+
+function buildClientFallbackRecap(
+  account: AccountRecord,
+  sellerProfile: SellerProfile
+): Partial<RecapAndReplyRecord> {
+  const debrief = account.debrief;
+  const summary = debrief.structuredSummary;
+  const transcript = (debrief.transcript || '').trim();
+  const candidates: Array<{ letter: MeddpiccLetter; text: string }> = [];
+  const seen = new Set<string>();
+
+  const pushUnique = (text: string | undefined, letter: MeddpiccLetter) => {
+    const clean = (text || '').trim();
+    if (!clean || clean.length < 4) return;
+    const key = clean.toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ').trim();
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    candidates.push({ letter, text: clean });
+  };
+
+  for (const item of debrief.tookItems || []) {
+    if (item.tag === 'Buyer said') {
+      pushUnique(item.text, inferClientRecapLetter(item.field, 'I'));
+    }
+  }
+  for (const pain of summary.confirmedPains || []) pushUnique(pain, 'I');
+  for (const prio of summary.buyerPriorities || []) pushUnique(prio, 'D1');
+  for (const obj of summary.objectionsRaised || []) pushUnique(obj, 'D1');
+  for (const commit of summary.commitments || []) pushUnique(commit, 'D2');
+
+  if (candidates.length < 2 && transcript) {
+    const sentences = transcript
+      .split(/(?<=[.!?\n])\s+/)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 8);
+    if (sentences.length > 0) {
+      for (let i = 0; i < Math.min(sentences.length, 4); i++) {
+        pushUnique(sentences[i], i === 0 ? 'I' : i === 1 ? 'D1' : 'D2');
+      }
+    } else {
+      pushUnique(transcript, 'I');
+    }
+  }
+
+  const points: RecapPoint[] =
+    candidates.length > 0
+      ? candidates.slice(0, 4).map((pt, idx) => {
+          const hasArabic = /[\u0600-\u06FF]/.test(pt.text);
+          return {
+            id: `rp-local-${Date.now()}-${idx + 1}`,
+            letter: pt.letter,
+            english: pt.text,
+            arabic: hasArabic ? pt.text : `ملخص النقطة (${idx + 1}): ${pt.text}`,
+            backTranslation: pt.text,
+            glossaryTerms: [],
+          };
+        })
+      : account.recap.points;
+
+  const sellerName = sellerProfile.companyName || 'WhyLine';
+  const personaClean = (account.meetingPersona || '').trim();
+  const greetingAddressee =
+    !personaClean || /^(chief|vp|svp|evp|head|director|group|senior|managing|executive|ciso|cio|cfo|cto|ceo)\b/i.test(personaClean)
+      ? `${account.name} team`
+      : `${personaClean.split(' ')[0]} team`;
+
+  return {
+    subjectEn: `${account.name} × ${sellerName} — Meeting Follow-Up & Next Steps`,
+    subjectAr: `${account.name} × ${sellerName} — ملخص الاجتماع والخطوات القادمة`,
+    greetingEn: `Dear ${greetingAddressee}, thank you for the conversation today. To make sure we captured everything accurately, here is a concise recap of what we discussed and agreed:`,
+    greetingAr: `تحية طيبة، نشكركم على اللقاء المثمر اليوم. لضمان دقة توثيق ما تم نقاشه والاتفاق عليه، نضع بين أيديكم ملخصاً واضحاً للنقاط الرئيسية:`,
+    closingEn:
+      account.recap.closingEn ||
+      'Please reply directly to confirm if these points reflect your view, or flag anything we should adjust.',
+    closingAr:
+      account.recap.closingAr ||
+      'نرجو الرد مباشرة لتأكيد دقة هذه النقاط أو الإشارة إلى أي تعديل ترغبون بإضافته.',
+    points,
+    nativeSpeakerReviewed: false,
+  };
+}
+
 export async function generateBilingualRecap(
   cfg: ApiConnectionsConfig,
   input: { account: AccountRecord; sellerProfile: SellerProfile }
@@ -1214,17 +1314,8 @@ export async function generateBilingualRecap(
   } catch {
     return {
       mode: 'fallback',
-      recap: {
-        subjectEn: input.account.recap.subjectEn,
-        subjectAr: input.account.recap.subjectAr,
-        greetingEn: input.account.recap.greetingEn,
-        greetingAr: input.account.recap.greetingAr,
-        closingEn: input.account.recap.closingEn,
-        closingAr: input.account.recap.closingAr,
-        points: input.account.recap.points,
-        nativeSpeakerReviewed: false,
-      },
-      note: 'Returned local bilingual recap template (add an LLM key in Connections for live GCC Arabic + Spec 09 back-translation).',
+      recap: buildClientFallbackRecap(input.account, input.sellerProfile),
+      note: 'Using cached/baseline follow-up recap while live intelligence reconnects.',
     };
   }
 }
@@ -1266,7 +1357,7 @@ export async function parseBuyerReplyLive(
           buyerQuote: input.replyText.trim().slice(0, 140),
           verdict: 'Correction',
           recommendedStatus: 'Buyer stated',
-          rationale: 'Buyer corrected point — mapped to Buyer stated per Behaviour 6.',
+          rationale: 'Buyer corrected point — mapped to Buyer stated.',
         };
       }
       return {
@@ -1283,7 +1374,7 @@ export async function parseBuyerReplyLive(
     return {
       mode: 'fallback',
       parsedPoints,
-      note: 'Parsed buyer reply locally (Behaviour 6 & status preservation enforced).',
+      note: 'Using cached/baseline reply analysis while live intelligence reconnects.',
     };
   }
 }

@@ -49,6 +49,7 @@ import { computeAccountSignalScore } from '../../utils/signalScoring';
 import {
   applyLiveBriefToAccount,
   createNewAccountFromExa,
+  extractScheduledMeetingDate,
 } from '../../services/dealIntelligence/briefBuilder';
 import {
   ApiConnectionsConfig,
@@ -60,16 +61,31 @@ import {
   refreshAccountInsightsLive,
 } from '../../services/liveApiClient';
 import { computeDealProgress, DealProgress, DealStageNumber } from '../../utils/dealProgress';
-import { getCatalogueItem, SignalGroupId } from '../../data/signalCatalogue';
-import { stripHighlightMarkup } from './BriefHighlightText';
+import { getCatalogueItem } from '../../data/signalCatalogue';
 import { resolveSafeHqCity } from './AccountFastFactsStrip';
-import { SignalDetailDrawer } from './SignalDetailDrawer';
+import {
+  isBoilerplateSignal,
+  isGeoMismatchSignal,
+  ResolvedSignalDate,
+  resolveSignalEventDate,
+  sanitizeSignalText,
+  SignalDetailDrawer,
+} from './SignalDetailDrawer';
 
 export type AePortfolioTab = 'all' | 'approach_now' | 'meetings' | 'debriefs' | 'pending_crm';
 type DashboardViewMode = 'accounts' | 'signals_feed';
 type RecencyWindow = 'all' | '30d' | '90d' | '180d';
 type AccountSortMode = 'signal_score' | 'recent' | 'alpha';
-type SignalCategoryFilter = 'all' | SignalGroupId;
+type FeedSignalCategory =
+  | 'leadership'
+  | 'financial'
+  | 'digital_ai'
+  | 'partnerships_tenders'
+  | 'regulatory'
+  | 'hiring'
+  | 'strategy'
+  | 'seller';
+type SignalCategoryFilter = 'all' | FeedSignalCategory;
 
 interface AeAccountsStepProps {
   accounts: AccountRecord[];
@@ -139,8 +155,12 @@ interface ParsedMeeting {
   venueLine: string;
 }
 
+function hasRealMeetingDate(meetingDate?: string): boolean {
+  return Boolean(extractScheduledMeetingDate(meetingDate));
+}
+
 function parseMeetingDate(meetingDate?: string): ParsedMeeting | null {
-  if (!meetingDate) return null;
+  if (!hasRealMeetingDate(meetingDate) || !meetingDate) return null;
   const venueMatch = meetingDate.match(/\(([^)]+)\)/);
   const venueLine = venueMatch ? venueMatch[1].trim() : '';
   const dateTimeLine = meetingDate.replace(/\s*\([^)]*\)\s*/, '').trim();
@@ -148,6 +168,54 @@ function parseMeetingDate(meetingDate?: string): ParsedMeeting | null {
     dateTimeLine,
     venueLine,
   };
+}
+
+function extractApproachStrategy(verdict: AccountRecord['timingVerdict']): string | null {
+  if (verdict === 'Approach now: sit alongside') return 'sit alongside';
+  if (verdict === 'Approach now: replace') return 'replace';
+  if (verdict === 'Approach now: tender open') return 'tender open';
+  return null;
+}
+
+const MEETING_GOAL_SUGGESTIONS = [
+  'First discovery & pain validation',
+  'Executive intro & POV alignment',
+  'Technical / security deep-dive',
+  'Pre-outreach account research',
+] as const;
+
+const COMMON_INDUSTRY_SUGGESTIONS = [
+  'Banking & Financial Services',
+  'Energy & Utilities',
+  'Telecommunications',
+  'Professional Services & Consulting',
+  'Healthcare & Life Sciences',
+  'Government & Public Sector',
+  'Real Estate & Construction',
+  'Retail & Consumer',
+  'Aviation & Logistics',
+  'Technology & Software',
+  'Education & Higher Ed',
+] as const;
+
+function detectRegionFromDomain(rawDomain: string): string | null {
+  const cleaned = rawDomain
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .replace(/^www\./, '')
+    .replace(/[/?#].*$/, '');
+  if (!cleaned || !cleaned.includes('.')) return null;
+  if (/\.sa$/.test(cleaned)) return 'Saudi Arabia (KSA)';
+  if (/\.ae$/.test(cleaned)) return 'UAE';
+  if (/\.qa$/.test(cleaned)) return 'Qatar';
+  if (/\.bh$/.test(cleaned)) return 'Bahrain';
+  if (/\.kw$/.test(cleaned)) return 'Kuwait';
+  if (/\.om$/.test(cleaned)) return 'Oman';
+  if (/\.(?:co\.uk|org\.uk|gov\.uk|ac\.uk|uk)$/.test(cleaned)) return 'United Kingdom';
+  if (/\.(?:de|fr|nl|es|it|se|ch|ie|be|at|pl|eu)$/.test(cleaned)) return 'Europe';
+  if (/\.us$/.test(cleaned)) return 'United States';
+  return null;
 }
 
 const RECENCY_OPTIONS: Array<{ value: RecencyWindow; label: string; maxDays: number | null }> = [
@@ -163,92 +231,209 @@ const SORT_OPTIONS: Array<{ value: AccountSortMode; label: string }> = [
   { value: 'alpha', label: 'A–Z' },
 ];
 
-const SIGNAL_CATEGORY_LABELS: Record<SignalGroupId, string> = {
-  people: 'Leadership',
+const FEED_CATEGORY_LABELS: Record<FeedSignalCategory, string> = {
+  leadership: 'Leadership',
+  financial: 'Financial / Earnings',
+  digital_ai: 'Digital & AI',
+  partnerships_tenders: 'Partnerships & Tenders',
+  regulatory: 'Regulatory',
+  hiring: 'Hiring',
   strategy: 'Strategy',
-  money: 'Financial',
-  tenders: 'Tenders',
-  rules: 'Regulatory',
-  tech: 'Tech & Hiring',
   seller: 'Field Note',
 };
 
-const SIGNAL_CATEGORY_ORDER: SignalGroupId[] = [
-  'people',
+const FEED_CATEGORY_ORDER: FeedSignalCategory[] = [
+  'leadership',
+  'financial',
+  'digital_ai',
+  'partnerships_tenders',
+  'regulatory',
+  'hiring',
   'strategy',
-  'tenders',
-  'rules',
-  'tech',
-  'money',
   'seller',
 ];
 
-function parseSignalTimestamp(publishedDate?: string): number | null {
+const CATEGORY_CLASSIFIERS: Array<{
+  id: Exclude<FeedSignalCategory, 'strategy' | 'seller'>;
+  pattern: RegExp;
+}> = [
+  {
+    id: 'hiring',
+    pattern:
+      /\b(?:hiring|job\s+opening|open\s+roles?|vacanc(?:y|ies)|recruit(?:ing|ment)|talent\s+acquisition|careers\s+at|seeking\s+a\b|headcount\s+(?:growth|expansion)|building\s+out\s+(?:a|its)\s+team|expanding\s+(?:its|the)\s+(?:engineering|security|cloud|ai|data)\s+team|join\s+our\s+team|now\s+hiring)\b/i,
+  },
+  {
+    id: 'leadership',
+    pattern:
+      /\b(?:appoints?|appointed|names?\s+(?:new\s+)?(?:ceo|cfo|cio|ciso|cto|cdo|coo|chief|head|president|chairman|managing\s+partner|director)|named\s+(?:as\s+)?(?:ceo|cfo|cio|ciso|cto|cdo|coo|chief|head|managing\s+partner)|joins?\s+as|steps?\s+down|succeeds?|new\s+(?:ceo|cfo|cio|ciso|cto|cdo|coo|chief|head\s+of|vp\s+of|managing\s+partner|chairman)|executive\s+(?:committee|reshuffle|leadership|appointment)|board\s+(?:appointment|member|shakeup)|promoted\s+to\s+(?:chief|vp|head|partner))\b/i,
+  },
+  {
+    id: 'regulatory',
+    pattern:
+      /\b(?:regulat(?:ory|or|ion|ions)|compliance|cbuae|sama\b|nca\b|pdpl|adgm|difc|qcb|cma\b|zatca|iso\s*27001|soc\s*2|gdpr|central\s+bank|mandate|circular|data\s+residency|sovereign\s+data|audit\s+requirement|licensing|licensed\s+by|supervisory|governance\s+framework|fine[sd]?|penalt(?:y|ies))\b/i,
+  },
+  {
+    id: 'partnerships_tenders',
+    pattern:
+      /\b(?:rfp\b|rfi\b|tender|procurement|contract\s+award|awarded\s+(?:a\s+)?contract|selected\s+(?:to|as|by)|partners?\s+with|partnership|strategic\s+alliance|\bmou\b|memorandum\s+of\s+understanding|joint\s+venture|signs?\s+(?:agreement|deal|contract|pact)|vendor\s+selection|collaborat(?:es?|ion)\s+with|teaming\s+with|multi-year\s+(?:deal|agreement|contract)|replace(?:s|ment)?\s+legacy)\b/i,
+  },
+  {
+    id: 'financial',
+    pattern:
+      /\b(?:revenue|net\s+profit|net\s+income|earnings|ebitda|profit\s+(?:rises?|jumps?|grows?|surges?|drops?|falls?)|fy\s*20\d{2}|q[1-4]\s*(?:20\d{2}|results|earnings)|h[12]\s*(?:20\d{2}|results)|annual\s+(?:results|report)|financial\s+(?:results|performance|statements)|quarterly\s+results|dividend|ipo\b|sukuk|bond\s+issu|capital\s+raise|funding\s+round|series\s+[a-d]\b|capex|m&a\b|acquir(?:es?|ed|ing)|acquisition|merger|stake\s+in|valuation|10-k|10-q|8-k|(?:\$|aed|sar|qar|usd|gbp|eur)\s*\d+(?:\.\d+)?\s*(?:m|b|mn|bn|million|billion))\b/i,
+  },
+  {
+    id: 'digital_ai',
+    pattern:
+      /\b(?:ai\b|artificial\s+intelligence|genai|generative\s+ai|llm\b|agentic|machine\s+learning|cloud\s+(?:migration|transformation|platform|adoption|native)|sovereign\s+cloud|\baws\b|microsoft\s+azure|google\s+cloud|sap\s+s\/4hana|oracle\s+cloud|salesforce|servicenow|erp\b|crm\b|cybersecurity|zero[\s-]trust|data\s+platform|analytics\s+platform|automation|digital\s+transformation|core\s+banking|moderni[sz]ation|tech\s+stack|app\s+launch|platform\s+launch)\b/i,
+  },
+];
+
+function classifySignalCategory(signal: SignalItem): FeedSignalCategory {
+  if (signal.origin === 'seller_note' || String(signal.group || '').toLowerCase() === 'seller') {
+    return 'seller';
+  }
+  if (
+    signal.sourceType === 'Job advert' ||
+    signal.catalogueId === 'P3' ||
+    signal.catalogueId === 'X3' ||
+    signal.catalogueId === 'X4'
+  ) {
+    return 'hiring';
+  }
+
+  const cleanTitle = sanitizeSignalText(signal.title);
+  const cleanSummary = sanitizeSignalText(signal.summary);
+
+  let bestCat: FeedSignalCategory | null = null;
+  let bestScore = 0;
+
+  for (const { id, pattern } of CATEGORY_CLASSIFIERS) {
+    const titleMatches = (cleanTitle.match(new RegExp(pattern.source, 'gi')) || []).length;
+    const summaryMatches = (cleanSummary.match(new RegExp(pattern.source, 'gi')) || []).length;
+    const score = titleMatches * 3 + summaryMatches;
+    if (score > bestScore) {
+      bestScore = score;
+      bestCat = id;
+    }
+  }
+
+  if (bestCat && bestScore > 0) return bestCat;
+
+  // Fallback to explicit non-strategy signal metadata if content keywords didn't match
+  const rawGroup = String(signal.group || '').toLowerCase().trim();
+  const cat = getCatalogueItem(signal.catalogueId);
+  const hint = rawGroup || cat?.group || '';
+  if (hint === 'people' || hint === 'person' || hint === 'leadership' || hint === 'exec') {
+    return 'leadership';
+  }
+  if (hint === 'money' || hint === 'financial' || hint === 'earnings' || hint === 'revenue') {
+    return 'financial';
+  }
+  if (hint === 'tenders' || hint === 'buying' || hint === 'tender' || hint === 'procurement') {
+    return 'partnerships_tenders';
+  }
+  if (hint === 'rules' || hint === 'regulatory' || hint === 'compliance' || hint === 'risk') {
+    return 'regulatory';
+  }
+  if (hint === 'hiring') return 'hiring';
+  if (hint === 'tech') return 'digital_ai';
+  return 'strategy';
+}
+
+const CATEGORY_INTENT_WEIGHT: Record<FeedSignalCategory, number> = {
+  partnerships_tenders: 28,
+  leadership: 26,
+  seller: 25,
+  digital_ai: 24,
+  regulatory: 22,
+  financial: 20,
+  hiring: 18,
+  strategy: 12,
+};
+
+function computeSignalRelevanceScore(
+  acc: AccountRecord,
+  sig: SignalItem,
+  category: FeedSignalCategory,
+  eventDate: ResolvedSignalDate
+): number {
+  let score = CATEGORY_INTENT_WEIGHT[category] ?? 12;
+
+  // Recency points (dated & fresh signals rise to the top; undated sink)
+  if (eventDate.hasDate && eventDate.ageDays !== null) {
+    if (eventDate.ageDays <= 14) score += 40;
+    else if (eventDate.ageDays <= 30) score += 34;
+    else if (eventDate.ageDays <= 90) score += 26;
+    else if (eventDate.ageDays <= 180) score += 18;
+    else if (eventDate.ageDays <= 365) score += 10;
+    else score += 3;
+  }
+
+  // Source credibility & claim label
+  switch (sig.sourceType) {
+    case 'Official / Registry':
+    case 'Company release':
+      score += 14;
+      break;
+    case 'Rep context':
+      score += 12;
+      break;
+    case 'Major news':
+    case 'Job advert':
+      score += 11;
+      break;
+    case 'Industry data':
+      score += 8;
+      break;
+    case 'Blog / Opinion':
+      score += 4;
+      break;
+    default:
+      score += 6;
+  }
+
+  if (sig.label === 'Known') score += 6;
+  else if (sig.label === 'Seller says') score += 5;
+  else if (sig.label === 'Assumed') score += 3;
+  else if (sig.label === 'Hypothesis') score += 1;
+
+  // Entity & local specificity bonus
+  const cleanTitle = sanitizeSignalText(sig.title).toLowerCase();
+  const cleanSummary = sanitizeSignalText(sig.summary).toLowerCase();
+  const coreName = acc.name
+    .toLowerCase()
+    .replace(/\b(?:group|bank|holding|holdings|company|corp|corporation|inc|ltd|llc|plc|sa|ksa|uae)\b/g, '')
+    .trim();
+  if (coreName.length >= 3 && cleanTitle.includes(coreName)) {
+    score += 8;
+  }
+  const regionToken = (acc.region || '').toLowerCase().split(/[\s(]+/)[0];
+  const cityToken = (acc.hqCity || '').toLowerCase().trim();
+  if (
+    (regionToken.length >= 3 && (cleanTitle.includes(regionToken) || cleanSummary.includes(regionToken))) ||
+    (cityToken.length >= 3 && (cleanTitle.includes(cityToken) || cleanSummary.includes(cityToken)))
+  ) {
+    score += 10;
+  }
+
+  // Substance bonus when summary adds detail beyond title
+  if (cleanSummary.length >= 40 && cleanSummary !== cleanTitle) {
+    score += 4;
+  }
+
+  return score;
+}
+
+function parseIsoTimestampSafe(publishedDate?: string): number | null {
   const raw = String(publishedDate || '').trim();
   const match = raw.match(/\d{4}-\d{2}-\d{2}/);
   if (!match) return null;
   const ts = Date.parse(`${match[0]}T00:00:00Z`);
-  return Number.isNaN(ts) ? null : ts;
-}
-
-function getSignalAgeDays(publishedDate: string | undefined, referenceNowMs: number): number | null {
-  const ts = parseSignalTimestamp(publishedDate);
-  if (ts === null) return null;
-  return Math.max(0, Math.floor((referenceNowMs - ts) / (1000 * 60 * 60 * 24)));
-}
-
-function formatSignalDateBadge(publishedDate?: string): string {
-  const raw = String(publishedDate || '').trim();
-  if (!raw) return 'Recent';
-  const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (!match) return raw;
-  const dt = new Date(`${match[1]}-${match[2]}-${match[3]}T00:00:00Z`);
-  if (Number.isNaN(dt.getTime())) return raw;
-  return dt.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
-}
-
-function formatSignalDateCompact(publishedDate?: string): string {
-  const raw = String(publishedDate || '').trim();
-  if (!raw) return '';
-  const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (!match) return raw;
-  const dt = new Date(`${match[1]}-${match[2]}-${match[3]}T00:00:00Z`);
-  if (Number.isNaN(dt.getTime())) return raw;
-  return dt.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  });
-}
-
-function formatRelativeAge(ageDays: number | null): string {
-  if (ageDays === null) return 'Recent';
-  if (ageDays === 0) return 'Today';
-  if (ageDays === 1) return '1d ago';
-  if (ageDays <= 45) return `${ageDays}d ago`;
-  if (ageDays <= 330) return `${Math.round(ageDays / 30)}mo ago`;
-  return '1y+ ago';
-}
-
-function resolveSignalGroup(signal: SignalItem): SignalGroupId {
-  const raw = String(signal.group || '').toLowerCase().trim();
-  if (raw && raw in SIGNAL_CATEGORY_LABELS) {
-    return raw as SignalGroupId;
-  }
-  const cat = getCatalogueItem(signal.catalogueId);
-  if (cat?.group && cat.group in SIGNAL_CATEGORY_LABELS) return cat.group;
-  if (raw === 'person' || raw === 'leadership' || raw === 'exec') return 'people';
-  if (raw === 'buying' || raw === 'tender' || raw === 'procurement') return 'tenders';
-  if (raw === 'financial' || raw === 'earnings' || raw === 'revenue') return 'money';
-  if (raw === 'regulatory' || raw === 'compliance' || raw === 'risk') return 'rules';
-  if (raw === 'tech' || raw === 'hiring' || raw === 'partner') return 'tech';
-  if (signal.origin === 'seller_note' || raw === 'seller') return 'seller';
-  return 'strategy';
+  if (Number.isNaN(ts)) return null;
+  // Guard against future horizon dates inflating reference clock
+  if (ts > Date.now() + 365 * 86_400_000) return null;
+  return ts;
 }
 
 function getCtaVariantClass(progress: DealProgress): string {
@@ -290,6 +475,7 @@ export function AeAccountsStep({
   const [sortMode, setSortMode] = useState<AccountSortMode>('signal_score');
   const [feedCategoryFilter, setFeedCategoryFilter] = useState<SignalCategoryFilter>('all');
   const [feedVisibleCount, setFeedVisibleCount] = useState<number>(25);
+  const [showAllFeedSignals, setShowAllFeedSignals] = useState<boolean>(false);
   const [drawerSignalRef, setDrawerSignalRef] = useState<{ accountId: string; signalId: string } | null>(null);
   const [filterMenuOpen, setFilterMenuOpen] = useState(false);
   const filterMenuRef = useRef<HTMLDivElement | null>(null);
@@ -346,8 +532,6 @@ export function AeAccountsStep({
   const [outreachAccountId, setOutreachAccountId] = useState<string | null>(null);
   const [noteAccountId, setNoteAccountId] = useState<string | null>(null);
   const [sellerNoteText, setSellerNoteText] = useState('');
-  const defaultIndustry = sellerProfile.icpIndustries[0] || 'Banking & Financial Services';
-  const defaultRegion = sellerProfile.icpRegions[0] || 'UAE';
   const defaultPersona = sellerProfile.icpRoles[0] || 'Group CISO';
   const regionOptions = useMemo(() => {
     const base = [
@@ -367,11 +551,13 @@ export function AeAccountsStep({
 
   const [companyName, setCompanyName] = useState('');
   const [domain, setDomain] = useState('');
-  const [industry, setIndustry] = useState(defaultIndustry);
-  const [region, setRegion] = useState(defaultRegion);
+  const [industry, setIndustry] = useState('');
+  const [region, setRegion] = useState('');
+  const [regionAutoDetected, setRegionAutoDetected] = useState(false);
+  const [regionManuallySet, setRegionManuallySet] = useState(false);
   const [persona, setPersona] = useState(defaultPersona);
 
-  // E2 Pre-Research Rep Context Intake (Step 2 — 6 fast skippable fields)
+  // E2 Pre-Research Rep Context Intake (Step 2 — meeting goal required, other fields optional)
   const [intakeAttendees, setIntakeAttendees] = useState('');
   const [intakeBuyerStage, setIntakeBuyerStage] = useState<RepContextIntake['buyerStage']>('new_entrant');
   const [intakeDealType, setIntakeDealType] = useState<RepContextIntake['dealType']>('new_business');
@@ -382,7 +568,6 @@ export function AeAccountsStep({
   const [intakeAvoidTopics, setIntakeAvoidTopics] = useState('');
 
   const [loading, setLoading] = useState(false);
-  const [loadingTrigger, setLoadingTrigger] = useState<'skip' | 'full' | null>(null);
   const [researchStage, setResearchStage] = useState<BriefPipelineStage | null>(null);
   const [researchProgressMeta, setResearchProgressMeta] = useState<BriefProgressMeta | null>(null);
   const [researchProgressText, setResearchProgressText] = useState<string>('');
@@ -444,7 +629,7 @@ export function AeAccountsStep({
     let latestTs = Date.now();
     for (const acc of accounts) {
       for (const sig of acc.signals) {
-        const ts = parseSignalTimestamp(sig.publishedDate);
+        const ts = parseIsoTimestampSafe(sig.publishedDate);
         if (ts !== null && ts > latestTs) latestTs = ts;
       }
     }
@@ -453,51 +638,60 @@ export function AeAccountsStep({
 
   const enrichedAccounts = useMemo(() => {
     return accounts.map((acc) => {
-      const safeSignals = acc.signals
-        .filter((s) => !s.doNotMention)
-        .slice()
-        .sort((a, b) => (parseSignalTimestamp(b.publishedDate) ?? 0) - (parseSignalTimestamp(a.publishedDate) ?? 0));
+      const rankedSignals = acc.signals
+        .filter((s) => !s.doNotMention && !isBoilerplateSignal(s) && !isGeoMismatchSignal(acc, s))
+        .map((sig) => {
+          const eventDate = resolveSignalEventDate(
+            sig.publishedDate,
+            sig.title,
+            sig.summary,
+            referenceNowMs
+          );
+          const category = classifySignalCategory(sig);
+          const relevanceScore = computeSignalRelevanceScore(acc, sig, category, eventDate);
+          return { signal: sig, eventDate, category, relevanceScore };
+        })
+        .sort((a, b) => {
+          if (a.eventDate.hasDate !== b.eventDate.hasDate) {
+            return a.eventDate.hasDate ? -1 : 1;
+          }
+          const relDiff = b.relevanceScore - a.relevanceScore;
+          if (relDiff !== 0) return relDiff;
+          return (b.eventDate.timestamp ?? 0) - (a.eventDate.timestamp ?? 0);
+        });
+
+      const safeSignals = rankedSignals.map((r) => r.signal);
 
       let signals30dCount = 0;
       let signals90dCount = 0;
       let signals180dCount = 0;
       let latestSignalTs = 0;
 
-      const seenGroups = new Set<SignalGroupId>();
-      const categorySignals: Array<{ group: SignalGroupId; signal: SignalItem }> = [];
+      const seenCategories = new Set<FeedSignalCategory>();
+      const categorySignals: Array<{ group: FeedSignalCategory; signal: SignalItem }> = [];
 
-      for (const sig of safeSignals) {
-        const ts = parseSignalTimestamp(sig.publishedDate) ?? 0;
+      for (const item of rankedSignals) {
+        const ts = item.eventDate.timestamp ?? 0;
         if (ts > latestSignalTs) latestSignalTs = ts;
-        const ageDays = getSignalAgeDays(sig.publishedDate, referenceNowMs);
-        if (ageDays !== null) {
-          if (ageDays <= 30) signals30dCount += 1;
-          if (ageDays <= 90) signals90dCount += 1;
-          if (ageDays <= 180) signals180dCount += 1;
-        }
-        const grp = resolveSignalGroup(sig);
-        if (!seenGroups.has(grp) && categorySignals.length < 3) {
-          seenGroups.add(grp);
-          categorySignals.push({ group: grp, signal: sig });
+        if (item.eventDate.isRecent30d) signals30dCount += 1;
+        if (item.eventDate.isRecent90d) signals90dCount += 1;
+        if (item.eventDate.isRecent180d) signals180dCount += 1;
+        if (!seenCategories.has(item.category) && categorySignals.length < 3) {
+          seenCategories.add(item.category);
+          categorySignals.push({ group: item.category, signal: item.signal });
         }
       }
 
-      const isNoisyHeadline = (title?: string) => {
-        const t = String(title || '').trim();
-        if (!t || t.length < 10) return true;
-        if (/^(?:home\s*page|about\s+us|contact\s+us|overview|index)$/i.test(t)) return true;
-        return /^(?:the\s+(?:most\s+recently\s+available|supplied|provided|given)\s+(?:financial|content|text|document|source|sources)|based\s+on\s+the\s+(?:supplied|provided)|no\s+(?:explicit|public)\s+mention|not\s+(?:disclosed|mentioned)\s+in\s+the)/i.test(
-          t
-        );
-      };
-      const primarySignal = safeSignals.find((s) => !isNoisyHeadline(s.title)) || safeSignals[0] || null;
+      const primaryEntry = rankedSignals[0] || null;
 
       return {
         acc,
         progress: computeDealProgress(acc),
         signalScore: computeAccountSignalScore(acc, sellerProfile),
+        rankedSignals,
         safeSignals,
-        primarySignal,
+        primarySignal: primaryEntry?.signal ?? null,
+        primarySignalDate: primaryEntry?.eventDate ?? null,
         signals30dCount,
         signals90dCount,
         signals180dCount,
@@ -506,6 +700,24 @@ export function AeAccountsStep({
       };
     });
   }, [accounts, sellerProfile, referenceNowMs]);
+
+  // Issue #9: Cap the primary "Act now" callout badge to the top 3 highest-scoring active accounts
+  const topActNowIds = useMemo(() => {
+    const rankedActive = enrichedAccounts
+      .filter(({ acc }) => isApproachNowVerdict(acc.timingVerdict))
+      .slice()
+      .sort((a, b) => {
+        const scoreDiff = b.signalScore.score - a.signalScore.score;
+        if (scoreDiff !== 0) return scoreDiff;
+        const tsDiff = b.latestSignalTs - a.latestSignalTs;
+        if (tsDiff !== 0) return tsDiff;
+        return (
+          (VERDICT_SORT_ORDER[a.acc.timingVerdict] ?? 3) -
+          (VERDICT_SORT_ORDER[b.acc.timingVerdict] ?? 3)
+        );
+      });
+    return new Set(rankedActive.slice(0, 3).map((entry) => entry.acc.id));
+  }, [enrichedAccounts]);
 
   const signalModalEntry = useMemo(
     () => enrichedAccounts.find((e) => e.acc.id === signalModalAccountId) || null,
@@ -535,7 +747,7 @@ export function AeAccountsStep({
 
   const focusCounts = useMemo(() => {
     const meetings = enrichedAccounts.filter(
-      ({ acc }) => Boolean(acc.meetingDate) && acc.timingVerdict !== 'Leave until'
+      ({ acc }) => hasRealMeetingDate(acc.meetingDate) && acc.timingVerdict !== 'Leave until'
     ).length;
     const debriefs = enrichedAccounts.filter(
       ({ acc, progress }) => !progress.debriefDone && acc.timingVerdict !== 'Leave until'
@@ -573,7 +785,7 @@ export function AeAccountsStep({
       if (isApproachNowVerdict(acc.timingVerdict)) {
         actNowValueUsd += value;
       }
-      if (Boolean(acc.meetingDate) && acc.timingVerdict !== 'Leave until') {
+      if (hasRealMeetingDate(acc.meetingDate) && acc.timingVerdict !== 'Leave until') {
         meetingsValueUsd += value;
       }
       if (!progress.debriefDone && acc.timingVerdict !== 'Leave until') {
@@ -607,7 +819,9 @@ export function AeAccountsStep({
     if (activeTab === 'approach_now') {
       list = list.filter(({ acc }) => isApproachNowVerdict(acc.timingVerdict));
     } else if (activeTab === 'meetings') {
-      list = list.filter(({ acc }) => Boolean(acc.meetingDate) && acc.timingVerdict !== 'Leave until');
+      list = list.filter(
+        ({ acc }) => hasRealMeetingDate(acc.meetingDate) && acc.timingVerdict !== 'Leave until'
+      );
     } else if (activeTab === 'debriefs') {
       list = list.filter(({ acc, progress }) => !progress.debriefDone && acc.timingVerdict !== 'Leave until');
     } else if (activeTab === 'pending_crm') {
@@ -996,32 +1210,39 @@ export function AeAccountsStep({
       acc: AccountRecord;
       signal: SignalItem;
       signalScore: ReturnType<typeof computeAccountSignalScore>;
-      group: SignalGroupId;
-      ageDays: number | null;
-      timestamp: number;
+      category: FeedSignalCategory;
+      eventDate: ResolvedSignalDate;
+      relevanceScore: number;
+      rankInAccount: number;
     }> = [];
 
     for (const entry of enrichedAccounts) {
-      for (const sig of entry.safeSignals) {
+      entry.rankedSignals.forEach((ranked, idx) => {
         items.push({
           acc: entry.acc,
-          signal: sig,
+          signal: ranked.signal,
           signalScore: entry.signalScore,
-          group: resolveSignalGroup(sig),
-          ageDays: getSignalAgeDays(sig.publishedDate, referenceNowMs),
-          timestamp: parseSignalTimestamp(sig.publishedDate) ?? 0,
+          category: ranked.category,
+          eventDate: ranked.eventDate,
+          relevanceScore: ranked.relevanceScore,
+          rankInAccount: idx + 1,
         });
-      }
+      });
     }
 
     return items.sort((a, b) => {
-      const tsDiff = b.timestamp - a.timestamp;
+      if (a.eventDate.hasDate !== b.eventDate.hasDate) {
+        return a.eventDate.hasDate ? -1 : 1;
+      }
+      const relDiff = b.relevanceScore - a.relevanceScore;
+      if (relDiff !== 0) return relDiff;
+      const tsDiff = (b.eventDate.timestamp ?? 0) - (a.eventDate.timestamp ?? 0);
       if (tsDiff !== 0) return tsDiff;
       return b.signalScore.score - a.signalScore.score;
     });
-  }, [enrichedAccounts, referenceNowMs]);
+  }, [enrichedAccounts]);
 
-  const feedSignalsBeforeCategory = useMemo(() => {
+  const feedSignalsFilteredAll = useMemo(() => {
     let items = allLiveSignals;
 
     if (selectedRegionFilter !== 'all') {
@@ -1030,7 +1251,10 @@ export function AeAccountsStep({
 
     if (activeRecencyMaxDays !== null) {
       items = items.filter(
-        (item) => item.ageDays !== null && item.ageDays <= activeRecencyMaxDays
+        (item) =>
+          item.eventDate.hasDate &&
+          item.eventDate.ageDays !== null &&
+          item.eventDate.ageDays <= activeRecencyMaxDays
       );
     }
 
@@ -1041,8 +1265,8 @@ export function AeAccountsStep({
           item.acc.name.toLowerCase().includes(q) ||
           item.acc.industry.toLowerCase().includes(q) ||
           item.acc.region.toLowerCase().includes(q) ||
-          item.signal.title.toLowerCase().includes(q) ||
-          item.signal.summary.toLowerCase().includes(q) ||
+          sanitizeSignalText(item.signal.title).toLowerCase().includes(q) ||
+          sanitizeSignalText(item.signal.summary).toLowerCase().includes(q) ||
           item.signal.sourceName.toLowerCase().includes(q)
       );
     }
@@ -1050,26 +1274,52 @@ export function AeAccountsStep({
     return items;
   }, [allLiveSignals, selectedRegionFilter, activeRecencyMaxDays, searchQuery]);
 
+  // Issue #20: Rank signals per account and show top 5 signals that matter per account by default
+  const feedSignalsTopPerAccount = useMemo(() => {
+    const perAccountCounts = new Map<string, number>();
+    return feedSignalsFilteredAll.filter((item) => {
+      const count = perAccountCounts.get(item.acc.id) ?? 0;
+      if (count >= 5) return false;
+      perAccountCounts.set(item.acc.id, count + 1);
+      return true;
+    });
+  }, [feedSignalsFilteredAll]);
+
+  const feedSignalsBeforeCategory = showAllFeedSignals
+    ? feedSignalsFilteredAll
+    : feedSignalsTopPerAccount;
+
   const feedCategoryCounts = useMemo(() => {
-    const counts: Record<SignalGroupId, number> = {
-      people: 0,
+    const counts: Record<FeedSignalCategory, number> = {
+      leadership: 0,
+      financial: 0,
+      digital_ai: 0,
+      partnerships_tenders: 0,
+      regulatory: 0,
+      hiring: 0,
       strategy: 0,
-      money: 0,
-      tenders: 0,
-      rules: 0,
-      tech: 0,
       seller: 0,
     };
     for (const item of feedSignalsBeforeCategory) {
-      counts[item.group] = (counts[item.group] || 0) + 1;
+      counts[item.category] = (counts[item.category] || 0) + 1;
     }
     return counts;
   }, [feedSignalsBeforeCategory]);
 
   const visibleFeedSignals = useMemo(() => {
     if (feedCategoryFilter === 'all') return feedSignalsBeforeCategory;
-    return feedSignalsBeforeCategory.filter((item) => item.group === feedCategoryFilter);
+    return feedSignalsBeforeCategory.filter((item) => item.category === feedCategoryFilter);
   }, [feedSignalsBeforeCategory, feedCategoryFilter]);
+
+  const totalFeedSignalsMatchingCategory = useMemo(() => {
+    if (feedCategoryFilter === 'all') return feedSignalsFilteredAll.length;
+    return feedSignalsFilteredAll.filter((item) => item.category === feedCategoryFilter).length;
+  }, [feedSignalsFilteredAll, feedCategoryFilter]);
+
+  const topPerAccountMatchingCategory = useMemo(() => {
+    if (feedCategoryFilter === 'all') return feedSignalsTopPerAccount.length;
+    return feedSignalsTopPerAccount.filter((item) => item.category === feedCategoryFilter).length;
+  }, [feedSignalsTopPerAccount, feedCategoryFilter]);
 
   const visibleFeedAccountCount = useMemo(() => {
     return new Set(visibleFeedSignals.map((item) => item.acc.id)).size;
@@ -1077,7 +1327,7 @@ export function AeAccountsStep({
 
   useEffect(() => {
     setFeedVisibleCount(25);
-  }, [viewMode, selectedRegionFilter, recencyWindow, feedCategoryFilter, searchQuery]);
+  }, [viewMode, selectedRegionFilter, recencyWindow, feedCategoryFilter, searchQuery, showAllFeedSignals]);
 
   const renderedFeedSignals = useMemo(
     () => visibleFeedSignals.slice(0, feedVisibleCount),
@@ -1087,20 +1337,23 @@ export function AeAccountsStep({
   const visibleRollup = useMemo(() => {
     let pipelineUsd = 0;
     let actNowCount = 0;
+    let topActNowCount = 0;
     let confirmed = 0;
     let possible = 0;
     for (const { acc, progress } of visibleAccounts) {
       pipelineUsd += acc.qualification?.dealValueUsd || 0;
       if (isApproachNowVerdict(acc.timingVerdict)) actNowCount += 1;
+      if (topActNowIds.has(acc.id)) topActNowCount += 1;
       confirmed += progress.confirmedLettersCount;
       possible += progress.totalLettersCount;
     }
     return {
       pipelineUsd,
       actNowCount,
+      topActNowCount,
       qualPct: possible > 0 ? Math.round((confirmed / possible) * 100) : 0,
     };
-  }, [visibleAccounts]);
+  }, [visibleAccounts, topActNowIds]);
 
   const handleSaveSellerNote = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1135,10 +1388,47 @@ export function AeAccountsStep({
     setSellerNoteText('');
   };
 
+  const handleDomainChange = (nextDomain: string) => {
+    setDomain(nextDomain);
+    if (!regionManuallySet) {
+      const detected = detectRegionFromDomain(nextDomain);
+      if (detected) {
+        setRegion(detected);
+        setRegionAutoDetected(true);
+      } else if (regionAutoDetected) {
+        setRegion('');
+        setRegionAutoDetected(false);
+      }
+    }
+  };
+
+  const isStep1Valid = Boolean(
+    companyName.trim() && domain.trim() && industry.trim() && region.trim()
+  );
+  const missingStep1Fields = [
+    !companyName.trim() ? 'company name' : null,
+    !domain.trim() ? 'domain' : null,
+    !industry.trim() ? 'industry' : null,
+    !region.trim() ? 'region' : null,
+  ].filter(Boolean) as string[];
+
   const openResearchModal = () => {
-    setIndustry(defaultIndustry);
-    setRegion(defaultRegion);
+    setIntakeStep(1);
+    setCompanyName('');
+    setDomain('');
+    setIndustry('');
+    setRegion('');
+    setRegionAutoDetected(false);
+    setRegionManuallySet(false);
     setPersona(defaultPersona);
+    setIntakeAttendees('');
+    setIntakeBuyerStage('new_entrant');
+    setIntakeDealType('new_business');
+    setIntakeStageTouched(false);
+    setIntakeDealTypeTouched(false);
+    setIntakeRepKnown('');
+    setIntakeMeetingGoal('');
+    setIntakeAvoidTopics('');
     setStatusMsg(null);
     setResearchStage(null);
     setResearchProgressText('');
@@ -1157,8 +1447,10 @@ export function AeAccountsStep({
     setIntakeStep(1);
     setCompanyName('');
     setDomain('');
-    setIndustry(defaultIndustry);
-    setRegion(defaultRegion);
+    setIndustry('');
+    setRegion('');
+    setRegionAutoDetected(false);
+    setRegionManuallySet(false);
     setPersona(defaultPersona);
     setIntakeAttendees('');
     setIntakeBuyerStage('new_entrant');
@@ -1173,10 +1465,9 @@ export function AeAccountsStep({
     setStatusMsg(null);
   };
 
-  const runAccountResearch = async (skipIntake: boolean) => {
-    if (!companyName.trim() || !domain.trim()) return;
+  const runAccountResearch = async () => {
+    if (!isStep1Valid || !intakeMeetingGoal.trim()) return;
     setLoading(true);
-    setLoadingTrigger(skipIntake ? 'skip' : 'full');
     setStatusMsg(null);
     setResearchStage('research');
     setResearchProgressText(
@@ -1184,27 +1475,19 @@ export function AeAccountsStep({
     );
 
     const skippedFields: string[] = [];
-    if (skipIntake) {
-      if (!intakeAttendees.trim()) skippedFields.push('Who is in the room');
-      if (!intakeStageTouched) skippedFields.push('Buyer stage');
-      if (!intakeDealTypeTouched) skippedFields.push('Deal type');
-      if (!intakeRepKnown.trim()) skippedFields.push('What you already know');
-      if (!intakeMeetingGoal.trim()) skippedFields.push('Meeting date & goal');
-      if (!intakeAvoidTopics.trim()) skippedFields.push('Anything to avoid');
-    } else {
-      if (!intakeAttendees.trim()) skippedFields.push('Who is in the room');
-      if (!intakeRepKnown.trim()) skippedFields.push('What you already know');
-      if (!intakeMeetingGoal.trim()) skippedFields.push('Meeting date & goal');
-      if (!intakeAvoidTopics.trim()) skippedFields.push('Anything to avoid');
-    }
+    if (!intakeAttendees.trim()) skippedFields.push('Who is in the room');
+    if (!intakeStageTouched) skippedFields.push('Buyer stage');
+    if (!intakeDealTypeTouched) skippedFields.push('Deal type');
+    if (!intakeRepKnown.trim()) skippedFields.push('What you already know');
+    if (!intakeAvoidTopics.trim()) skippedFields.push('Anything to avoid');
 
     const repIntake: RepContextIntake = {
-      attendees: skipIntake ? '' : intakeAttendees.trim(),
+      attendees: intakeAttendees.trim(),
       buyerStage: intakeBuyerStage,
       dealType: intakeDealType,
-      repKnownContext: skipIntake ? '' : intakeRepKnown.trim(),
-      meetingDateGoal: skipIntake ? '' : intakeMeetingGoal.trim(),
-      avoidTopics: skipIntake ? '' : intakeAvoidTopics.trim(),
+      repKnownContext: intakeRepKnown.trim(),
+      meetingDateGoal: intakeMeetingGoal.trim(),
+      avoidTopics: intakeAvoidTopics.trim(),
       skippedFields,
     };
 
@@ -1227,9 +1510,9 @@ export function AeAccountsStep({
       const seedBase = createNewAccountFromExa(
         companyName.trim(),
         cleanDomain,
-        industry,
-        region,
-        persona,
+        industry.trim(),
+        region.trim(),
+        persona.trim() || defaultPersona,
         [],
         true,
         repIntake
@@ -1265,7 +1548,6 @@ export function AeAccountsStep({
       setStatusMsg(err instanceof Error ? err.message : 'Account research failed.');
     } finally {
       setLoading(false);
-      setLoadingTrigger(null);
       setResearchStage(null);
       setResearchProgressMeta(null);
       setResearchProgressText('');
@@ -1274,20 +1556,24 @@ export function AeAccountsStep({
 
   const handleResearchStepSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!companyName.trim() || !domain.trim()) return;
+    if (!isStep1Valid) return;
     if (intakeStep === 1) {
       setIntakeStep(2);
       return;
     }
-    await runAccountResearch(false);
+    if (!intakeMeetingGoal.trim()) return;
+    await runAccountResearch();
   };
 
   const toggleCardExpanded = (id: string) => {
     setExpandedCardIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const renderExpandedDetails = (acc: AccountRecord) => {
-    const primarySignal = acc.signals.find((s) => !s.doNotMention);
+  const renderExpandedDetails = (
+    acc: AccountRecord,
+    primarySignal: SignalItem | null,
+    primarySignalDate: ResolvedSignalDate | null
+  ) => {
     return (
       <div
         onClick={(e) => e.stopPropagation()}
@@ -1304,6 +1590,10 @@ export function AeAccountsStep({
                 <CatalogueBadge catalogueId={primarySignal.catalogueId} />
                 <ClaimBadge label={primarySignal.label} />
                 <SourceTypeBadge sourceType={primarySignal.sourceType} />
+                <span className="inline-flex items-center gap-1 rounded-md border border-[#ECEEF4] bg-white px-2 py-0.5 text-[10.5px] font-semibold text-[#191626] tabular-nums">
+                  <Calendar className="h-2.5 w-2.5 text-[#6D28D9]" />
+                  {primarySignalDate?.eventDateLabel || 'Undated'}
+                </span>
                 {primarySignal.sourceUrl ? (
                   <a
                     href={primarySignal.sourceUrl}
@@ -1311,12 +1601,12 @@ export function AeAccountsStep({
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#7C3AED] hover:text-[#111827] hover:underline"
                   >
-                    {primarySignal.sourceName} ({primarySignal.publishedDate})
+                    {primarySignal.sourceName}
                     <ExternalLink className="h-3 w-3" />
                   </a>
                 ) : (
                   <span className="text-[11px] font-medium text-[#4B5563]">
-                    {primarySignal.sourceName} ({primarySignal.publishedDate})
+                    {primarySignal.sourceName}
                   </span>
                 )}
               </div>
@@ -1329,10 +1619,10 @@ export function AeAccountsStep({
               onClick={() => openSignalDrawer(acc.id, primarySignal.id)}
               className="mt-1.5 block text-left text-sm font-semibold text-[#111827] hover:text-[#6D28D9] transition-colors cursor-pointer"
             >
-              {stripHighlightMarkup(primarySignal.title)}
+              {sanitizeSignalText(primarySignal.title)}
             </button>
             <p className="mt-0.5 text-xs leading-relaxed text-[#4B5563]">
-              {stripHighlightMarkup(primarySignal.summary)}
+              {sanitizeSignalText(primarySignal.summary)}
             </p>
           </div>
         )}
@@ -1457,7 +1747,10 @@ export function AeAccountsStep({
     {
       label: 'Tracked Accounts',
       value: accounts.length,
-      detail: `${focusCounts.approachNow} act now`,
+      detail:
+        focusCounts.approachNow > topActNowIds.size
+          ? `Top ${topActNowIds.size} act now · ${focusCounts.approachNow} active`
+          : `${topActNowIds.size} act now`,
       icon: Building2,
       badge: 'bg-[#EDE9FE] text-[#7C3AED]',
       tone: 'status-positive',
@@ -2005,7 +2298,9 @@ export function AeAccountsStep({
                 Timing &amp; Why Now (Signals)
               </span>
               <span className="hidden shrink-0 text-[11px] font-semibold text-[#12804A] tabular-nums xl:inline">
-                {visibleRollup.actNowCount} act now
+                {visibleRollup.actNowCount > visibleRollup.topActNowCount
+                  ? `Top ${visibleRollup.topActNowCount} act now · ${visibleRollup.actNowCount} active`
+                  : `${visibleRollup.topActNowCount} act now`}
               </span>
             </div>
             <div className="flex min-w-0 items-center justify-center px-4 py-3 text-center">
@@ -2074,6 +2369,7 @@ export function AeAccountsStep({
                     signalScore,
                     safeSignals,
                     primarySignal,
+                    primarySignalDate,
                     signals30dCount,
                     categorySignals,
                   },
@@ -2081,16 +2377,23 @@ export function AeAccountsStep({
                 ) => {
                   const isParked = acc.timingVerdict === 'Leave until';
                   const isApproach = isApproachNowVerdict(acc.timingVerdict);
+                  const isTopActNow = isApproach && topActNowIds.has(acc.id);
+                  const approachStrategy = extractApproachStrategy(acc.timingVerdict);
+                  const timingDisplayVerdict = isTopActNow
+                    ? 'Act now'
+                    : isApproach
+                      ? 'Active · Queue'
+                      : acc.timingVerdict;
                   const isExpanded = Boolean(expandedCardIds[acc.id]);
                   const isSelected = selectedAccountId === acc.id;
                   const isRowChecked = selectedIds.has(acc.id);
                   const parsedMeeting = parseMeetingDate(acc.meetingDate);
                   const ctaClass = getCtaVariantClass(progress);
-                  const headlineText = stripHighlightMarkup(
+                  const headlineText = sanitizeSignalText(
                     primarySignal?.title || acc.brief.sixtySecondCard.whyNow
                   );
-                  const latestDateLabel = primarySignal
-                    ? formatSignalDateCompact(primarySignal.publishedDate)
+                  const eventDateLabel = primarySignal
+                    ? primarySignalDate?.eventDateLabel || 'Undated'
                     : '';
 
                   return (
@@ -2143,18 +2446,33 @@ export function AeAccountsStep({
                           </div>
                         </div>
 
-                        {/* Col 2: Timing Posture + Signal Score + 30d Badge + Clickable Headline + Category Chips */}
+                        {/* Col 2: Timing Posture + Strategy + Signal Score + 30d Badge + Clickable Headline + Event Date + Category Chips */}
                         <div className="flex min-w-0 overflow-hidden flex-col justify-center gap-2 px-6 py-4.5">
                           <div className="flex flex-wrap items-center gap-2">
                             <TimingBadge
-                              verdict={acc.timingVerdict}
+                              verdict={timingDisplayVerdict}
                               leaveLabel={acc.leaveUntilLabel}
                               hasSource={Boolean(acc.installedBaseTiming)}
+                              title={
+                                isTopActNow
+                                  ? `Top-3 priority account (${acc.timingVerdict}) — click to inspect timing basis`
+                                  : isApproach
+                                    ? `Active queue (${acc.timingVerdict}) — ranked outside top 3 by signal score`
+                                    : undefined
+                              }
                               onClick={(e) => {
                                 e.stopPropagation();
                                 setTimingAccountId(acc.id);
                               }}
                             />
+                            {approachStrategy && (
+                              <span
+                                title={`Approach strategy: ${approachStrategy}`}
+                                className="inline-flex shrink-0 items-center rounded-full border border-[#ECEEF4] bg-[#F8F9FC] px-2 py-0.5 text-[10.5px] font-medium text-[#4B5563]"
+                              >
+                                {approachStrategy}
+                              </span>
+                            )}
                             <SignalScoreBadge
                               signalScore={signalScore}
                               onClick={(e) => {
@@ -2181,7 +2499,7 @@ export function AeAccountsStep({
                             ) : null}
                           </div>
 
-                          {/* Clickable Signal Headline -> Opens Signal Detail Drawer */}
+                          {/* Clickable Signal Headline + Actual Event Date -> Opens Signal Detail Drawer */}
                           {primarySignal ? (
                             <button
                               type="button"
@@ -2189,11 +2507,20 @@ export function AeAccountsStep({
                                 e.stopPropagation();
                                 openSignalDrawer(acc.id, primarySignal.id);
                               }}
-                              title={headlineText}
-                              className="group/sig flex w-full min-w-0 max-w-full items-center gap-1.5 overflow-hidden text-left cursor-pointer"
+                              title={`${headlineText} (${eventDateLabel})`}
+                              className="group/sig flex w-full min-w-0 max-w-full items-center gap-2 overflow-hidden text-left cursor-pointer"
                             >
                               <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold leading-snug text-[#191626] transition-colors group-hover/sig:text-[#6D28D9] group-hover/sig:underline underline-offset-2">
                                 {headlineText}
+                              </span>
+                              <span
+                                className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[10.5px] font-semibold tabular-nums ${
+                                  primarySignalDate?.hasDate
+                                    ? 'border-[#ECEEF4] bg-[#F8F9FC] text-[#4B5563]'
+                                    : 'border-[#ECEEF4] bg-white text-[#9CA3AF]'
+                                }`}
+                              >
+                                {eventDateLabel}
                               </span>
                               <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#A1A1AA] opacity-70 transition group-hover/sig:translate-x-0.5 group-hover/sig:text-[#6D28D9] group-hover/sig:opacity-100" />
                             </button>
@@ -2203,7 +2530,7 @@ export function AeAccountsStep({
                             </p>
                           )}
 
-                          {/* Clean Signal Category Chips + Latest Signal Date */}
+                          {/* Clean Signal Category Chips */}
                           {categorySignals.length > 0 && (
                             <div className="flex flex-wrap items-center gap-1.5">
                               {categorySignals.map(({ group, signal }) => (
@@ -2214,17 +2541,12 @@ export function AeAccountsStep({
                                     e.stopPropagation();
                                     openSignalDrawer(acc.id, signal.id);
                                   }}
-                                  title={`Inspect ${SIGNAL_CATEGORY_LABELS[group]} signal: ${stripHighlightMarkup(signal.title)}`}
+                                  title={`Inspect ${FEED_CATEGORY_LABELS[group]} signal: ${sanitizeSignalText(signal.title)}`}
                                   className="compact-pill inline-flex items-center rounded-md border border-[#ECEEF4] bg-white/75 px-2 py-0.5 text-[10.5px] font-medium text-[#4B5563] transition hover:border-[#8B5CF6]/65 hover:bg-[#F3EFFE] hover:text-[#111827] cursor-pointer"
                                 >
-                                  {SIGNAL_CATEGORY_LABELS[group]}
+                                  {FEED_CATEGORY_LABELS[group]}
                                 </button>
                               ))}
-                              {latestDateLabel && (
-                                <span className="ml-1 text-[11px] font-medium text-[#6B7280]">
-                                  · {latestDateLabel}
-                                </span>
-                              )}
                             </div>
                           )}
                         </div>
@@ -2240,7 +2562,9 @@ export function AeAccountsStep({
                               setOutreachAccountId(acc.id);
                             }}
                             className={`compact-pill inline-flex h-9 w-[98px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold whitespace-nowrap cursor-pointer ${
-                              isApproach ? 'border border-[#DDD6FE] bg-[#F3EFFE] text-[#6D28D9] hover:bg-[#EDE9FE]' : 'btn-parchment text-[#111827]'
+                              isTopActNow
+                                ? 'border border-[#DDD6FE] bg-[#F3EFFE] text-[#6D28D9] hover:bg-[#EDE9FE]'
+                                : 'btn-parchment text-[#111827]'
                             }`}
                           >
                             <Send className="h-3 w-3 shrink-0" />
@@ -2323,7 +2647,7 @@ export function AeAccountsStep({
 
                         <div className="flex flex-wrap items-center gap-1.5">
                           <TimingBadge
-                            verdict={acc.timingVerdict}
+                            verdict={timingDisplayVerdict}
                             leaveLabel={acc.leaveUntilLabel}
                             hasSource={Boolean(acc.installedBaseTiming)}
                             onClick={(e) => {
@@ -2331,6 +2655,11 @@ export function AeAccountsStep({
                               setTimingAccountId(acc.id);
                             }}
                           />
+                          {approachStrategy && (
+                            <span className="inline-flex items-center rounded-full border border-[#ECEEF4] bg-[#F8F9FC] px-2 py-0.5 text-[10px] font-medium text-[#4B5563]">
+                              {approachStrategy}
+                            </span>
+                          )}
                           <SignalScoreBadge
                             signalScore={signalScore}
                             onClick={(e) => {
@@ -2352,9 +2681,12 @@ export function AeAccountsStep({
                               e.stopPropagation();
                               openSignalDrawer(acc.id, primarySignal.id);
                             }}
-                            className="block w-full text-left text-xs font-semibold text-[#191626] line-clamp-2 hover:text-[#6D28D9] cursor-pointer"
+                            className="flex w-full items-start justify-between gap-2 text-left text-xs font-semibold text-[#191626] hover:text-[#6D28D9] cursor-pointer"
                           >
-                            {headlineText}
+                            <span className="line-clamp-2 flex-1">{headlineText}</span>
+                            <span className="shrink-0 rounded border border-[#ECEEF4] bg-[#F8F9FC] px-1.5 py-0.5 text-[10px] font-semibold text-[#4B5563] tabular-nums">
+                              {eventDateLabel}
+                            </span>
                           </button>
                         )}
 
@@ -2367,7 +2699,9 @@ export function AeAccountsStep({
                               setOutreachAccountId(acc.id);
                             }}
                             className={`compact-pill inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold cursor-pointer ${
-                              isApproach ? 'border border-[#DDD6FE] bg-[#F3EFFE] text-[#6D28D9] hover:bg-[#EDE9FE]' : 'btn-parchment text-[#111827]'
+                              isTopActNow
+                                ? 'border border-[#DDD6FE] bg-[#F3EFFE] text-[#6D28D9] hover:bg-[#EDE9FE]'
+                                : 'btn-parchment text-[#111827]'
                             }`}
                           >
                             <Send className="h-3 w-3" /> Act Now
@@ -2389,7 +2723,9 @@ export function AeAccountsStep({
 
                       {/* Optional Inline Expanded Signal & Notes Drawer */}
                       {isExpanded && (
-                        <div className="px-4 pb-5 md:px-6">{renderExpandedDetails(acc)}</div>
+                        <div className="px-4 pb-5 md:px-6">
+                          {renderExpandedDetails(acc, primarySignal, primarySignalDate)}
+                        </div>
                       )}
                     </div>
                   );
@@ -2403,38 +2739,40 @@ export function AeAccountsStep({
             GLOBAL LIVE SIGNALS FEED VIEW (SALESMOTION-STYLE CHRONOLOGICAL STREAM)
         ============================================================ */
         <section className="space-y-4">
-          {/* Signal Category Filter Pills */}
-          <LiquidGlassTrack
-            activeKey={feedCategoryFilter}
-            variant="obsidian"
-            pillClassName="rounded-full"
-            className="flex flex-wrap items-center gap-2 px-0.5"
-          >
-            <button
-              type="button"
-              data-liquid-key="all"
-              aria-pressed={feedCategoryFilter === 'all'}
-              onClick={() => setFeedCategoryFilter('all')}
-              className={`compact-pill inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                feedCategoryFilter === 'all'
-                  ? 'border-transparent bg-transparent text-[#F8F9FC]'
-                  : 'border-[#ECEEF4] bg-white/75 text-[#4B5563] hover:border-[#8B5CF6]/60 hover:text-[#111827]'
-              }`}
+          {/* Signal Category Filter Pills + Top-5-Per-Account Ranking Toggle */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <LiquidGlassTrack
+              activeKey={feedCategoryFilter}
+              variant="obsidian"
+              pillClassName="rounded-full"
+              className="flex flex-wrap items-center gap-2 px-0.5"
             >
-              <span>All Categories</span>
-              <span
-                className={`rounded-full px-1.5 py-0.2 text-[10.5px] font-bold tabular-nums transition-colors ${
+              <button
+                type="button"
+                data-liquid-key="all"
+                aria-pressed={feedCategoryFilter === 'all'}
+                onClick={() => setFeedCategoryFilter('all')}
+                className={`compact-pill inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
                   feedCategoryFilter === 'all'
-                    ? 'bg-white/15 text-[#C4B5FD]'
-                    : 'bg-[#ECEEF4] text-[#4B5563]'
+                    ? 'border-transparent bg-transparent text-[#F8F9FC]'
+                    : 'border-[#ECEEF4] bg-white/75 text-[#4B5563] hover:border-[#8B5CF6]/60 hover:text-[#111827]'
                 }`}
               >
-                {feedSignalsBeforeCategory.length}
-              </span>
-            </button>
+                <span>All Categories</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.2 text-[10.5px] font-bold tabular-nums transition-colors ${
+                    feedCategoryFilter === 'all'
+                      ? 'bg-white/15 text-[#C4B5FD]'
+                      : 'bg-[#ECEEF4] text-[#4B5563]'
+                  }`}
+                >
+                  {feedSignalsBeforeCategory.length}
+                </span>
+              </button>
 
-            {SIGNAL_CATEGORY_ORDER.filter((grp) => feedCategoryCounts[grp] > 0 || feedCategoryFilter === grp).map(
-              (grp) => {
+              {FEED_CATEGORY_ORDER.filter(
+                (grp) => feedCategoryCounts[grp] > 0 || feedCategoryFilter === grp
+              ).map((grp) => {
                 const isActive = feedCategoryFilter === grp;
                 const count = feedCategoryCounts[grp] || 0;
                 return (
@@ -2450,7 +2788,7 @@ export function AeAccountsStep({
                         : 'border-[#ECEEF4] bg-white/75 text-[#4B5563] hover:border-[#8B5CF6]/60 hover:text-[#111827]'
                     }`}
                   >
-                    <span>{SIGNAL_CATEGORY_LABELS[grp]}</span>
+                    <span>{FEED_CATEGORY_LABELS[grp]}</span>
                     <span
                       className={`rounded-full px-1.5 py-0.2 text-[10.5px] font-bold tabular-nums transition-colors ${
                         isActive ? 'bg-white/15 text-[#C4B5FD]' : 'bg-[#ECEEF4] text-[#4B5563]'
@@ -2460,11 +2798,30 @@ export function AeAccountsStep({
                     </span>
                   </button>
                 );
-              }
-            )}
-          </LiquidGlassTrack>
+              })}
+            </LiquidGlassTrack>
 
-          {/* Chronological Signals Stream */}
+            {totalFeedSignalsMatchingCategory > topPerAccountMatchingCategory && (
+              <div className="flex items-center gap-2 text-xs">
+                <span className="text-[11px] font-medium text-[#6B7280] tabular-nums">
+                  {showAllFeedSignals
+                    ? `Showing all ${totalFeedSignalsMatchingCategory}`
+                    : `Top 5 per account (${visibleFeedSignals.length} of ${totalFeedSignalsMatchingCategory})`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowAllFeedSignals((prev) => !prev)}
+                  className="compact-pill rounded-full border border-[#DDD6FE] bg-[#F3EFFE] px-3 py-1 text-[11px] font-semibold text-[#6D28D9] transition hover:bg-[#EDE9FE] cursor-pointer"
+                >
+                  {showAllFeedSignals
+                    ? 'Show top 5 per account'
+                    : `Show all (${totalFeedSignalsMatchingCategory})`}
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Ranked Signals Stream */}
           {visibleFeedSignals.length === 0 ? (
             <div className="gong-glass-sheet rounded-2xl px-6 py-14 text-center">
               <p className="font-display text-base font-semibold text-[#191626]">
@@ -2488,11 +2845,17 @@ export function AeAccountsStep({
             </div>
           ) : (
             <div className="space-y-3.5">
-              {renderedFeedSignals.map(({ acc, signal, signalScore, ageDays }, idx) => {
+              {renderedFeedSignals.map(({ acc, signal, signalScore, category, eventDate }, idx) => {
                 const isApproach = isApproachNowVerdict(acc.timingVerdict);
-                const isRecent30 = ageDays !== null && ageDays <= 30;
-                const cleanTitle = stripHighlightMarkup(signal.title);
-                const cleanSummary = stripHighlightMarkup(signal.summary);
+                const isTopActNow = isApproach && topActNowIds.has(acc.id);
+                const approachStrategy = extractApproachStrategy(acc.timingVerdict);
+                const timingDisplayVerdict = isTopActNow
+                  ? 'Act now'
+                  : isApproach
+                    ? 'Active · Queue'
+                    : acc.timingVerdict;
+                const cleanTitle = sanitizeSignalText(signal.title);
+                const cleanSummary = sanitizeSignalText(signal.summary);
 
                 return (
                   <article
@@ -2500,7 +2863,7 @@ export function AeAccountsStep({
                     onClick={() => openSignalDrawer(acc.id, signal.id)}
                     className="signal-feed-card group cursor-pointer rounded-2xl p-5 sm:p-6"
                   >
-                    {/* Feed Card Header: Account Identity + Date Badge */}
+                    {/* Feed Card Header: Account Identity + Actual Event Date Badge */}
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="flex min-w-0 items-center gap-3">
                         <AccountLogo
@@ -2537,28 +2900,49 @@ export function AeAccountsStep({
                         </div>
                       </div>
 
-                      {/* Date & Recency Badge */}
+                      {/* Actual Event Date + Verified Recency Badge (kept separate; never "Recent" when Undated) */}
                       <div className="flex shrink-0 items-center gap-2">
-                        <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#ECEEF4] bg-white/85 px-2.5 py-1 text-[11px] font-semibold text-[#191626] tabular-nums">
-                          <Calendar className="h-3 w-3 text-[#6D28D9]" />
-                          {formatSignalDateBadge(signal.publishedDate)}
-                        </span>
                         <span
-                          className={`inline-flex items-center rounded-lg border px-2 py-1 text-[11px] font-semibold tabular-nums ${
-                            isRecent30
-                              ? 'border-[#12804A]/28 bg-[#E7F8EE] text-[#12804A]'
-                              : 'border-[#ECEEF4] bg-[#F3EFFE] text-[#4B5563]'
+                          title={
+                            eventDate.hasDate
+                              ? `Event date: ${eventDate.eventDateLabel}`
+                              : 'No publication date reported on source'
+                          }
+                          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold tabular-nums ${
+                            eventDate.hasDate
+                              ? 'border-[#ECEEF4] bg-white/85 text-[#191626]'
+                              : 'border-[#ECEEF4] bg-[#F8F9FC] text-[#6B7280]'
                           }`}
                         >
-                          {formatRelativeAge(ageDays)}
+                          <Calendar
+                            className={`h-3 w-3 ${
+                              eventDate.hasDate ? 'text-[#6D28D9]' : 'text-[#9CA3AF]'
+                            }`}
+                          />
+                          {eventDate.eventDateLabel}
                         </span>
+                        {eventDate.hasDate && eventDate.recencyLabel && (
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold tabular-nums ${
+                              eventDate.isRecent30d
+                                ? 'border-[#12804A]/28 bg-[#E7F8EE] text-[#12804A]'
+                                : 'border-[#ECEEF4] bg-[#F8F9FC] text-[#4B5563]'
+                            }`}
+                          >
+                            <Clock className="h-3 w-3" />
+                            {eventDate.recencyLabel}
+                          </span>
+                        )}
                       </div>
                     </div>
 
                     {/* Signal Badges + Headline + Summary Preview */}
                     <div className="mt-4 space-y-2">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <CatalogueBadge catalogueId={signal.catalogueId} />
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DDD6FE] bg-[#F3EFFE] px-2.5 py-0.5 text-[11px] font-semibold text-[#5B21B6]">
+                          <span className="h-1.5 w-1.5 rounded-full bg-[#7C3AED]" aria-hidden="true" />
+                          {FEED_CATEGORY_LABELS[category]}
+                        </span>
                         <ClaimBadge label={signal.label} />
                         {signal.sourceType && <SourceTypeBadge sourceType={signal.sourceType} />}
                         {signal.sourceName && (
@@ -2572,16 +2956,18 @@ export function AeAccountsStep({
                         {cleanTitle}
                       </h3>
 
-                      <p className="line-clamp-2 text-[13.5px] leading-relaxed text-[#374151]">
-                        {cleanSummary}
-                      </p>
+                      {cleanSummary && cleanSummary !== cleanTitle && (
+                        <p className="line-clamp-2 text-[13.5px] leading-relaxed text-[#374151]">
+                          {cleanSummary}
+                        </p>
+                      )}
                     </div>
 
                     {/* Footer Action Bar: 1-Click Inspect + Act Now + Open Brief */}
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#E9E3FC]/85 pt-3.5">
-                      <div className="flex items-center gap-2 text-[11.5px] text-[#6B7280]">
+                      <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-[#6B7280]">
                         <TimingBadge
-                          verdict={acc.timingVerdict}
+                          verdict={timingDisplayVerdict}
                           leaveLabel={acc.leaveUntilLabel}
                           hasSource={Boolean(acc.installedBaseTiming)}
                           onClick={(e) => {
@@ -2589,6 +2975,11 @@ export function AeAccountsStep({
                             setTimingAccountId(acc.id);
                           }}
                         />
+                        {approachStrategy && (
+                          <span className="inline-flex items-center rounded-full border border-[#ECEEF4] bg-[#F8F9FC] px-2 py-0.5 text-[10.5px] font-medium text-[#4B5563]">
+                            {approachStrategy}
+                          </span>
+                        )}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
@@ -2611,7 +3002,9 @@ export function AeAccountsStep({
                             setOutreachAccountId(acc.id);
                           }}
                           className={`compact-pill inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold cursor-pointer ${
-                            isApproach ? 'border border-[#DDD6FE] bg-[#F3EFFE] text-[#6D28D9] hover:bg-[#EDE9FE]' : 'btn-parchment text-[#111827]'
+                            isTopActNow
+                              ? 'border border-[#DDD6FE] bg-[#F3EFFE] text-[#6D28D9] hover:bg-[#EDE9FE]'
+                              : 'btn-parchment text-[#111827]'
                           }`}
                         >
                           <Send className="h-3 w-3" />
@@ -2877,8 +3270,8 @@ export function AeAccountsStep({
         title="Research Account via Deep Search"
         subtitle={
           intakeStep === 1
-            ? 'Step 1 of 2 · Account basics (public primary sources only).'
-            : 'Step 2 of 2 · Pre-research rep context (<2 min, completely optional — skipped fields show as Brief gaps).'
+            ? 'Step 1 of 2 · Account basics — company, domain, industry & region required.'
+            : 'Step 2 of 2 · Set your meeting goal (1 click) to anchor the Brief POV — other fields are optional.'
         }
       >
         <form onSubmit={handleResearchStepSubmit} className="space-y-4">
@@ -2917,7 +3310,7 @@ export function AeAccountsStep({
               >
                 2
               </span>
-              Your Meeting Context (Optional)
+              Meeting Goal &amp; Context
             </span>
           </div>
 
@@ -2989,22 +3382,26 @@ export function AeAccountsStep({
             <>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#191626]">Company name</label>
+                  <label className="mb-1 block text-xs font-semibold text-[#191626]">
+                    Company name <span className="text-[#DC2626]">*</span>
+                  </label>
                   <input
                     required
                     value={companyName}
                     onChange={(e) => setCompanyName(e.target.value)}
-                    placeholder="e.g. Emirates NBD"
+                    placeholder="e.g. Aramco, Emirates NBD, KPMG KSA"
                     className="w-full rounded-xl border border-[#ECEEF4] bg-[#F8F9FC] px-3.5 py-2 text-sm text-[#111827] placeholder:text-[#6B7280] outline-none focus:border-[#8B5CF6]/70"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#191626]">Company domain</label>
+                  <label className="mb-1 block text-xs font-semibold text-[#191626]">
+                    Company domain <span className="text-[#DC2626]">*</span>
+                  </label>
                   <input
                     required
                     value={domain}
-                    onChange={(e) => setDomain(e.target.value)}
-                    placeholder="e.g. emiratesnbd.com"
+                    onChange={(e) => handleDomainChange(e.target.value)}
+                    placeholder="e.g. aramco.sa or emiratesnbd.ae"
                     className="w-full rounded-xl border border-[#ECEEF4] bg-[#F8F9FC] px-3.5 py-2 text-sm text-[#111827] placeholder:text-[#6B7280] outline-none focus:border-[#8B5CF6]/70"
                   />
                 </div>
@@ -3012,20 +3409,46 @@ export function AeAccountsStep({
 
               <div className="grid gap-3 sm:grid-cols-3">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#191626]">Industry</label>
+                  <label className="mb-1 block text-xs font-semibold text-[#191626]">
+                    Industry <span className="text-[#DC2626]">*</span>
+                  </label>
                   <input
+                    required
+                    list="whyline-industry-suggestions"
                     value={industry}
                     onChange={(e) => setIndustry(e.target.value)}
-                    className="w-full rounded-xl border border-[#ECEEF4] bg-[#F8F9FC] px-3 py-2 text-xs text-[#111827] outline-none focus:border-[#8B5CF6]/70"
+                    placeholder="Select or type industry..."
+                    className="w-full rounded-xl border border-[#ECEEF4] bg-[#F8F9FC] px-3 py-2 text-xs text-[#111827] placeholder:text-[#6B7280] outline-none focus:border-[#8B5CF6]/70"
                   />
+                  <datalist id="whyline-industry-suggestions">
+                    {COMMON_INDUSTRY_SUGGESTIONS.map((opt) => (
+                      <option key={opt} value={opt} />
+                    ))}
+                  </datalist>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#191626]">Region</label>
+                  <label className="mb-1 block text-xs font-semibold text-[#191626]">
+                    Region <span className="text-[#DC2626]">*</span>
+                  </label>
                   <select
+                    required
                     value={region}
-                    onChange={(e) => setRegion(e.target.value)}
-                    className="w-full rounded-xl border border-[#ECEEF4] bg-[#F8F9FC] px-3 py-2 text-xs text-[#111827] outline-none focus:border-[#8B5CF6]/70"
+                    onChange={(e) => {
+                      setRegion(e.target.value);
+                      setRegionAutoDetected(false);
+                      setRegionManuallySet(true);
+                    }}
+                    className={`w-full rounded-xl border px-3 py-2 text-xs outline-none focus:border-[#8B5CF6]/70 ${
+                      regionAutoDetected
+                        ? 'border-[#8B5CF6]/65 bg-[#FAF8FF] text-[#111827] ring-1 ring-[#8B5CF6]/20'
+                        : region
+                          ? 'border-[#ECEEF4] bg-[#F8F9FC] text-[#111827]'
+                          : 'border-[#ECEEF4] bg-[#F8F9FC] text-[#6B7280]'
+                    }`}
                   >
+                    <option value="" disabled>
+                      Select region...
+                    </option>
                     {regionOptions.map((opt) => (
                       <option key={opt} value={opt}>
                         {opt}
@@ -3034,54 +3457,105 @@ export function AeAccountsStep({
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#191626]">Target Persona</label>
+                  <label className="mb-1 block text-xs font-semibold text-[#191626]">
+                    Target Persona <span className="font-normal text-[#6B7280]">(optional)</span>
+                  </label>
                   <input
                     value={persona}
                     onChange={(e) => setPersona(e.target.value)}
-                    className="w-full rounded-xl border border-[#ECEEF4] bg-[#F8F9FC] px-3 py-2 text-xs text-[#111827] outline-none focus:border-[#8B5CF6]/70"
+                    placeholder="e.g. Group CISO, CIO"
+                    className="w-full rounded-xl border border-[#ECEEF4] bg-[#F8F9FC] px-3 py-2 text-xs text-[#111827] placeholder:text-[#6B7280] outline-none focus:border-[#8B5CF6]/70"
                   />
                 </div>
               </div>
 
+              {regionAutoDetected && region && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DDD6FE] bg-[#F3EFFE]/85 px-3 py-2 text-[11px] text-[#5B21B6]">
+                  <span className="inline-flex items-center gap-1.5 font-semibold">
+                    <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#7C3AED]" />
+                    Detected from domain ({region}) — confirm or change
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRegionAutoDetected(false);
+                      setRegionManuallySet(true);
+                    }}
+                    className="compact-pill inline-flex items-center gap-1 rounded-lg border border-[#8B5CF6]/40 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#5B21B6] transition hover:bg-[#7C3AED] hover:text-white cursor-pointer"
+                  >
+                    <Check className="h-3 w-3" /> Confirm
+                  </button>
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#8B5CF6]/25 pt-3">
                 <span className="text-[11px] text-[#4B5563]">
-                  {hasLiveExa(connections)
-                    ? 'Live Deep Search + Full Brief synthesis enabled'
-                    : llmLive
-                      ? 'Live Deep Analysis Brief synthesis enabled'
-                      : 'Deep Search + Full Brief synthesis ready'}
+                  {!isStep1Valid
+                    ? `Required to continue: ${missingStep1Fields.join(', ')}.`
+                    : hasLiveExa(connections)
+                      ? 'Live Deep Search + Full Brief synthesis enabled'
+                      : llmLive
+                        ? 'Live Deep Analysis Brief synthesis enabled'
+                        : 'Deep Search + Full Brief synthesis ready'}
                 </span>
                 <div className="flex items-center gap-2">
                   <button
-                    type="button"
-                    disabled={loading || !companyName.trim() || !domain.trim()}
-                    onClick={() => runAccountResearch(true)}
-                    className="btn-parchment inline-flex items-center gap-1.5 rounded-[10px] px-3.5 py-2 text-xs font-semibold text-[#191626] cursor-pointer disabled:opacity-45"
-                  >
-                    {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#7C3AED]" />}
-                    {loading
-                      ? researchProgressMeta
-                        ? `Stage ${researchProgressMeta.step}/5 (${researchProgressMeta.percent}%)...`
-                        : 'Stage 1/5...'
-                      : 'Skip & Generate Brief'}
-                  </button>
-                  <button
                     type="submit"
-                    disabled={loading}
-                    className="btn-claret inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-semibold cursor-pointer disabled:opacity-45"
+                    disabled={loading || !isStep1Valid}
+                    className="btn-claret inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
                   >
-                    Next: Rep Context <ArrowRight className="h-3.5 w-3.5" />
+                    Next: Meeting Goal <ArrowRight className="h-3.5 w-3.5" />
                   </button>
                 </div>
               </div>
             </>
           ) : (
             <>
-              <div className="max-h-[54vh] space-y-3 overflow-y-auto pr-1">
-                {/* Q1: Who is in the room */}
+              <div className="max-h-[54vh] space-y-3.5 overflow-y-auto pr-1">
+                {/* Q1 (Required): What do you want from this meeting? */}
+                <div className="rounded-xl border border-[#DDD6FE] bg-[#FAF8FF] p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-semibold text-[#111827]">
+                      1. What do you want from this meeting? <span className="text-[#DC2626]">*</span>
+                    </label>
+                    <span className="rounded-full border border-[#DDD6FE] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#6D28D9]">
+                      Required · 1 click
+                    </span>
+                  </div>
+                  <input
+                    required
+                    value={intakeMeetingGoal}
+                    onChange={(e) => setIntakeMeetingGoal(e.target.value)}
+                    placeholder="Pick a quick goal below or type your own (e.g. Thu 14:00 · Confirm scope & next steps)"
+                    className="w-full rounded-xl border border-[#DDD6FE] bg-white px-3.5 py-2 text-xs text-[#111827] placeholder:text-[#6B7280] outline-none focus:border-[#7C3AED] focus:ring-2 focus:ring-[#8B5CF6]/20"
+                  />
+                  <div className="flex flex-wrap gap-1.5">
+                    {MEETING_GOAL_SUGGESTIONS.map((chip) => {
+                      const selected = intakeMeetingGoal.trim() === chip;
+                      return (
+                        <button
+                          key={chip}
+                          type="button"
+                          onClick={() => setIntakeMeetingGoal(chip)}
+                          className={`compact-pill inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                            selected
+                              ? 'border-[#7C3AED] bg-[#7C3AED] text-white'
+                              : 'border-[#DDD6FE] bg-white text-[#4B5563] hover:border-[#8B5CF6] hover:bg-[#F3EFFE] hover:text-[#5B21B6]'
+                          }`}
+                        >
+                          {selected && <Check className="h-3 w-3 shrink-0" />}
+                          <span>{chip}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Q2: Who is in the room (optional) */}
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-[#191626]">
-                    1. Who is in the room <span className="font-normal text-[#6B7280]">(names &amp; roles)</span>
+                    2. Who is in the room{' '}
+                    <span className="font-normal text-[#6B7280]">(optional · names &amp; roles)</span>
                   </label>
                   <input
                     value={intakeAttendees}
@@ -3091,9 +3565,11 @@ export function AeAccountsStep({
                   />
                 </div>
 
-                {/* Q2: Buyer stage */}
+                {/* Q3: Buyer stage (optional) */}
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-[#191626]">2. Buyer stage</label>
+                  <label className="mb-1.5 block text-xs font-semibold text-[#191626]">
+                    3. Buyer stage <span className="font-normal text-[#6B7280]">(optional)</span>
+                  </label>
                   <div className="grid grid-cols-3 gap-1.5">
                     {BUYER_STAGE_OPTIONS.map((opt) => (
                       <button
@@ -3115,9 +3591,11 @@ export function AeAccountsStep({
                   </div>
                 </div>
 
-                {/* Q3: Deal type */}
+                {/* Q4: Deal type (optional) */}
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-[#191626]">3. Deal type</label>
+                  <label className="mb-1.5 block text-xs font-semibold text-[#191626]">
+                    4. Deal type <span className="font-normal text-[#6B7280]">(optional)</span>
+                  </label>
                   <div className="grid grid-cols-3 gap-1.5">
                     {DEAL_TYPE_OPTIONS.map((opt) => (
                       <button
@@ -3139,11 +3617,12 @@ export function AeAccountsStep({
                   </div>
                 </div>
 
-                {/* Q4: What you already know */}
+                {/* Q5: What you already know (optional) */}
                 <div>
                   <div className="mb-1 flex items-center justify-between gap-2">
                     <label className="text-xs font-semibold text-[#191626]">
-                      4. What you already know
+                      5. What you already know{' '}
+                      <span className="font-normal text-[#6B7280]">(optional)</span>
                     </label>
                     <SourceTypeBadge sourceType="Rep context" />
                   </div>
@@ -3156,30 +3635,18 @@ export function AeAccountsStep({
                   />
                 </div>
 
-                {/* Q5 & Q6 */}
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-[#191626]">
-                      5. Meeting date &amp; goal
-                    </label>
-                    <input
-                      value={intakeMeetingGoal}
-                      onChange={(e) => setIntakeMeetingGoal(e.target.value)}
-                      placeholder="e.g. Thu 14:00 · Confirm scope & technical next steps"
-                      className="w-full rounded-xl border border-[#ECEEF4] bg-[#F8F9FC] px-3 py-2 text-xs text-[#111827] placeholder:text-[#6B7280] outline-none focus:border-[#8B5CF6]/70"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-[#191626]">
-                      6. Anything to avoid
-                    </label>
-                    <input
-                      value={intakeAvoidTopics}
-                      onChange={(e) => setIntakeAvoidTopics(e.target.value)}
-                      placeholder="e.g. Legacy ERP migration delay"
-                      className="w-full rounded-xl border border-[#ECEEF4] bg-[#F8F9FC] px-3 py-2 text-xs text-[#111827] placeholder:text-[#6B7280] outline-none focus:border-[#8B5CF6]/70"
-                    />
-                  </div>
+                {/* Q6: Anything to avoid (optional) */}
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#191626]">
+                    6. Anything to avoid{' '}
+                    <span className="font-normal text-[#6B7280]">(optional)</span>
+                  </label>
+                  <input
+                    value={intakeAvoidTopics}
+                    onChange={(e) => setIntakeAvoidTopics(e.target.value)}
+                    placeholder="e.g. Legacy ERP migration delay"
+                    className="w-full rounded-xl border border-[#ECEEF4] bg-[#F8F9FC] px-3 py-2 text-xs text-[#111827] placeholder:text-[#6B7280] outline-none focus:border-[#8B5CF6]/70"
+                  />
                 </div>
               </div>
 
@@ -3192,35 +3659,27 @@ export function AeAccountsStep({
                 >
                   <ArrowLeft className="h-3.5 w-3.5" /> Back
                 </button>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={loading}
-                    onClick={() => runAccountResearch(true)}
-                    className="btn-sage inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-semibold cursor-pointer disabled:opacity-50"
-                  >
-                    {loading && loadingTrigger === 'skip' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                    {loading && loadingTrigger === 'skip'
-                      ? researchProgressMeta
-                        ? `Stage ${researchProgressMeta.step}/5 (${researchProgressMeta.percent}%)...`
-                        : 'Stage 1/5...'
-                      : 'Skip & Generate Brief'}
-                  </button>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {!intakeMeetingGoal.trim() && !loading && (
+                    <span className="text-[11px] font-medium text-[#6B7280]">
+                      Pick or enter a meeting goal above
+                    </span>
+                  )}
                   <button
                     type="submit"
-                    disabled={loading}
-                    className="btn-claret inline-flex items-center gap-1.5 rounded-[10px] px-5 py-2 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                    disabled={loading || !intakeMeetingGoal.trim()}
+                    className="btn-claret inline-flex items-center gap-1.5 rounded-[10px] px-5 py-2 text-xs font-semibold cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
                   >
-                    {loading && loadingTrigger === 'full' ? (
+                    {loading ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     ) : (
                       <Sparkles className="h-3.5 w-3.5 text-[#C4B5FD]" />
                     )}
-                    {loading && loadingTrigger === 'full'
+                    {loading
                       ? researchProgressMeta
                         ? `Stage ${researchProgressMeta.step}/5 (${researchProgressMeta.percent}%)...`
                         : 'Stage 1/5...'
-                      : 'Generate Full Brief'}
+                      : 'Generate Brief'}
                   </button>
                 </div>
               </div>

@@ -112,6 +112,45 @@ function loadJson<T>(key: string, fallback: T): T {
   }
 }
 
+function isAdminOverrideEnabled(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('admin') === '1') return true;
+    return localStorage.getItem('whyline_admin_mode') === '1';
+  } catch {
+    return false;
+  }
+}
+
+const LEGACY_DEMO_CONTACT_NAMES = new Set([
+  'tariq al-mansoori',
+  'nadia al-harbi',
+]);
+
+const SEEDED_DEMO_PROSPECT_IDS = new Set(initialOutreachProspects.map((p) => p.id));
+
+function sanitizeOutreachProspects(
+  prospects: OutreachProspect[],
+  currentAccounts: AccountRecord[],
+  isLiveWorkspace: boolean
+): OutreachProspect[] {
+  const validAccountIds = new Set(currentAccounts.map((a) => a.id));
+  return prospects.filter((p) => {
+    const normalizedName = (p.fullName || '').trim().toLowerCase();
+    if (LEGACY_DEMO_CONTACT_NAMES.has(normalizedName)) {
+      return false;
+    }
+    if (isLiveWorkspace && !validAccountIds.has(p.accountId)) {
+      return false;
+    }
+    if (SEEDED_DEMO_PROSPECT_IDS.has(p.id) && !validAccountIds.has(p.accountId)) {
+      return false;
+    }
+    return true;
+  });
+}
+
 const ROLE_STEPS: Record<Exclude<UserRole, 'ae'> | 'setup', Array<{ num: number; label: string; short: string }>> = {
   setup: [
     { num: 1, label: '1. Company', short: 'Company' },
@@ -201,10 +240,20 @@ export function App() {
     ...loadJson<Partial<SellerProfile>>(LS_KEYS.profile, {}),
   }));
 
-  // Isolated Outreach State (Behaviour 13 hard separation)
-  const [outreachProspects, setOutreachProspects] = useState<OutreachProspect[]>(() =>
-    loadJson(LS_KEYS.outreach, initialOutreachProspects)
-  );
+  // Isolated Outreach State (separate from briefs and deal evidence)
+  const [outreachProspects, setOutreachProspects] = useState<OutreachProspect[]>(() => {
+    const loadedAccounts = loadJson<AccountRecord[]>(LS_KEYS.accounts, initialAccounts);
+    const loadedProfile: SellerProfile = {
+      ...initialSellerProfile,
+      ...loadJson<Partial<SellerProfile>>(LS_KEYS.profile, {}),
+    };
+    const isLiveWorkspace = Boolean(loadedProfile.setupCompleted);
+    const rawProspects = loadJson<OutreachProspect[]>(
+      LS_KEYS.outreach,
+      isLiveWorkspace ? [] : initialOutreachProspects
+    );
+    return sanitizeOutreachProspects(rawProspects, loadedAccounts, isLiveWorkspace);
+  });
   const [creditLedger, setCreditLedger] = useState<CreditLedgerEntry[]>(() =>
     loadJson(LS_KEYS.ledger, initialCreditLedger)
   );
@@ -236,7 +285,8 @@ export function App() {
     partner: 1,
   });
 
-  // Live API Connections (server-managed env vars), Profile Menu & Reset Confirmation
+  // Live API Connections (server-managed env vars; admin override only), Profile Menu & Reset Confirmation
+  const isAdminMode = useMemo(() => isAdminOverrideEnabled(), []);
   const [connections, setConnections] = useState<ApiConnectionsConfig>(() => getStoredConnections());
   const [, setServerKeysReady] = useState(true);
 
@@ -353,12 +403,16 @@ export function App() {
 
       if (res.hasCloudData) {
         let hydratedAny = false;
+        let effectiveProfile: SellerProfile = profile;
+        let effectiveAccounts: AccountRecord[] = accounts;
+
         if (res.profile && typeof res.profile === 'object') {
           hydratedAny = true;
           const hydratedProfile: SellerProfile = {
             ...initialSellerProfile,
             ...res.profile,
           };
+          effectiveProfile = hydratedProfile;
           setProfile(hydratedProfile);
           if (hydratedProfile.setupCompleted || hydratedProfile.website?.trim()) {
             setInSetup(false);
@@ -367,14 +421,26 @@ export function App() {
         if (Array.isArray(res.accounts) && res.accounts.length > 0) {
           hydratedAny = true;
           const cloudAccounts = res.accounts;
+          effectiveAccounts = cloudAccounts;
           setAccounts(cloudAccounts);
           setSelectedAccountId((prev) =>
             cloudAccounts.some((a) => a.id === prev) ? prev : cloudAccounts[0].id
           );
         }
+
+        const isLiveWorkspace = Boolean(
+          effectiveProfile.setupCompleted || effectiveProfile.website?.trim()
+        );
+
         if (Array.isArray(res.outreachProspects)) {
           hydratedAny = true;
-          setOutreachProspects(res.outreachProspects);
+          setOutreachProspects(
+            sanitizeOutreachProspects(res.outreachProspects, effectiveAccounts, isLiveWorkspace)
+          );
+        } else if (Array.isArray(res.accounts) && res.accounts.length > 0) {
+          setOutreachProspects((prev) =>
+            sanitizeOutreachProspects(prev, effectiveAccounts, isLiveWorkspace)
+          );
         }
         if (Array.isArray(res.creditLedger)) {
           hydratedAny = true;
@@ -526,6 +592,7 @@ export function App() {
     const removeSet = new Set(ids);
     const remaining = accounts.filter((a) => !removeSet.has(a.id));
     setAccounts(remaining);
+    setOutreachProspects((prev) => prev.filter((p) => !removeSet.has(p.accountId)));
     if (openedDealId && removeSet.has(openedDealId)) {
       setOpenedDealId(null);
     }
@@ -537,6 +604,7 @@ export function App() {
   const handleReplaceAccounts = (nextAccounts: AccountRecord[]) => {
     if (!nextAccounts.length) return;
     setAccounts(nextAccounts);
+    setOutreachProspects((prev) => sanitizeOutreachProspects(prev, nextAccounts, true));
     setSelectedAccountId(nextAccounts[0].id);
     setOpenedDealId(null);
     setAeStage(1);
@@ -617,7 +685,9 @@ export function App() {
         prev.map((p) => `${p.accountId}::${p.fullName.trim().toLowerCase()}`)
       );
       const fresh = newProspects.filter((p) => {
-        const key = `${p.accountId}::${p.fullName.trim().toLowerCase()}`;
+        const normalizedName = p.fullName.trim().toLowerCase();
+        if (LEGACY_DEMO_CONTACT_NAMES.has(normalizedName)) return false;
+        const key = `${p.accountId}::${normalizedName}`;
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
@@ -876,17 +946,19 @@ export function App() {
                 </span>
               </button>
 
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setProfileMenuOpen(false);
-                  setConnectionsOpen(true);
-                }}
-                className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold hover:bg-[#F3EFFE]"
-              >
-                <Plug className="h-3.5 w-3.5 text-[#7C3AED]" /> Connections
-              </button>
+              {isAdminMode && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setProfileMenuOpen(false);
+                    setConnectionsOpen(true);
+                  }}
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold hover:bg-[#F3EFFE]"
+                >
+                  <Plug className="h-3.5 w-3.5 text-[#7C3AED]" /> Admin API Overrides
+                </button>
+              )}
 
               <button
                 type="button"
@@ -1071,9 +1143,6 @@ export function App() {
             >
               <SlidersHorizontal className="size-[18px]" /> Setup
             </button>
-            <button type="button" onClick={() => setConnectionsOpen(true)} className="workspace-nav-item">
-              <Plug className="size-[18px]" /> Connections
-            </button>
           </LiquidGlassTrack>
           {renderDealNavigation()}
         </div>
@@ -1182,12 +1251,21 @@ export function App() {
               type="button"
               aria-pressed={!inSetup && role === 'leader'}
               onClick={() => {
-                setRole(!inSetup && role === 'leader' ? 'ae' : 'leader');
+                const nextRole = !inSetup && role === 'leader' ? 'ae' : 'leader';
+                setRole(nextRole);
                 setOpenedDealId(null);
                 setInSetup(false);
+                if (nextRole === 'leader') {
+                  setStepByMode((prev) => ({ ...prev, leader: 1 }));
+                }
               }}
-              className="hidden cursor-pointer rounded-lg bg-[#F3EFFE] px-2.5 py-2 text-xs font-semibold text-[#6D28D9] lg:inline-flex"
+              className={`hidden cursor-pointer items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition sm:inline-flex ${
+                !inSetup && role === 'leader'
+                  ? 'bg-[#6D28D9] text-white shadow-xs'
+                  : 'bg-[#F3EFFE] text-[#6D28D9] hover:bg-[#EDE9FE]'
+              }`}
             >
+              <LineChart className="size-3.5" />
               Team
             </button>
           )}
@@ -1418,14 +1496,18 @@ export function App() {
           onAddSuggestedAccount={handleAddSuggestedAccount}
           onReplaceWorkspaceAccounts={handleReplaceAccounts}
           onStartRole={(r) => {
+            const targetRole: UserRole = r === 'partner' ? 'ae' : r;
             setProfile((prev) => ({
               ...prev,
               setupCompleted: true,
-              ...(r === 'leader' ? { isSalesManager: true } : {}),
+              ...(targetRole === 'leader' ? { isSalesManager: true } : {}),
             }));
             setInSetup(false);
-            setRole(r === 'partner' ? 'ae' : r);
-            if (r === 'ae' || r === 'partner') setOpenedDealId(null);
+            setRole(targetRole);
+            setOpenedDealId(null);
+            if (targetRole === 'leader') {
+              setStepByMode((prev) => ({ ...prev, leader: 1 }));
+            }
           }}
         />
       ) : role === 'ae' ? (
@@ -1552,7 +1634,7 @@ export function App() {
           framework={profile.framework}
           customCriteria={profile.customFrameworkCriteria}
           customFrameworkName={profile.customFrameworkName}
-          onJumpToAccountBrief={(id) => handleOpenDeal(id, 3)}
+          onJumpToAccountBrief={(id) => handleOpenDeal(id, 1)}
         />
       ) : (
         <AeAccountsStep
@@ -2040,28 +2122,29 @@ export function App() {
         </div>
       )}
 
-      <ConnectionsModal
-        open={connectionsOpen}
-        config={connections}
-        onClose={() => setConnectionsOpen(false)}
-        onSaveConfig={(next) => {
-          saveStoredConnections(next);
-          setConnections(next);
-        }}
-      />
+      {isAdminMode && (
+        <ConnectionsModal
+          open={connectionsOpen}
+          config={connections}
+          onClose={() => setConnectionsOpen(false)}
+          onSaveConfig={(next) => {
+            saveStoredConnections(next);
+            setConnections(next);
+          }}
+        />
+      )}
 
       {/* Reset Workspace Confirmation Modal */}
       <GlassModal
         open={confirmReset}
         onClose={() => setConfirmReset(false)}
         title="Reset Workspace"
-        subtitle="Restore seeded demo accounts, seller ICP profile, and outreach ledger."
+        subtitle="Restore default workspace accounts, seller ICP profile, and outreach ledger."
       >
         <div className="space-y-4">
           <p className="text-xs leading-relaxed text-[#4B5563]">
             This clears local edits, custom accounts, qualification updates, and meeting notes in
-            this browser and reloads the default workspace data. Your saved API connections remain
-            intact.
+            this browser and reloads the default workspace data.
           </p>
           <div className="flex items-center justify-end gap-2 pt-1">
             <button

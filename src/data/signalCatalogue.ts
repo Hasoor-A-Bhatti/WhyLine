@@ -110,7 +110,7 @@ export const SIGNAL_CATALOGUE: SignalCatalogueItem[] = [
   { id: 'O4', group: 'seller', short: 'Sister company win', name: 'Sister company in same group is a customer', weight: 25, release: 'V2' },
   { id: 'O5', group: 'seller', short: 'Executive speaking', name: 'Executive speaking at conference / interview', weight: 15, release: 'V2' },
   { id: 'O6', group: 'seller', short: 'Custom signal', name: 'Custom question run across accounts', weight: 20, release: 'V2' },
-  { id: 'O7', group: 'seller', short: 'Website visits', name: 'Website visits (opt-in, Behaviour 12 Do Not Mention)', weight: 20, release: 'Later', doNotMentionDefault: true },
+  { id: 'O7', group: 'seller', short: 'Website visits', name: 'Website visits (opt-in, sensitive — do not raise directly)', weight: 20, release: 'Later', doNotMentionDefault: true },
 ];
 
 export function getCatalogueItem(id?: string): SignalCatalogueItem | undefined {

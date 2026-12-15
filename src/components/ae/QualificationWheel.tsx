@@ -1,5 +1,10 @@
 import React from 'react';
-import { FrameworkViewItem } from '../../services/frameworkMapper';
+import {
+  EVIDENCE_STATUS_DESCRIPTIONS,
+  EVIDENCE_STATUSES,
+  FrameworkViewItem,
+  normalizeDisplayStatus,
+} from '../../services/frameworkMapper';
 import { QualificationStatus } from '../../types/whyline';
 
 interface QualificationWheelProps {
@@ -11,19 +16,24 @@ interface QualificationWheelProps {
 
 export const EDITORIAL_WHEEL_COLORS: Record<QualificationStatus, string> = {
   Confirmed: '#12804A',
-  'Confirmed verbal': '#1B1A1F',
-  'Buyer stated': '#8B5CF6',
+  'Confirmed verbal': '#B45309',
+  'Buyer stated': '#B45309',
   Hypothesis: '#6D28D9',
   Unknown: '#A1A1AA',
 };
 
 export const STATUS_PLAIN_ENGLISH: Record<QualificationStatus, string> = {
-  Unknown: 'Not discussed',
-  Hypothesis: 'Our assumption',
-  'Buyer stated': 'Mentioned on call',
-  'Confirmed verbal': 'Agreed on call',
-  Confirmed: 'Verified in writing',
+  Unknown: EVIDENCE_STATUS_DESCRIPTIONS.Unknown,
+  Hypothesis: EVIDENCE_STATUS_DESCRIPTIONS.Hypothesis,
+  'Buyer stated': EVIDENCE_STATUS_DESCRIPTIONS['Buyer stated'],
+  'Confirmed verbal': EVIDENCE_STATUS_DESCRIPTIONS['Buyer stated'],
+  Confirmed: EVIDENCE_STATUS_DESCRIPTIONS.Confirmed,
 };
+
+function cleanWheelCode(code: string): string {
+  const trimmed = code.trim();
+  return /^[CD][12]$/i.test(trimmed) ? trimmed[0].toUpperCase() : trimmed;
+}
 
 /**
  * Interactive Glossy SVG Qualification Wheel
@@ -43,8 +53,8 @@ export function QualificationWheel({
   const count = Math.max(items.length, 1);
   const gapAngle = 0.048;
 
-  const confirmedCount = items.filter((i) => i.status === 'Confirmed').length;
-  const verbalCount = items.filter((i) => i.status === 'Confirmed verbal').length;
+  const confirmedCount = items.filter((i) => normalizeDisplayStatus(i.status) === 'Confirmed').length;
+  const buyerStatedCount = items.filter((i) => normalizeDisplayStatus(i.status) === 'Buyer stated').length;
 
   const polarToCartesian = (r: number, angleRad: number) => ({
     x: cx + r * Math.cos(angleRad),
@@ -120,18 +130,20 @@ export function QualificationWheel({
           const end = -Math.PI / 2 + (idx + 1) * stepAngle - gapAngle / 2;
           const mid = (start + end) / 2;
           const key = `${item.displayCode}-${item.displayName}`;
+          const wheelCode = cleanWheelCode(item.displayCode);
           const isSelected = activeCode === key;
           const wedgeOuterR = isSelected ? outerR + 3 : outerR;
           const labelPos = polarToCartesian((wedgeOuterR + innerR) / 2, mid);
-          const fillHex = EDITORIAL_WHEEL_COLORS[item.status];
-          const plainHint = STATUS_PLAIN_ENGLISH[item.status];
+          const displayStatus = normalizeDisplayStatus(item.status);
+          const fillHex = EDITORIAL_WHEEL_COLORS[displayStatus];
+          const plainHint = STATUS_PLAIN_ENGLISH[displayStatus];
 
           return (
             <g
               key={key}
               role="button"
               tabIndex={0}
-              aria-label={`${item.displayCode} ${item.displayName} — ${item.status} (${plainHint})`}
+              aria-label={`${wheelCode} ${item.displayName} — ${displayStatus} (${plainHint})`}
               onClick={() => onSelect(item)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
@@ -141,18 +153,12 @@ export function QualificationWheel({
               }}
               className="cursor-pointer transition-all duration-200 hover:opacity-100 focus:outline-none"
             >
-              <title>{`${item.displayCode} · ${item.displayName} — ${item.status} (${plainHint})`}</title>
+              <title>{`${wheelCode} · ${item.displayName} — ${displayStatus} (${plainHint})`}</title>
               <path
                 d={buildArcPath(start, end, wedgeOuterR, innerR)}
                 fill={fillHex}
                 fillOpacity={isSelected ? 1 : 0.92}
-                stroke={
-                  isSelected
-                    ? item.status === 'Confirmed verbal'
-                      ? '#8B5CF6'
-                      : '#111827'
-                    : '#F8F9FC'
-                }
+                stroke={isSelected ? '#111827' : '#F8F9FC'}
                 strokeWidth={isSelected ? 2.6 : 2}
               />
               {/* Subtle specular liquid-glass glaze over wedge */}
@@ -167,10 +173,10 @@ export function QualificationWheel({
                 textAnchor="middle"
                 dominantBaseline="central"
                 className={`pointer-events-none select-none text-[13px] font-bold tracking-tight ${
-                  item.status === 'Unknown' ? 'fill-[#191626]' : 'fill-[#F8F9FC]'
+                  displayStatus === 'Unknown' ? 'fill-[#191626]' : 'fill-[#F8F9FC]'
                 }`}
               >
-                {item.displayCode}
+                {wheelCode}
               </text>
             </g>
           );
@@ -215,16 +221,20 @@ export function QualificationWheel({
           x={cx}
           y={cy + 23}
           textAnchor="middle"
-          className="fill-[#6D28D9] text-[10.5px] font-semibold tabular-nums"
+          className="fill-[#986108] text-[10px] font-semibold tabular-nums"
         >
-          +{verbalCount} verbal
+          +{buyerStatedCount} buyer stated
         </text>
       </svg>
 
       {showLegend && (
         <div className="mt-2.5 flex flex-wrap justify-center gap-x-2.5 gap-y-1 text-[10.5px] sm:text-[11px]">
-          {(['Unknown', 'Hypothesis', 'Buyer stated', 'Confirmed verbal', 'Confirmed'] as const).map((st) => (
-            <span key={st} className="inline-flex items-center gap-1 font-medium text-[#4B5563]">
+          {EVIDENCE_STATUSES.map((st) => (
+            <span
+              key={st}
+              title={`${st} — ${STATUS_PLAIN_ENGLISH[st]}`}
+              className="inline-flex items-center gap-1 font-medium text-[#4B5563]"
+            >
               <span
                 className="h-2.5 w-2.5 shrink-0 rounded-[3px] ring-1 ring-black/10"
                 style={{ backgroundColor: EDITORIAL_WHEEL_COLORS[st] }}

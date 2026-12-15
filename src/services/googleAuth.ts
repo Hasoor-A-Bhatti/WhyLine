@@ -11,6 +11,7 @@
 
 export const AUTH_USER_STORAGE_KEY = 'whyline_auth_user';
 export const GOOGLE_CLIENT_ID_STORAGE_KEY = 'whyline_google_client_id';
+export const MICROSOFT_CLIENT_ID_STORAGE_KEY = 'whyline_microsoft_client_id';
 
 export interface GoogleCredentialResponse {
   credential?: string;
@@ -67,7 +68,13 @@ export interface GoogleAuthUser {
   picture?: string;
   emailVerified: boolean;
   hd?: string;
-  authMode: 'google_verified' | 'google_local_jwt' | 'demo';
+  provider?: 'google' | 'microsoft';
+  authMode:
+    | 'google_verified'
+    | 'google_local_jwt'
+    | 'microsoft_verified'
+    | 'microsoft_local_jwt'
+    | 'demo';
   signedInAt: string;
 }
 
@@ -84,6 +91,7 @@ interface BackendVerifyResponse {
     picture?: string;
     emailVerified?: boolean;
     hd?: string;
+    provider?: 'google' | 'microsoft';
   };
 }
 
@@ -126,6 +134,55 @@ export function clearRuntimeGoogleClientId(): void {
   }
 }
 
+export function getEnvMicrosoftClientId(): string {
+  const val = (import.meta.env.VITE_MICROSOFT_CLIENT_ID as string | undefined) || '';
+  return val.trim();
+}
+
+export function getEnvMicrosoftTenantId(): string {
+  const val = (import.meta.env.VITE_MICROSOFT_TENANT_ID as string | undefined) || '';
+  return val.trim() || 'common';
+}
+
+export function getStoredMicrosoftClientId(): string {
+  try {
+    return (localStorage.getItem(MICROSOFT_CLIENT_ID_STORAGE_KEY) || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+export function getEffectiveMicrosoftClientId(): string {
+  return getEnvMicrosoftClientId() || getStoredMicrosoftClientId();
+}
+
+export function saveRuntimeMicrosoftClientId(clientId: string): string {
+  const cleaned = clientId.trim();
+  try {
+    if (cleaned) {
+      localStorage.setItem(MICROSOFT_CLIENT_ID_STORAGE_KEY, cleaned);
+    } else {
+      localStorage.removeItem(MICROSOFT_CLIENT_ID_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return cleaned;
+}
+
+export function clearRuntimeMicrosoftClientId(): void {
+  try {
+    localStorage.removeItem(MICROSOFT_CLIENT_ID_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function isLikelyMicrosoftClientId(value: string): boolean {
+  const trimmed = value.trim();
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed);
+}
+
 export function isStrictGoogleSsoRequired(): boolean {
   const raw = String(import.meta.env.VITE_REQUIRE_GOOGLE_SSO ?? '').trim().toLowerCase();
   return raw === 'true' || raw === '1';
@@ -156,9 +213,17 @@ export function getStoredAuthUser(): GoogleAuthUser | null {
       picture: parsed.picture ? String(parsed.picture) : undefined,
       emailVerified: Boolean(parsed.emailVerified),
       hd: parsed.hd ? String(parsed.hd) : undefined,
+      provider:
+        parsed.provider === 'microsoft' || parsed.provider === 'google'
+          ? parsed.provider
+          : parsed.authMode === 'microsoft_verified' || parsed.authMode === 'microsoft_local_jwt'
+            ? 'microsoft'
+            : undefined,
       authMode:
         parsed.authMode === 'google_verified' ||
         parsed.authMode === 'google_local_jwt' ||
+        parsed.authMode === 'microsoft_verified' ||
+        parsed.authMode === 'microsoft_local_jwt' ||
         parsed.authMode === 'demo'
           ? parsed.authMode
           : 'google_local_jwt',
@@ -275,7 +340,73 @@ function buildLocalJwtUser(credential: string): GoogleAuthUser {
       payload.email_verified === true ||
       String(payload.email_verified || '').toLowerCase() === 'true',
     hd: payload.hd ? String(payload.hd).trim() : undefined,
+    provider: 'google',
     authMode: 'google_local_jwt',
+    signedInAt: new Date().toISOString(),
+  };
+}
+
+function isMicrosoftIssuer(iss: unknown): boolean {
+  if (typeof iss !== 'string') return false;
+  const clean = iss.trim();
+  return (
+    /^https:\/\/login\.microsoftonline\.com\/[^/]+\/v2\.0\/?$/i.test(clean) ||
+    /^https:\/\/sts\.windows\.net\/[^/]+\/?$/i.test(clean)
+  );
+}
+
+function buildLocalMicrosoftJwtUser(credential: string): GoogleAuthUser {
+  const payload = decodeGoogleJwtPayload(credential);
+  if (!payload) {
+    throw new Error('Unable to decode Microsoft sign-in credential.');
+  }
+
+  if (!isMicrosoftIssuer(payload.iss)) {
+    throw new Error('Sign-in credential issuer is not Microsoft Entra ID.');
+  }
+
+  const exp = typeof payload.exp === 'number' ? payload.exp : Number(payload.exp);
+  if (!Number.isNaN(exp) && exp > 0 && exp * 1000 <= Date.now()) {
+    throw new Error('Microsoft sign-in credential has expired. Please try again.');
+  }
+
+  const sub = String(payload.sub || payload.oid || '').trim();
+  const email = String(
+    payload.email || payload.preferred_username || payload.upn || ''
+  ).trim();
+  if (!sub || !email) {
+    throw new Error('Microsoft sign-in credential is missing email or account identifier.');
+  }
+
+  const rawName = String(payload.name || '').trim();
+  const givenName = payload.given_name
+    ? String(payload.given_name).trim()
+    : rawName
+      ? rawName.split(/\s+/)[0]
+      : undefined;
+  const familyName = payload.family_name
+    ? String(payload.family_name).trim()
+    : rawName && rawName.includes(' ')
+      ? rawName.split(/\s+/).slice(1).join(' ')
+      : undefined;
+
+  return {
+    sub,
+    email,
+    name: rawName || [givenName, familyName].filter(Boolean).join(' ') || email,
+    givenName,
+    familyName,
+    picture: typeof payload.picture === 'string' && payload.picture.trim()
+      ? payload.picture.trim()
+      : undefined,
+    emailVerified:
+      payload.email_verified === false ||
+      String(payload.email_verified || '').toLowerCase() === 'false'
+        ? false
+        : true,
+    hd: payload.tid ? String(payload.tid).trim() : undefined,
+    provider: 'microsoft',
+    authMode: 'microsoft_local_jwt',
     signedInAt: new Date().toISOString(),
   };
 }
@@ -318,6 +449,7 @@ export async function verifyGoogleCredential(
         picture: data.user.picture,
         emailVerified: Boolean(data.user.emailVerified),
         hd: data.user.hd,
+        provider: 'google',
         authMode: 'google_verified',
         signedInAt: new Date().toISOString(),
       };
@@ -352,6 +484,77 @@ export async function verifyGoogleCredential(
   }
 
   throw new Error('Unable to complete Google sign-in.');
+}
+
+/**
+ * Verifies a Microsoft Entra ID / OIDC ID token against `/api/whyline/auth/microsoft`.
+ * Gracefully falls back to client-side JWT payload validation when running statically/offline.
+ */
+export async function verifyMicrosoftCredential(
+  credential: string,
+  clientId?: string
+): Promise<GoogleAuthUser> {
+  const token = credential.trim();
+  if (!token) {
+    throw new Error('Microsoft did not return a sign-in credential.');
+  }
+
+  let shouldFallbackToLocalJwt = false;
+
+  try {
+    const res = await fetch('/api/whyline/auth/microsoft', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        credential: token,
+        clientId: clientId || getEffectiveMicrosoftClientId() || undefined,
+      }),
+    });
+
+    const data = (await res.json().catch(() => ({}))) as BackendVerifyResponse;
+
+    if (res.ok && data.verified && data.user) {
+      const verifiedUser: GoogleAuthUser = {
+        sub: data.user.sub,
+        email: data.user.email,
+        name: data.user.name || data.user.email,
+        givenName: data.user.givenName,
+        familyName: data.user.familyName,
+        picture: data.user.picture,
+        emailVerified: Boolean(data.user.emailVerified),
+        hd: data.user.hd,
+        provider: 'microsoft',
+        authMode: 'microsoft_verified',
+        signedInAt: new Date().toISOString(),
+      };
+      saveStoredAuthUser(verifiedUser);
+      return verifiedUser;
+    }
+
+    if (res.status === 400 || res.status === 401) {
+      throw new Error(data.error || 'Microsoft sign-in token verification failed.');
+    }
+
+    shouldFallbackToLocalJwt = true;
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      !err.message.toLowerCase().includes('fetch') &&
+      !err.message.toLowerCase().includes('network') &&
+      !shouldFallbackToLocalJwt
+    ) {
+      throw err;
+    }
+    shouldFallbackToLocalJwt = true;
+  }
+
+  if (shouldFallbackToLocalJwt) {
+    const fallbackUser = buildLocalMicrosoftJwtUser(token);
+    saveStoredAuthUser(fallbackUser);
+    return fallbackUser;
+  }
+
+  throw new Error('Unable to complete Microsoft sign-in.');
 }
 
 /**
@@ -391,6 +594,7 @@ export function waitForGoogleIdentityScript(timeoutMs = 8000): Promise<boolean> 
 
 const OAUTH_STATE_KEY = 'whyline_oauth_state';
 const OAUTH_NONCE_KEY = 'whyline_oauth_nonce';
+const OAUTH_PROVIDER_KEY = 'whyline_oauth_provider';
 
 function generateRandomToken(byteLength = 16): string {
   const bytes = new Uint8Array(byteLength);
@@ -415,11 +619,12 @@ export function startGoogleOAuthRedirect(clientId: string): void {
     throw new Error('Google OAuth Client ID is not configured.');
   }
 
-  const state = generateRandomToken(16);
+  const state = `google:${generateRandomToken(16)}`;
   const nonce = generateRandomToken(16);
   try {
     sessionStorage.setItem(OAUTH_STATE_KEY, state);
     sessionStorage.setItem(OAUTH_NONCE_KEY, nonce);
+    sessionStorage.setItem(OAUTH_PROVIDER_KEY, 'google');
   } catch {
     // sessionStorage may be unavailable in restricted contexts
   }
@@ -438,13 +643,84 @@ export function startGoogleOAuthRedirect(clientId: string): void {
   window.location.assign(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
 }
 
+/**
+ * Initiates standard Microsoft Entra ID / OIDC full-page redirect
+ * (`response_type=id_token&response_mode=fragment`) for Microsoft 365 / enterprise accounts.
+ */
+export function startMicrosoftOAuthRedirect(clientId: string, tenantId?: string): void {
+  const cleanClientId = clientId.trim();
+  if (!cleanClientId) {
+    throw new Error('Microsoft Entra ID Application (client) ID is not configured.');
+  }
+
+  const tenant = (tenantId || getEnvMicrosoftTenantId() || 'common').trim() || 'common';
+  const state = `msft:${generateRandomToken(16)}`;
+  const nonce = generateRandomToken(16);
+  try {
+    sessionStorage.setItem(OAUTH_STATE_KEY, state);
+    sessionStorage.setItem(OAUTH_NONCE_KEY, nonce);
+    sessionStorage.setItem(OAUTH_PROVIDER_KEY, 'microsoft');
+  } catch {
+    // sessionStorage may be unavailable in restricted contexts
+  }
+
+  const redirectUri = window.location.origin;
+  const params = new URLSearchParams({
+    client_id: cleanClientId,
+    redirect_uri: redirectUri,
+    response_type: 'id_token',
+    response_mode: 'fragment',
+    scope: 'openid email profile',
+    nonce,
+    state,
+    prompt: 'select_account',
+  });
+
+  window.location.assign(
+    `https://login.microsoftonline.com/${encodeURIComponent(tenant)}/oauth2/v2.0/authorize?${params.toString()}`
+  );
+}
+
 export interface GoogleOAuthHashResult {
   idToken?: string;
   error?: string;
 }
 
+function detectRedirectHashProvider(
+  idToken: string,
+  returnedState: string
+): 'google' | 'microsoft' | 'unknown' {
+  if (returnedState.startsWith('msft:')) return 'microsoft';
+  if (returnedState.startsWith('google:')) return 'google';
+
+  if (idToken) {
+    const payload = decodeGoogleJwtPayload(idToken);
+    if (payload) {
+      if (isMicrosoftIssuer(payload.iss)) return 'microsoft';
+      if (
+        payload.iss === 'https://accounts.google.com' ||
+        payload.iss === 'accounts.google.com'
+      ) {
+        return 'google';
+      }
+    }
+  }
+
+  try {
+    const storedProvider = sessionStorage.getItem(OAUTH_PROVIDER_KEY);
+    if (storedProvider === 'microsoft' || storedProvider === 'google') {
+      return storedProvider;
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  return 'unknown';
+}
+
 /**
  * Extracts and clears `#id_token=...` or `#error=...` returned by Google's OAuth 2.0 redirect.
+ * Ignores callbacks belonging to Microsoft Entra ID without clearing the URL hash.
  */
 export function consumeGoogleOAuthRedirectHash(): GoogleOAuthHashResult | null {
   if (typeof window === 'undefined') return null;
@@ -459,6 +735,11 @@ export function consumeGoogleOAuthRedirectHash(): GoogleOAuthHashResult | null {
 
   if (!idToken && !error) return null;
 
+  const detectedProvider = detectRedirectHashProvider(idToken, returnedState);
+  if (detectedProvider === 'microsoft') {
+    return null;
+  }
+
   // Clean token/error out of URL immediately
   try {
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -471,6 +752,7 @@ export function consumeGoogleOAuthRedirectHash(): GoogleOAuthHashResult | null {
     expectedState = sessionStorage.getItem(OAUTH_STATE_KEY) || '';
     sessionStorage.removeItem(OAUTH_STATE_KEY);
     sessionStorage.removeItem(OAUTH_NONCE_KEY);
+    sessionStorage.removeItem(OAUTH_PROVIDER_KEY);
   } catch {
     // ignore storage errors
   }
@@ -483,7 +765,60 @@ export function consumeGoogleOAuthRedirectHash(): GoogleOAuthHashResult | null {
   }
 
   if (expectedState && returnedState && expectedState !== returnedState) {
-    return { error: 'Sign-in session mismatch. Please tap Sign in with Google again.' };
+    return { error: 'Sign-in session mismatch. Please tap Continue with Google again.' };
+  }
+
+  return { idToken };
+}
+
+/**
+ * Extracts and clears `#id_token=...` or `#error=...` returned by Microsoft Entra ID's OIDC redirect.
+ * Ignores callbacks belonging to Google without clearing the URL hash.
+ */
+export function consumeMicrosoftOAuthRedirectHash(): GoogleOAuthHashResult | null {
+  if (typeof window === 'undefined') return null;
+  const rawHash = window.location.hash || '';
+  if (!rawHash || rawHash.length <= 1) return null;
+
+  const params = new URLSearchParams(rawHash.slice(1));
+  const idToken = params.get('id_token')?.trim() || '';
+  const error = params.get('error')?.trim() || '';
+  const errorDesc = params.get('error_description')?.trim() || '';
+  const returnedState = params.get('state')?.trim() || '';
+
+  if (!idToken && !error) return null;
+
+  const detectedProvider = detectRedirectHashProvider(idToken, returnedState);
+  if (detectedProvider !== 'microsoft') {
+    return null;
+  }
+
+  // Clean token/error out of URL immediately
+  try {
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  } catch {
+    // ignore history errors
+  }
+
+  let expectedState = '';
+  try {
+    expectedState = sessionStorage.getItem(OAUTH_STATE_KEY) || '';
+    sessionStorage.removeItem(OAUTH_STATE_KEY);
+    sessionStorage.removeItem(OAUTH_NONCE_KEY);
+    sessionStorage.removeItem(OAUTH_PROVIDER_KEY);
+  } catch {
+    // ignore storage errors
+  }
+
+  if (error) {
+    if (error === 'access_denied') {
+      return { error: 'Microsoft sign-in was cancelled. Please try again.' };
+    }
+    return { error: errorDesc || `Microsoft sign-in failed (${error}).` };
+  }
+
+  if (expectedState && returnedState && expectedState !== returnedState) {
+    return { error: 'Sign-in session mismatch. Please tap Continue with Microsoft again.' };
   }
 
   return { idToken };
