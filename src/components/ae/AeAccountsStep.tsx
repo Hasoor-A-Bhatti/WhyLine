@@ -49,7 +49,7 @@ import { computeAccountSignalScore } from '../../utils/signalScoring';
 import { formatAccountPlace } from '../../utils/accountNormalization';
 import { isUsableAccountSignal } from '../../utils/accountSignals';
 import { buildAccountDoNotRaiseMatcher } from '../../utils/doNotRaise';
-import { displaySignalSummary, displaySignalTitle, isPlaceholderSignalTitle } from '../../utils/signalHygiene';
+import { displaySignalSummary, displaySignalTitle, isGenericCompanyStatement, isPlaceholderSignalTitle } from '../../utils/signalHygiene';
 import {
   applyLiveBriefToAccount,
   createNewAccountFromExa,
@@ -688,8 +688,13 @@ export function AeAccountsStep({
       }
 
       // Headline: the best-ranked source with a real headline (not a template placeholder)
+      const isUsableHeadline = (s: SignalItem) =>
+        !isPlaceholderSignalTitle(s.title) && !isGenericCompanyStatement(displaySignalTitle(s.title, s.summary));
       const primaryEntry =
-        rankedSignals.find((r) => !isPlaceholderSignalTitle(r.signal.title)) || rankedSignals[0] || null;
+        rankedSignals.find((r) => isUsableHeadline(r.signal)) ||
+        rankedSignals.find((r) => !isGenericCompanyStatement(displaySignalTitle(r.signal.title, r.signal.summary))) ||
+        rankedSignals[0] ||
+        null;
 
       return {
         acc,

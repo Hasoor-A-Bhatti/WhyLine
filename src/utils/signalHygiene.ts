@@ -185,6 +185,13 @@ function parseExplicitDateString(rawInput?: string): ParsedDateToken | null {
     const q = Number(qy[1]);
     const year = Number(qy[2]);
     const month = (q - 1) * 3 + 1;
+    // Quarterly results are published after the quarter closes (about 3-4 weeks later)
+    if (/\b(?:results|earnings|financial\s+statements|interim|net\s+profit|revenue)\b/i.test(raw)) {
+      const endMonth = q * 3; // month index after the quarter
+      const ry = endMonth > 11 ? year + 1 : year;
+      const rm = endMonth % 12;
+      return { year: ry, month: rm, label: `Q${q} ${year} results`, timestamp: Date.UTC(ry, rm, 25) };
+    }
     return {
       year,
       month,
@@ -260,8 +267,9 @@ function extractHistoricalDateFromTitle(title: string | undefined, maxYear: numb
   }
 
   const qyRe = /\b(?:Q[1-4]|H[12]|FY)\s*['’]?(20[0-2]\d)\b/gi;
+  const isResultsHeadline = /\b(?:results|earnings|financial\s+statements|interim|net\s+profit|revenue)\b/i.test(scrubbed);
   for (const m of scrubbed.matchAll(qyRe)) {
-    const parsed = parseExplicitDateString(m[0]);
+    const parsed = parseExplicitDateString(isResultsHeadline ? `${m[0]} results` : m[0]);
     if (parsed && parsed.year <= maxYear) candidates.push(parsed);
   }
 
@@ -305,6 +313,36 @@ function extractLeadEventDateFromSummary(summary: string | undefined, maxYear: n
   return { year, label: `${year}`, timestamp: Date.UTC(year, 6, 1) };
 }
 
+// Large recurring events, by the month they are held. "At LEAP 2026, …" happened in February
+// 2026 even if the article was found in December.
+const NAMED_EVENT_MONTHS: Array<[RegExp, number]> = [
+  [/\bLEAP\b/, 1],
+  [/\bGITEX\s+(?:Global|Technology\s+Week)\b|\bGITEX\b(?!\s+(?:Africa|Asia|Europe|Nigeria))/, 9],
+  [/\bFII\b|\bFuture\s+Investment\s+Initiative\b/, 9],
+  [/\bBlack\s+Hat\s+MEA\b/, 10],
+  [/\bMWC\b|\bMobile\s+World\s+Congress\b/, 2],
+  [/\bDavos\b|\bWorld\s+Economic\s+Forum\b/, 0],
+  [/\bADIPEC\b/, 10],
+  [/\bMoney20\/20\s+Middle\s+East\b/, 8],
+  [/\bSeamless\s+Middle\s+East\b/, 4],
+  [/\bArab\s+Health\b/, 0],
+  [/\bWorld\s+Defen[cs]e\s+Show\b/, 1],
+  [/\bDubai\s+Airshow\b/, 10],
+  [/\bExpand\s+North\s+Star\b/, 9],
+];
+
+function extractNamedEventDate(text: string, maxYear: number): ParsedDateToken | null {
+  const clean = sanitizeSignalText(text).slice(0, 300);
+  for (const [re, month] of NAMED_EVENT_MONTHS) {
+    const m = clean.match(new RegExp(`(?:${re.source})\\s*['’]?(20\\d{2})\\b`));
+    if (!m) continue;
+    const year = Number(m[m.length - 1]);
+    if (!year || year > maxYear) continue;
+    return { year, month, label: `${MONTH_SHORT[month]} ${year}`, timestamp: Date.UTC(year, month, 15) };
+  }
+  return null;
+}
+
 export interface ResolvedSignalDate {
   hasDate: boolean;
   eventDateLabel: string;
@@ -334,6 +372,15 @@ export function resolveSignalEventDate(
     extractHistoricalDateFromTitle(title, refYear) || extractLeadEventDateFromSummary(summary, refYear);
 
   let chosen: ParsedDateToken | null = parsedPub;
+  // A named event (LEAP 2026, GITEX 2025…) is dated by when it was held
+  const namedEvent = extractNamedEventDate(`${title || ''} ${summary || ''}`, refYear);
+  if (namedEvent && namedEvent.timestamp <= refMs && (!chosen || chosen.timestamp - namedEvent.timestamp > 45 * 86_400_000)) {
+    chosen = namedEvent;
+  }
+  // A year-only source date gives way to a more precise date in the same year
+  if (chosen && typeof chosen.month !== 'number' && headlineDate && headlineDate.year === chosen.year && typeof headlineDate.month === 'number') {
+    chosen = headlineDate;
+  }
   if (!chosen && headlineDate) {
     chosen = headlineDate;
   } else if (chosen && headlineDate) {
@@ -373,7 +420,8 @@ export function resolveSignalEventDate(
 
   const ageDays = Math.max(0, Math.floor((refMs - chosen.timestamp) / 86_400_000));
   let recencyLabel: string;
-  if (ageDays === 0) recencyLabel = 'Today';
+  if (typeof chosen.month !== 'number') recencyLabel = chosen.year === refYear ? 'This year' : `In ${chosen.year}`;
+  else if (ageDays === 0) recencyLabel = 'Today';
   else if (ageDays === 1) recencyLabel = '1d ago';
   else if (ageDays <= 45) recencyLabel = `${ageDays}d ago`;
   else if (ageDays < 365) recencyLabel = `${Math.max(1, Math.min(11, Math.round(ageDays / 30.4)))}mo ago`;
@@ -429,6 +477,8 @@ export function isBoilerplateSignal(sig: {
   const url = String(sig.sourceUrl || '').trim();
   if (!title || title.length < 10) return true;
   if (AI_META_REFUSAL_RE.test(title)) return true;
+  // An "about us" line is a description of the company, not an event
+  if (isGenericCompanyStatement(title)) return true;
   if (GENERIC_NAV_TITLE_RE.test(title)) return true;
   if (STOCK_QUOTE_URL_RE.test(url) || STOCK_QUOTE_TITLE_RE.test(title) || TICKER_QUOTE_TITLE_RE.test(title)) {
     return true;
@@ -688,6 +738,14 @@ export function stripPipelineCommentary(text?: string | null): string {
 const PLACEHOLDER_TITLE_RE =
   /^(?:presentation\s+title.*|.*title\s+(?:on\s+.*\s+)?goes\s+here.*|click\s+to\s+(?:add|edit)\s+title|untitled(?:\s+document)?|document\d*|powerpoint\s+presentation|lorem\s+ipsum.*|.{0,60}\bpublic\s+signal|(?:investor|corporate|company)\s+presentation|annual\s+report|press\s+release|fact\s*sheet|news|home(?:\s*page)?)$/i;
 
+const GENERIC_STATEMENT_RE =
+  /\b(?:is\s+committed\s+to|are\s+committed\s+to|our\s+(?:mission|vision|values|purpose)|we\s+(?:are|provide|offer|deliver|help)\b|is\s+(?:a|an|the)\s+(?:leading|premier|trusted|pioneering|diversified)|is\s+one\s+of\s+the\s+(?:largest|leading|biggest)|leading\s+provider\s+of|about\s+us|who\s+we\s+are|welcome\s+to)\b/i;
+
+/** True for "about us" style sentences that describe the company rather than an event. */
+export function isGenericCompanyStatement(text?: string | null): boolean {
+  return GENERIC_STATEMENT_RE.test(sanitizeSignalText(text));
+}
+
 /** True when a source title is a template placeholder rather than a real headline. */
 export function isPlaceholderSignalTitle(title?: string | null): boolean {
   const clean = sanitizeSignalText(title);
@@ -704,7 +762,11 @@ export function displaySignalTitle(title?: string | null, summary?: string | nul
   const clean = sanitizeSignalText(title);
   if (!isPlaceholderSignalTitle(clean)) return clean;
   const lead = stripPipelineCommentary(summary);
-  return lead ? firstSentence(lead) : clean || 'Untitled source';
+  if (!lead) return clean || 'Untitled source';
+  // Use the first sentence that reports something, skipping "about us" lines
+  const sentences = lead.split(/(?<=[.!?])\s+/).filter(Boolean);
+  const eventSentence = sentences.find((s) => !isGenericCompanyStatement(s));
+  return firstSentence(eventSentence || sentences[0] || lead);
 }
 
 /**
