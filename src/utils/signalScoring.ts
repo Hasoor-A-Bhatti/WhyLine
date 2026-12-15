@@ -66,10 +66,20 @@ function eventNumberTokens(text: string): Set<string> {
   return out;
 }
 
-function sameEvent(a: ScoredSignalEvidence, b: ScoredSignalEvidence): boolean {
+const RESULTS_EVENT_RE = /\b(?:results|earnings|net\s+profit|revenue|financial\s+statements|interim)\b/i;
+
+function sameEvent(a: ScoredSignalEvidence, b: ScoredSignalEvidence, categoryId?: SignalCategoryId): boolean {
   const da = (a.publishedDate || '').slice(0, 10);
   const db = (b.publishedDate || '').slice(0, 10);
   if (!da || da !== db) return false;
+  // A company publishes its results once: same-day results coverage is one event
+  if (
+    categoryId === 'financial_fiscal' &&
+    RESULTS_EVENT_RE.test(`${a.title} ${a.summary}`) &&
+    RESULTS_EVENT_RE.test(`${b.title} ${b.summary}`)
+  ) {
+    return true;
+  }
   const na = eventNumberTokens(`${a.title} ${a.summary}`);
   const nb = eventNumberTokens(`${b.title} ${b.summary}`);
   let shared = 0;
@@ -85,15 +95,20 @@ function hostLabel(e: ScoredSignalEvidence): string {
   }
 }
 
-function collapseSameEvent<T extends ScoredSignalEvidence>(items: T[]): T[] {
+function collapseSameEvent<T extends ScoredSignalEvidence>(items: T[], categoryId?: SignalCategoryId): T[] {
   const ranked = [...items].sort(
     (a, b) => b.recencyMultiplier * b.credibilityMultiplier - a.recencyMultiplier * a.credibilityMultiplier
   );
   const kept: T[] = [];
   for (const item of ranked) {
-    const host = kept.find((k) => sameEvent(k, item));
+    const host = kept.find((k) => sameEvent(k, item, categoryId));
     if (host) {
-      host.alsoReportedBy = [...(host.alsoReportedBy || []), hostLabel(item)];
+      const label = hostLabel(item);
+      if (label !== hostLabel(host) && !(host.alsoReportedBy || []).includes(label)) {
+        host.alsoReportedBy = [...(host.alsoReportedBy || []), label];
+      } else if (!host.alsoReportedBy) {
+        host.alsoReportedBy = [];
+      }
     } else {
       kept.push({ ...item });
     }
@@ -856,7 +871,7 @@ export function computeAccountSignalScore(
   // Several outlets reporting the same event are shown once (strongest source first);
   // the others are kept as "also reported by" and still corroborate the category.
   for (const [catId, items] of bucketMap) {
-    bucketMap.set(catId, collapseSameEvent(items));
+    bucketMap.set(catId, collapseSameEvent(items, catId));
   }
 
   // Score each category transparently

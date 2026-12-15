@@ -25,6 +25,7 @@ import {
   TimingVerdict,
 } from '../../types/whyline';
 import { formatAccountPlace } from '../../utils/accountNormalization';
+import { cleanContactIdentity } from '../../utils/contactHygiene';
 import {
   AccountLogo,
   Behaviour13Badge,
@@ -183,8 +184,11 @@ export function SdrWorkspace({
           account.brief.personProfile?.matchType !== 'role_fallback'
             ? account.brief.personProfile?.name?.trim()
             : undefined;
+        // Only a real named person; "CISO name not public (target role: …)" is a role, not a contact
         const namedFromBrief =
-          rawNamedFromBrief && !isLegacyDemoContact(rawNamedFromBrief)
+          rawNamedFromBrief &&
+          !isLegacyDemoContact(rawNamedFromBrief) &&
+          cleanContactIdentity(rawNamedFromBrief, account.meetingPersona)
             ? rawNamedFromBrief
             : undefined;
         const hasPersonName =

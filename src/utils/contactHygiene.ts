@@ -8,6 +8,16 @@ const GENERIC_TITLE_RE = /^(?:senior\s+leader|executive|leader|employee|staff)(?
 const PLACEHOLDER_NAME_RE =
   /\b(?:not\s+public|unknown|n\/a|tbd|target\s+role|no\s+standalone|name\s+not|vacant|to\s+be\s+confirmed|placeholder)\b/i;
 
+/** Removes markdown links and truncated link debris: "VP Cloud - [Emirates NBD](Https" -> "VP Cloud". */
+function stripMarkup(value: string): string {
+  return String(value || '')
+    .replace(/\s*[-–|·]?\s*\[[^\]]*\]\([^)]*\)?\s*$/g, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/\s*[-–|·]\s*\[[^\]]*$/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 /** "Mike Wolff (Executive Director Security & Resilience) — …" → name + title. */
 function salvageNameAndRole(raw: string): { name: string; title: string } | null {
   const m = raw.match(/^([A-Z][\w'’.-]+(?:\s+(?:[A-Z][\w'’.-]+|al|bin|bint|el|van|de)){1,4})\s*\(([^)]{3,90})\)/);
@@ -43,8 +53,8 @@ export function cleanContactIdentity(
   title: string,
   snippet?: string
 ): { fullName: string; title: string } | null {
-  let name = (fullName || '').trim();
-  let role = (title || '').trim();
+  let name = stripMarkup(fullName);
+  let role = stripMarkup(title);
 
   if (!looksLikePersonName(name)) {
     const salvaged = salvageNameAndRole(name);
