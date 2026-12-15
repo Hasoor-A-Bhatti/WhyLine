@@ -330,6 +330,13 @@ export function AeSignalsPanel({
                             </p>
                           )}
 
+                          {sig.alsoReportedBy && sig.alsoReportedBy.length > 0 && (
+                            <p className="text-[10.5px] text-[#6B7280]">
+                              Same event also reported by {sig.alsoReportedBy.slice(0, 3).join(', ')}
+                              {sig.alsoReportedBy.length > 3 ? ` +${sig.alsoReportedBy.length - 3} more` : ''}
+                            </p>
+                          )}
+
                           <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10.5px] text-[#6B7280]">
                             <ClaimBadge label={sig.label} />
                             <SourceTypeBadge sourceType={sig.sourceType} />

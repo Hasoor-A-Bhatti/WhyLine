@@ -26,6 +26,9 @@ export function stripInapplicableRegulators(text: string, industry?: string | nu
     out = out.replace(AFTER_OTHER, '$1').replace(BEFORE_OTHER, '');
     if (out === before) break;
   }
+  // "the NCA, and CMA" (a list that lost its middle item) -> "the NCA and CMA"
+  const twoItemComma = new RegExp(`(^|[^,]\\s)(${OTHER_REG}), (and|or) (?=${OTHER_REG})`, 'g');
+  out = out.replace(twoItemComma, '$1$2 $3 ');
   return out.replace(/\(\s*,\s*/g, '(').replace(/,\s*\)/g, ')').replace(/\s{2,}/g, ' ');
 }
 

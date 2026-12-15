@@ -48,6 +48,57 @@ export interface ScoredSignalEvidence {
   recencyLabel: string;
   recencyMultiplier: number;
   credibilityMultiplier: number;
+  /** Other outlets that reported the same event (collapsed into this item). */
+  alsoReportedBy?: string[];
+}
+
+// A leadership change only counts for senior roles (not e.g. a team manager hire)
+const SENIOR_ROLE_RE =
+  /\b(?:chief\s+\w+(?:\s+\w+)?\s+officer|ceo|cfo|cio|cto|ciso|cdo|coo|cro|cmo|chro|vice\s+president|svp|evp|vp\b|head\s+of|director|general\s+manager|managing\s+director|president|chair(?:man|woman|person)?|board\s+member|executive\s+committee)\b/i;
+
+function eventNumberTokens(text: string): Set<string> {
+  const out = new Set<string>();
+  for (const m of text.matchAll(/\b\d+(?:[.,]\d+)?\s*(?:%|bn|billion|million|mn|b\b|m\b)?/gi)) {
+    const tok = m[0].replace(/\s+/g, '').replace(',', '.').toLowerCase();
+    if (/^(?:19|20)\d\d$/.test(tok) || /^\d{1,2}$/.test(tok)) continue; // years / small counts say nothing
+    out.add(tok);
+  }
+  return out;
+}
+
+function sameEvent(a: ScoredSignalEvidence, b: ScoredSignalEvidence): boolean {
+  const da = (a.publishedDate || '').slice(0, 10);
+  const db = (b.publishedDate || '').slice(0, 10);
+  if (!da || da !== db) return false;
+  const na = eventNumberTokens(`${a.title} ${a.summary}`);
+  const nb = eventNumberTokens(`${b.title} ${b.summary}`);
+  let shared = 0;
+  for (const tok of na) if (nb.has(tok)) shared += 1;
+  return shared >= 2;
+}
+
+function hostLabel(e: ScoredSignalEvidence): string {
+  try {
+    return new URL(e.sourceUrl).hostname.replace(/^www\./, '');
+  } catch {
+    return e.sourceName;
+  }
+}
+
+function collapseSameEvent<T extends ScoredSignalEvidence>(items: T[]): T[] {
+  const ranked = [...items].sort(
+    (a, b) => b.recencyMultiplier * b.credibilityMultiplier - a.recencyMultiplier * a.credibilityMultiplier
+  );
+  const kept: T[] = [];
+  for (const item of ranked) {
+    const host = kept.find((k) => sameEvent(k, item));
+    if (host) {
+      host.alsoReportedBy = [...(host.alsoReportedBy || []), hostLabel(item)];
+    } else {
+      kept.push({ ...item });
+    }
+  }
+  return kept;
 }
 
 export interface ScoredTriggerCategory {
@@ -760,7 +811,9 @@ export function computeAccountSignalScore(
     if (item.group === 'tenders') hinted.push('rfp_tender');
     if (item.group === 'rules') hinted.push('regulatory_compliance');
 
-    const evidenced = CATEGORY_DEFINITIONS.filter((def) => def.pattern.test(hay)).map((def) => def.id);
+    const evidenced = CATEGORY_DEFINITIONS.filter(
+      (def) => def.pattern.test(hay) && (def.id !== 'leadership_change' || SENIOR_ROLE_RE.test(hay))
+    ).map((def) => def.id);
     const candidates = [
       ...hinted.filter((id) => id === 'strategic_hiring' || evidenced.includes(id) || item.group === 'tenders' || item.group === 'rules'),
       ...evidenced
@@ -800,6 +853,12 @@ export function computeAccountSignalScore(
     });
   }
 
+  // Several outlets reporting the same event are shown once (strongest source first);
+  // the others are kept as "also reported by" and still corroborate the category.
+  for (const [catId, items] of bucketMap) {
+    bucketMap.set(catId, collapseSameEvent(items));
+  }
+
   // Score each category transparently
   let datedCategoryCount = 0;
   const categories: ScoredTriggerCategory[] = CATEGORY_DEFINITIONS.map((def) => {
@@ -829,7 +888,9 @@ export function computeAccountSignalScore(
     const hasDatedSignal = sorted.some((s) => s.hasVerifiedDate && s.recencyMultiplier >= 0.5);
     if (hasDatedSignal) datedCategoryCount += 1;
 
-    const corroborated = sorted.length >= 2 && sorted.some((s) => s.hasVerifiedDate);
+    const corroborated =
+      (sorted.length >= 2 || sorted.some((s) => (s.alsoReportedBy?.length ?? 0) > 0)) &&
+      sorted.some((s) => s.hasVerifiedDate);
     // Uncorroborated single-source categories earn up to 85% of weight; corroborated earn up to 100%
     const corroborationFactor = corroborated ? 1.0 : 0.85;
     const rawPts =
