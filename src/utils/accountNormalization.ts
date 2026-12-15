@@ -1,7 +1,7 @@
 // Load-time account clean-up. Runs on every workspace load (cloud or local cache) and is
 // idempotent: it only corrects values that contradict the account's own evidence or are
 // known placeholders, and never removes an account that holds seller work.
-import { AccountRecord } from '../types/whyline';
+import { AccountRecord, SignalItem } from '../types/whyline';
 import { getDebriefStatus } from './dealProgress';
 import { deepStripInapplicableRegulators } from './regulatorFit';
 
@@ -231,11 +231,42 @@ export function dedupeAccounts(accounts: AccountRecord[]): AccountRecord[] {
   return accounts.filter((a) => !dropIds.has(a.id)).map((a) => replacement.get(a.id) ?? a);
 }
 
+// ---------------------------------------------------------------------------
+// Source types stored by older builds: "Company release" only for the company's own
+// channels or a wire service; the company's own site is never "Major news".
+// ---------------------------------------------------------------------------
+
+const WIRE_HOST_RE = /(?:^|\.)(?:prnewswire|businesswire|globenewswire|accesswire|einpresswire)\.com$/;
+
+function correctedSourceType(acc: AccountRecord, sig: SignalItem): SignalItem['sourceType'] {
+  const current = sig.sourceType;
+  if (!sig.sourceUrl || (current !== 'Company release' && current !== 'Major news')) return current;
+  const host = hostOf(sig.sourceUrl);
+  if (!host) return current;
+  const own = rootDomain(acc.domain);
+  const ownBase = own.split('.')[0];
+  const isOwn =
+    Boolean(own) && (host === own || host.endsWith(`.${own}`) || (ownBase.length >= 3 && host.split('.')[0] === ownBase));
+  if (isOwn || WIRE_HOST_RE.test(host)) return 'Company release';
+  return 'Major news';
+}
+
+export function correctSignalSourceTypes(acc: AccountRecord): AccountRecord {
+  let changed = false;
+  const signals = (acc.signals || []).map((sig) => {
+    const next = correctedSourceType(acc, sig);
+    if (next === sig.sourceType) return sig;
+    changed = true;
+    return { ...sig, sourceType: next };
+  });
+  return changed ? { ...acc, signals } : acc;
+}
+
 /** Full load-time pass. Returns the same array instance when nothing changed. */
 export function normalizeAccountsOnLoad(accounts: AccountRecord[], sellerIcpIndustries: string[] = []): AccountRecord[] {
   let changed = false;
   const next = accounts.map((acc) => {
-    let fixed = reconcileAccountIdentity(clearPlaceholderDealValue(acc), sellerIcpIndustries);
+    let fixed = correctSignalSourceTypes(reconcileAccountIdentity(clearPlaceholderDealValue(acc), sellerIcpIndustries));
     const brief = deepStripInapplicableRegulators(fixed.brief, fixed.industry);
     if (brief !== fixed.brief) fixed = { ...fixed, brief };
     if (fixed !== acc) changed = true;

@@ -352,7 +352,7 @@ export function SignalDetailDrawer({
                           </span>
                         </div>
                         <p className="mt-1 line-clamp-1 text-xs font-semibold text-[#191626] group-hover:text-[#6D28D9] transition-colors">
-                          {sanitizeSignalText(other.title)}
+                          {displaySignalTitle(other.title, other.summary)}
                         </p>
                       </div>
                       <ArrowRight className="mt-1 h-3.5 w-3.5 shrink-0 text-[#A1A1AA] transition group-hover:translate-x-0.5 group-hover:text-[#6D28D9]" />

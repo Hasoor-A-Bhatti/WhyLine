@@ -87,7 +87,10 @@ export function TimingBadge({
   hasSource,
   title,
   dark = false,
+  labelOverride,
 }: {
+  /** Shown instead of the verdict text (e.g. "Active · Queue" when not in the top act-now list). */
+  labelOverride?: string;
   verdict: TimingVerdict | string;
   leaveLabel?: string;
   onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
@@ -96,7 +99,7 @@ export function TimingBadge({
   dark?: boolean;
 }) {
   const tone = TIMING_TONES[verdict] || 'status-neutral';
-  const displayLabel = verdict === 'Leave until' && leaveLabel ? leaveLabel : verdict;
+  const displayLabel = labelOverride || (verdict === 'Leave until' && leaveLabel ? leaveLabel : verdict);
   const showSourceCue = Boolean(onClick) || Boolean(hasSource);
   const baseClass = `${PILL_CLASS} ${tone} transition ${dark ? 'status-pill-dark' : ''}`;
 

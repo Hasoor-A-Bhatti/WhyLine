@@ -81,6 +81,8 @@ import {
 interface AeBriefStepProps {
   account: AccountRecord;
   sellerProfile: SellerProfile;
+  /** False when the account is active but outside the top act-now list (matches the Accounts page). */
+  isTopActNow?: boolean;
   framework: FrameworkKey;
   customFrameworkName?: string;
   exaApiKey: string;
@@ -346,6 +348,7 @@ function hasUnfilledProofPlaceholders(text?: string | null): boolean {
 export function AeBriefStep({
   account,
   sellerProfile,
+  isTopActNow,
   framework,
   customFrameworkName,
   exaApiKey,
@@ -1671,6 +1674,11 @@ export function AeBriefStep({
                 <TimingBadge
                   verdict={account.timingVerdict}
                   leaveLabel={account.leaveUntilLabel}
+                  labelOverride={
+                    isTopActNow === false && /^approach now/i.test(account.timingVerdict)
+                      ? `Active · Queue · ${account.timingVerdict.replace(/^approach now:\s*/i, '')}`
+                      : undefined
+                  }
                   dark
                 />
                 <SignalScoreBadge

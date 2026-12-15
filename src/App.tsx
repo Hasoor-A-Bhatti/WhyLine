@@ -1030,6 +1030,17 @@ export function App() {
   const activeApproachAccounts = accounts.filter((account) => isApproachNowVerdict(account.timingVerdict)).length;
   // Matches the Accounts view: only the top 3 active accounts carry the "Act now" call
   const readyAccounts = Math.min(3, activeApproachAccounts);
+  // Same rule as the Accounts page: the top 3 active accounts by signal score are "Act now"
+  const topActNowIds = useMemo(() => {
+    return new Set(
+      accounts
+        .filter((account) => isApproachNowVerdict(account.timingVerdict))
+        .map((account) => ({ id: account.id, score: computeAccountSignalScore(account, profile).score }))
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 3)
+        .map((x) => x.id)
+    );
+  }, [accounts, profile]);
   const totalLiveSignalsCount = useMemo(
     () =>
       accounts.reduce(
@@ -1571,6 +1582,7 @@ export function App() {
                 key={openedAccount.id}
                 account={openedAccount}
                 sellerProfile={profile}
+                isTopActNow={topActNowIds.has(openedAccount.id)}
                 framework={profile.framework}
                 customFrameworkName={profile.customFrameworkName}
                 exaApiKey={exaApiKey}

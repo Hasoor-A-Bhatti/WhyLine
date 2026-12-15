@@ -670,7 +670,8 @@ const META_PREFIX_RES: RegExp[] = [
 const META_SENTENCE_RE =
   /\b(?:does\s+not\s+(?:provide|identify|cover|specify|show|include|establish|name|list|disclose|give|mention|state)|do\s+not\s+(?:identify|provide|include|specify|name|list)|provides?\s+no\s+(?:biograph|detail|financial|names?)|(?:is\s+)?not\s+a\s+source\s+for|source\s+limitation|the\s+(?:supplied|provided|given)\s+(?:material|excerpt|page|content|information|text|source|document)|in\s+the\s+provided\s+information|\bexcerpts?\b|research\s+request|pre-call\s+brief|relevance\s+to\s+(?:the|this|your)|useful\s+for\s+framing|what\s+this\s+source\s+establishes|cannot\s+be\s+reliably\s+established|no\s+(?:further|other)\s+details\s+(?:are|were)\s+(?:given|provided))\b/i;
 
-const SELLER_RELEVANCE_LABEL_RE = /\bkey\s+points\s+relevant\s+to\s+[^:]{2,90}:\s*/gi;
+const SELLER_RELEVANCE_LABEL_RE =
+  /\b(?:key\s+points|strategic\s+priorities|points|findings|highlights|signals)\s+relevant\s+to\s+[A-Za-z0-9&.' ]{2,60}?\s*(?::|\s[-–—]\s)\s*/gi;
 
 /** Removes research-pipeline commentary from a summary while keeping its facts. */
 export function stripPipelineCommentary(text?: string | null): string {
@@ -684,7 +685,7 @@ export function stripPipelineCommentary(text?: string | null): string {
 }
 
 const PLACEHOLDER_TITLE_RE =
-  /^(?:presentation\s+title.*|.*title\s+(?:on\s+.*\s+)?goes\s+here.*|click\s+to\s+(?:add|edit)\s+title|untitled(?:\s+document)?|document\d*|powerpoint\s+presentation|lorem\s+ipsum.*|.{0,60}\bpublic\s+signal)$/i;
+  /^(?:presentation\s+title.*|.*title\s+(?:on\s+.*\s+)?goes\s+here.*|click\s+to\s+(?:add|edit)\s+title|untitled(?:\s+document)?|document\d*|powerpoint\s+presentation|lorem\s+ipsum.*|.{0,60}\bpublic\s+signal|(?:investor|corporate|company)\s+presentation|annual\s+report|press\s+release|fact\s*sheet|news|home(?:\s*page)?)$/i;
 
 /** True when a source title is a template placeholder rather than a real headline. */
 export function isPlaceholderSignalTitle(title?: string | null): boolean {
@@ -729,13 +730,13 @@ export function displaySignalSummary(summary?: string | null, title?: string | n
 // ============================================================================
 
 const PROFILE_DIRECTORY_HOST_RE =
-  /(?:^|\.)(?:theorg\.com|globaldata\.com|equilar\.com|zoominfo\.com|crunchbase\.com|rocketreach\.co|craft\.co|owler\.com|cbinsights\.com|pitchbook\.com|dnb\.com|stockanalysis\.com|wikipedia\.org|glassdoor\.[a-z.]+|comparably\.com|leadiq\.com|signalhire\.com|apollo\.io|theofficialboard\.com|marketscreener\.com|craft\.co|tracxn\.com|growjo\.com|cbinsights\.com|kompass\.com|emis\.com|macrotrends\.net|companiesmarketcap\.com)$/i;
+  /(?:^|\.)(?:theorg\.com|globaldata\.com|equilar\.com|zoominfo\.com|crunchbase\.com|rocketreach\.co|craft\.co|owler\.com|cbinsights\.com|pitchbook\.com|dnb\.com|stockanalysis\.com|wikipedia\.org|glassdoor\.[a-z.]+|comparably\.com|leadiq\.com|signalhire\.com|apollo\.io|theofficialboard\.com|marketscreener\.com|craft\.co|tracxn\.com|growjo\.com|cbinsights\.com|kompass\.com|emis\.com|macrotrends\.net|companiesmarketcap\.com|usearch\.com|zaubacorp\.com|bizapedia\.com)$/i;
 
 const PROFILE_DIRECTORY_PATH_RE =
   /\/(?:company|companies|profile|profiles|people|leadership|management|management-team|leadership-team|our-leadership|top-management|board-of-directors|executive-team|wiki)(?:\/[^/]+)?\/?$/i;
 
 const PROFILE_TITLE_RE =
-  /\b(?:executive\s+bio|top\s+execut\w*|executive\s*(?:&|and)\s*employee\s+information|employee\s+information|leadership\s+team|management\s+team|executive\s+team|key\s+executives|board\s+of\s+directors|org\s*chart|company\s+profile|company\s+overview|company\s+description|who\s+leads|who\s+runs|\|\s*the\s+org|-\s*wikipedia|top\s+management)\b/i;
+  /\b(?:executive\s+bio|top\s+execut\w*|executive\s*(?:&|and)\s*employee\s+information|employee\s+information|leadership\s+team|management\s+team|executive\s+team|key\s+executives|board\s+of\s+directors|org\s*chart|company\s+profile|company\s+overview|company\s+description|who\s+leads|who\s+runs|\|\s*the\s+org|-\s*wikipedia|-\s*usearch|jobs\s*\+\s*careers|careers\s*\|\s*built\s+in|news,\s*partnerships,\s*mergers|top\s+management)\b/i;
 
 function hostAndPath(url: string): { host: string; path: string } {
   try {

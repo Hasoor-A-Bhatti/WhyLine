@@ -49,7 +49,7 @@ import { computeAccountSignalScore } from '../../utils/signalScoring';
 import { formatAccountPlace } from '../../utils/accountNormalization';
 import { isUsableAccountSignal } from '../../utils/accountSignals';
 import { buildAccountDoNotRaiseMatcher } from '../../utils/doNotRaise';
-import { displaySignalSummary, displaySignalTitle } from '../../utils/signalHygiene';
+import { displaySignalSummary, displaySignalTitle, isPlaceholderSignalTitle } from '../../utils/signalHygiene';
 import {
   applyLiveBriefToAccount,
   createNewAccountFromExa,
@@ -642,8 +642,9 @@ export function AeAccountsStep({
 
   const enrichedAccounts = useMemo(() => {
     return accounts.map((acc) => {
+      const doNotRaiseMatcher = buildAccountDoNotRaiseMatcher(acc, sellerProfile?.companyName);
       const rankedSignals = acc.signals
-        .filter((s) => isUsableAccountSignal(acc, s, { matcher: buildAccountDoNotRaiseMatcher(acc, sellerProfile?.companyName), referenceNowMs }))
+        .filter((s) => isUsableAccountSignal(acc, s, { matcher: doNotRaiseMatcher, referenceNowMs }))
         .map((sig) => {
           const eventDate = resolveSignalEventDate(
             sig.publishedDate,
@@ -686,7 +687,9 @@ export function AeAccountsStep({
         }
       }
 
-      const primaryEntry = rankedSignals[0] || null;
+      // Headline: the best-ranked source with a real headline (not a template placeholder)
+      const primaryEntry =
+        rankedSignals.find((r) => !isPlaceholderSignalTitle(r.signal.title)) || rankedSignals[0] || null;
 
       return {
         acc,
@@ -2394,9 +2397,9 @@ export function AeAccountsStep({
                   const isRowChecked = selectedIds.has(acc.id);
                   const parsedMeeting = parseMeetingDate(acc.meetingDate);
                   const ctaClass = getCtaVariantClass(progress);
-                  const headlineText = sanitizeSignalText(
-                    primarySignal?.title || acc.brief.sixtySecondCard.whyNow
-                  );
+                  const headlineText = primarySignal
+                    ? displaySignalTitle(primarySignal.title, primarySignal.summary)
+                    : sanitizeSignalText(acc.brief.sixtySecondCard.whyNow);
                   const eventDateLabel = primarySignal
                     ? primarySignalDate?.eventDateLabel || 'Undated'
                     : '';
@@ -2546,7 +2549,7 @@ export function AeAccountsStep({
                                     e.stopPropagation();
                                     openSignalDrawer(acc.id, signal.id);
                                   }}
-                                  title={`Inspect ${FEED_CATEGORY_LABELS[group]} signal: ${sanitizeSignalText(signal.title)}`}
+                                  title={`Inspect ${FEED_CATEGORY_LABELS[group]} signal: ${displaySignalTitle(signal.title, signal.summary)}`}
                                   className="compact-pill inline-flex items-center rounded-md border border-[#ECEEF4] bg-white/75 px-2 py-0.5 text-[10.5px] font-medium text-[#4B5563] transition hover:border-[#8B5CF6]/65 hover:bg-[#F3EFFE] hover:text-[#111827] cursor-pointer"
                                 >
                                   {FEED_CATEGORY_LABELS[group]}
@@ -2573,7 +2576,7 @@ export function AeAccountsStep({
                             }`}
                           >
                             <Send className="h-3 w-3 shrink-0" />
-                            <span>Act Now</span>
+                            <span>{isTopActNow ? 'Act Now' : 'Reach out'}</span>
                           </button>
 
                           <button
@@ -2709,7 +2712,7 @@ export function AeAccountsStep({
                                 : 'btn-parchment text-[#111827]'
                             }`}
                           >
-                            <Send className="h-3 w-3" /> Act Now
+                            <Send className="h-3 w-3" /> {isTopActNow ? 'Act Now' : 'Reach out'}
                           </button>
                           <button
                             type="button"
@@ -3013,7 +3016,7 @@ export function AeAccountsStep({
                           }`}
                         >
                           <Send className="h-3 w-3" />
-                          Act Now
+                          {isTopActNow ? 'Act Now' : 'Reach out'}
                         </button>
                         <button
                           type="button"
