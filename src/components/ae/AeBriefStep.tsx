@@ -1168,7 +1168,14 @@ export function AeBriefStep({
                 rel="noreferrer"
                 className="inline-flex items-center gap-1 font-semibold text-[#C4B5FD] hover:underline"
               >
-                {sanitizeBriefText(brief.sixtySecondCard.whyNowSource)}
+                {(() => {
+                  // Show the publisher, not a generated label such as "Earnings Report / Job Advert"
+                  try {
+                    return new URL(brief.sixtySecondCard.whyNowSourceUrl).hostname.replace(/^www\./, '');
+                  } catch {
+                    return sanitizeBriefText(brief.sixtySecondCard.whyNowSource);
+                  }
+                })()}
                 <ExternalLink className="h-3 w-3 shrink-0" />
               </a>
             ) : (

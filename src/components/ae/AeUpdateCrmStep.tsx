@@ -367,9 +367,28 @@ function sanitizeCrmBriefSummary(rawValue: string, account: AccountRecord): stri
   return `${account.name} (${account.industry}) — pre-call brief summary prepared from public primary sources.`;
 }
 
+/** A summary must say something: a bare source headline ("Company Leadership") is not one. */
+function isHeadlineOnlySummary(value: string): boolean {
+  const v = stripBriefMarkupForCrm(value);
+  const words = v.split(/\s+/).filter(Boolean).length;
+  return words < 7 || !/[.!?]$/.test(v) && words < 12;
+}
+
+function stripBriefMarkupForCrm(value: string): string {
+  return String(value || '').replace(/==([^=]+)==/g, '$1').replace(/\s*\[\d+\]/g, '').replace(/\s+/g, ' ').trim();
+}
+
 function getEffectiveFieldValue(field: CrmWriteBackField, account: AccountRecord): string {
   if (field.hubspotProperty === 'whyline_brief_summary' || field.ruleKey === 'brief_summary') {
-    return sanitizeCrmBriefSummary(field.value, account);
+    let raw = field.value || '';
+    if (isHeadlineOnlySummary(raw)) {
+      const card = account.brief?.sixtySecondCard;
+      const better = [card?.yourView, card?.commercialAngle, account.brief?.accountAtAGlance?.entitySummary]
+        .map((c) => stripBriefMarkupForCrm(c || ''))
+        .find((c) => c && !isHeadlineOnlySummary(c));
+      if (better) raw = better;
+    }
+    return sanitizeCrmBriefSummary(raw, account);
   }
   return field.value;
 }
