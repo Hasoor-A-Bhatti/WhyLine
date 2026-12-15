@@ -376,7 +376,7 @@ export function resolveSignalEventDate(
   if (ageDays === 0) recencyLabel = 'Today';
   else if (ageDays === 1) recencyLabel = '1d ago';
   else if (ageDays <= 45) recencyLabel = `${ageDays}d ago`;
-  else if (ageDays <= 330) recencyLabel = `${Math.max(1, Math.round(ageDays / 30))}mo ago`;
+  else if (ageDays < 365) recencyLabel = `${Math.max(1, Math.min(11, Math.round(ageDays / 30.4)))}mo ago`;
   else recencyLabel = `${Math.max(1, Math.floor(ageDays / 365))}y+ ago`;
 
   return {
