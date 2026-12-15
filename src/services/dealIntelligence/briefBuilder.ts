@@ -17,6 +17,7 @@ import {
   TimingVerdict,
 } from '../../types/whyline';
 import { sanitizeCrmBriefSummary } from '../../utils/crmFields';
+import { deepStripInapplicableRegulators } from '../../utils/regulatorFit';
 
 const PLACEHOLDER_MEETING_DATE_RE = /^this week\s*[·,\-–]\s*11:00\s*gst$/i;
 const REAL_MEETING_DATE_RE =
@@ -828,8 +829,9 @@ export function createNewAccountFromExa(
       accountId: id,
       hubspotDealId: null,
       dealName: `${name} — Enterprise Opportunity`,
-      dealValueUsd: 180000,
-      targetCloseQuarter: 'Q1 2027',
+      // Never invent a deal size or close date: both stay empty until the seller enters them
+      dealValueUsd: 0,
+      targetCloseQuarter: '',
       ownerName: 'Account Executive',
       letters: {
         M: emptyLetter('M', 'M', 'Metrics', 'Quantified business outcomes tied to the initiative.', 'What measurable KPI will your steering committee judge success on?'),
@@ -1094,7 +1096,8 @@ export function applyLiveBriefToAccount(
     meetingPersona: syncedMeetingPersona,
     timingVerdict: nextTimingVerdict,
     signals: mergedSignals,
-    brief: mergedBrief,
+    // Banking regulators never appear in a non-financial account's regulator lists
+    brief: deepStripInapplicableRegulators(mergedBrief, acc.industry),
     installedBase: nextInstalledBase,
     installedBaseTiming: nextInstalledBaseTiming,
     actByLine: cleanActBy || acc.actByLine,

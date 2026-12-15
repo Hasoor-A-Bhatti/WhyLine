@@ -93,6 +93,9 @@ import {
 } from './services/cloudStorageClient';
 import { computeDealProgress, DealStageNumber } from './utils/dealProgress';
 import { computeAccountSignalScore } from './utils/signalScoring';
+import { formatAccountPlace, normalizeAccountsOnLoad, resolveMergedAccountId } from './utils/accountNormalization';
+import { filterUsableAccountSignals } from './utils/accountSignals';
+import { cleanContactIdentity } from './utils/contactHygiene';
 
 const STORAGE_VERSION = 'v3';
 const LS_KEYS = {
@@ -136,7 +139,23 @@ function sanitizeOutreachProspects(
   isLiveWorkspace: boolean
 ): OutreachProspect[] {
   const validAccountIds = new Set(currentAccounts.map((a) => a.id));
-  return prospects.filter((p) => {
+  const cleaned: OutreachProspect[] = [];
+  const seenPeople = new Set<string>();
+  for (const p of prospects) {
+    // Real named people only; generic "Senior Leader" titles become the stated role or "Title not public"
+    const identity = cleanContactIdentity(p.fullName, p.title, p.publicSnippet);
+    if (!identity) continue;
+    const accountId = resolveMergedAccountId(p.accountId);
+    const personKey = `${accountId}::${identity.fullName.toLowerCase()}`;
+    if (seenPeople.has(personKey)) continue;
+    seenPeople.add(personKey);
+    cleaned.push(
+      identity.fullName === p.fullName && identity.title === p.title && accountId === p.accountId
+        ? p
+        : { ...p, ...identity, accountId }
+    );
+  }
+  return cleaned.filter((p) => {
     const normalizedName = (p.fullName || '').trim().toLowerCase();
     if (LEGACY_DEMO_CONTACT_NAMES.has(normalizedName)) {
       return false;
@@ -229,7 +248,10 @@ export function App() {
 
   // Core Deal Intelligence State (Account-first, persisted locally)
   const [accounts, setAccounts] = useState<AccountRecord[]>(() =>
-    loadJson(LS_KEYS.accounts, initialAccounts)
+    normalizeAccountsOnLoad(
+      loadJson(LS_KEYS.accounts, initialAccounts),
+      loadJson<Partial<SellerProfile>>(LS_KEYS.profile, {}).icpIndustries || []
+    )
   );
   const [selectedAccountId, setSelectedAccountId] = useState<string>(() => {
     const loaded = loadJson<AccountRecord[]>(LS_KEYS.accounts, initialAccounts);
@@ -420,7 +442,10 @@ export function App() {
         }
         if (Array.isArray(res.accounts) && res.accounts.length > 0) {
           hydratedAny = true;
-          const cloudAccounts = res.accounts;
+          const cloudAccounts = normalizeAccountsOnLoad(
+            res.accounts,
+            (res.profile as Partial<SellerProfile> | undefined)?.icpIndustries || effectiveProfile.icpIndustries || []
+          );
           effectiveAccounts = cloudAccounts;
           setAccounts(cloudAccounts);
           setSelectedAccountId((prev) =>
@@ -1002,11 +1027,13 @@ export function App() {
       : onSignalsFeedPage
         ? 'Signal Feed'
         : visibleRoleTabs.find((tab) => tab.id === role)?.navLabel || 'Accounts';
-  const readyAccounts = accounts.filter((account) => isApproachNowVerdict(account.timingVerdict)).length;
+  const activeApproachAccounts = accounts.filter((account) => isApproachNowVerdict(account.timingVerdict)).length;
+  // Matches the Accounts view: only the top 3 active accounts carry the "Act now" call
+  const readyAccounts = Math.min(3, activeApproachAccounts);
   const totalLiveSignalsCount = useMemo(
     () =>
       accounts.reduce(
-        (sum, account) => sum + account.signals.filter((sig) => !sig.doNotMention).length,
+        (sum, account) => sum + filterUsableAccountSignals(account, account.signals).length,
         0
       ),
     [accounts]
@@ -1149,7 +1176,9 @@ export function App() {
         <div className="shrink-0 space-y-2 px-3 pb-3 pt-3">
           <section className="rounded-2xl border border-white/15 bg-[#A78BFA]/10 p-3.5">
             <h2 className="font-display text-sm font-bold">Account Readiness</h2>
-            <p className="mt-1 text-[11px] text-[#D1CBDF]">{readyAccounts}/{accounts.length} accounts act now</p>
+            <p className="mt-1 text-[11px] text-[#D1CBDF]">{readyAccounts > 0
+                ? `Top ${readyAccounts} act now · ${activeApproachAccounts} of ${accounts.length} active`
+                : `0 of ${accounts.length} accounts active`}</p>
             <div className="my-3 grid h-4 grid-cols-[repeat(16,minmax(0,1fr))] gap-[3px]" aria-hidden="true">
               {Array.from({ length: 16 }, (_, index) => (
                 <span key={index} className={`rounded-full ${index < readinessSegments ? 'bg-[#A78BFA]' : 'bg-white/15'}`} />
@@ -1669,7 +1698,9 @@ export function App() {
 
     const dealValueUsd = openedAccount.qualification?.dealValueUsd || 0;
     const formattedValue =
-      dealValueUsd >= 1_000_000
+      dealValueUsd <= 0
+        ? 'Value not set'
+        : dealValueUsd >= 1_000_000
         ? `$${(dealValueUsd / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`
         : dealValueUsd >= 1_000
           ? `$${Math.round(dealValueUsd / 1_000)}k`
@@ -1875,7 +1906,7 @@ export function App() {
                   {openedAccount.name}
                 </div>
                 <div className="mt-0.5 truncate text-[11px] text-[#A1A1AA]">
-                  {resolveSafeHqCity(openedAccount.hqCity, openedAccount.region)}, {openedAccount.region}
+                  {formatAccountPlace(openedAccount, { withIndustry: false })}
                 </div>
               </div>
             </div>

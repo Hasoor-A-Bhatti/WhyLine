@@ -80,6 +80,9 @@ export function GoogleSignInPage({ onAuthenticated }: GoogleSignInPageProps) {
 
   const isRuntimeOverride = !envClientId && Boolean(clientId);
   const isMicrosoftRuntimeOverride = !envMicrosoftClientId && Boolean(microsoftClientId);
+  // Hide Microsoft until a client ID exists (env or admin override); keep it visible only on a
+  // brand-new deployment where no provider is configured yet, so an admin can still set it up.
+  const showMicrosoftButton = Boolean(microsoftClientId) || (!clientId && !microsoftClientId);
   const isBusy = Boolean(verifyingProvider || redirectingProvider);
   const currentOrigin =
     typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173';
@@ -336,7 +339,9 @@ export function GoogleSignInPage({ onAuthenticated }: GoogleSignInPageProps) {
                   Sign in to WhyLine
                 </h2>
                 <p className="mt-2 text-center text-[13px] leading-relaxed text-[#4B5563]">
-                  Use your corporate Google Workspace or Microsoft 365 account.
+                  {showMicrosoftButton
+                    ? 'Use your corporate Google Workspace or Microsoft 365 account.'
+                    : 'Use your corporate Google Workspace account.'}
                 </p>
 
                 <hr className="luxury-divider my-6" />
@@ -407,7 +412,9 @@ export function GoogleSignInPage({ onAuthenticated }: GoogleSignInPageProps) {
                     )}
                   </button>
 
-                  {/* Continue with Microsoft (Microsoft 365 / Entra ID) */}
+                  {/* Continue with Microsoft (Microsoft 365 / Entra ID): shown only once it is configured,
+                      so buyers never land on the Entra ID developer setup panel */}
+                  {showMicrosoftButton && (
                   <button
                     type="button"
                     onClick={handleMicrosoftSignInClick}
@@ -439,6 +446,7 @@ export function GoogleSignInPage({ onAuthenticated }: GoogleSignInPageProps) {
                       </>
                     )}
                   </button>
+                  )}
 
                   {/* Runtime Google Client ID controls (only when configured via localStorage) */}
                   {isRuntimeOverride && (

@@ -480,7 +480,23 @@ function inferSourceType(
   if (/(gartner|idc|forrester|mckinsey|bcg|benchmark|industry data|statista)/.test(haystack)) {
     return 'Industry data';
   }
-  if (/(press|newsroom|investor|\/ir\b|release|annual report|earnings)/.test(haystack)) {
+  // A "Company release" must come from the company's own channels or a wire service; a news
+  // site's article about earnings (e.g. investing.com/news/…earnings…) is Major news.
+  let host = '';
+  let path = '';
+  try {
+    const u = new URL(String(sourceUrl || ''));
+    host = u.hostname.replace(/^www\./, '').toLowerCase();
+    path = u.pathname.toLowerCase();
+  } catch {
+    // not a URL: fall through to name-based checks
+  }
+  if (
+    /(?:^|\.)(?:prnewswire|businesswire|globenewswire|accesswire|einpresswire)\.com$/.test(host) ||
+    /^(?:ir|investor|investors|newsroom|press|media)\./.test(host) ||
+    /\/(?:newsroom|press-releases?|press|media-centre|media-center|investor-relations|investors)\//.test(path) ||
+    (!host && /(press release|newsroom|annual report)/.test(haystack))
+  ) {
     return 'Company release';
   }
   return 'Major news';
@@ -3414,9 +3430,12 @@ async function discoverCompaniesViaExaDeep(
           properties: {
             name: { type: 'string', description: 'Official operating company name (real commercial enterprise only)' },
             domain: { type: 'string', description: 'Official corporate domain without https:// (e.g. emiratesnbd.com, adnoc.ae, stc.com.sa)' },
-            industry: { type: 'string', description: `Exact industry matching ICP (${industriesText})` },
-            region: { type: 'string', description: `Country/region (e.g. ${regionsText})` },
-            hqCity: { type: 'string', description: 'Headquarters city (e.g. Dubai, Abu Dhabi, Riyadh, Doha)' },
+            industry: {
+              type: 'string',
+              description: `The company's ACTUAL industry as it describes itself on its own website or filings (e.g. "Telecommunications", "IT services & cybersecurity", "Giga-project developer & entertainment"). Do NOT copy an ICP label unless it is literally true of this company. ICP targets for context only: ${industriesText}`,
+            },
+            region: { type: 'string', description: `Country of the company's actual headquarters (e.g. ${regionsText}). Must agree with hqCity.` },
+            hqCity: { type: 'string', description: 'Actual headquarters city from the company\'s own site or filings (e.g. Dubai, Abu Dhabi, Riyadh, Doha). Must be in the region above.' },
             meetingPersona: { type: 'string', description: `Best executive role to meet (${rolesText})` },
             timingVerdict: { type: 'string', description: 'One of: Approach now: sit alongside | Approach now: replace | Approach now: tender open | Watch' },
             whyNowAndFit: { type: 'string', description: '2 crisp sentences: dated 2025/2026 public buyer initiative + any mentioned installed platforms + why they fit the seller offering (no breaches, fines, or layoffs).' },

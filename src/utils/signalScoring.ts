@@ -11,6 +11,9 @@
 // ============================================================================
 
 import { AccountRecord, ClaimLabel, SellerProfile, SourceType } from '../types/whyline';
+import { getSignalExclusionReason } from './accountSignals';
+import { buildAccountDoNotRaiseMatcher } from './doNotRaise';
+import { displaySignalSummary, displaySignalTitle } from './signalHygiene';
 
 export type SignalCategoryId =
   | 'leadership_change'
@@ -100,8 +103,9 @@ const CATEGORY_DEFINITIONS: CategoryDefinition[] = [
     label: 'Executive & IT Leadership Change',
     shortLabel: 'Leadership',
     description: 'New CIO, CISO, CTO, CDO, VP Technology, or executive committee appointment.',
+    // An appointment or departure must actually happen; a page that merely lists executives is not a change
     pattern:
-      /\b(cio|ciso|cto|cdo|chief information|chief technology|chief security|chief digital|chief data|chief ai|vp technology|vp engineering|head of it|head of cloud|head of security|appointed|appoints|joins as|new ceo|new cfo|executive committee|leadership change|new head|named chief)\b/i,
+      /\b(?:appoint(?:ed|s|ment)|names?\s+(?:a\s+)?(?:new\s+)?(?:group\s+)?(?:chief|ceo|cfo|cio|cto|ciso|cdo|head|president|chair)|named\s+(?:as\s+)?(?:the\s+)?(?:new\s+)?(?:group\s+)?(?:chief|ceo|cfo|cio|cto|ciso|cdo|head|president|chair)|joins\s+as|has\s+joined|steps?\s+down|stepped\s+down|resign(?:s|ed|ation)|succeed(?:s|ed)|successor|new\s+(?:group\s+)?(?:ceo|cfo|cio|cto|ciso|cdo|coo|chair(?:man)?|chief\s+\w+\s+officer|head\s+of))\b/i,
   },
   {
     id: 'rfp_tender',
@@ -109,7 +113,7 @@ const CATEGORY_DEFINITIONS: CategoryDefinition[] = [
     shortLabel: 'RFP / Switch',
     description: 'Open tender, procurement cycle, system replacement, or strategic vendor partnership.',
     pattern:
-      /\b(rfp|rfi|tender|procurement|vendor|partner|partnership|alliance|replace|replacement|switching|contract award|selected|standardize|standardise|migration from|consolidat|retiring|clear-out|decommission|sit alongside|multi-year agreement)\b/i,
+      /\b(?:rfp|rfi|rfq|tender|procurement|contract\s+(?:award|signed|win)|awarded|selects?|selected|signs?\s+(?:a\s+|an\s+)?(?:deal|agreement|mou|contract)|signed\s+(?:a\s+|an\s+)?(?:deal|agreement|mou|contract)|partners?\s+with|partnership\s+with|joins?\s+forces|strategic\s+alliance|replac(?:e|es|ed|ing|ement)|migrat(?:e|es|ed|ing|ion)\s+(?:from|to|off)|decommission|multi-year\s+agreement|vendor\s+(?:selection|consolidation))\b/i,
   },
   {
     id: 'digital_ai_initiative',
@@ -117,15 +121,16 @@ const CATEGORY_DEFINITIONS: CategoryDefinition[] = [
     shortLabel: 'AI / Digital',
     description: 'Active enterprise AI, sovereign cloud, data platform, or digital modernization programme.',
     pattern:
-      /\b(ai\b|artificial intelligence|genai|generative ai|llm|agentic|machine learning|digital transformation|cloud|sovereign|modernization|modernisation|automation|telemetry|smart-grid|smart grid|data platform|analytics|cybersecurity|zero-trust|zero trust|autonomous|platform launch|rollout|roadmap)\b/i,
+      /\b(?:ai\b|artificial intelligence|genai|generative ai|llm|agentic|machine learning|digital transformation|cloud|sovereign|modernization|modernisation|automation|data platform|data cent(?:er|re)s?|cybersecurity|zero-trust|zero trust|platform launch|5g)\b/i,
   },
   {
     id: 'strategic_hiring',
     label: 'Strategic Hiring & Team Expansion',
     shortLabel: 'Hiring',
     description: 'Active recruitment for technical, security, data, AI, or transformation leadership roles.',
+    // Needs an actual hiring event (a job advert or an explicit recruitment statement)
     pattern:
-      /\b(active hiring|hiring|job opening|recruiting|recruitment|careers|headcount|expanding team|building out|seeking a|director,|vice president,|architect|engineer|manager,|controller|head of )\b/i,
+      /\b(?:is\s+hiring|are\s+hiring|now\s+hiring|hiring\s+(?:for|a|an|of)|job\s+(?:opening|posting|advert|ad|listing)s?|vacanc(?:y|ies)|recruit(?:ing|ment)\s+(?:for|of|drive)|open\s+roles?|seeking\s+(?:a|an)\s+(?:new\s+)?(?:head|director|chief|vp|manager|architect|engineer|lead)|plans?\s+to\s+hire|will\s+hire|headcount\s+(?:growth|increase|expansion))\b/i,
   },
   {
     id: 'financial_fiscal',
@@ -133,15 +138,16 @@ const CATEGORY_DEFINITIONS: CategoryDefinition[] = [
     shortLabel: 'Financial / FY',
     description: 'Earnings momentum, capex/funding allocation, M&A, or fiscal year-end buying window.',
     pattern:
-      /\b(revenue|earnings|q1\b|q2\b|q3\b|q4\b|fy20|fiscal|quarter|margin|profit|acv|rpo|capex|investment|funding|raises|raised|million|billion|\$\d|aed \d|sar \d|acquisition|acquire|merger|m&a|ipo|expansion|budget|annual report|10-k|10-q|8-k|filing)\b/i,
+      /\b(?:revenue|earnings|results|q[1-4]\b|h[12]\b|fy\s*20\d{2}|fiscal|quarter|net\s+profit|profit|margin|capex|capital\s+expenditure|funding|raises|raised|acquisition|acquires?|acquired|merger|m&a|ipo|budget|annual\s+report|10-k|10-q|8-k|dividend|guidance)\b/i,
   },
   {
     id: 'regulatory_compliance',
     label: 'Regulatory & Compliance Pressure',
     shortLabel: 'Regulatory',
     description: 'Central bank, sovereign data residency, cybersecurity, or industry regulatory mandate.',
+    // A regulator, rule or mandate must be the subject (financial statements and audits are not)
     pattern:
-      /\b(regulat|compliance|cbuae|sama|nca\b|adgm|difc|qcb|gdpr|pdpl|iso 27001|nist|sovereign data|data residency|audit|governance|mandate|circular|central bank|sec filing|risk committee|board oversight)\b/i,
+      /\b(?:regulat(?:or|ors|ory|ion|ions|ed)|compliance\s+(?:deadline|mandate|requirement|rule|framework)|cbuae|sama\b|nca\b|ecc-?2|cst\b|citc\b|adgm|difc|qcb|gdpr|pdpl|data\s+residency|data\s+localisation|data\s+localization|sovereign\s+data|central\s+bank\s+(?:circular|directive|rule|guideline)s?|circular|directive|mandate[sd]?|licen[cs](?:e|ed|ing)\b|fined|penalt(?:y|ies))\b/i,
   },
 ];
 
@@ -623,10 +629,12 @@ export function computeAccountSignalScore(
     return true;
   };
 
+  const doNotRaiseMatcher = buildAccountDoNotRaiseMatcher(account, sellerProfile?.companyName);
+
   for (const sig of account.signals || []) {
     if (!sig || !sig.title) continue;
-    const cleanTitle = stripMarkup(sig.title);
-    const cleanSummary = stripMarkup(sig.summary || sig.title);
+    const cleanTitle = stripMarkup(displaySignalTitle(sig.title, sig.summary));
+    const cleanSummary = stripMarkup(displaySignalSummary(sig.summary || sig.title, sig.title));
     if (sig.doNotMention) {
       sensitiveSignals.push({
         id: sig.id,
@@ -638,6 +646,9 @@ export function computeAccountSignalScore(
       });
       continue;
     }
+
+    // Shared gate: Do-Not-Raise topics, profile pages, wrong entity/country, stale (>18 months)
+    if (getSignalExclusionReason(account, sig, { matcher: doNotRaiseMatcher })) continue;
 
     const recency = computeRecency(sig.publishedDate, `${cleanTitle} ${cleanSummary}`);
     if (
@@ -678,6 +689,15 @@ export function computeAccountSignalScore(
     const cleanEvent = stripMarkup(ev.event);
     const headline = cleanEvent.split(/(?<=[.!?])\s+/)[0].slice(0, 125);
     const publishedDate = ev.date || '';
+    if (
+      getSignalExclusionReason(
+        account,
+        { title: headline, summary: cleanEvent, sourceUrl: ev.sourceUrl || '', publishedDate, origin: 'public_news' },
+        { matcher: doNotRaiseMatcher }
+      )
+    ) {
+      continue;
+    }
     const recency = computeRecency(publishedDate, cleanEvent);
 
     if (
@@ -733,43 +753,21 @@ export function computeAccountSignalScore(
       hasVerifiedDate: item.recency.hasVerifiedDate,
     };
 
-    const matchedIds = new Set<SignalCategoryId>();
+    // Explicit hints from the source type / research group, then keyword evidence.
+    // Each source counts in ONE category so a single page can never fake convergence.
+    const hinted: SignalCategoryId[] = [];
+    if (item.sourceType === 'Job advert') hinted.push('strategic_hiring');
+    if (item.group === 'tenders') hinted.push('rfp_tender');
+    if (item.group === 'rules') hinted.push('regulatory_compliance');
 
-    // Explicit sourceType / group / catalogue hints first
-    if (item.sourceType === 'Job advert') {
-      matchedIds.add('strategic_hiring');
-    }
-    if (item.group === 'people' || item.catalogueId === 'P1') {
-      matchedIds.add('leadership_change');
-    }
-    if (item.group === 'tenders') {
-      matchedIds.add('rfp_tender');
-    }
-    if (item.group === 'rules') {
-      matchedIds.add('regulatory_compliance');
-    }
-    if (item.group === 'money' || item.sourceType === 'Official / Registry') {
-      if (/(revenue|earnings|fiscal|quarter|profit|margin|10-k|10-q|8-k|filing|funding|m&a|capex|billion|million)/i.test(hay)) {
-        matchedIds.add('financial_fiscal');
-      }
-      if (/(regulat|compliance|cbuae|sama|nca|adgm|difc|central bank|audit|mandate)/i.test(hay)) {
-        matchedIds.add('regulatory_compliance');
-      }
-    }
-
-    // Keyword matching across all 6 B2B trigger definitions
-    for (const def of CATEGORY_DEFINITIONS) {
-      if (def.pattern.test(hay)) {
-        matchedIds.add(def.id);
-      }
-    }
-
-    // Dated signals can contribute to at most 2 highest-weight categories;
-    // undated items are restricted to 1 category so vague blurbs never inflate convergence
-    const maxCats = item.recency.hasVerifiedDate ? 2 : 1;
-    const prioritized = Array.from(matchedIds)
-      .sort((a, b) => vertical.weights[b] - vertical.weights[a])
-      .slice(0, maxCats);
+    const evidenced = CATEGORY_DEFINITIONS.filter((def) => def.pattern.test(hay)).map((def) => def.id);
+    const candidates = [
+      ...hinted.filter((id) => id === 'strategic_hiring' || evidenced.includes(id) || item.group === 'tenders' || item.group === 'rules'),
+      ...evidenced
+        .filter((id) => !hinted.includes(id))
+        .sort((a, b) => vertical.weights[b] - vertical.weights[a]),
+    ];
+    const prioritized = candidates.slice(0, 1);
 
     for (const catId of prioritized) {
       bucketMap.get(catId)!.push(evidence);
@@ -950,7 +948,8 @@ export function computeAccountSignalScore(
     tier,
     tierLabel,
     verticalId,
-    verticalLabel: vertical.label,
+    // Show the account's own industry; the vertical profile only sets category weights
+    verticalLabel: (account.industry || '').trim() || vertical.label,
     matchedCategoryCount,
     totalSafeSignalCount: rawSafeEvidence.length,
     basePoints,

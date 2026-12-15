@@ -30,6 +30,8 @@ import {
   resolveSignalEventDate,
   sanitizeSignalText,
 } from './SignalDetailDrawer';
+import { isUsableAccountSignal } from '../../utils/accountSignals';
+import { displaySignalSummary, displaySignalTitle } from '../../utils/signalHygiene';
 
 interface AeSignalsPanelProps {
   account: AccountRecord;
@@ -58,7 +60,7 @@ export function AeSignalsPanel({
     return signalScore.matchedCategories
       .map((cat) => {
         const cleaned = cat.signals.filter(
-          (sig) => !isBoilerplateSignal(sig) && !isGeoMismatchSignal(account, sig)
+          (sig) => isUsableAccountSignal(account, sig, { sellerName: sellerProfile.companyName })
         );
         const sorted = cleaned.slice().sort((a, b) => {
           const tsA = resolveSignalEventDate(a.publishedDate, a.title, a.summary).timestamp ?? 0;
@@ -246,8 +248,8 @@ export function AeSignalsPanel({
                   <div className="divide-y divide-[#E9E3FC]/80">
                     {cat.signals.slice(0, 4).map((sig) => {
                       const vote = feedbackById[sig.id];
-                      const cleanTitle = sanitizeSignalText(sig.title);
-                      const cleanSummary = sanitizeSignalText(sig.summary);
+                      const cleanTitle = displaySignalTitle(sig.title, sig.summary);
+                      const cleanSummary = displaySignalSummary(sig.summary, sig.title);
                       const eventDate = resolveSignalEventDate(
                         sig.publishedDate,
                         cleanTitle,

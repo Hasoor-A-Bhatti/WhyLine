@@ -24,6 +24,7 @@ import {
   SellerProfile,
   TimingVerdict,
 } from '../../types/whyline';
+import { formatAccountPlace } from '../../utils/accountNormalization';
 import {
   AccountLogo,
   Behaviour13Badge,
@@ -716,7 +717,7 @@ export function SdrWorkspace({
                         )}
                       </div>
                       <p className="mt-0.5 truncate text-xs text-[#6B7280]">
-                        {safeCity ? `${safeCity}, ` : ''}{account.region} · {account.industry}
+                        {formatAccountPlace({ ...account, hqCity: safeCity })}
                       </p>
                       {!isExpanded && (
                         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-[#4B5563]">

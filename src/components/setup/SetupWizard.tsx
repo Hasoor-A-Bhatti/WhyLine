@@ -258,8 +258,10 @@ function buildAccountRecordFromCandidate(
 ): AccountRecord {
   const uniqueId = `acc-ai-${batchTs}-${idx + 1}`;
   const cleanDomain = cleanDomainString(candidate.domain, candidate.name);
-  const industry = candidate.industry || profile.icpIndustries[0] || 'Enterprise';
-  const region = candidate.region || profile.icpRegions[0] || 'UAE';
+  // Never fill a company's industry or country from the seller's own ICP defaults:
+  // an unknown value stays empty and shows as "not confirmed" rather than a wrong fact.
+  const industry = (candidate.industry || '').trim();
+  const region = (candidate.region || '').trim();
   const persona = candidate.meetingPersona || profile.icpRoles[0] || 'CIO';
   const initialSignals = Array.isArray(candidate.signals) ? candidate.signals : [];
 

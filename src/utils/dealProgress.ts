@@ -212,3 +212,198 @@ export function computeDealProgress(account: AccountRecord): DealProgress {
     stages,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Debrief status (shared by Accounts and Team views so their counts always agree)
+// ---------------------------------------------------------------------------
+
+export type DebriefStatus = 'Captured' | 'Overdue debrief' | 'Upcoming' | 'Not due';
+
+
+const MONTH_INDEX_MAP: Record<string, number> = {
+  jan: 0,
+  january: 0,
+  feb: 1,
+  february: 1,
+  mar: 2,
+  march: 2,
+  apr: 3,
+  april: 3,
+  may: 4,
+  jun: 5,
+  june: 5,
+  jul: 6,
+  july: 6,
+  aug: 7,
+  august: 7,
+  sep: 8,
+  sept: 8,
+  september: 8,
+  oct: 9,
+  october: 9,
+  nov: 10,
+  november: 10,
+  dec: 11,
+  december: 11,
+};
+
+const PLACEHOLDER_MEETING_DATE_RE = /^this week\s*[·,\-–]\s*11:00\s*gst$/i;
+
+export function classifyScheduledMeeting(meetingDate?: string): 'past' | 'future' | 'none' {
+  const raw = String(meetingDate || '').trim();
+  if (!raw) return 'none';
+
+  const cleaned = raw
+    .replace(/\s*\([^)]*\)\s*/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return 'none';
+  if (PLACEHOLDER_MEETING_DATE_RE.test(cleaned) || PLACEHOLDER_MEETING_DATE_RE.test(raw)) {
+    return 'none';
+  }
+
+  const hasIsoDate = /\b\d{4}-\d{1,2}-\d{1,2}\b/.test(cleaned);
+  const hasSlashDate = /\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b/.test(cleaned);
+  const hasMonthDay =
+    /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}\b/i.test(
+      cleaned
+    ) ||
+    /\b\d{1,2}\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i.test(
+      cleaned
+    );
+  const hasClockTime =
+    /\b\d{1,2}:\d{2}\b/.test(cleaned) || /\b\d{1,2}\s*(?:am|pm)\b/i.test(cleaned);
+  const hasDayWord =
+    /\b(?:yesterday|today|tomorrow|(?:last|next|this)\s+(?:week|mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)|(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)(?:day)?)\b/i.test(
+      cleaned
+    );
+  const hasExplicitPastWord =
+    /\b(?:yesterday|last\s+(?:week|month|mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)|held|completed|past|ago)\b/i.test(
+      cleaned
+    );
+
+  // Non-date goal strings (e.g. "First discovery & pain validation") are not scheduled meetings
+  if (
+    !hasIsoDate &&
+    !hasSlashDate &&
+    !hasMonthDay &&
+    !hasClockTime &&
+    !hasDayWord &&
+    !hasExplicitPastWord
+  ) {
+    return 'none';
+  }
+
+  if (hasExplicitPastWord) {
+    return 'past';
+  }
+
+  const isExplicitFutureWord =
+    /\b(?:next\s+(?:week|month|mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)|tomorrow|upcoming|tbd)\b/i.test(
+      cleaned
+    );
+  if (isExplicitFutureWord) {
+    return 'future';
+  }
+
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+
+  let hours: number | null = null;
+  let minutes = 0;
+  const hmMatch = cleaned.match(/\b(\d{1,2}):(\d{2})\s*(am|pm)?\b/i);
+  if (hmMatch) {
+    let h = Number(hmMatch[1]);
+    const m = Number(hmMatch[2]);
+    const meridiem = hmMatch[3]?.toLowerCase();
+    if (meridiem === 'pm' && h < 12) h += 12;
+    if (meridiem === 'am' && h === 12) h = 0;
+    if (h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+      hours = h;
+      minutes = m;
+    }
+  } else {
+    const ampmMatch = cleaned.match(/\b(\d{1,2})\s*(am|pm)\b/i);
+    if (ampmMatch) {
+      let h = Number(ampmMatch[1]);
+      const meridiem = ampmMatch[2].toLowerCase();
+      if (meridiem === 'pm' && h < 12) h += 12;
+      if (meridiem === 'am' && h === 12) h = 0;
+      if (h >= 0 && h <= 23) {
+        hours = h;
+        minutes = 0;
+      }
+    }
+  }
+
+  let parsedDate: Date | null = null;
+  const isoMatch = cleaned.match(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/);
+  if (isoMatch) {
+    parsedDate = new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]));
+  } else {
+    const dmyMonthMatch = cleaned.match(
+      /\b(\d{1,2})\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s+(\d{4}))?\b/i
+    );
+    const mdyMonthMatch = cleaned.match(
+      /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{1,2})(?:,?\s+(\d{4}))?\b/i
+    );
+    if (dmyMonthMatch) {
+      const day = Number(dmyMonthMatch[1]);
+      const month = MONTH_INDEX_MAP[dmyMonthMatch[2].toLowerCase()];
+      const year = dmyMonthMatch[3] ? Number(dmyMonthMatch[3]) : now.getFullYear();
+      if (month !== undefined && day >= 1 && day <= 31) {
+        parsedDate = new Date(year, month, day);
+      }
+    } else if (mdyMonthMatch) {
+      const month = MONTH_INDEX_MAP[mdyMonthMatch[1].toLowerCase()];
+      const day = Number(mdyMonthMatch[2]);
+      const year = mdyMonthMatch[3] ? Number(mdyMonthMatch[3]) : now.getFullYear();
+      if (month !== undefined && day >= 1 && day <= 31) {
+        parsedDate = new Date(year, month, day);
+      }
+    } else if (/\btoday\b/i.test(cleaned)) {
+      parsedDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    }
+  }
+
+  if (parsedDate && !Number.isNaN(parsedDate.getTime())) {
+    const dateDayStart = parsedDate.getTime();
+    if (dateDayStart < startOfToday) return 'past';
+    if (dateDayStart > startOfToday) return 'future';
+    if (hours !== null) {
+      const scheduledMs = new Date(
+        parsedDate.getFullYear(),
+        parsedDate.getMonth(),
+        parsedDate.getDate(),
+        hours,
+        minutes
+      ).getTime();
+      return scheduledMs < now.getTime() ? 'past' : 'future';
+    }
+    return 'future';
+  }
+
+  return 'future';
+}
+
+export function getDebriefStatus(acc: AccountRecord): DebriefStatus {
+  const hasDebrief = Boolean(
+    acc.debrief?.transcript && acc.debrief.transcript.trim().length > 0
+  );
+  if (hasDebrief) return 'Captured';
+
+  if (acc.timingVerdict === 'Leave until') return 'Not due';
+
+  const meetingTemporal = classifyScheduledMeeting(acc.meetingDate);
+  const isExplicitCommit = acc.qualification.dealStage === 'Commit';
+
+  if (meetingTemporal === 'past' || isExplicitCommit) {
+    return 'Overdue debrief';
+  }
+
+  if (meetingTemporal === 'future') {
+    return 'Upcoming';
+  }
+
+  return 'Not due';
+}

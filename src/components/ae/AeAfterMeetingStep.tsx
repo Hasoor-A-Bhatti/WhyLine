@@ -1252,7 +1252,7 @@ export function AeAfterMeetingStep({
                   ? consentChecked
                     ? 'Consent verified'
                     : 'Consent locked'
-                  : 'Private UAE storage'}
+                  : 'Private workspace storage'}
               </span>
             </div>
 

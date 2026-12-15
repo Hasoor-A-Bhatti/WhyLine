@@ -81,6 +81,22 @@ function cleanDomain(domain: string): string {
 /**
  * POST /api/whyline/outreach/reveal
  */
+const CONTACT_ROLE_RE =
+  /\b((?:group\s+|deputy\s+|acting\s+|regional\s+|senior\s+)?(?:chief\s+[a-z&]+(?:\s+[a-z&]+){0,3}\s+officer|ceo|cfo|cio|cto|ciso|cdo|coo|managing\s+director|general\s+manager|president|vice\s+president[^,.;|]{0,40}|vp\s+[^,.;|]{2,40}|svp\s+[^,.;|]{2,40}|head\s+of\s+[^,.;|]{2,40}|director\s+of\s+[^,.;|]{2,40}|executive\s+director[^,.;|]{0,40}))\b/i;
+
+function inferRoleFromSnippet(snippet: string): string {
+  const m = String(snippet || '').match(CONTACT_ROLE_RE);
+  return m ? m[1].replace(/\s+/g, ' ').trim() : '';
+}
+
+function looksLikePersonName(name: string): boolean {
+  const n = String(name || '').trim();
+  if (!n || n.length > 48 || /[;:()\d]|—/.test(n)) return false;
+  if (/\b(?:not\s+public|unknown|n\/a|tbd|target\s+role|no\s+standalone|name\s+not|vacant)\b/i.test(n)) return false;
+  const words = n.split(/\s+/);
+  return words.length >= 2 && words.length <= 6;
+}
+
 export async function handleOutreachReveal(ctx: RouteContext): Promise<RouteResult> {
   const prospect = (ctx.body.prospect || {}) as RevealProspectInput;
   const domain = cleanDomain(String(ctx.body.domain || ''));
@@ -418,12 +434,17 @@ export async function handleSearchOutreachPeople(ctx: RouteContext): Promise<Rou
           const rawTitle = (r.title || '').trim();
           const parts = rawTitle.split(/\s*[-|–—]\s*/).map((s) => s.trim()).filter(Boolean);
           const candidateName = parts[0] || '';
-          const candidateRole =
-            parts
-              .slice(1)
-              .filter((p) => !/linkedin/i.test(p))
-              .join(' · ') || `Senior Leader, ${companyName}`;
           const snippet = r.highlights?.[0] || r.text?.slice(0, 200) || '';
+          // Real named people only, with the role they actually hold (never a generic "Senior Leader")
+          if (!looksLikePersonName(candidateName)) continue;
+          const statedRole = parts
+            .slice(1)
+            .filter((p) => !/linkedin/i.test(p))
+            .join(' · ');
+          const candidateRole =
+            (statedRole && !/^(?:senior\s+leader|executive|leader)\b/i.test(statedRole) ? statedRole : '') ||
+            inferRoleFromSnippet(snippet) ||
+            'Title not public';
           // Basic relevance guard: ensure result mentions the company or domain
           const hay = `${rawTitle} ${snippet} ${r.url || ''}`.toLowerCase();
           const companyToken = companyName.toLowerCase().split(/\s+/)[0] || '';
@@ -447,10 +468,10 @@ export async function handleSearchOutreachPeople(ctx: RouteContext): Promise<Rou
   // 2. Supplement with real verified named executives already extracted in the account brief
   for (const exec of briefExecutives) {
     if (prospects.length >= 6) break;
-    if (!exec?.fullName) continue;
+    if (!exec?.fullName || !looksLikePersonName(exec.fullName)) continue;
     pushProspect({
       fullName: exec.fullName,
-      title: exec.title || `Executive, ${companyName}`,
+      title: exec.title || 'Title not public',
       url: exec.sourceUrl || '',
       snippet: exec.snippet || `Verified public leadership record for ${companyName}.`,
       source: 'People Discovery',

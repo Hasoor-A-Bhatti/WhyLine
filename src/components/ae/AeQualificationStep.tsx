@@ -485,8 +485,14 @@ export function AeQualificationStep({
                   </p>
                 )}
                 <p className="mt-1.5 text-xs text-[#4B5563]">
-                  Deal value: <strong className="text-[#111827]">${account.qualification.dealValueUsd.toLocaleString()}</strong> · Target{' '}
-                  <strong className="text-[#111827]">{account.qualification.targetCloseQuarter}</strong> · Owner: {account.qualification.ownerName}
+                  Deal value:{' '}
+                  <strong className="text-[#111827]">
+                    {account.qualification.dealValueUsd > 0
+                      ? `$${account.qualification.dealValueUsd.toLocaleString()}`
+                      : 'Not set'}
+                  </strong>{' '}
+                  · Target <strong className="text-[#111827]">{account.qualification.targetCloseQuarter || 'Not set'}</strong> · Owner:{' '}
+                  {account.qualification.ownerName}
                 </p>
               </div>
 

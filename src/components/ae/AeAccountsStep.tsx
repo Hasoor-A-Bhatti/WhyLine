@@ -46,6 +46,10 @@ import { OutreachMessageModal } from '../shared/OutreachMessageModal';
 import { SignalScoreBadge, SignalScoreModal } from '../shared/SignalScoreBadge';
 import { isApproachNowVerdict } from '../../services/frameworkMapper';
 import { computeAccountSignalScore } from '../../utils/signalScoring';
+import { formatAccountPlace } from '../../utils/accountNormalization';
+import { isUsableAccountSignal } from '../../utils/accountSignals';
+import { buildAccountDoNotRaiseMatcher } from '../../utils/doNotRaise';
+import { displaySignalSummary, displaySignalTitle } from '../../utils/signalHygiene';
 import {
   applyLiveBriefToAccount,
   createNewAccountFromExa,
@@ -60,7 +64,7 @@ import {
   hasLiveLlm,
   refreshAccountInsightsLive,
 } from '../../services/liveApiClient';
-import { computeDealProgress, DealProgress, DealStageNumber } from '../../utils/dealProgress';
+import { computeDealProgress, DealProgress, DealStageNumber, getDebriefStatus } from '../../utils/dealProgress';
 import { getCatalogueItem } from '../../data/signalCatalogue';
 import { resolveSafeHqCity } from './AccountFastFactsStrip';
 import {
@@ -302,8 +306,8 @@ function classifySignalCategory(signal: SignalItem): FeedSignalCategory {
     return 'hiring';
   }
 
-  const cleanTitle = sanitizeSignalText(signal.title);
-  const cleanSummary = sanitizeSignalText(signal.summary);
+  const cleanTitle = displaySignalTitle(signal.title, signal.summary);
+  const cleanSummary = displaySignalSummary(signal.summary, signal.title);
 
   let bestCat: FeedSignalCategory | null = null;
   let bestScore = 0;
@@ -639,7 +643,7 @@ export function AeAccountsStep({
   const enrichedAccounts = useMemo(() => {
     return accounts.map((acc) => {
       const rankedSignals = acc.signals
-        .filter((s) => !s.doNotMention && !isBoilerplateSignal(s) && !isGeoMismatchSignal(acc, s))
+        .filter((s) => isUsableAccountSignal(acc, s, { matcher: buildAccountDoNotRaiseMatcher(acc, sellerProfile?.companyName), referenceNowMs }))
         .map((sig) => {
           const eventDate = resolveSignalEventDate(
             sig.publishedDate,
@@ -749,8 +753,9 @@ export function AeAccountsStep({
     const meetings = enrichedAccounts.filter(
       ({ acc }) => hasRealMeetingDate(acc.meetingDate) && acc.timingVerdict !== 'Leave until'
     ).length;
+    // Same rule as the Team view: a debrief is only due once a real meeting has happened
     const debriefs = enrichedAccounts.filter(
-      ({ acc, progress }) => !progress.debriefDone && acc.timingVerdict !== 'Leave until'
+      ({ acc }) => getDebriefStatus(acc) === 'Overdue debrief'
     ).length;
     const approachNow = enrichedAccounts.filter(({ acc }) =>
       isApproachNowVerdict(acc.timingVerdict)
@@ -788,7 +793,7 @@ export function AeAccountsStep({
       if (hasRealMeetingDate(acc.meetingDate) && acc.timingVerdict !== 'Leave until') {
         meetingsValueUsd += value;
       }
-      if (!progress.debriefDone && acc.timingVerdict !== 'Leave until') {
+      if (getDebriefStatus(acc) === 'Overdue debrief') {
         debriefsValueUsd += value;
       }
     }
@@ -823,7 +828,7 @@ export function AeAccountsStep({
         ({ acc }) => hasRealMeetingDate(acc.meetingDate) && acc.timingVerdict !== 'Leave until'
       );
     } else if (activeTab === 'debriefs') {
-      list = list.filter(({ acc, progress }) => !progress.debriefDone && acc.timingVerdict !== 'Leave until');
+      list = list.filter(({ acc }) => getDebriefStatus(acc) === 'Overdue debrief');
     } else if (activeTab === 'pending_crm') {
       list = list.filter(({ progress }) => progress.crmPendingCount > 0);
     }
@@ -1619,10 +1624,10 @@ export function AeAccountsStep({
               onClick={() => openSignalDrawer(acc.id, primarySignal.id)}
               className="mt-1.5 block text-left text-sm font-semibold text-[#111827] hover:text-[#6D28D9] transition-colors cursor-pointer"
             >
-              {sanitizeSignalText(primarySignal.title)}
+              {displaySignalTitle(primarySignal.title, primarySignal.summary)}
             </button>
             <p className="mt-0.5 text-xs leading-relaxed text-[#4B5563]">
-              {sanitizeSignalText(primarySignal.summary)}
+              {displaySignalSummary(primarySignal.summary, primarySignal.title)}
             </p>
           </div>
         )}
@@ -2432,7 +2437,7 @@ export function AeAccountsStep({
                               {acc.name}
                             </h3>
                             <p className="mt-1 truncate text-xs text-[#4B5563]">
-                              {resolveSafeHqCity(acc.hqCity, acc.region)}, {acc.region} · {acc.industry}
+                              {formatAccountPlace(acc)}
                             </p>
                             {parsedMeeting && (
                               <p
@@ -2628,7 +2633,7 @@ export function AeAccountsStep({
                               {acc.name}
                             </h3>
                             <p className="mt-0.5 truncate text-[11.5px] text-[#4B5563]">
-                              {resolveSafeHqCity(acc.hqCity, acc.region)}, {acc.region}
+                              {formatAccountPlace(acc, { withIndustry: false })}
                               {parsedMeeting ? ` · ${parsedMeeting.dateTimeLine}` : ''}
                             </p>
                           </div>
@@ -2854,8 +2859,8 @@ export function AeAccountsStep({
                   : isApproach
                     ? 'Active · Queue'
                     : acc.timingVerdict;
-                const cleanTitle = sanitizeSignalText(signal.title);
-                const cleanSummary = sanitizeSignalText(signal.summary);
+                const cleanTitle = displaySignalTitle(signal.title, signal.summary);
+                const cleanSummary = displaySignalSummary(signal.summary, signal.title);
 
                 return (
                   <article
@@ -2895,7 +2900,7 @@ export function AeAccountsStep({
                             />
                           </div>
                           <p className="mt-0.5 truncate text-[11.5px] text-[#6B7280]">
-                            {resolveSafeHqCity(acc.hqCity, acc.region)}, {acc.region} · {acc.industry}
+                            {formatAccountPlace(acc)}
                           </p>
                         </div>
                       </div>
@@ -3705,7 +3710,7 @@ export function AeAccountsStep({
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-xs font-semibold text-[#111827]">{acc.name}</div>
                   <div className="truncate text-[11px] text-[#6B7280]">
-                    {resolveSafeHqCity(acc.hqCity, acc.region)}, {acc.region} · {acc.industry}
+                    {formatAccountPlace(acc)}
                   </div>
                 </div>
               </div>
