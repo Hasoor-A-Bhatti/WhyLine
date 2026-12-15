@@ -451,6 +451,10 @@ const TICKER_QUOTE_TITLE_RE =
 const AI_META_REFUSAL_RE =
   /^(?:the\s+(?:most\s+recently\s+available|supplied|provided|given)\s+(?:financial|content|text|document|source|sources)|based\s+on\s+the\s+(?:supplied|provided)|no\s+(?:explicit|public)\s+mention|not\s+(?:disclosed|mentioned)\s+in\s+the)/i;
 
+// A research assistant's reply saved as if it were a source ("The user is seeking…", "Please confirm, and I will…")
+const AI_ASSISTANT_REPLY_RE =
+  /\b(?:the\s+user\s+(?:is\s+)?(?:seeking|asking|looking|wants|requested)|if\s+you['’]?d\s+like,?\s+i\s+can|please\s+confirm,?\s+and\s+i\s+will|i\s+(?:can|will)\s+(?:compile|deliver|provide|research)\b|as\s+an\s+ai\b|i\s+(?:don['’]?t|do\s+not)\s+have\s+access)/i;
+
 const GENERIC_NAV_TITLE_RE =
   /^(?:home(?:\s*page)?|about(?:\s+us)?|contact(?:\s+us)?|overview|index|careers|jobs|services|products|solutions|industries|insights|newsroom|press\s+releases|investor\s+relations|login|sign\s+in|privacy\s+policy|terms\s+of\s+(?:use|service)|cookie\s+policy|sitemap|locations|our\s+(?:firm|company|story|people|services|solutions|leadership)|personal\s+banking|corporate\s+banking|business\s+banking|retail\s+banking|wealth\s+management|who\s+we\s+are|what\s+we\s+do)$/i;
 
@@ -479,6 +483,7 @@ export function isBoilerplateSignal(sig: {
   if (AI_META_REFUSAL_RE.test(title)) return true;
   // An "about us" line is a description of the company, not an event
   if (isGenericCompanyStatement(title)) return true;
+  if (AI_ASSISTANT_REPLY_RE.test(`${title} ${String(sig.summary || '').slice(0, 600)}`)) return true;
   if (GENERIC_NAV_TITLE_RE.test(title)) return true;
   if (STOCK_QUOTE_URL_RE.test(url) || STOCK_QUOTE_TITLE_RE.test(title) || TICKER_QUOTE_TITLE_RE.test(title)) {
     return true;
