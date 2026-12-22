@@ -6,6 +6,8 @@
 //   - Creates Engagement Notes for `Activity Note` items
 // ============================================================================
 
+import { getEnv, getHeader } from '../lib/env.js';
+
 export interface RouteContext {
   headers: Record<string, string | string[] | undefined>;
   body: Record<string, unknown>;
@@ -41,17 +43,10 @@ const WHYLINE_PROPERTY_DEFS: Record<string, { label: string; description: string
   },
 };
 
-function getHeader(headers: Record<string, string | string[] | undefined>, name: string): string {
-  const raw = headers[name.toLowerCase()] ?? headers[name];
-  if (Array.isArray(raw)) return (raw[0] || '').trim();
-  return (raw || '').trim();
-}
-
 function resolveHubspotToken(headers: Record<string, string | string[] | undefined>): string {
   const fromHeader = getHeader(headers, 'x-hubspot-token');
   if (fromHeader) return fromHeader;
-  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
-  return (env?.HUBSPOT_ACCESS_TOKEN || '').trim();
+  return getEnv('HUBSPOT_ACCESS_TOKEN');
 }
 
 function inferRegion(country?: string, city?: string): string {

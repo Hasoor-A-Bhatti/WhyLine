@@ -4,47 +4,8 @@
 // Supports Lusha (https://api.lusha.com/person) & Apollo (https://api.apollo.io/v1/people/match)
 // ============================================================================
 
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import type { RouteContext, RouteResult } from './hubspot';
-
-function readEnvWithLocalFallback(key: string): string {
-  const env = (globalThis as { process?: { env?: Record<string, string | undefined>; cwd?: () => string } }).process?.env;
-  const direct = (env?.[key] || '').trim();
-  if (direct) return direct;
-  try {
-    const cwd = (globalThis as { process?: { cwd?: () => string } }).process?.cwd?.() || '.';
-    for (const fname of ['.env.local', '.env']) {
-      const p = resolve(cwd, fname);
-      if (!existsSync(p)) continue;
-      const lines = readFileSync(p, 'utf8').split(/\r?\n/);
-      for (const raw of lines) {
-        const line = raw.trim();
-        if (!line || line.startsWith('#')) continue;
-        const cleaned = line.startsWith('export ') ? line.slice(7).trim() : line;
-        const eq = cleaned.indexOf('=');
-        if (eq <= 0) continue;
-        if (cleaned.slice(0, eq).trim() === key) {
-          return cleaned.slice(eq + 1).trim().replace(/^["']|["']$/g, '');
-        }
-      }
-    }
-  } catch {
-    // ignore fs errors on serverless
-  }
-  return '';
-}
-
-function getHeader(headers: Record<string, string | string[] | undefined>, name: string): string {
-  const raw = headers[name.toLowerCase()] ?? headers[name];
-  if (Array.isArray(raw)) return (raw[0] || '').trim();
-  return (raw || '').trim();
-}
-
-function getEnv(key: string): string {
-  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
-  return (env?.[key] || '').trim();
-}
+import { getEnv, getHeader } from '../lib/env.js';
+import type { RouteContext, RouteResult } from './hubspot.js';
 
 interface RevealProspectInput {
   fullName?: string;
@@ -107,9 +68,7 @@ export async function handleOutreachReveal(ctx: RouteContext): Promise<RouteResu
   const headerKey = getHeader(ctx.headers, 'x-enrichment-key');
   const apiKey =
     headerKey ||
-    (providerKey === 'apollo'
-      ? readEnvWithLocalFallback('APOLLO_API_KEY') || getEnv('APOLLO_API_KEY')
-      : readEnvWithLocalFallback('LUSHA_API_KEY') || getEnv('LUSHA_API_KEY'));
+    (providerKey === 'apollo' ? getEnv('APOLLO_API_KEY') : getEnv('LUSHA_API_KEY'));
 
   // Never fabricate fake/duplicate emails or phone numbers when live enrichment is unavailable.
   if (!apiKey) {
@@ -351,7 +310,7 @@ export async function handleSearchOutreachPeople(ctx: RouteContext): Promise<Rou
   }
 
   const today = new Date().toISOString().slice(0, 10);
-  const exaKey = getHeader(ctx.headers, 'x-exa-key') || readEnvWithLocalFallback('EXA_API_KEY');
+  const exaKey = getHeader(ctx.headers, 'x-exa-key') || getEnv('EXA_API_KEY');
   const ranks: Array<'Primary Decision Maker' | 'Economic Buyer' | 'Technical Evaluator' | 'Champion'> = [
     'Primary Decision Maker',
     'Economic Buyer',

@@ -32,7 +32,6 @@ import {
   SlidersHorizontal,
   Target,
   Users,
-  Wifi,
   Zap,
 } from 'lucide-react';
 import {
@@ -325,14 +324,10 @@ export function App() {
   // Live API Connections (server-managed env vars; admin override only), Profile Menu & Reset Confirmation
   const isAdminMode = useMemo(() => isAdminOverrideEnabled(), []);
   const [connections, setConnections] = useState<ApiConnectionsConfig>(() => getStoredConnections());
-  const [, setServerKeysReady] = useState(true);
 
   useEffect(() => {
-    void fetchServerKeyStatus().then((status) => {
-      setServerKeysReady(status.exa || status.llm);
-    });
+    void fetchServerKeyStatus();
   }, []);
-  const [phonePreview] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [connectionsOpen, setConnectionsOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -835,16 +830,12 @@ export function App() {
     : 0;
 
   /* ============================================================================
-     FLOATING BOTTOM DOCK (Real Mobile < lg & iPhone 16 Pro Max Preview Frame)
+     FLOATING BOTTOM DOCK (Real Mobile < lg)
   ============================================================================ */
-  const renderBottomDock = (insidePhoneFrame: boolean) => (
+  const renderBottomDock = () => (
     <nav
       aria-label="Mobile role navigation"
-      className={
-        insidePhoneFrame
-          ? 'no-print absolute bottom-4 left-1/2 z-40 w-[calc(100%-24px)] -translate-x-1/2'
-          : 'no-print fixed bottom-3 left-1/2 z-40 w-[min(calc(100%-24px),400px)] -translate-x-1/2 pb-safe lg:hidden'
-      }
+      className="no-print fixed bottom-3 left-1/2 z-40 w-[min(calc(100%-24px),400px)] -translate-x-1/2 pb-safe lg:hidden"
     >
       <LiquidGlassTrack
         activeKey={inSetup ? 'setup' : role}
@@ -1129,21 +1120,21 @@ export function App() {
     setResearchModalTrigger((n) => n + 1);
   };
 
-  const renderSidebar = (compactPhone = false) => (
+  const renderSidebar = () => (
     <>
       {mobileMenuOpen && (
         <button
           type="button"
           aria-label="Close workspace navigation"
           onClick={() => setMobileMenuOpen(false)}
-          className={`fixed inset-0 z-50 bg-[#110F18]/45 ${compactPhone ? '' : 'lg:hidden'}`}
+          className="fixed inset-0 z-50 bg-[#110F18]/45 lg:hidden"
         />
       )}
       <aside
         aria-label="Workspace navigation"
         className={`workspace-sidebar no-print w-[244px] shrink-0 flex-col text-white
           ${mobileMenuOpen ? 'fixed inset-y-0 left-0 z-[60] flex' : 'hidden'}
-          ${compactPhone ? '' : 'lg:sticky lg:top-0 lg:z-auto lg:flex lg:h-screen'}`}
+          lg:sticky lg:top-0 lg:z-auto lg:flex lg:h-screen`}
       >
         <div className="flex h-20 shrink-0 items-center justify-between px-5">
           <button
@@ -1161,7 +1152,7 @@ export function App() {
             </span>
             WhyLine
           </button>
-          <button type="button" aria-label="Close menu" onClick={() => setMobileMenuOpen(false)} className={compactPhone ? '' : 'lg:hidden'}>
+          <button type="button" aria-label="Close menu" onClick={() => setMobileMenuOpen(false)} className="lg:hidden">
             <X className="size-5" />
           </button>
         </div>
@@ -1284,16 +1275,16 @@ export function App() {
     </>
   );
 
-  const renderTopNavBar = (compactPhone: boolean) => (
+  const renderTopNavBar = () => (
     <header className="no-print sticky top-0 z-30 border-b border-[#ECEEF4] bg-white/95 backdrop-blur-md">
-      <div className={`flex items-center justify-between gap-2 sm:gap-4 ${compactPhone ? 'min-h-12 px-3' : 'h-16 px-4 sm:px-6'}`}>
+      <div className="flex h-16 items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-2.5">
           <button
             type="button"
             aria-label="Open workspace navigation"
             aria-expanded={mobileMenuOpen}
             onClick={() => setMobileMenuOpen(true)}
-            className={`grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-[#F3EFFE] ${compactPhone ? '' : 'lg:hidden'}`}
+            className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg hover:bg-[#F3EFFE] lg:hidden"
           >
             <Menu className="size-5" />
           </button>
@@ -1304,7 +1295,7 @@ export function App() {
           )}
           <h1 className="truncate font-display text-xl font-bold sm:text-2xl">{workspaceTitle}</h1>
         </div>
-        <div className={`relative w-full max-w-[350px] ${compactPhone ? 'hidden' : 'hidden md:block'}`}>
+        <div className="relative hidden w-full max-w-[350px] md:block">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#6B7280]" />
           <input
             ref={searchInputRef}
@@ -1381,16 +1372,16 @@ export function App() {
             </button>
           )}
           {onAccountsPage && (
-            <button type="button" onClick={launchResearch} className={`btn-champagne cursor-pointer items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold ${compactPhone ? 'hidden' : 'hidden lg:inline-flex'}`}>
+            <button type="button" onClick={launchResearch} className="btn-champagne hidden cursor-pointer items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold lg:inline-flex">
               <Plus className="size-4" /> Research Account
             </button>
           )}
         </div>
       </div>
 
-      {/* Mobile / iPhone 16 Pro Max Trackable 4-Stage Workflow Bar Inside Opened Deal */}
+      {/* Mobile Trackable 4-Stage Workflow Bar Inside Opened Deal */}
       {isAeDealView && openedAccount && openedDealProgress && (
-        <div className={`mt-2 space-y-1.5 ${compactPhone ? 'block' : 'lg:hidden'}`}>
+        <div className="mt-2 space-y-1.5 lg:hidden">
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
@@ -1459,9 +1450,9 @@ export function App() {
         </div>
       )}
 
-      {/* Mobile / iPhone Non-AE Step Strip (suppressed in Setup & simplified SDR Prospecting view) */}
+      {/* Mobile Non-AE Step Strip (suppressed in Setup & simplified SDR Prospecting view) */}
       {!inSetup && role !== 'ae' && role !== 'sdr' && (
-        <div className={`mt-2 ${compactPhone ? 'block' : 'lg:hidden'}`}>
+        <div className="mt-2 lg:hidden">
           <div className="glass-pill flex items-center gap-1 overflow-x-auto rounded-xl p-1 no-scrollbar">
             {nonAeStepsList.map((st) => {
               const active = currentNonAeStep === st.num;
@@ -1504,7 +1495,7 @@ export function App() {
      DESKTOP NON-AE STEP BAR (Leader / Partners — SDR uses a single clean prospect view)
   ============================================================================ */
   const renderDesktopNonAeStepBar = () => {
-    if (phonePreview || inSetup || role === 'ae' || role === 'sdr') return null;
+    if (inSetup || role === 'ae' || role === 'sdr') return null;
     const nextStepObj = nonAeStepsList.find((s) => s.num === currentNonAeStep + 1);
     return (
       <div className="no-print mb-5 hidden lg:flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#8B5CF6]/30 bg-[#F8F9FC]/85 px-4 py-2.5 backdrop-blur-xl">
@@ -1572,7 +1563,7 @@ export function App() {
       className="animate-glass-in min-w-0 flex-1"
     >
       {/* Mobile/Tablet compact deal back breadcrumb (on Desktop lg+, the Left Deal Navbar owns full deal navigation & progress) */}
-      {!phonePreview && isAeDealView && openedAccount && openedDealProgress && (
+      {isAeDealView && openedAccount && openedDealProgress && (
         <div className="glass-card no-print mb-4 flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 lg:hidden">
           <div className="flex min-w-0 items-center gap-2">
             <button
@@ -1635,7 +1626,6 @@ export function App() {
             onChangeViewMode={setAccountView}
             connections={connections}
             exaApiKey={exaApiKey}
-            isCompactPhone={phonePreview}
             calmMode={true}
             activeTab={aePortfolioTab}
             onChangeTab={setAePortfolioTab}
@@ -1800,7 +1790,6 @@ export function App() {
           onChangeViewMode={setAccountView}
           connections={connections}
           exaApiKey={exaApiKey}
-          isCompactPhone={phonePreview}
           calmMode={true}
           activeTab={aePortfolioTab}
           onChangeTab={setAePortfolioTab}
@@ -2212,90 +2201,32 @@ export function App() {
       ref={shellRef}
       className="parchment-canvas relative flex h-[100dvh] flex-col overflow-hidden text-[#111827]"
     >
-      {phonePreview ? (
-        /* ============================================================
-           AUTHENTIC iPHONE 16 PRO MAX (430×932) PREVIEW BEZEL
-        ============================================================ */
-        <div className="relative z-10 flex min-h-0 flex-1 items-center justify-center p-4">
+      <div className="relative flex min-h-0 flex-1">
+        {renderSidebar()}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-white">
+          {renderTopNavBar()}
+
           <div
-            aria-label="iPhone 16 Pro Max preview"
-            className="iphone-preview-shell phone-preview-shell parchment-canvas animate-glass-in relative flex h-[min(92dvh,880px)] w-[430px] max-w-full flex-col overflow-hidden rounded-[52px] border-[8px] border-[#1A191D] shadow-[0_28px_72px_-16px_rgba(17,24,39,0.38)] ring-1 ring-[#8B5CF6]/30 [transform:translateZ(0)]"
+            ref={mainScrollRef}
+            className="relative min-h-0 flex-1 overflow-y-auto overflow-x-clip overscroll-contain pb-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:pb-14"
           >
-
-            {/* Compact iOS Dynamic Island Status Strip */}
-            <div className="no-print relative z-40 flex h-11 shrink-0 items-center justify-between bg-[#F8F9FC]/75 px-7 backdrop-blur-2xl select-none">
-              <span className="text-[12px] font-bold tracking-tight text-[#111827] tabular-nums">
-                9:41
-              </span>
-              <div
-                aria-hidden="true"
-                className="flex h-[24px] w-[108px] items-center justify-end rounded-full bg-[#111827] pr-2.5 shadow-inner ring-1 ring-[#8B5CF6]/25"
-              >
-                <span className="h-2.5 w-2.5 rounded-full bg-[#1C1B20] ring-1 ring-[#8B5CF6]/45" />
-              </div>
-              <div className="flex items-center gap-1.5 text-[#111827]" aria-hidden="true">
-                <span className="flex items-end gap-[1.5px] h-2.5">
-                  <span className="w-[2px] h-1 rounded-full bg-[#111827]" />
-                  <span className="w-[2px] h-1.5 rounded-full bg-[#111827]" />
-                  <span className="w-[2px] h-2 rounded-full bg-[#111827]" />
-                  <span className="w-[2px] h-2.5 rounded-full bg-[#111827]" />
-                </span>
-                <Wifi className="h-3.5 w-3.5 stroke-[2.2]" />
-                <span className="relative inline-flex h-[11px] w-[20px] items-center rounded-[3px] border border-[#111827]/80 p-[1.5px]">
-                  <span className="h-full w-full rounded-[1.5px] bg-[#111827]" />
-                  <span className="absolute -right-[2.5px] top-1/2 h-1.5 w-[1.5px] -translate-y-1/2 rounded-r bg-[#111827]/75" />
-                </span>
-              </div>
-            </div>
-
-            {renderTopNavBar(true)}
-            {renderSidebar(true)}
-
             <div
-              ref={mainScrollRef}
-              className="relative min-h-0 flex-1 overflow-y-auto overflow-x-clip overscroll-contain px-3 py-3 pb-28"
+              className={`mx-auto flex w-full items-start ${
+                !inSetup && role === 'ae'
+                  ? isAeDealView
+                    ? 'max-w-[1160px] gap-6 px-4 py-4 sm:px-6 sm:py-5 lg:px-8 lg:py-6'
+                    : 'max-w-[1360px] gap-6 px-4 py-4 sm:px-6 sm:py-5 lg:px-8 lg:py-6'
+                  : 'max-w-[1280px] gap-6 px-4 py-4 sm:px-6 sm:py-5 lg:px-8 lg:py-6'
+              }`}
             >
               {renderWorkspaceContent()}
             </div>
-
-            {/* Floating Frosted Parchment Bottom Dock INSIDE iPhone Bezel */}
-            {renderBottomDock(true)}
-
-            {/* Subtle iOS Home Indicator */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute bottom-1 left-1/2 z-40 h-1 w-28 -translate-x-1/2 rounded-full bg-[#111827]/20"
-            />
           </div>
         </div>
-      ) : (
-        <div className="relative flex min-h-0 flex-1">
-          {renderSidebar()}
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-white">
-            {renderTopNavBar(false)}
 
-            <div
-              ref={mainScrollRef}
-              className="relative min-h-0 flex-1 overflow-y-auto overflow-x-clip overscroll-contain pb-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:pb-14"
-            >
-              <div
-                className={`mx-auto flex w-full items-start ${
-                  !inSetup && role === 'ae'
-                    ? isAeDealView
-                      ? 'max-w-[1160px] gap-6 px-4 py-4 sm:px-6 sm:py-5 lg:px-8 lg:py-6'
-                      : 'max-w-[1360px] gap-6 px-4 py-4 sm:px-6 sm:py-5 lg:px-8 lg:py-6'
-                    : 'max-w-[1280px] gap-6 px-4 py-4 sm:px-6 sm:py-5 lg:px-8 lg:py-6'
-                }`}
-              >
-                {renderWorkspaceContent()}
-              </div>
-            </div>
-          </div>
-
-          {/* Floating Mobile Frosted Parchment Bottom Dock (< lg) */}
-          {renderBottomDock(false)}
-        </div>
-      )}
+        {/* Floating Mobile Frosted Parchment Bottom Dock (< lg) */}
+        {renderBottomDock()}
+      </div>
 
       {isAdminMode && (
         <ConnectionsModal

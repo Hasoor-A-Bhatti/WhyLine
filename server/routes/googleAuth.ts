@@ -14,9 +14,8 @@ import {
   randomInt,
   timingSafeEqual,
 } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import type { RouteContext, RouteResult } from './hubspot';
+import { getEnv } from '../lib/env.js';
+import type { RouteContext, RouteResult } from './hubspot.js';
 
 declare module 'node:crypto' {
   export interface Hmac {
@@ -65,11 +64,6 @@ interface NodeBufferStatic {
   ): Uint8Array & { toString(encoding?: string): string };
 }
 
-interface NodeProcessLike {
-  env?: Record<string, string | undefined>;
-  cwd?: () => string;
-}
-
 const VALID_GOOGLE_ISSUERS = new Set([
   'https://accounts.google.com',
   'accounts.google.com',
@@ -79,77 +73,8 @@ const EMAIL_CODE_TTL_SEC = 600; // 10 minutes
 const EMAIL_REGEX =
   /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
 
-let cachedLocalEnv: Record<string, string> | null = null;
-let localEnvLoadedAt = 0;
-const LOCAL_ENV_CACHE_MS = 15000;
-
-function getNodeProcess(): NodeProcessLike | undefined {
-  return (globalThis as { process?: NodeProcessLike }).process;
-}
-
 function getNodeBuffer(): NodeBufferStatic | undefined {
   return (globalThis as { Buffer?: NodeBufferStatic }).Buffer;
-}
-
-function parseDotEnvText(content: string): Record<string, string> {
-  const result: Record<string, string> = {};
-  const lines = content.split(/\r?\n/);
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith('#')) continue;
-    const cleaned = line.startsWith('export ') ? line.slice(7).trim() : line;
-    const eqIdx = cleaned.indexOf('=');
-    if (eqIdx <= 0) continue;
-    const key = cleaned.slice(0, eqIdx).trim();
-    let val = cleaned.slice(eqIdx + 1).trim();
-    if (
-      (val.startsWith('"') && val.endsWith('"') && val.length >= 2) ||
-      (val.startsWith("'") && val.endsWith("'") && val.length >= 2)
-    ) {
-      val = val.slice(1, -1);
-    }
-    if (key) {
-      result[key] = val;
-    }
-  }
-  return result;
-}
-
-/**
- * Lazily reads `.env` and `.env.local` for local Vite dev servers when
- * server-only env vars are not already injected into `process.env`.
- * Safely no-ops on Vercel/serverless environments where local env files are absent.
- */
-function loadLocalEnvFallback(): Record<string, string> {
-  const now = Date.now();
-  if (cachedLocalEnv && now - localEnvLoadedAt < LOCAL_ENV_CACHE_MS) {
-    return cachedLocalEnv;
-  }
-
-  const merged: Record<string, string> = {};
-  try {
-    const cwd = getNodeProcess()?.cwd?.() || '.';
-    for (const filename of ['.env', '.env.local']) {
-      const fullPath = resolve(cwd, filename);
-      if (existsSync(fullPath)) {
-        const text = readFileSync(fullPath, 'utf8');
-        Object.assign(merged, parseDotEnvText(text));
-      }
-    }
-  } catch {
-    // Ignore filesystem errors in restricted/serverless environments
-  }
-
-  cachedLocalEnv = merged;
-  localEnvLoadedAt = now;
-  return merged;
-}
-
-function getEnv(key: string): string {
-  const processVal = (getNodeProcess()?.env?.[key] || '').trim();
-  if (processVal) return processVal;
-  const localEnv = loadLocalEnvFallback();
-  return (localEnv[key] || '').trim();
 }
 
 function resolveExpectedClientId(bodyClientId: string): string {

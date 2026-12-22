@@ -11,9 +11,9 @@
 //     whenever no LLM key is configured or on any timeout/error
 // ============================================================================
 
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import type { RouteContext, RouteResult } from './hubspot';
+import { getEnv, getHeader } from '../lib/env.js';
+import { extractJsonObject } from '../lib/json.js';
+import type { RouteContext, RouteResult } from './hubspot.js';
 
 type LlmProvider = 'gemini' | 'anthropic' | 'openai';
 
@@ -29,66 +29,6 @@ const CHAR_LIMITS = {
   initiative: 40,
   question: 70,
 } as const;
-
-let cachedLocalEnv: Record<string, string> | null = null;
-let localEnvLoadedAt = 0;
-
-function getHeader(headers: Record<string, string | string[] | undefined>, name: string): string {
-  const raw = headers[name.toLowerCase()] ?? headers[name];
-  if (Array.isArray(raw)) return (raw[0] || '').trim();
-  return (raw || '').trim();
-}
-
-function parseDotEnvText(content: string): Record<string, string> {
-  const result: Record<string, string> = {};
-  for (const rawLine of content.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith('#')) continue;
-    const cleaned = line.startsWith('export ') ? line.slice(7).trim() : line;
-    const eqIdx = cleaned.indexOf('=');
-    if (eqIdx <= 0) continue;
-    const key = cleaned.slice(0, eqIdx).trim();
-    let val = cleaned.slice(eqIdx + 1).trim();
-    if (
-      (val.startsWith('"') && val.endsWith('"') && val.length >= 2) ||
-      (val.startsWith("'") && val.endsWith("'") && val.length >= 2)
-    ) {
-      val = val.slice(1, -1);
-    }
-    if (key) result[key] = val;
-  }
-  return result;
-}
-
-function loadLocalEnvFallback(): Record<string, string> {
-  const now = Date.now();
-  if (cachedLocalEnv && now - localEnvLoadedAt < 15000) {
-    return cachedLocalEnv;
-  }
-  const merged: Record<string, string> = {};
-  try {
-    const proc = (globalThis as { process?: { cwd?: () => string } }).process;
-    const cwd = proc?.cwd?.() || '.';
-    for (const filename of ['.env', '.env.local']) {
-      const fullPath = resolve(cwd, filename);
-      if (existsSync(fullPath)) {
-        Object.assign(merged, parseDotEnvText(readFileSync(fullPath, 'utf8')));
-      }
-    }
-  } catch {
-    // No-op in serverless environments
-  }
-  cachedLocalEnv = merged;
-  localEnvLoadedAt = now;
-  return merged;
-}
-
-function getEnv(key: string): string {
-  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
-  const fromProcess = (env?.[key] || '').trim();
-  if (fromProcess) return fromProcess;
-  return (loadLocalEnvFallback()[key] || '').trim();
-}
 
 function resolveLlmCredentials(headers: Record<string, string | string[] | undefined>): {
   provider: LlmProvider;
@@ -124,32 +64,6 @@ function resolveLlmCredentials(headers: Record<string, string | string[] | undef
     }
   }
   return null;
-}
-
-function extractJsonObject(raw: string): Record<string, unknown> {
-  const trimmed = raw.trim();
-  try {
-    const parsed = JSON.parse(trimmed);
-    if (parsed && typeof parsed === 'object') return parsed as Record<string, unknown>;
-  } catch {
-    // continue
-  }
-  const fenceMatch = /```(?:json)?\s*([\s\S]*?)```/i.exec(trimmed);
-  if (fenceMatch && fenceMatch[1]) {
-    try {
-      const parsed = JSON.parse(fenceMatch[1].trim());
-      if (parsed && typeof parsed === 'object') return parsed as Record<string, unknown>;
-    } catch {
-      // continue
-    }
-  }
-  const firstBrace = trimmed.indexOf('{');
-  const lastBrace = trimmed.lastIndexOf('}');
-  if (firstBrace !== -1 && lastBrace > firstBrace) {
-    const parsed = JSON.parse(trimmed.slice(firstBrace, lastBrace + 1));
-    if (parsed && typeof parsed === 'object') return parsed as Record<string, unknown>;
-  }
-  throw new Error('Shorten response was not valid JSON.');
 }
 
 async function callFastLlm(

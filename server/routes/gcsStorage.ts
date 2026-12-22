@@ -17,9 +17,8 @@
 // ============================================================================
 
 import { createHash, createSign } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import type { RouteContext, RouteResult } from './hubspot';
+import { getEnv as getServerEnv, getHeader } from '../lib/env.js';
+import type { RouteContext, RouteResult } from './hubspot.js';
 
 const GCS_SCOPE = 'https://www.googleapis.com/auth/devstorage.read_write';
 const DEFAULT_TOKEN_URI = 'https://oauth2.googleapis.com/token';
@@ -50,85 +49,10 @@ interface NodeBufferLike {
   from(input: Uint8Array): Uint8Array & { toString(encoding?: string): string };
 }
 
-interface NodeProcessLike {
-  env?: Record<string, string | undefined>;
-  cwd?: () => string;
-}
-
 let cachedToken: CachedAccessToken | null = null;
-let cachedLocalEnv: Record<string, string> | null = null;
-let localEnvLoadedAt = 0;
-const LOCAL_ENV_CACHE_MS = 15000;
-
-function getNodeProcess(): NodeProcessLike | undefined {
-  return (globalThis as { process?: NodeProcessLike }).process;
-}
 
 function getNodeBuffer(): NodeBufferLike | undefined {
   return (globalThis as { Buffer?: NodeBufferLike }).Buffer;
-}
-
-function parseDotEnvText(content: string): Record<string, string> {
-  const result: Record<string, string> = {};
-  const lines = content.split(/\r?\n/);
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith('#')) continue;
-    const cleaned = line.startsWith('export ') ? line.slice(7).trim() : line;
-    const eqIdx = cleaned.indexOf('=');
-    if (eqIdx <= 0) continue;
-    const key = cleaned.slice(0, eqIdx).trim();
-    let val = cleaned.slice(eqIdx + 1).trim();
-    if (
-      (val.startsWith('"') && val.endsWith('"') && val.length >= 2) ||
-      (val.startsWith("'") && val.endsWith("'") && val.length >= 2)
-    ) {
-      val = val.slice(1, -1);
-    }
-    if (key) {
-      result[key] = val;
-    }
-  }
-  return result;
-}
-
-/**
- * Lazily reads `.env.local` (and `.env` as secondary) for local Vite dev servers
- * when server-only env vars are not already injected into `process.env`.
- * Safely no-ops on Vercel/serverless environments where `.env.local` is absent.
- */
-function loadLocalEnvFallback(): Record<string, string> {
-  const now = Date.now();
-  if (cachedLocalEnv && now - localEnvLoadedAt < LOCAL_ENV_CACHE_MS) {
-    return cachedLocalEnv;
-  }
-
-  const merged: Record<string, string> = {};
-  try {
-    const cwd = getNodeProcess()?.cwd?.() || '.';
-    for (const filename of ['.env', '.env.local']) {
-      const fullPath = resolve(cwd, filename);
-      if (existsSync(fullPath)) {
-        const text = readFileSync(fullPath, 'utf8');
-        Object.assign(merged, parseDotEnvText(text));
-      }
-    }
-  } catch {
-    // Ignore filesystem errors in restricted/serverless environments
-  }
-
-  cachedLocalEnv = merged;
-  localEnvLoadedAt = now;
-  return merged;
-}
-
-function getServerEnv(key: string): string {
-  const fromProcess = (getNodeProcess()?.env?.[key] || '').trim();
-  if (fromProcess) return fromProcess;
-
-  // Only inspect local `.env.local` fallback when `GCS_BUCKET_NAME` or the target key is missing
-  const localEnv = loadLocalEnvFallback();
-  return (localEnv[key] || '').trim();
 }
 
 function bytesToBase64(bytes: Uint8Array): string {
@@ -464,12 +388,6 @@ export async function gcsListPrefix(
 // ============================================================================
 // Strict Per-User Isolation & Path Sanitization Helpers
 // ============================================================================
-
-function getHeader(headers: Record<string, string | string[] | undefined>, name: string): string {
-  const raw = headers[name.toLowerCase()] ?? headers[name];
-  if (Array.isArray(raw)) return (raw[0] || '').trim();
-  return (raw || '').trim();
-}
 
 /**
  * Derives a deterministic, path-traversal-proof `userKey` from verified user identity.

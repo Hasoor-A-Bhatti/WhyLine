@@ -10,9 +10,9 @@
 //   - Spec 09: Independent Arabic -> English back-translation parity verification
 // ============================================================================
 
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import type { RouteContext, RouteResult } from './hubspot';
+import { getEnv, getHeader } from '../lib/env.js';
+import { extractJsonObject } from '../lib/json.js';
+import type { RouteContext, RouteResult } from './hubspot.js';
 import {
   fetchSalesmotionAccountDossier,
   type SalesmotionAccountDossier,
@@ -317,66 +317,6 @@ const GCC_ENTERPRISE_GLOSSARY = [
   { en: 'Operational resilience', ar: 'المرونة التشغيلية' },
   { en: 'Zero-trust architecture', ar: 'بنية الثقة الصفرية' },
 ];
-
-function getHeader(headers: Record<string, string | string[] | undefined>, name: string): string {
-  const raw = headers[name.toLowerCase()] ?? headers[name];
-  if (Array.isArray(raw)) return (raw[0] || '').trim();
-  return (raw || '').trim();
-}
-
-let cachedLocalEnv: Record<string, string> | null = null;
-let localEnvLoadedAt = 0;
-
-function parseDotEnvText(content: string): Record<string, string> {
-  const result: Record<string, string> = {};
-  for (const rawLine of content.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith('#')) continue;
-    const cleaned = line.startsWith('export ') ? line.slice(7).trim() : line;
-    const eqIdx = cleaned.indexOf('=');
-    if (eqIdx <= 0) continue;
-    const key = cleaned.slice(0, eqIdx).trim();
-    let val = cleaned.slice(eqIdx + 1).trim();
-    if (
-      (val.startsWith('"') && val.endsWith('"') && val.length >= 2) ||
-      (val.startsWith("'") && val.endsWith("'") && val.length >= 2)
-    ) {
-      val = val.slice(1, -1);
-    }
-    if (key) result[key] = val;
-  }
-  return result;
-}
-
-function loadLocalEnvFallback(): Record<string, string> {
-  const now = Date.now();
-  if (cachedLocalEnv && now - localEnvLoadedAt < 15000) {
-    return cachedLocalEnv;
-  }
-  const merged: Record<string, string> = {};
-  try {
-    const proc = (globalThis as { process?: { cwd?: () => string } }).process;
-    const cwd = proc?.cwd?.() || '.';
-    for (const filename of ['.env', '.env.local']) {
-      const fullPath = resolve(cwd, filename);
-      if (existsSync(fullPath)) {
-        Object.assign(merged, parseDotEnvText(readFileSync(fullPath, 'utf8')));
-      }
-    }
-  } catch {
-    // No-op in serverless environments where .env.local does not exist
-  }
-  cachedLocalEnv = merged;
-  localEnvLoadedAt = now;
-  return merged;
-}
-
-function getEnv(key: string): string {
-  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
-  const fromProcess = (env?.[key] || '').trim();
-  if (fromProcess) return fromProcess;
-  return (loadLocalEnvFallback()[key] || '').trim();
-}
 
 export function getServerKeyAvailability(): {
   exa: boolean;
@@ -704,39 +644,6 @@ function base64ToUint8Array(b64: string): Uint8Array {
     bytes[i] = binary.charCodeAt(i);
   }
   return bytes;
-}
-
-function extractJsonObject(raw: string): Record<string, unknown> {
-  const trimmed = raw.trim();
-  // Try direct parse first
-  try {
-    const parsed = JSON.parse(trimmed);
-    if (parsed && typeof parsed === 'object') return parsed as Record<string, unknown>;
-  } catch {
-    // continue
-  }
-
-  // Strip ```json ... ``` fences
-  const fenceMatch = /```(?:json)?\s*([\s\S]*?)```/i.exec(trimmed);
-  if (fenceMatch && fenceMatch[1]) {
-    try {
-      const parsed = JSON.parse(fenceMatch[1].trim());
-      if (parsed && typeof parsed === 'object') return parsed as Record<string, unknown>;
-    } catch {
-      // continue
-    }
-  }
-
-  // Locate outermost { ... }
-  const firstBrace = trimmed.indexOf('{');
-  const lastBrace = trimmed.lastIndexOf('}');
-  if (firstBrace !== -1 && lastBrace > firstBrace) {
-    const slice = trimmed.slice(firstBrace, lastBrace + 1);
-    const parsed = JSON.parse(slice);
-    if (parsed && typeof parsed === 'object') return parsed as Record<string, unknown>;
-  }
-
-  throw new Error('LLM response did not contain a valid JSON object.');
 }
 
 // ============================================================================
@@ -5881,61 +5788,6 @@ function enforceMetricDateConsistency<T extends Record<string, unknown>>(
   }
 
   // 9. Derived Sections claims
-  // 7. Also enforce Do-Not-Raise self-consistency on personaDoAndDoNot.dos, personProfile.publicVoice, and objections
-  const flaggedSourceNums = new Set<number>(
-    (Array.isArray(b.sourcesDirectory) ? (b.sourcesDirectory as Array<Record<string, unknown>>) : [])
-      .filter((s) => Boolean(s?.doNotMention))
-      .map((s) => Number(s.number))
-      .filter((n) => Number.isFinite(n) && n > 0)
-  );
-  const citesFlaggedSource = (rawText: unknown): boolean => {
-    if (flaggedSourceNums.size === 0) return false;
-    const text = String(rawText || '');
-    const re = /\[(\d{1,2})\]/g;
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(text)) !== null) {
-      if (flaggedSourceNums.has(Number(m[1]))) return true;
-    }
-    return false;
-  };
-  const collidesOrCitesFlagged = (rawText: unknown): boolean =>
-    collidesWithDoNotRaise(rawText) || citesFlaggedSource(rawText);
-
-  if (Array.isArray(persona.dos)) {
-    const cleanDos = (persona.dos as unknown[])
-      .map((d) => String(d || '').trim())
-      .filter((d) => d && !collidesOrCitesFlagged(d));
-    if (cleanDos.length > 0) {
-      persona.dos = cleanDos;
-    }
-  }
-  const ppObj = b.personProfile as Record<string, unknown> | undefined;
-  if (ppObj && typeof ppObj.publicVoice === 'string' && collidesOrCitesFlagged(ppObj.publicVoice)) {
-    const safeVoice = ppObj.publicVoice
-      .split(/(?<=[.!?])\s+/)
-      .filter((s) => !collidesOrCitesFlagged(s))
-      .join(' ')
-      .trim();
-    ppObj.publicVoice = safeVoice;
-  }
-  if (Array.isArray(b.objections)) {
-    b.objections = (b.objections as Array<Record<string, unknown>>).map((obj) => {
-      if (!obj || typeof obj !== 'object') return obj;
-      if (!collidesOrCitesFlagged(obj.response)) return obj;
-      const safeSentences = String(obj.response || '')
-        .split(/(?<=[.!?])\s+/)
-        .filter((s) => !collidesOrCitesFlagged(s))
-        .join(' ')
-        .trim();
-      return {
-        ...obj,
-        response:
-          safeSentences ||
-          `Acknowledge their existing priorities and anchor the conversation on simplifying governance and execution for their current roadmap.`,
-      };
-    });
-  }
-
   if (Array.isArray(b.sections)) {
     b.sections = (b.sections as Array<Record<string, unknown>>).map((sec) => {
       if (!Array.isArray(sec.claims)) return sec;
