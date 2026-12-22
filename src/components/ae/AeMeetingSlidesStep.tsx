@@ -309,6 +309,21 @@ export function AeMeetingSlidesStep({
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [confirmStartAgain, setConfirmStartAgain] = useState(false);
   const editInputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+  const stageContainerRef = useRef<HTMLDivElement | null>(null);
+  const [stageScale, setStageScale] = useState(1);
+
+  useEffect(() => {
+    const el = stageContainerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const updateScale = () => {
+      const w = el.clientWidth;
+      if (w > 0) setStageScale(w / 960);
+    };
+    updateScale();
+    const ro = new ResizeObserver(updateScale);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [sideEditorOpen, Boolean(deck)]);
 
   const hasSlide7Data = Boolean(deck?.slides.slide7);
   const slide7Visible = Boolean(deck && deck.includeSlide7 && deck.slides.slide7);
@@ -1159,172 +1174,158 @@ export function AeMeetingSlidesStep({
             </div>
           </div>
 
-          {/* Main 2-column content */}
-          <div className="mt-3 grid flex-1 grid-cols-12 gap-4 min-h-0 items-stretch">
-            {/* Left column: Objective + Function boxes */}
-            <div className="col-span-5 flex flex-col gap-3 justify-between">
-              <div
-                className="flex-1 rounded-xl border border-[#E5E7EB] border-l-4 bg-[#F8FAFC] p-3.5 flex flex-col justify-center"
-                style={{ borderLeftColor: accentColor }}
-              >
-                <div className="flex items-center justify-between">
-                  <span
-                    className="text-[10px] font-bold uppercase tracking-[0.12em]"
-                    style={{ color: accentColor }}
-                  >
-                    Objective
-                  </span>
-                  {deck.includeInfographics && (
-                    <span
-                      className="h-2 w-2 rounded-full"
-                      style={{ backgroundColor: accentColor }}
-                    />
-                  )}
-                </div>
-                <div className="mt-1.5 space-y-1 text-xs sm:text-sm font-medium text-[#111827] leading-snug">
-                  <div className="flex items-start gap-1.5">
-                    <span className="mt-0.5 text-[11px] font-bold" style={{ color: accentColor }}>•</span>
-                    <InlineEditable
-                      fieldKey={`${keyPrefix}.objectiveLines.0`}
-                      value={u.objectiveLines[0]}
-                      slideId={slideNum}
-                      label="Objective Line 1"
-                      maxLength={CHAR_LIMITS.objectiveLine}
-                      isEdited={Boolean(deck.editedFields[`${keyPrefix}.objectiveLines.0`])}
-                      activeEdit={activeEdit}
-                      onStartEdit={setActiveEdit}
-                      onSaveValue={(val) =>
-                        updateUnderstandingSlide(
-                          keyPrefix,
-                          slideNum,
-                          `${keyPrefix}.objectiveLines.0`,
-                          (prev) => ({
-                            ...prev,
-                            objectiveLines: [val, prev.objectiveLines[1]],
-                          })
-                        )
-                      }
-                    />
-                  </div>
-                  <div className="flex items-start gap-1.5 text-[#374151]">
-                    <span className="mt-0.5 text-[11px] font-bold" style={{ color: accentColor }}>•</span>
-                    <InlineEditable
-                      fieldKey={`${keyPrefix}.objectiveLines.1`}
-                      value={u.objectiveLines[1]}
-                      slideId={slideNum}
-                      label="Objective Line 2"
-                      maxLength={CHAR_LIMITS.objectiveLine}
-                      isEdited={Boolean(deck.editedFields[`${keyPrefix}.objectiveLines.1`])}
-                      activeEdit={activeEdit}
-                      onStartEdit={setActiveEdit}
-                      onSaveValue={(val) =>
-                        updateUnderstandingSlide(
-                          keyPrefix,
-                          slideNum,
-                          `${keyPrefix}.objectiveLines.1`,
-                          (prev) => ({
-                            ...prev,
-                            objectiveLines: [prev.objectiveLines[0], val],
-                          })
-                        )
-                      }
-                    />
+          {/* Main 2-column content (Northgate v3 exact proportions inside 960x540 stage) */}
+          <div className="mt-2.5 grid flex-1 grid-cols-12 gap-4 min-h-0 items-stretch">
+            {/* Left column: Navy Objective box -> down arrow -> Slate Function box */}
+            <div className="col-span-5 flex flex-col justify-between min-h-0">
+              <div className="flex flex-1 flex-col min-h-0">
+                <span className="mb-1 text-[11px] font-bold" style={{ color: primaryColor }}>
+                  Your Objective
+                </span>
+                <div
+                  className="flex flex-1 flex-col justify-center rounded-xl px-4 py-3 text-white shadow-2xs"
+                  style={{ backgroundColor: primaryColor }}
+                >
+                  <div className="space-y-1.5 text-[13px] font-medium leading-snug">
+                    <div className="flex items-start gap-2">
+                      <span className="mt-0.5 text-[12px] font-bold text-white/80">•</span>
+                      <InlineEditable
+                        fieldKey={`${keyPrefix}.objectiveLines.0`}
+                        value={u.objectiveLines[0]}
+                        slideId={slideNum}
+                        label="Objective Line 1"
+                        maxLength={CHAR_LIMITS.objectiveLine}
+                        darkSurface
+                        isEdited={Boolean(deck.editedFields[`${keyPrefix}.objectiveLines.0`])}
+                        activeEdit={activeEdit}
+                        onStartEdit={setActiveEdit}
+                        onSaveValue={(val) =>
+                          updateUnderstandingSlide(
+                            keyPrefix,
+                            slideNum,
+                            `${keyPrefix}.objectiveLines.0`,
+                            (prev) => ({
+                              ...prev,
+                              objectiveLines: [val, prev.objectiveLines[1]],
+                            })
+                          )
+                        }
+                      />
+                    </div>
+                    <div className="flex items-start gap-2 text-white/90">
+                      <span className="mt-0.5 text-[12px] font-bold text-white/80">•</span>
+                      <InlineEditable
+                        fieldKey={`${keyPrefix}.objectiveLines.1`}
+                        value={u.objectiveLines[1]}
+                        slideId={slideNum}
+                        label="Objective Line 2"
+                        maxLength={CHAR_LIMITS.objectiveLine}
+                        darkSurface
+                        isEdited={Boolean(deck.editedFields[`${keyPrefix}.objectiveLines.1`])}
+                        activeEdit={activeEdit}
+                        onStartEdit={setActiveEdit}
+                        onSaveValue={(val) =>
+                          updateUnderstandingSlide(
+                            keyPrefix,
+                            slideNum,
+                            `${keyPrefix}.objectiveLines.1`,
+                            (prev) => ({
+                              ...prev,
+                              objectiveLines: [prev.objectiveLines[0], val],
+                            })
+                          )
+                        }
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
 
-              <div
-                className="flex-1 rounded-xl border border-[#E5E7EB] border-l-4 bg-[#F8FAFC] p-3.5 flex flex-col justify-center"
-                style={{ borderLeftColor: primaryColor }}
-              >
-                <div className="flex items-center justify-between">
-                  <span
-                    className="text-[10px] font-bold uppercase tracking-[0.12em]"
-                    style={{ color: primaryColor }}
-                  >
-                    {slideNum === 6 ? 'Key Function Focus' : 'Role Focus'}
-                  </span>
-                  {deck.includeInfographics && (
-                    <span
-                      className="h-2 w-2 rounded-full"
-                      style={{ backgroundColor: primaryColor }}
-                    />
-                  )}
-                </div>
-                <div className="mt-1.5 space-y-1 text-xs sm:text-sm font-medium text-[#111827] leading-snug">
-                  <div className="flex items-start gap-1.5">
-                    <span className="mt-0.5 text-[11px] font-bold" style={{ color: primaryColor }}>•</span>
-                    <InlineEditable
-                      fieldKey={`${keyPrefix}.functionLines.0`}
-                      value={u.functionLines[0]}
-                      slideId={slideNum}
-                      label="Function Line 1"
-                      maxLength={CHAR_LIMITS.functionLine}
-                      isEdited={Boolean(deck.editedFields[`${keyPrefix}.functionLines.0`])}
-                      activeEdit={activeEdit}
-                      onStartEdit={setActiveEdit}
-                      onSaveValue={(val) =>
-                        updateUnderstandingSlide(
-                          keyPrefix,
-                          slideNum,
-                          `${keyPrefix}.functionLines.0`,
-                          (prev) => ({
-                            ...prev,
-                            functionLines: [val, prev.functionLines[1]],
-                          })
-                        )
-                      }
-                    />
-                  </div>
-                  <div className="flex items-start gap-1.5 text-[#374151]">
-                    <span className="mt-0.5 text-[11px] font-bold" style={{ color: primaryColor }}>•</span>
-                    <InlineEditable
-                      fieldKey={`${keyPrefix}.functionLines.1`}
-                      value={u.functionLines[1]}
-                      slideId={slideNum}
-                      label="Function Line 2"
-                      maxLength={CHAR_LIMITS.functionLine}
-                      isEdited={Boolean(deck.editedFields[`${keyPrefix}.functionLines.1`])}
-                      activeEdit={activeEdit}
-                      onStartEdit={setActiveEdit}
-                      onSaveValue={(val) =>
-                        updateUnderstandingSlide(
-                          keyPrefix,
-                          slideNum,
-                          `${keyPrefix}.functionLines.1`,
-                          (prev) => ({
-                            ...prev,
-                            functionLines: [prev.functionLines[0], val],
-                          })
-                        )
-                      }
-                    />
+              <div className="flex items-center justify-center py-1 text-[#6B7FB5]">
+                <ChevronDown className="h-5 w-5" />
+              </div>
+
+              <div className="flex flex-1 flex-col min-h-0">
+                <span className="mb-1 text-[11px] font-bold text-[#4B5E8E]">
+                  How Your Function Supports It
+                </span>
+                <div className="flex flex-1 flex-col justify-center rounded-xl bg-[#6B7FB5] px-4 py-3 text-white shadow-2xs">
+                  <div className="space-y-1.5 text-[13px] font-medium leading-snug">
+                    <div className="flex items-start gap-2">
+                      <span className="mt-0.5 text-[12px] font-bold text-white/80">•</span>
+                      <InlineEditable
+                        fieldKey={`${keyPrefix}.functionLines.0`}
+                        value={u.functionLines[0]}
+                        slideId={slideNum}
+                        label="Function Line 1"
+                        maxLength={CHAR_LIMITS.functionLine}
+                        darkSurface
+                        isEdited={Boolean(deck.editedFields[`${keyPrefix}.functionLines.0`])}
+                        activeEdit={activeEdit}
+                        onStartEdit={setActiveEdit}
+                        onSaveValue={(val) =>
+                          updateUnderstandingSlide(
+                            keyPrefix,
+                            slideNum,
+                            `${keyPrefix}.functionLines.0`,
+                            (prev) => ({
+                              ...prev,
+                              functionLines: [val, prev.functionLines[1]],
+                            })
+                          )
+                        }
+                      />
+                    </div>
+                    <div className="flex items-start gap-2 text-white/90">
+                      <span className="mt-0.5 text-[12px] font-bold text-white/80">•</span>
+                      <InlineEditable
+                        fieldKey={`${keyPrefix}.functionLines.1`}
+                        value={u.functionLines[1]}
+                        slideId={slideNum}
+                        label="Function Line 2"
+                        maxLength={CHAR_LIMITS.functionLine}
+                        darkSurface
+                        isEdited={Boolean(deck.editedFields[`${keyPrefix}.functionLines.1`])}
+                        activeEdit={activeEdit}
+                        onStartEdit={setActiveEdit}
+                        onSaveValue={(val) =>
+                          updateUnderstandingSlide(
+                            keyPrefix,
+                            slideNum,
+                            `${keyPrefix}.functionLines.1`,
+                            (prev) => ({
+                              ...prev,
+                              functionLines: [prev.functionLines[0], val],
+                            })
+                          )
+                        }
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* Right column: 5 Initiatives with clickable Known / Our read tag */}
-            <div className="col-span-7 flex flex-col justify-between gap-2">
-              {u.initiatives.slice(0, 5).map((init, idx) => {
-                const nextTag: MeetingSlideInitiativeTag =
-                  init.tag === 'Known' ? 'Our read' : 'Known';
-                return (
-                  <div
-                    key={idx}
-                    className="flex items-center justify-between gap-2.5 rounded-xl border border-[#E5E7EB] bg-white px-3.5 py-2 shadow-2xs"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            {/* Right column: 5 Initiatives in ice-blue rows with clickable Known / Our read pill */}
+            <div className="col-span-7 flex flex-col min-h-0">
+              <div className="mb-1 flex items-center justify-between">
+                <span className="text-[11px] font-bold" style={{ color: primaryColor }}>
+                  Initiatives We Expect on Your List
+                </span>
+              </div>
+              <div className="flex flex-1 flex-col justify-between gap-2 min-h-0">
+                {u.initiatives.slice(0, 5).map((init, idx) => {
+                  const nextTag: MeetingSlideInitiativeTag =
+                    init.tag === 'Known' ? 'Our read' : 'Known';
+                  return (
+                    <div
+                      key={idx}
+                      className="flex flex-1 items-center justify-between gap-3 rounded-xl bg-[#E6EBF7] px-4 py-1.5"
+                    >
                       <span
-                        className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[10px] font-bold text-white"
-                        style={{
-                          backgroundColor:
-                            init.tag === 'Known' ? primaryColor : accentColor,
-                        }}
+                        className="min-w-0 flex-1 text-[13px] font-bold leading-snug"
+                        style={{ color: primaryColor }}
                       >
-                        {idx + 1}
-                      </span>
-                      <span className="min-w-0 flex-1 text-xs sm:text-[13px] font-medium text-[#111827] leading-snug">
                         <InlineEditable
                           fieldKey={`${keyPrefix}.initiatives.${idx}.text`}
                           value={init.text}
@@ -1349,36 +1350,34 @@ export function AeMeetingSlidesStep({
                           }
                         />
                       </span>
-                    </div>
 
-                    <button
-                      type="button"
-                      title={`Click to switch tag to "${nextTag}"`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        updateUnderstandingSlide(
-                          keyPrefix,
-                          slideNum,
-                          `${keyPrefix}.initiatives.${idx}.tag`,
-                          (prev) => ({
-                            ...prev,
-                            initiatives: prev.initiatives.map((item, i) =>
-                              i === idx ? { ...item, tag: nextTag } : item
-                            ),
-                          })
-                        );
-                      }}
-                      className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold transition cursor-pointer hover:brightness-95 ${
-                        init.tag === 'Known'
-                          ? 'border border-[#12804A]/25 bg-[#E7F8EE] text-[#12804A]'
-                          : 'border border-[#F59E0B]/35 bg-[#FEF3C7] text-[#B45309]'
-                      }`}
-                    >
-                      {init.tag}
-                    </button>
-                  </div>
-                );
-              })}
+                      <button
+                        type="button"
+                        title={`Click to switch tag to "${nextTag}"`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          updateUnderstandingSlide(
+                            keyPrefix,
+                            slideNum,
+                            `${keyPrefix}.initiatives.${idx}.tag`,
+                            (prev) => ({
+                              ...prev,
+                              initiatives: prev.initiatives.map((item, i) =>
+                                i === idx ? { ...item, tag: nextTag } : item
+                              ),
+                            })
+                          );
+                        }}
+                        className={`shrink-0 rounded-full px-3 py-0.5 text-[10.5px] font-bold text-white transition cursor-pointer hover:brightness-95 ${
+                          init.tag === 'Known' ? 'bg-[#1F8A5B]' : 'bg-[#C77700]'
+                        }`}
+                      >
+                        {init.tag}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
@@ -1716,44 +1715,46 @@ export function AeMeetingSlidesStep({
                 </h3>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 my-auto">
+              <div className="my-auto flex items-start justify-between gap-2 px-4">
                 {s2.steps.map((stepText, idx) => (
-                  <div
-                    key={idx}
-                    className="relative flex flex-col justify-between rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] p-4 min-h-[145px]"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-xs font-bold text-white"
-                        style={{ backgroundColor: idx % 2 === 0 ? primaryColor : accentColor }}
+                  <React.Fragment key={idx}>
+                    <div className="flex w-[180px] flex-col items-center text-center">
+                      <div
+                        className="flex h-[84px] w-[84px] items-center justify-center rounded-full text-2xl font-bold text-white shadow-sm"
+                        style={{ backgroundColor: idx === 0 ? '#6B7FB5' : primaryColor }}
                       >
-                        0{idx + 1}
-                      </span>
-                      {deck.includeInfographics && idx < 3 && (
-                        <ArrowRight className="h-3.5 w-3.5 text-[#9CA3AF]" />
-                      )}
+                        {idx + 1}
+                      </div>
+                      <p
+                        className="mt-4 text-[14px] font-bold leading-snug"
+                        style={{ color: primaryColor }}
+                      >
+                        <InlineEditable
+                          fieldKey={`slide2.steps.${idx}`}
+                          value={stepText}
+                          slideId={2}
+                          label={`Agenda Step ${idx + 1}`}
+                          maxLength={CHAR_LIMITS.stepText}
+                          multiline
+                          isEdited={Boolean(deck.editedFields[`slide2.steps.${idx}`])}
+                          activeEdit={activeEdit}
+                          onStartEdit={setActiveEdit}
+                          onSaveValue={(val) =>
+                            commitFieldEdit(2, `slide2.steps.${idx}`, (prev) => {
+                              const nextSteps = [...prev.slide2.steps] as [string, string, string, string];
+                              nextSteps[idx] = val;
+                              return { ...prev, slide2: { ...prev.slide2, steps: nextSteps } };
+                            })
+                          }
+                        />
+                      </p>
                     </div>
-                    <p className="mt-3 text-xs sm:text-[13px] font-semibold leading-snug text-[#111827]">
-                      <InlineEditable
-                        fieldKey={`slide2.steps.${idx}`}
-                        value={stepText}
-                        slideId={2}
-                        label={`Agenda Step ${idx + 1}`}
-                        maxLength={CHAR_LIMITS.stepText}
-                        multiline
-                        isEdited={Boolean(deck.editedFields[`slide2.steps.${idx}`])}
-                        activeEdit={activeEdit}
-                        onStartEdit={setActiveEdit}
-                        onSaveValue={(val) =>
-                          commitFieldEdit(2, `slide2.steps.${idx}`, (prev) => {
-                            const nextSteps = [...prev.slide2.steps] as [string, string, string, string];
-                            nextSteps[idx] = val;
-                            return { ...prev, slide2: { ...prev.slide2, steps: nextSteps } };
-                          })
-                        }
-                      />
-                    </p>
-                  </div>
+                    {idx < 3 && (
+                      <div className="flex h-[84px] items-center text-[#9CA3AF]">
+                        <ArrowRight className="h-6 w-6" />
+                      </div>
+                    )}
+                  </React.Fragment>
                 ))}
               </div>
 
@@ -1871,7 +1872,7 @@ export function AeMeetingSlidesStep({
                   </p>
                 )}
                 <div
-                  className="grid gap-3"
+                  className="grid gap-4 items-start"
                   style={{
                     gridTemplateColumns: `repeat(${Math.max(1, Math.min(4, proofRows.length))}, minmax(0, 1fr))`,
                   }}
@@ -1879,47 +1880,51 @@ export function AeMeetingSlidesStep({
                   {proofRows.map((pt, idx) => (
                     <div
                       key={idx}
-                      className={`rounded-xl border p-4 flex flex-col justify-between min-h-[135px] ${
-                        s3.isInsertPlaceholder
-                          ? 'border-dashed border-[#CBD5E1] bg-white/80'
-                          : 'border-[#E5E7EB] bg-[#F8FAFC]'
-                      }`}
+                      className="flex flex-col items-center text-center px-2"
                     >
                       <div
-                        className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight"
-                        style={{ color: accentColor }}
+                        className={`flex h-[132px] w-[132px] items-center justify-center rounded-full px-3 ${
+                          s3.isInsertPlaceholder
+                            ? 'border-2 border-dashed border-[#CBD5E1] bg-[#F3F5FA]'
+                            : 'bg-[#E6EBF7]'
+                        }`}
                       >
-                        <InlineEditable
-                          fieldKey={`slide3.proofPoints.${idx}.number`}
-                          value={pt.number || (s3.isInsertPlaceholder ? `[#${idx + 1}]` : '')}
-                          slideId={3}
-                          label={`Proof Point ${idx + 1} Number`}
-                          maxLength={CHAR_LIMITS.proofNumber}
-                          isEdited={Boolean(deck.editedFields[`slide3.proofPoints.${idx}.number`])}
-                          activeEdit={activeEdit}
-                          onStartEdit={setActiveEdit}
-                          onSaveValue={(val) =>
-                            commitFieldEdit(3, `slide3.proofPoints.${idx}.number`, (prev) => {
-                              const nextPts = [0, 1, 2, 3].map(
-                                (i) => prev.slide3.proofPoints[i] || { number: '', label: '' }
-                              );
-                              nextPts[idx] = { ...nextPts[idx], number: val };
-                              const hasReal = nextPts.some(
-                                (p) => p.number.trim() && !p.number.trim().startsWith('[')
-                              );
-                              return {
-                                ...prev,
-                                slide3: {
-                                  ...prev.slide3,
-                                  proofPoints: nextPts,
-                                  isInsertPlaceholder: !hasReal,
-                                },
-                              };
-                            })
-                          }
-                        />
+                        <div
+                          className="font-display text-[22px] font-extrabold tracking-tight leading-tight"
+                          style={{ color: primaryColor }}
+                        >
+                          <InlineEditable
+                            fieldKey={`slide3.proofPoints.${idx}.number`}
+                            value={pt.number || (s3.isInsertPlaceholder ? `[#${idx + 1}]` : '')}
+                            slideId={3}
+                            label={`Proof Point ${idx + 1} Number`}
+                            maxLength={CHAR_LIMITS.proofNumber}
+                            isEdited={Boolean(deck.editedFields[`slide3.proofPoints.${idx}.number`])}
+                            activeEdit={activeEdit}
+                            onStartEdit={setActiveEdit}
+                            onSaveValue={(val) =>
+                              commitFieldEdit(3, `slide3.proofPoints.${idx}.number`, (prev) => {
+                                const nextPts = [0, 1, 2, 3].map(
+                                  (i) => prev.slide3.proofPoints[i] || { number: '', label: '' }
+                                );
+                                nextPts[idx] = { ...nextPts[idx], number: val };
+                                const hasReal = nextPts.some(
+                                  (p) => p.number.trim() && !p.number.trim().startsWith('[')
+                                );
+                                return {
+                                  ...prev,
+                                  slide3: {
+                                    ...prev.slide3,
+                                    proofPoints: nextPts,
+                                    isInsertPlaceholder: !hasReal,
+                                  },
+                                };
+                              })
+                            }
+                          />
+                        </div>
                       </div>
-                      <div className="mt-2 text-xs font-medium leading-snug text-[#374151]">
+                      <div className="mt-3 text-[12.5px] font-medium leading-snug text-[#111827]">
                         <InlineEditable
                           fieldKey={`slide3.proofPoints.${idx}.label`}
                           value={pt.label || (s3.isInsertPlaceholder ? 'Add proof point label' : '')}
@@ -2155,19 +2160,46 @@ export function AeMeetingSlidesStep({
                 </div>
               )}
 
-              {/* Your Stated Priority callout */}
-              <div
-                className="rounded-xl border border-[#E5E7EB] border-l-4 bg-[#F8FAFC] px-4 py-3"
-                style={{ borderLeftColor: primaryColor }}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span
-                    className="text-[10px] font-bold uppercase tracking-[0.14em]"
-                    style={{ color: primaryColor }}
+              {/* Your Stated Priority callout (Northgate v3 ice-blue band + navy "1" circle) */}
+              <div className="flex items-center gap-5 rounded-xl bg-[#E6EBF7] px-6 py-4">
+                <div
+                  className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-xl font-bold text-white"
+                  style={{ backgroundColor: primaryColor }}
+                >
+                  1
+                </div>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div
+                    className="text-[10.5px] font-bold uppercase tracking-[0.14em]"
+                    style={{ color: accentColor }}
                   >
                     Your Stated Priority
-                  </span>
-                  <span className="text-[10px] font-medium text-[#6B7280]">
+                  </div>
+                  <p
+                    className="text-[18px] font-bold leading-snug"
+                    style={{ color: primaryColor }}
+                  >
+                    <InlineEditable
+                      fieldKey="slide4.statedPriority"
+                      value={s4.statedPriority}
+                      slideId={4}
+                      label="Your Stated Priority"
+                      maxLength={CHAR_LIMITS.statedPriority}
+                      isEdited={Boolean(deck.editedFields['slide4.statedPriority'])}
+                      activeEdit={activeEdit}
+                      onStartEdit={setActiveEdit}
+                      onSaveValue={(val) =>
+                        commitFieldEdit(4, 'slide4.statedPriority', (prev) => ({
+                          ...prev,
+                          slide4: { ...prev.slide4, statedPriority: val },
+                        }))
+                      }
+                      renderDisplay={() =>
+                        renderHighlightedText(s4.statedPriority, s4.statedPriorityHighlight, accentColor)
+                      }
+                    />
+                  </p>
+                  <div className="text-[10.5px] font-medium text-[#5B6270]">
                     <InlineEditable
                       fieldKey="slide4.statedPrioritySource"
                       value={s4.statedPrioritySource}
@@ -2184,29 +2216,8 @@ export function AeMeetingSlidesStep({
                         }))
                       }
                     />
-                  </span>
+                  </div>
                 </div>
-                <p className="mt-1 text-xs sm:text-sm font-semibold text-[#111827]">
-                  <InlineEditable
-                    fieldKey="slide4.statedPriority"
-                    value={s4.statedPriority}
-                    slideId={4}
-                    label="Your Stated Priority"
-                    maxLength={CHAR_LIMITS.statedPriority}
-                    isEdited={Boolean(deck.editedFields['slide4.statedPriority'])}
-                    activeEdit={activeEdit}
-                    onStartEdit={setActiveEdit}
-                    onSaveValue={(val) =>
-                      commitFieldEdit(4, 'slide4.statedPriority', (prev) => ({
-                        ...prev,
-                        slide4: { ...prev.slide4, statedPriority: val },
-                      }))
-                    }
-                    renderDisplay={() =>
-                      renderHighlightedText(s4.statedPriority, s4.statedPriorityHighlight, accentColor)
-                    }
-                  />
-                </p>
               </div>
             </div>
 
@@ -2691,23 +2702,18 @@ export function AeMeetingSlidesStep({
                 </h3>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 my-auto">
-                <div
-                  className="rounded-2xl border border-[#E5E7EB] border-t-4 bg-[#F8FAFC] p-5 space-y-3"
-                  style={{ borderTopColor: accentColor }}
-                >
-                  <div className="flex items-center justify-between">
-                    <span
-                      className="rounded-md px-2.5 py-0.5 text-[11px] font-bold text-white"
-                      style={{ backgroundColor: primaryColor }}
-                    >
-                      Next Meeting(s)
-                    </span>
-                    {deck.includeInfographics && (
-                      <ArrowRight className="h-4 w-4 text-[#9CA3AF]" />
-                    )}
+              <div className="my-auto space-y-6 px-4">
+                {/* Step 1: Left navy circle + text on right (matches Northgate v3) */}
+                <div className="flex items-center gap-7">
+                  <div
+                    className="flex h-[126px] w-[126px] shrink-0 items-center justify-center rounded-full text-center text-[15px] font-bold leading-tight text-white shadow-sm"
+                    style={{ backgroundColor: primaryColor }}
+                  >
+                    Next
+                    <br />
+                    Meeting(s)
                   </div>
-                  <p className="text-xs sm:text-sm leading-relaxed text-[#111827]">
+                  <p className="flex-1 text-[16px] leading-relaxed text-[#111827]">
                     <InlineEditable
                       fieldKey="slide8.step1Text"
                       value={
@@ -2750,17 +2756,9 @@ export function AeMeetingSlidesStep({
                   </p>
                 </div>
 
-                <div
-                  className="rounded-2xl border border-[#E5E7EB] border-t-4 bg-[#F8FAFC] p-5 space-y-3"
-                  style={{ borderTopColor: accentColor }}
-                >
-                  <span
-                    className="inline-block rounded-md px-2.5 py-0.5 text-[11px] font-bold text-white"
-                    style={{ backgroundColor: accentColor }}
-                  >
-                    Align Capabilities
-                  </span>
-                  <p className="text-xs sm:text-sm leading-relaxed text-[#111827]">
+                {/* Step 2: Right-aligned text on left + right slate circle (matches Northgate v3) */}
+                <div className="flex items-center gap-7">
+                  <p className="flex-1 text-right text-[16px] leading-relaxed text-[#111827]">
                     <InlineEditable
                       fieldKey="slide8.step2Text"
                       value={
@@ -2801,6 +2799,11 @@ export function AeMeetingSlidesStep({
                       }}
                     />
                   </p>
+                  <div className="flex h-[126px] w-[126px] shrink-0 items-center justify-center rounded-full bg-[#6B7FB5] text-center text-[15px] font-bold leading-tight text-white shadow-sm">
+                    Align
+                    <br />
+                    Capabilities
+                  </div>
                 </div>
               </div>
 
@@ -2913,33 +2916,27 @@ export function AeMeetingSlidesStep({
                     Load industry defaults once in Company Setup — or click any card below to edit for this deck.
                   </p>
                 )}
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-4 gap-3.5 items-stretch">
                   {optRows.map((opt, idx) => (
                     <div
                       key={idx}
-                      className={`rounded-xl border p-4 flex flex-col justify-between min-h-[104px] ${
-                        s9.isInsertPlaceholder
-                          ? 'border-dashed border-[#CBD5E1] bg-white/85'
-                          : 'border-[#E5E7EB] bg-[#F8FAFC]'
-                      }`}
+                      className="flex flex-col overflow-hidden rounded-xl border border-[#E5E7EB] bg-[#F3F5FA]"
                     >
-                      <div className="flex items-center gap-2">
-                        <span
-                          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-[10px] font-bold text-white"
-                          style={{ backgroundColor: idx % 2 === 0 ? primaryColor : accentColor }}
-                        >
-                          {idx + 1}
+                      <div
+                        className="flex min-h-[76px] flex-col items-center justify-center px-3 py-2.5 text-center text-white"
+                        style={{ backgroundColor: primaryColor }}
+                      >
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#9DB4FF]">
+                          Option {idx + 1}
                         </span>
-                        <div
-                          className="font-display text-sm font-bold leading-snug"
-                          style={{ color: primaryColor }}
-                        >
+                        <div className="mt-0.5 font-display text-[13px] font-bold leading-snug text-white">
                           <InlineEditable
                             fieldKey={`slide9.options.${idx}.title`}
                             value={opt.title || (s9.isInsertPlaceholder ? `Option ${idx + 1} Title` : '')}
                             slideId={9}
                             label={`Option ${idx + 1} Title`}
                             maxLength={CHAR_LIMITS.optionTitle}
+                            darkSurface
                             isEdited={Boolean(deck.editedFields[`slide9.options.${idx}.title`])}
                             activeEdit={activeEdit}
                             onStartEdit={setActiveEdit}
@@ -2965,7 +2962,7 @@ export function AeMeetingSlidesStep({
                           />
                         </div>
                       </div>
-                      <p className="mt-2 text-xs leading-relaxed text-[#4B5563]">
+                      <p className="flex-1 p-3.5 text-[12px] leading-relaxed text-[#1F2937]">
                         <InlineEditable
                           fieldKey={`slide9.options.${idx}.description`}
                           value={
@@ -4179,9 +4176,20 @@ export function AeMeetingSlidesStep({
               </div>
             )}
 
-            {/* 16:9 Live Slide Stage */}
-            <div className="w-full overflow-x-auto">
-              <div className="aspect-[16/9] min-w-[600px] w-full overflow-hidden rounded-xl border border-[#D1D5DB] bg-white shadow-[0_18px_40px_-20px_rgba(17,24,39,0.28)]">
+            {/* 16:9 Proportional Scaled Slide Stage (fixed 960x540 layout — zero overlap or clipping at any viewport) */}
+            <div
+              ref={stageContainerRef}
+              className="relative w-full overflow-hidden rounded-xl border border-[#D1D5DB] bg-white shadow-[0_18px_40px_-20px_rgba(17,24,39,0.28)]"
+              style={{ height: `${Math.round(540 * stageScale)}px` }}
+            >
+              <div
+                style={{
+                  width: '960px',
+                  height: '540px',
+                  transform: `scale(${stageScale})`,
+                  transformOrigin: 'top left',
+                }}
+              >
                 {renderActiveSlideCanvas()}
               </div>
             </div>

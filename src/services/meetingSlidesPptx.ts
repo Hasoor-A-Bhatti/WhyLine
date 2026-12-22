@@ -245,10 +245,10 @@ function renderSlide1Cover(
   slide.addText(s1.accountName, {
     x: 3.4,
     y: 0.7,
-    w: 6.5,
+    w: 9.0,
     h: 0.65,
     fontFace: FONT_FACE,
-    fontSize: 18,
+    fontSize: s1.accountName.length > 36 ? 15 : 18,
     bold: true,
     color: palette.white,
     valign: 'middle',
@@ -258,9 +258,9 @@ function renderSlide1Cover(
   // Eyebrow
   slide.addText('EXECUTIVE BRIEFING', {
     x: 0.9,
-    y: 2.0,
+    y: 1.95,
     w: 6.0,
-    h: 0.32,
+    h: 0.3,
     fontFace: FONT_FACE,
     fontSize: 11,
     bold: true,
@@ -272,25 +272,25 @@ function renderSlide1Cover(
   // Main title
   slide.addText(s1.title, {
     x: 0.9,
-    y: 2.45,
-    w: 10.5,
-    h: 1.4,
+    y: 2.38,
+    w: 11.4,
+    h: 1.42,
     fontFace: FONT_FACE,
-    fontSize: s1.title.length > 36 ? 34 : 40,
+    fontSize: s1.title.length > 52 ? 30 : s1.title.length > 36 ? 34 : 40,
     bold: true,
     color: palette.white,
     valign: 'top',
     margin: 0,
   });
 
-  // Subtitle
+  // Subtitle (generous 2-line height so long subtitles never clip or touch divider)
   slide.addText(s1.subtitle, {
     x: 0.9,
-    y: 3.95,
-    w: 10.5,
-    h: 0.55,
+    y: 3.92,
+    w: 11.4,
+    h: 0.92,
     fontFace: FONT_FACE,
-    fontSize: 18,
+    fontSize: s1.subtitle.length > 72 ? 15.5 : 17.5,
     color: palette.coverMuted,
     valign: 'top',
     margin: 0,
@@ -299,7 +299,7 @@ function renderSlide1Cover(
   // Horizontal divider
   slide.addShape('line', {
     x: 0.9,
-    y: 5.4,
+    y: 5.26,
     w: 11.53,
     h: 0,
     line: { color: palette.slate, width: 1 },
@@ -315,9 +315,9 @@ function renderSlide1Cover(
   for (const col of footerCols) {
     slide.addText(col.label, {
       x: col.x,
-      y: 5.62,
+      y: 5.44,
       w: col.w,
-      h: 0.28,
+      h: 0.26,
       fontFace: FONT_FACE,
       fontSize: 9.5,
       bold: true,
@@ -327,22 +327,22 @@ function renderSlide1Cover(
     });
     slide.addText(col.primary, {
       x: col.x,
-      y: 5.92,
+      y: 5.74,
       w: col.w,
-      h: 0.38,
+      h: 0.36,
       fontFace: FONT_FACE,
-      fontSize: 14,
+      fontSize: col.primary.length > 26 ? 12.5 : 14,
       bold: true,
       color: palette.white,
       margin: 0,
     });
     slide.addText(col.secondary, {
       x: col.x,
-      y: 6.3,
+      y: 6.14,
       w: col.w,
-      h: 0.45,
+      h: 0.72,
       fontFace: FONT_FACE,
-      fontSize: 11.5,
+      fontSize: 11,
       color: palette.coverMuted,
       valign: 'top',
       margin: 0,
@@ -410,9 +410,9 @@ function renderSlide2Agenda(
       x: cx - 0.75,
       y: 4.05,
       w: 2.7,
-      h: 0.9,
+      h: 1.0,
       fontFace: FONT_FACE,
-      fontSize: 16,
+      fontSize: stepLabel.length > 26 ? 14 : 16,
       bold: true,
       color: palette.navy,
       align: 'center',
@@ -513,12 +513,12 @@ function renderSlide3WhySeller(
       line: { type: 'none' },
     });
     slide.addText(pt.number, {
-      x: cx + 0.1,
+      x: cx + 0.08,
       y: circleY,
-      w: circleSize - 0.2,
+      w: circleSize - 0.16,
       h: circleSize,
       fontFace: FONT_FACE,
-      fontSize: pt.number.length > 8 ? 20 : 26,
+      fontSize: pt.number.length > 8 ? 17.5 : pt.number.length > 6 ? 21 : 26,
       bold: true,
       color: palette.navy,
       align: 'center',
@@ -528,11 +528,11 @@ function renderSlide3WhySeller(
 
     slide.addText(pt.label, {
       x: startX + idx * colW + 0.12,
-      y: circleY + circleSize + 0.25,
+      y: circleY + circleSize + 0.22,
       w: colW - 0.24,
-      h: 1.0,
+      h: 1.05,
       fontFace: FONT_FACE,
-      fontSize: 13.5,
+      fontSize: pt.label.length > 42 ? 12.5 : 13.5,
       color: palette.ink,
       align: 'center',
       valign: 'top',
@@ -590,9 +590,9 @@ function renderSlide4WhatWeFound(
 
       slide.addShape('roundRect', {
         x: tx,
-        y: 1.55,
+        y: 1.5,
         w: tw,
-        h: 1.95,
+        h: 2.02,
         fill: { color: palette.surface },
         line: { type: 'none' },
         rectRadius: 0.08,
@@ -601,7 +601,7 @@ function renderSlide4WhatWeFound(
       if (deck.includeInfographics) {
         slide.addShape('rect', {
           x: tx + 0.16,
-          y: 1.55,
+          y: 1.5,
           w: tw - 0.32,
           h: 0.06,
           fill: { color: palette.blue },
@@ -610,12 +610,12 @@ function renderSlide4WhatWeFound(
       }
 
       slide.addText(tile.number, {
-        x: tx + 0.25,
-        y: 1.68,
-        w: tw - 0.5,
-        h: 0.65,
+        x: tx + 0.24,
+        y: 1.6,
+        w: tw - 0.48,
+        h: 0.6,
         fontFace: FONT_FACE,
-        fontSize: tile.number.length > 8 ? 32 : 38,
+        fontSize: tile.number.length > 8 ? 28 : tile.number.length > 6 ? 32 : 36,
         bold: true,
         color: palette.navy,
         valign: 'middle',
@@ -623,26 +623,26 @@ function renderSlide4WhatWeFound(
       });
 
       slide.addText(tile.line, {
-        x: tx + 0.25,
-        y: 2.34,
-        w: tw - 0.5,
+        x: tx + 0.24,
+        y: 2.24,
+        w: tw - 0.48,
         h: 0.66,
         fontFace: FONT_FACE,
-        fontSize: 14,
+        fontSize: tile.line.length > 42 ? 12.5 : 13.5,
         color: palette.ink,
         valign: 'top',
         margin: 0,
       });
 
       slide.addText(`Source: ${tile.source}, ${tile.date}`, {
-        x: tx + 0.25,
-        y: 3.06,
-        w: tw - 0.5,
-        h: 0.32,
+        x: tx + 0.24,
+        y: 2.94,
+        w: tw - 0.48,
+        h: 0.48,
         fontFace: FONT_FACE,
-        fontSize: 10.5,
+        fontSize: 9.5,
         color: palette.muted,
-        valign: 'middle',
+        valign: 'bottom',
         margin: 0,
       });
     });
@@ -651,9 +651,9 @@ function renderSlide4WhatWeFound(
   // Your Stated Priority panel
   slide.addShape('roundRect', {
     x: 0.6,
-    y: 3.75,
+    y: 3.74,
     w: 12.13,
-    h: 2.0,
+    h: 2.06,
     fill: { color: palette.ice },
     line: { type: 'none' },
     rectRadius: 0.06,
@@ -661,7 +661,7 @@ function renderSlide4WhatWeFound(
 
   slide.addShape('ellipse', {
     x: 0.95,
-    y: 4.3,
+    y: 4.32,
     w: 0.9,
     h: 0.9,
     fill: { color: palette.navy },
@@ -669,7 +669,7 @@ function renderSlide4WhatWeFound(
   });
   slide.addText('1', {
     x: 0.95,
-    y: 4.3,
+    y: 4.32,
     w: 0.9,
     h: 0.9,
     fontFace: FONT_FACE,
@@ -683,9 +683,9 @@ function renderSlide4WhatWeFound(
 
   slide.addText('YOUR STATED PRIORITY', {
     x: 2.15,
-    y: 3.96,
+    y: 3.92,
     w: 10.2,
-    h: 0.3,
+    h: 0.28,
     fontFace: FONT_FACE,
     fontSize: 10.5,
     bold: true,
@@ -694,7 +694,7 @@ function renderSlide4WhatWeFound(
     margin: 0,
   });
 
-  const priorityFontSize = s4.statedPriority.length > 56 ? 22 : 25;
+  const priorityFontSize = s4.statedPriority.length > 56 ? 21 : 24;
   const priorityRuns = buildHighlightedRuns(
     s4.statedPriority,
     s4.statedPriorityHighlight,
@@ -703,20 +703,20 @@ function renderSlide4WhatWeFound(
   );
   slide.addText(priorityRuns, {
     x: 2.15,
-    y: 4.28,
+    y: 4.24,
     w: 10.2,
-    h: 0.92,
+    h: 0.94,
     valign: 'middle',
     margin: 0,
   });
 
   slide.addText(s4.statedPrioritySource, {
     x: 2.15,
-    y: 5.26,
+    y: 5.24,
     w: 10.2,
-    h: 0.32,
+    h: 0.42,
     fontFace: FONT_FACE,
-    fontSize: 10.5,
+    fontSize: 10,
     color: palette.muted,
     valign: 'middle',
     margin: 0,
@@ -742,16 +742,16 @@ function renderSlide5InYourWords(
     // Left Navy quote card
     slide.addShape('roundRect', {
       x: 0.6,
-      y: 1.55,
+      y: 1.52,
       w: 6.7,
-      h: 4.2,
+      h: 4.28,
       fill: { color: palette.navy },
       line: { type: 'none' },
       rectRadius: 0.06,
     });
 
     const quotedStr = `“${q.text}”`;
-    const quoteFontSize = q.text.length > 135 ? 20 : q.text.length > 95 ? 22 : 25;
+    const quoteFontSize = q.text.length > 135 ? 19 : q.text.length > 95 ? 21.5 : 24;
     const quoteRuns = buildHighlightedRuns(
       quotedStr,
       q.highlight,
@@ -760,9 +760,9 @@ function renderSlide5InYourWords(
     );
     slide.addText(quoteRuns, {
       x: 0.95,
-      y: 1.82,
+      y: 1.72,
       w: 6.0,
-      h: 2.35,
+      h: 2.4,
       valign: 'middle',
       margin: 0,
     });
@@ -770,7 +770,7 @@ function renderSlide5InYourWords(
     // Divider inside quote card
     slide.addShape('line', {
       x: 0.95,
-      y: 4.32,
+      y: 4.24,
       w: 6.0,
       h: 0,
       line: { color: palette.slate, width: 1 },
@@ -779,17 +779,17 @@ function renderSlide5InYourWords(
     // Speaker initials badge (crisp white badge with navy initials matching Northgate v3)
     slide.addShape('ellipse', {
       x: 0.95,
-      y: 4.55,
-      w: 0.8,
-      h: 0.8,
+      y: 4.52,
+      w: 0.78,
+      h: 0.78,
       fill: { color: palette.white },
       line: { type: 'none' },
     });
     slide.addText(getInitials(q.speakerName), {
       x: 0.95,
-      y: 4.55,
-      w: 0.8,
-      h: 0.8,
+      y: 4.52,
+      w: 0.78,
+      h: 0.78,
       fontFace: FONT_FACE,
       fontSize: 14,
       bold: true,
@@ -801,40 +801,42 @@ function renderSlide5InYourWords(
 
     slide.addText(q.speakerName, {
       x: 1.9,
-      y: 4.5,
+      y: 4.42,
       w: 5.1,
-      h: 0.34,
+      h: 0.32,
       fontFace: FONT_FACE,
-      fontSize: 14,
+      fontSize: 13.5,
       bold: true,
       color: palette.white,
       margin: 0,
     });
     slide.addText(q.speakerTitle, {
       x: 1.9,
-      y: 4.82,
+      y: 4.76,
       w: 5.1,
-      h: 0.3,
+      h: 0.42,
       fontFace: FONT_FACE,
-      fontSize: 11.5,
+      fontSize: 10.5,
       color: palette.coverMuted,
+      valign: 'top',
       margin: 0,
     });
     slide.addText(`${q.source}, ${q.date}`, {
       x: 1.9,
-      y: 5.14,
+      y: 5.22,
       w: 5.1,
-      h: 0.3,
+      h: 0.4,
       fontFace: FONT_FACE,
-      fontSize: 10.5,
+      fontSize: 9.5,
       color: palette.quoteHighlight,
+      valign: 'bottom',
       margin: 0,
     });
 
     // Right column: WHAT HAS CHANGED + vertical timeline rail + 2 event cards
     slide.addText('WHAT HAS CHANGED', {
       x: 7.75,
-      y: 1.55,
+      y: 1.52,
       w: 4.98,
       h: 0.3,
       fontFace: FONT_FACE,
@@ -853,7 +855,7 @@ function renderSlide5InYourWords(
       line: { color: palette.subtleBorder, width: 2 },
     });
 
-    const eventYs = [2.0, 3.95];
+    const eventYs = [1.96, 3.96];
     s5.events.slice(0, 2).forEach((ev, idx) => {
       const ey = eventYs[idx];
       // Timeline dot
@@ -871,7 +873,7 @@ function renderSlide5InYourWords(
         x: 8.2,
         y: ey,
         w: 4.53,
-        h: 1.75,
+        h: 1.8,
         fill: { color: palette.surface },
         line: { type: 'none' },
         rectRadius: 0.08,
@@ -879,11 +881,11 @@ function renderSlide5InYourWords(
 
       slide.addText(ev.date, {
         x: 8.42,
-        y: ey + 0.16,
+        y: ey + 0.14,
         w: 4.1,
-        h: 0.28,
+        h: 0.24,
         fontFace: FONT_FACE,
-        fontSize: 11,
+        fontSize: 10.5,
         bold: true,
         color: palette.blue,
         margin: 0,
@@ -892,27 +894,27 @@ function renderSlide5InYourWords(
       const evRuns = buildHighlightedRuns(
         ev.text,
         ev.highlight,
-        { fontFace: FONT_FACE, fontSize: 13.5, color: palette.ink },
+        { fontFace: FONT_FACE, fontSize: ev.text.length > 60 ? 12.5 : 13.5, color: palette.ink },
         { bold: true, color: palette.blue }
       );
       slide.addText(evRuns, {
         x: 8.42,
-        y: ey + 0.46,
+        y: ey + 0.4,
         w: 4.1,
-        h: 0.84,
+        h: 0.88,
         valign: 'top',
         margin: 0,
       });
 
       slide.addText(`Source: ${ev.source}`, {
         x: 8.42,
-        y: ey + 1.34,
+        y: ey + 1.32,
         w: 4.1,
-        h: 0.28,
+        h: 0.38,
         fontFace: FONT_FACE,
-        fontSize: 10,
+        fontSize: 9.5,
         color: palette.muted,
-        valign: 'middle',
+        valign: 'bottom',
         margin: 0,
       });
     });
@@ -1026,27 +1028,27 @@ function renderSlide5InYourWords(
         const evRuns = buildHighlightedRuns(
           ev.text,
           ev.highlight,
-          { fontFace: FONT_FACE, fontSize: 15.5, color: palette.ink },
+          { fontFace: FONT_FACE, fontSize: ev.text.length > 60 ? 14 : 15, color: palette.ink },
           { bold: true, color: palette.blue }
         );
         slide.addText(evRuns, {
           x: ex + 0.28,
-          y: 3.12,
+          y: 3.06,
           w: ew - 0.56,
-          h: 1.85,
+          h: 1.88,
           valign: 'top',
           margin: 0,
         });
 
         slide.addText(`Source: ${ev.source}`, {
           x: ex + 0.28,
-          y: 5.2,
+          y: 5.04,
           w: ew - 0.56,
-          h: 0.34,
+          h: 0.56,
           fontFace: FONT_FACE,
-          fontSize: 10.5,
+          fontSize: 9.5,
           color: palette.muted,
-          valign: 'middle',
+          valign: 'bottom',
           margin: 0,
         });
       });
@@ -1092,23 +1094,24 @@ function renderUnderstandingSlide(
   const objectiveBullets = data.objectiveLines
     .map((l) => l.replace(/^[•\-–—*]\s*/, '').trim())
     .filter(Boolean);
+  const objFontSize = objectiveBullets.some((b) => b.length > 32) ? 13 : 14.5;
   slide.addText(
     objectiveBullets.map((line, idx) => ({
       text: line,
       options: {
         fontFace: FONT_FACE,
-        fontSize: 15,
+        fontSize: objFontSize,
         color: palette.white,
         bullet: true,
-        paraSpaceAfter: idx === 0 && objectiveBullets.length > 1 ? 6 : 0,
+        paraSpaceAfter: idx === 0 && objectiveBullets.length > 1 ? 4 : 0,
         breakLine: idx < objectiveBullets.length - 1,
       },
     })),
     {
-      x: 0.82,
-      y: 1.95,
-      w: 4.16,
-      h: 1.25,
+      x: 0.8,
+      y: 1.92,
+      w: 4.2,
+      h: 1.32,
       valign: 'middle',
       margin: 0,
     }
@@ -1149,23 +1152,24 @@ function renderUnderstandingSlide(
   const functionBullets = data.functionLines
     .map((l) => l.replace(/^[•\-–—*]\s*/, '').trim())
     .filter(Boolean);
+  const fnFontSize = functionBullets.some((b) => b.length > 32) ? 13 : 14.5;
   slide.addText(
     functionBullets.map((line, idx) => ({
       text: line,
       options: {
         fontFace: FONT_FACE,
-        fontSize: 15,
+        fontSize: fnFontSize,
         color: palette.white,
         bullet: true,
-        paraSpaceAfter: idx === 0 && functionBullets.length > 1 ? 6 : 0,
+        paraSpaceAfter: idx === 0 && functionBullets.length > 1 ? 4 : 0,
         breakLine: idx < functionBullets.length - 1,
       },
     })),
     {
-      x: 0.82,
-      y: 4.33,
-      w: 4.16,
-      h: 1.25,
+      x: 0.8,
+      y: 4.3,
+      w: 4.2,
+      h: 1.32,
       valign: 'middle',
       margin: 0,
     }
@@ -1185,7 +1189,7 @@ function renderUnderstandingSlide(
   slide.addText('Initiatives We Expect on Your List', {
     x: 6.3,
     y: 1.48,
-    w: 4.2,
+    w: 4.0,
     h: 0.32,
     fontFace: FONT_FACE,
     fontSize: 11.5,
@@ -1244,7 +1248,7 @@ function renderUnderstandingSlide(
       w: 4.62,
       h: 0.65,
       fontFace: FONT_FACE,
-      fontSize: 13.5,
+      fontSize: init.text.length > 34 ? 12.5 : 13.5,
       bold: true,
       color: palette.navy,
       valign: 'middle',
@@ -1463,6 +1467,9 @@ function renderSlide9WaysToStart(
 
   const colXs = [0.9, 3.83, 6.76, 9.69];
   const colW = 2.75;
+  const headerY = s9.isInsertPlaceholder ? 2.3 : 1.85;
+  const bodyY = headerY + 0.95;
+  const bodyH = s9.isInsertPlaceholder ? 3.1 : 3.65;
 
   s9.options.slice(0, 4).forEach((opt, idx) => {
     const cx = colXs[idx];
@@ -1470,7 +1477,7 @@ function renderSlide9WaysToStart(
     // Header box (centered Option N + Title matching Northgate v3)
     slide.addShape('rect', {
       x: cx,
-      y: 2.3,
+      y: headerY,
       w: colW,
       h: 0.95,
       fill: { color: palette.navy },
@@ -1478,7 +1485,7 @@ function renderSlide9WaysToStart(
     });
     slide.addText(`Option ${idx + 1}`, {
       x: cx + 0.14,
-      y: 2.37,
+      y: headerY + 0.07,
       w: colW - 0.28,
       h: 0.24,
       fontFace: FONT_FACE,
@@ -1490,11 +1497,11 @@ function renderSlide9WaysToStart(
     });
     slide.addText(opt.title, {
       x: cx + 0.14,
-      y: 2.61,
+      y: headerY + 0.31,
       w: colW - 0.28,
       h: 0.58,
       fontFace: FONT_FACE,
-      fontSize: opt.title.length > 26 ? 12.5 : 14,
+      fontSize: opt.title.length > 26 ? 12 : 13.5,
       bold: true,
       color: palette.white,
       align: 'center',
@@ -1505,20 +1512,20 @@ function renderSlide9WaysToStart(
     // Body box
     slide.addShape('rect', {
       x: cx,
-      y: 3.25,
+      y: bodyY,
       w: colW,
-      h: 3.1,
+      h: bodyH,
       fill: { color: palette.surface },
       line: { type: 'none' },
     });
     const cleanDesc = opt.description.replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').trim();
     slide.addText(cleanDesc, {
       x: cx + 0.2,
-      y: 3.5,
+      y: bodyY + 0.24,
       w: colW - 0.4,
-      h: 2.6,
+      h: bodyH - 0.44,
       fontFace: FONT_FACE,
-      fontSize: 13,
+      fontSize: cleanDesc.length > 95 ? 12 : 13,
       color: palette.ink,
       valign: 'top',
       margin: 0,
