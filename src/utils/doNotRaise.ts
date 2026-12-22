@@ -29,14 +29,26 @@ const GENERIC_BUSINESS_WORDS = new Set([
 ]);
 
 const SINGLE_TOKEN_SENSITIVE_ANCHORS = new Set([
-  'breach', 'cyberattack', 'downtime', 'embezzlement', 'enforcement', 'fine', 'fines',
-  'fraud', 'insolvency', 'investigation', 'latency', 'lawsuit', 'lawsuits', 'layoff',
-  'layoffs', 'litigation', 'outage', 'outages', 'penalty', 'penalties', 'ransomware',
-  'redundancies', 'restructuring', 'sanction', 'sanctions', 'scandal', 'whistleblower',
+  'breach', 'breaches', 'cyberattack', 'downtime', 'downsizing', 'embezzlement', 'enforcement',
+  'fine', 'fined', 'fines', 'fraud', 'insolvency', 'investigation', 'latency', 'lawsuit',
+  'lawsuits', 'layoff', 'layoffs', 'litigation', 'outage', 'outages', 'penalty', 'penalties',
+  'ransomware', 'redundancies', 'restructuring', 'sanction', 'sanctioned', 'sanctions',
+  'scandal', 'settlement', 'whistleblower',
 ]);
 
 function escapeRegExp(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function isNonAsciiToken(tok: string): boolean {
+  return /[^\x00-\x7F]/.test(tok);
+}
+
+function matchesToken(normText: string, tok: string): boolean {
+  if (isNonAsciiToken(tok)) {
+    return normText.includes(tok);
+  }
+  return new RegExp(`\\b${escapeRegExp(tok)}\\b`, 'i').test(normText);
 }
 
 export function buildDoNotRaiseMatcher(
@@ -48,7 +60,7 @@ export function buildDoNotRaiseMatcher(
   for (const name of ignoreEntityNames) {
     const words = stripHighlightMarkup(name)
       .toLowerCase()
-      .split(/[^a-z0-9-]+/)
+      .split(/[^\p{L}\p{N}-]+/u)
       .filter((w) => w.length >= 3);
     words.forEach((w) => entityTokens.add(w));
   }
@@ -77,8 +89,11 @@ export function buildDoNotRaiseMatcher(
     const cleanWords = entry
       .toLowerCase()
       .replace(/[’']/g, '')
-      .split(/[^a-z0-9-]+/)
-      .filter((w) => w.length >= 4 && !DO_NOT_RAISE_STOPWORDS.has(w) && !entityTokens.has(w));
+      .split(/[^\p{L}\p{N}-]+/u)
+      .filter((w) => {
+        const minLen = isNonAsciiToken(w) ? 3 : 4;
+        return w.length >= minLen && !DO_NOT_RAISE_STOPWORDS.has(w) && !entityTokens.has(w);
+      });
 
     const uniqueTokens = Array.from(new Set(cleanWords));
     if (uniqueTokens.length === 0) continue;
@@ -115,10 +130,11 @@ export function buildDoNotRaiseMatcher(
 
       if (topic.tokens.length === 1) {
         const only = topic.tokens[0];
-        if (
-          SINGLE_TOKEN_SENSITIVE_ANCHORS.has(only) &&
-          new RegExp(`\\b${escapeRegExp(only)}\\b`, 'i').test(norm)
-        ) {
+        const isDistinctiveSingle =
+          SINGLE_TOKEN_SENSITIVE_ANCHORS.has(only) ||
+          isNonAsciiToken(only) ||
+          (!GENERIC_BUSINESS_WORDS.has(only) && only.length >= 4);
+        if (isDistinctiveSingle && matchesToken(norm, only)) {
           return true;
         }
         continue;
@@ -127,7 +143,7 @@ export function buildDoNotRaiseMatcher(
       let matchedAll = 0;
       let matchedDistinctive = 0;
       for (const tok of topic.tokens) {
-        if (new RegExp(`\\b${escapeRegExp(tok)}\\b`, 'i').test(norm)) {
+        if (matchesToken(norm, tok)) {
           matchedAll += 1;
           if (!GENERIC_BUSINESS_WORDS.has(tok)) matchedDistinctive += 1;
         }
@@ -137,9 +153,7 @@ export function buildDoNotRaiseMatcher(
       if (matchedAll >= 2 && matchedDistinctive >= 1) return true;
       if (matchedDistinctive >= 1) {
         const hitSensitive = topic.distinctiveTokens.some(
-          (tok) =>
-            SINGLE_TOKEN_SENSITIVE_ANCHORS.has(tok) &&
-            new RegExp(`\\b${escapeRegExp(tok)}\\b`, 'i').test(norm)
+          (tok) => SINGLE_TOKEN_SENSITIVE_ANCHORS.has(tok) && matchesToken(norm, tok)
         );
         if (hitSensitive) return true;
       }

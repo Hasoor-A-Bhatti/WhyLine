@@ -546,7 +546,7 @@ export function AeMeetingSlidesStep({
                 <ShieldCheck className="h-4 w-4" />
               </span>
               <div>
-                <span className="eyebrow-rule text-[#12804A]">Section 5 Firewall Guarantee</span>
+                <span className="eyebrow-rule text-[#12804A]">Buyer-Safe Privacy Firewall</span>
                 <h3 className="font-display text-base font-bold text-[#111827]">
                   Strictly stripped before slides render
                 </h3>
@@ -2170,36 +2170,11 @@ export function AeMeetingSlidesStep({
                     style={{ backgroundColor: primaryColor }}
                   >
                     <Quote className="h-6 w-6 opacity-55" style={{ color: accentColor }} />
-                    <blockquote className="my-2 text-xs sm:text-sm italic leading-relaxed text-white">
-                      “
-                      <InlineEditable
-                        fieldKey="slide5.quote.text"
-                        value={s5.quote.text}
-                        slideId={5}
-                        label="Verbatim Quote"
-                        maxLength={CHAR_LIMITS.quote}
-                        multiline
-                        hint="Section 5 Rule: Keep verbatim extract inside quotation marks — never reword."
-                        darkSurface
-                        isEdited={Boolean(deck.editedFields['slide5.quote.text'])}
-                        activeEdit={activeEdit}
-                        onStartEdit={setActiveEdit}
-                        onSaveValue={(val) =>
-                          commitFieldEdit(5, 'slide5.quote.text', (prev) => ({
-                            ...prev,
-                            slide5: {
-                              ...prev.slide5,
-                              quote: prev.slide5.quote
-                                ? { ...prev.slide5.quote, text: val }
-                                : undefined,
-                            },
-                          }))
-                        }
-                        renderDisplay={() =>
-                          renderHighlightedText(s5.quote!.text, s5.quote!.highlight, '#93C5FD')
-                        }
-                      />
-                      ”
+                    <blockquote
+                      title="Verbatim public quote — locked to prevent rewording inside quotation marks"
+                      className="my-2 text-xs sm:text-sm italic leading-relaxed text-white"
+                    >
+                      “{renderHighlightedText(s5.quote.text, s5.quote.highlight, '#93C5FD')}”
                     </blockquote>
                     <div className="border-t border-white/15 pt-2.5 text-[11px]">
                       <div className="font-bold text-white">{s5.quote.speakerName}</div>
@@ -3358,7 +3333,7 @@ export function AeMeetingSlidesStep({
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 font-bold text-[#12804A]">
                 <ShieldCheck className="h-4 w-4" />
-                <span>Section 5 Buyer-Safe Firewall Audit Summary</span>
+                <span>Buyer-Safe Privacy Check</span>
               </div>
               <button
                 type="button"

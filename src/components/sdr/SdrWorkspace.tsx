@@ -134,7 +134,26 @@ export function SdrWorkspace({
     account: AccountRecord;
     prospect: OutreachProspect | null;
   } | null>(null);
-  const [reachedOutKeys, setReachedOutKeys] = useState<Record<string, OutreachChannel>>({});
+  const REACHED_OUT_LS_KEY = 'whyline_sdr_reached_out_v1';
+  const [reachedOutKeys, setReachedOutKeys] = useState<Record<string, OutreachChannel>>(() => {
+    try {
+      const raw = localStorage.getItem(REACHED_OUT_LS_KEY);
+      return raw ? (JSON.parse(raw) as Record<string, OutreachChannel>) : {};
+    } catch {
+      return {};
+    }
+  });
+  const markReachedOut = (rowKey: string, channel: OutreachChannel) => {
+    setReachedOutKeys((prev) => {
+      const next = { ...prev, [rowKey]: channel };
+      try {
+        localStorage.setItem(REACHED_OUT_LS_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
+  };
   const [revealingId, setRevealingId] = useState<string | null>(null);
   const [findingAccountId, setFindingAccountId] = useState<string | null>(null);
   const [expandedAccountIds, setExpandedAccountIds] = useState<Record<string, boolean>>({});
@@ -151,13 +170,14 @@ export function SdrWorkspace({
     [outreachProspects]
   );
 
-  const sortedAccounts = useMemo(
-    () =>
-      [...accounts].sort(
-        (a, b) => (VERDICT_SORT[a.timingVerdict] ?? 3) - (VERDICT_SORT[b.timingVerdict] ?? 3)
-      ),
-    [accounts]
-  );
+  const sortedAccounts = useMemo(() => {
+    const scoreById = new Map(accounts.map((acc) => [acc.id, computeAccountSignalScore(acc, profile).score]));
+    return [...accounts].sort(
+      (a, b) =>
+        (VERDICT_SORT[a.timingVerdict] ?? 3) - (VERDICT_SORT[b.timingVerdict] ?? 3) ||
+        (scoreById.get(b.id) ?? 0) - (scoreById.get(a.id) ?? 0)
+    );
+  }, [accounts, profile]);
 
   // R5: Match Accounts view — only top-3 highest-scoring active accounts show "Act now";
   // remaining active accounts show "Active · Queue" instead of raw "Approach now: sit alongside".
@@ -984,7 +1004,7 @@ export function SdrWorkspace({
         sellerProfile={profile}
         onMarkSent={(acc, channel, prospect) => {
           const key = prospect ? prospect.id : `persona-${acc.id}`;
-          setReachedOutKeys((prev) => ({ ...prev, [key]: channel }));
+          markReachedOut(key, channel);
         }}
       />
     </div>

@@ -309,6 +309,7 @@ export function AeAfterMeetingStep({
 
     // E8: Spoken Consent Notice & Audit Metadata when recording with consent
     if (captureMode === 'consent_recording' && consentChecked) {
+      let noticeActuallySpoken = false;
       try {
         if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
           window.speechSynthesis.cancel();
@@ -318,17 +319,18 @@ export function AeAfterMeetingStep({
           notice.lang = 'en-US';
           notice.rate = 1.0;
           window.speechSynthesis.speak(notice);
+          noticeActuallySpoken = true;
         }
       } catch {
-        // Safely continue if browser speechSynthesis is unavailable
+        noticeActuallySpoken = false;
       }
       const auditRecord = {
         tickedAt: new Date().toLocaleString(),
         attendees: account.meetingPersona,
-        spokenNoticePlayed: true,
+        spokenNoticePlayed: noticeActuallySpoken,
       };
       consentAuditRef.current = auditRecord;
-      setSpokenConsentNoticeActive(true);
+      setSpokenConsentNoticeActive(noticeActuallySpoken);
       onUpdateAccount((acc) => ({
         ...acc,
         debrief: {

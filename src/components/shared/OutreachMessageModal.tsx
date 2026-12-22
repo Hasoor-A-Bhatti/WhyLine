@@ -15,6 +15,7 @@ import {
 import { AccountRecord, OutreachProspect, SellerProfile, SignalItem } from '../../types/whyline';
 import { AccountLogo, ClaimBadge, GlassModal, LiquidGlassTrack, TimingBadge } from './UiPrimitives';
 import { draftOutreachMessageLive, getStoredConnections } from '../../services/liveApiClient';
+import { buildAccountDoNotRaiseMatcher } from '../../utils/doNotRaise';
 
 interface OutreachMessageModalProps {
   open: boolean;
@@ -100,9 +101,18 @@ function parseSignalDateMs(rawDate?: string): number {
   return Number.isFinite(ms) ? ms : 0;
 }
 
-function pickBestOutreachSignal(signals: SignalItem[]): SignalItem | null {
+function pickBestOutreachSignal(
+  signals: SignalItem[],
+  account?: AccountRecord,
+  sellerName?: string
+): SignalItem | null {
+  const matcher = account ? buildAccountDoNotRaiseMatcher(account, sellerName) : null;
   const safe = signals
-    .filter((s) => !s.doNotMention)
+    .filter((s) => {
+      if (s.doNotMention) return false;
+      if (matcher?.hasTopics && matcher.matches(`${s.title} ${s.summary}`)) return false;
+      return true;
+    })
     .slice()
     .sort((a, b) => parseSignalDateMs(b.publishedDate) - parseSignalDateMs(a.publishedDate));
   return safe.find((s) => !isNoisyTriggerTitle(s.title)) || safe[0] || null;
@@ -124,8 +134,9 @@ function buildOutreachCopy(
   lang: OutreachLang,
   prospect?: OutreachProspect | null
 ): { subject: string; body: string } {
-  // Behaviour 12: Strictly exclude any doNotMention signal from outreach drafts
-  const safeSignal = pickBestOutreachSignal(account.signals);
+  // Behaviour 12: Strictly exclude any doNotMention signal or doNotRaise topic from outreach drafts
+  const doNotRaiseMatcher = buildAccountDoNotRaiseMatcher(account, sellerProfile.companyName);
+  const safeSignal = pickBestOutreachSignal(account.signals, account, sellerProfile.companyName);
   const recipient = resolveRecipientIdentity(account, prospect);
   const greetingNameEn = recipient.firstName || recipient.title.split(/[&,]/)[0].trim();
   const sellerName = sellerProfile.companyName.trim() || 'our team';
@@ -139,17 +150,21 @@ function buildOutreachCopy(
     : `peer ${account.industry.toLowerCase()} leaders across ${account.region} streamline critical workflows without disrupting existing core systems`;
 
   const isExistingPartner = Boolean(account.brief.sellerRelationship?.isExistingPartnerOrCustomer);
+  const rawWhyNow = cleanMarkup(account.brief.sixtySecondCard.whyNow);
+  const safeWhyNow = rawWhyNow && !doNotRaiseMatcher.matches(rawWhyNow) ? rawWhyNow : '';
   const signalHeadline = safeSignal
     ? cleanMarkup(safeSignal.title)
-    : cleanMarkup(account.brief.sixtySecondCard.whyNow) || `${account.name}'s current transformation priorities`;
+    : safeWhyNow || `${account.name}'s current transformation priorities`;
   const cleanSource = safeSignal ? humanizeSourceName(safeSignal.sourceName) : '';
   const signalLead =
     cleanSource && cleanSource !== 'recent public announcement'
       ? `Saw the ${cleanSource} update on ${signalHeadline}`
       : `Noticed the recent update on ${signalHeadline}`;
+  const rawAsk = cleanMarkup(account.brief.sixtySecondCard.askThem).replace(/^["“]|["”]$/g, '');
+  const rawBridgeQ = cleanMarkup(account.brief.meetingBridge?.questions?.[0]);
   const killerQ =
-    cleanMarkup(account.brief.sixtySecondCard.askThem).replace(/^["“]|["”]$/g, '') ||
-    cleanMarkup(account.brief.meetingBridge?.questions?.[0]) ||
+    (rawAsk && !doNotRaiseMatcher.matches(rawAsk) ? rawAsk : '') ||
+    (rawBridgeQ && !doNotRaiseMatcher.matches(rawBridgeQ) ? rawBridgeQ : '') ||
     `Where is the biggest operational friction today across ${account.name}'s priority initiatives?`;
   const senderName = resolveSenderDisplayName(account, sellerProfile);
 
@@ -294,9 +309,14 @@ export function OutreachMessageModal({
     }).then((res) => {
       if (cancelled) return;
       if (res.mode === 'live' && res.body) {
-        if (res.subject) setSubject(res.subject);
-        setBody(res.body);
-        setLiveDrafted(true);
+        const matcher = buildAccountDoNotRaiseMatcher(account, sellerProfile.companyName);
+        const safeSubj = res.subject && !matcher.matches(res.subject) ? res.subject : undefined;
+        const safeBody = matcher.matches(res.body) ? matcher.stripMatchingSentences(res.body) : res.body;
+        if (safeSubj) setSubject(safeSubj);
+        if (safeBody && safeBody.length >= 40) {
+          setBody(safeBody);
+          setLiveDrafted(true);
+        }
       }
       setDraftingLive(false);
     });

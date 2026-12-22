@@ -49,6 +49,7 @@ import {
   DiscoveredAccountCandidate,
   discoverTargetAccountsLive,
   enrichSellerWebsiteLive,
+  fetchHubspotCompanies,
   generateLiveBriefV12,
   hasLiveExa,
   hasLiveLlm,
@@ -507,6 +508,8 @@ export function SetupWizard({
   const [manualDetailsOpen, setManualDetailsOpen] = useState<boolean>(() => !profile.websiteSummary);
   const [deckBrandingOpen, setDeckBrandingOpen] = useState<boolean>(false);
   const [logoUploadError, setLogoUploadError] = useState<string | null>(null);
+  const [importingHubspot, setImportingHubspot] = useState<boolean>(false);
+  const [hubspotImportNote, setHubspotImportNote] = useState<string | null>(null);
   const lastEnrichedUrlRef = useRef<string>(profile.websiteSummary ? profile.website.trim().toLowerCase() : '');
   const accountFileInputRef = useRef<HTMLInputElement | null>(null);
   const logoFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -2934,6 +2937,55 @@ export function SetupWizard({
                       }}
                     />
                   </label>
+
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={importingHubspot}
+                      onClick={async () => {
+                        setImportingHubspot(true);
+                        setHubspotImportNote(null);
+                        setAccountListError(null);
+                        try {
+                          const res = await fetchHubspotCompanies(connections);
+                          if (res.mode !== 'live' || res.companies.length === 0) {
+                            setHubspotImportNote(
+                              res.note || 'Connect your HubSpot Private App token in Connections to import live companies.'
+                            );
+                            return;
+                          }
+                          const imported: UploadedAccountItem[] = res.companies.map((c) => ({
+                            name: c.name,
+                            domain: c.domain,
+                            industry: c.industry || undefined,
+                            region: c.region || undefined,
+                          }));
+                          setProfile((prev) => ({
+                            ...prev,
+                            uploadedAccounts: imported,
+                            accountListFileName: `HubSpot CRM (${imported.length} companies)`,
+                          }));
+                          setHubspotImportNote(res.note);
+                        } finally {
+                          setImportingHubspot(false);
+                        }
+                      }}
+                      className="btn-parchment compact-pill inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-semibold text-[#111827] hover:border-[#8B5CF6]/50 cursor-pointer disabled:opacity-60"
+                    >
+                      {importingHubspot ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#6D28D9]" />
+                      ) : (
+                        <Globe className="h-3.5 w-3.5 text-[#6D28D9]" />
+                      )}
+                      <span>{importingHubspot ? 'Importing from HubSpot…' : 'Import from HubSpot CRM'}</span>
+                    </button>
+                  </div>
+
+                  {hubspotImportNote && (
+                    <p className="mt-2 text-[11px] font-medium text-[#4B5563]">
+                      {hubspotImportNote}
+                    </p>
+                  )}
 
                   {accountListError && (
                     <p className="mt-2 text-[11px] font-semibold text-[#8C2434]">

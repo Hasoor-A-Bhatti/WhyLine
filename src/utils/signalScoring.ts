@@ -843,7 +843,7 @@ export function computeAccountSignalScore(
       );
     const isHiringOnly =
       item.sourceType === 'Job advert' ||
-      /\b(?:is\s+hiring|now\s+hiring|job\s+(?:opening|posting|advert|listing)|open\s+role|vacancy|hiring\s+a\s+(?:senior\s+)?(?:manager|lead|engineer|architect|specialist))\b/i.test(
+      /\b(?:is\s+hiring|are\s+hiring|now\s+hiring|hiring\s+(?:a|an|for)\s+|job\s+(?:opening|posting|advert|listing)|open\s+role|vacancy|recruit(?:ing|ment)\s+(?:a|an|for))\b/i.test(
         item.title
       );
 

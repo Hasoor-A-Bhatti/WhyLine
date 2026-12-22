@@ -39,6 +39,7 @@ import {
 } from './QualificationWheel';
 import { GlassModal, StatusPill } from '../shared/UiPrimitives';
 import { formatQualificationStrip, upsertCrmField } from '../../utils/crmFields';
+import { evaluateCommitReadiness } from '../../utils/dealProgress';
 import { extractScheduledMeetingDate } from '../../services/dealIntelligence/briefBuilder';
 
 export interface CustomCriterionItem {
@@ -373,22 +374,13 @@ export function AeQualificationStep({
     });
   };
 
-  // Evidence-based commit verdict (strictly criterion-backed — NEVER a single %; requires written Confirmed)
-  const l = account.qualification.letters;
-  const COMMIT_CRITERION_LABELS: Record<'M' | 'E' | 'I' | 'C1', string> = {
-    M: 'Metrics',
-    E: 'Economic Buyer',
-    I: 'Identify Pain',
-    C1: 'Champion',
-  };
-  const missingForCommit = (['M', 'E', 'I', 'C1'] as const).filter(
-    (k) => normalizeDisplayStatus(l[k]?.status) !== 'Confirmed'
-  );
+  // Evidence-based commit verdict (shared single source of truth with LeaderWorkspace)
+  const commitEval = evaluateCommitReadiness(account);
+  const missingForCommit = commitEval.missingLetters;
   const missingChampion = missingForCommit.includes('C1');
-  const commitVerdict =
-    missingForCommit.length === 0
-      ? 'Evidence-backed for Commit'
-      : `Not ready for Commit — missing written confirmation on ${missingForCommit.map((k) => COMMIT_CRITERION_LABELS[k]).join(', ')}`;
+  const commitVerdict = commitEval.isCommitBacked
+    ? 'Evidence-backed for Commit'
+    : `Not ready for Commit — missing written confirmation on ${commitEval.missingLabels.join(', ')}`;
 
   const handleSelectWheel = (item: FrameworkViewItem) => {
     const key = `${item.displayCode}-${item.displayName}`;
@@ -407,7 +399,7 @@ export function AeQualificationStep({
       <div className="glass-card rounded-2xl p-4 sm:p-6">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0">
-            <span className="eyebrow-rule">STAGE 3 · QUALIFY DEAL</span>
+            <span className="eyebrow-rule">STAGE 4 · QUALIFY DEAL</span>
             <h2 className="font-display mt-1 text-2xl sm:text-[32px] font-bold leading-tight text-[#111827] break-words">
               {account.qualification.dealName}
             </h2>

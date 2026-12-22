@@ -17,7 +17,7 @@ import type { RouteContext, RouteResult } from './hubspot';
 
 type LlmProvider = 'gemini' | 'anthropic' | 'openai';
 
-const SHORTEN_TIMEOUT_MS = 24000;
+const SHORTEN_TIMEOUT_MS = 14000;
 
 const CHAR_LIMITS = {
   factTileNumber: 10,
@@ -346,6 +346,10 @@ function acceptShortenedString(
   }
   if (val.length > maxLen) return fb;
   if (containsBlockedContent(val, sellerCompanyName, doNotRaiseTerms, sellerProductTerms)) return fb;
+  // Never allow LLM shortening to introduce or alter numbers not present in the original field
+  const origNums = new Set((fb.match(/\d+(?:[.,]\d+)?/g) || []).map((n) => n.replace(/,/g, '')));
+  const candNums = (val.match(/\d+(?:[.,]\d+)?/g) || []).map((n) => n.replace(/,/g, ''));
+  if (!candNums.every((n) => origNums.has(n))) return fb;
   return val;
 }
 

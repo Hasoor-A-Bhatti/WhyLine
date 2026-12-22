@@ -305,16 +305,20 @@ async function postWhylineApi<T>(
 // ============================================================================
 
 export async function testHubspotConnection(
-  _cfg: ApiConnectionsConfig
+  cfg: ApiConnectionsConfig
 ): Promise<{ ok: boolean; msg: string }> {
-  return {
-    ok: true,
-    msg: 'Workspace CRM sync is active locally.',
-  };
+  try {
+    return await postWhylineApi<{ ok: boolean; msg: string }>('/hubspot/test', cfg, {});
+  } catch (err) {
+    return {
+      ok: false,
+      msg: `Could not reach HubSpot check: ${err instanceof Error ? err.message : 'Network error'}`,
+    };
+  }
 }
 
 export async function fetchHubspotCompanies(
-  _cfg: ApiConnectionsConfig
+  cfg: ApiConnectionsConfig
 ): Promise<{
   mode: 'live' | 'fallback';
   companies: Array<{
@@ -327,16 +331,20 @@ export async function fetchHubspotCompanies(
   }>;
   note: string;
 }> {
-  return {
-    mode: 'fallback',
-    companies: [],
-    note: 'Continuing with active workspace accounts.',
-  };
+  try {
+    return await postWhylineApi('/hubspot/companies', cfg, {});
+  } catch (err) {
+    return {
+      mode: 'fallback',
+      companies: [],
+      note: `Could not fetch HubSpot companies: ${err instanceof Error ? err.message : 'Network error'}`,
+    };
+  }
 }
 
 export async function syncCrmWriteBack(
-  _cfg: ApiConnectionsConfig,
-  _payload: {
+  cfg: ApiConnectionsConfig,
+  payload: {
     hubspotCompanyId: string;
     hubspotDealId: string | null;
     fields: Array<{
@@ -346,12 +354,15 @@ export async function syncCrmWriteBack(
     }>;
   }
 ): Promise<{ mode: 'live' | 'fallback'; syncedAt: string; note: string }> {
-  const syncedAt = new Date().toISOString();
-  return {
-    mode: 'fallback',
-    syncedAt,
-    note: 'CRM record updated cleanly in workspace.',
-  };
+  try {
+    return await postWhylineApi('/hubspot/sync', cfg, payload);
+  } catch (err) {
+    return {
+      mode: 'fallback',
+      syncedAt: new Date().toISOString(),
+      note: `HubSpot sync failed: ${err instanceof Error ? err.message : 'Network error'}`,
+    };
+  }
 }
 
 export const syncHubspotWriteBack = syncCrmWriteBack;
@@ -1536,13 +1547,14 @@ export async function generateMeetingSlidesLive(
       doNotRaiseTerms,
       sellerProductTerms,
     };
+    const startMs = Date.now();
     let res = await postWhylineApi<{
       mode?: 'llm_shortened' | 'deterministic';
       shortened?: Record<string, unknown>;
     }>('/slides/generate', cfg, payload);
 
-    // Retry once on transient LLM fallback so Regenerate does not silently downgrade polish
-    if (res?.mode !== 'llm_shortened') {
+    // Retry once ONLY if the first call failed fast (<8s) so worst-case stays comfortably under 30s
+    if (res?.mode !== 'llm_shortened' && Date.now() - startMs < 8000) {
       try {
         const retryRes = await postWhylineApi<{
           mode?: 'llm_shortened' | 'deterministic';

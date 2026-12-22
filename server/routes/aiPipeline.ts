@@ -454,7 +454,16 @@ function sanitizeLabel(label: unknown, fallback: ClaimLabel = 'Assumed'): ClaimL
   return found || fallback;
 }
 
-function sanitizeSourceType(sourceType: unknown, fallback?: SourceType): SourceType | undefined {
+function sanitizeSourceType(
+  sourceType: unknown,
+  fallback?: SourceType,
+  sourceUrl?: string | null,
+  sourceName?: string | null
+): SourceType | undefined {
+  // R1: Never allow directory/encyclopedia sites to keep a supplied 'Official / Registry' label
+  if (isDirectorySource(sourceUrl, sourceName)) {
+    return 'Industry data';
+  }
   const s = String(sourceType || '').trim();
   if (!s) return fallback;
   const found = VALID_SOURCE_TYPES.find((t) => t.toLowerCase() === s.toLowerCase());
@@ -462,7 +471,7 @@ function sanitizeSourceType(sourceType: unknown, fallback?: SourceType): SourceT
 }
 
 const DIRECTORY_SOURCE_RE =
-  /(?:^|\.)(?:theofficialboard\.[a-z]+|theorg\.com|crunchbase\.com|pitchbook\.com|owler\.com|equilar\.com|globaldata\.com|craft\.co|dnb\.com|tracxn\.com|growjo\.com|kompass\.com|thewomenweadmire\.com|marketscreener\.com|zoominfo\.com|apollo\.io|rocketreach\.co|lusha\.com|humantic\.ai|seedops\.co)$/i;
+  /(?:^|\.)(?:theofficialboard\.[a-z]+|theorg\.com|crunchbase\.com|pitchbook\.com|owler\.com|equilar\.com|globaldata\.com|craft\.co|dnb\.com|tracxn\.com|growjo\.com|kompass\.com|thewomenweadmire\.com|marketscreener\.com|zoominfo\.com|apollo\.io|rocketreach\.co|lusha\.com|humantic\.ai|seedops\.co|wikipedia\.org|cbinsights\.com|glassdoor\.[a-z.]+|comparably\.com)$/i;
 
 function isDirectorySource(sourceUrl?: string | null, sourceName?: string | null): boolean {
   const rawUrl = String(sourceUrl || '').trim();
@@ -475,7 +484,7 @@ function isDirectorySource(sourceUrl?: string | null, sourceName?: string | null
     }
   }
   const name = String(sourceName || '').toLowerCase();
-  return /\b(?:the\s+official\s+board|theofficialboard|the\s+org|crunchbase|pitchbook|zoominfo|apollo\.io|rocketreach|owler|equilar|women\s+we\s+admire|humantic|seedops)\b/.test(
+  return /\b(?:the\s+official\s+board|theofficialboard|the\s+org|crunchbase|pitchbook|zoominfo|apollo\.io|rocketreach|owler|equilar|women\s+we\s+admire|humantic|seedops|wikipedia|cb\s*insights|glassdoor)\b/.test(
     name
   );
 }
@@ -9486,32 +9495,22 @@ function deterministicDebriefExtraction(rawText: string, companyName: string) {
   const hasArabic = /[\u0600-\u06FF]/.test(clean);
   const languageDetected = hasArabic ? 'Gulf Arabic + English (Mixed)' : 'English';
 
-  const tookItems =
-    sentences.length > 0
-      ? sentences.slice(0, 5).map((s, idx) => {
-          const isGuess = /\b(think|maybe|probably|guess|assume|might|seems|أعتقد|ربما|ممكن)\b/i.test(s);
-          return {
-            id: `tk-${Date.now()}-${idx}`,
-            field: idx === 0 ? 'Identify Pain' : idx === 1 ? 'Decision Criteria' : idx === 2 ? 'Next Steps' : 'Deal Context',
-            text: s,
-            tag: (isGuess ? 'Still a guess' : 'Buyer said') as 'Buyer said' | 'Still a guess',
-          };
-        })
-      : [
-          {
-            id: `tk-${Date.now()}-0`,
-            field: 'Identify Pain',
-            text: `${companyName} highlighted urgency around compliant deployment timelines.`,
-            tag: 'Still a guess' as const,
-          },
-        ];
+  const tookItems = sentences.slice(0, 5).map((s, idx) => {
+    const isGuess = /\b(think|maybe|probably|guess|assume|might|seems|أعتقد|ربما|ممكن)\b/i.test(s);
+    return {
+      id: `tk-${Date.now()}-${idx}`,
+      field: idx === 0 ? 'Identify Pain' : idx === 1 ? 'Decision Criteria' : idx === 2 ? 'Next Steps' : 'Deal Context',
+      text: s,
+      tag: (isGuess ? 'Still a guess' : 'Buyer said') as 'Buyer said' | 'Still a guess',
+    };
+  });
 
   return {
-    transcript: clean || `Post-call debrief captured for ${companyName}.`,
+    transcript: clean,
     languageDetected,
     tookItems,
     structuredSummary: {
-      buyerPriorities: sentences.slice(0, 2).length > 0 ? sentences.slice(0, 2) : [`Align initial scope and executive sponsor for ${companyName}.`],
+      buyerPriorities: sentences.slice(0, 2),
       confirmedPains: sentences.filter((s) => /pain|manual|slow|risk|audit|delay|problem|مشكلة|بطء/i.test(s)).slice(0, 2),
       objectionsRaised: sentences
         .filter(
@@ -9522,7 +9521,7 @@ function deterministicDebriefExtraction(rawText: string, companyName: string) {
         )
         .slice(0, 2),
       commitments: sentences.filter((s) => /send|share|next|week|follow|recap|meeting|الأسبوع|ملخص/i.test(s)).slice(0, 2),
-      openRisks: ['Written buyer confirmation via bilingual recap is still pending (Stage 2 gate).'],
+      openRisks: clean ? ['Written buyer confirmation via bilingual recap is still pending (Stage 2 gate).'] : [],
     },
   };
 }
@@ -9584,6 +9583,18 @@ export async function handleTranscribeDebrief(ctx: RouteContext): Promise<RouteR
     } else {
       notes.push('No LLM Vision key configured for handwriting OCR — using preview fallback.');
     }
+  }
+
+  // Never fabricate a fake debrief when transcription / OCR produced no real text
+  if (!transcript) {
+    return {
+      status: 422,
+      data: {
+        error:
+          'Could not transcribe the recording or image. Please retry recording or type/paste your debrief notes directly.',
+        notes,
+      },
+    };
   }
 
   const fallback = deterministicDebriefExtraction(transcript, companyName);
@@ -9919,7 +9930,9 @@ Return JSON:
 
     const finalPoints = draftPoints.map((p) => ({
       ...p,
-      backTranslation: backMap.get(p.id) || p.english,
+      // Never echo original English as a fake back-translation parity check
+      backTranslation:
+        backMap.get(p.id) || 'Back-translation unavailable — verify Arabic manually before sending.',
     }));
 
     return {
@@ -9976,8 +9989,18 @@ function deterministicParseReply(account: Record<string, unknown>, replyText: st
 
   return points.map((pt, idx) => {
     const existingStatus = getExistingLetterStatus(account, sanitizeLetter(pt.letter, 'I'));
-    const hasConfirm = /confirm|agree|accurate|yes|looks good|correct|نعم|أؤكد|صحيح|موافق/i.test(lower);
-    const hasCorrection = /(actually|not\s+right|instead|wrong|incorrect|correction|change|budget\s+is|timeline\s+is|not\s+until|shifted|moved\s+to|ليس|تعديل|خطأ)/i.test(lower);
+    const hasNegatedConfirm =
+      /\b(?:not\s+confirm(?:ed)?|cannot\s+confirm|can'?t\s+confirm|unable\s+to\s+confirm|did\s*n'?t\s+confirm|unconfirmed|not\s+yet\s+confirm(?:ed)?|do\s+not\s+agree|don'?t\s+agree|disagree|not\s+accurate|not\s+correct)\b|غير\s+مؤكد|لا\s+أوافق|غير\s+صحيح/i.test(
+        lower
+      );
+    const hasConfirm =
+      !hasNegatedConfirm &&
+      /\b(?:confirm(?:ed)?|agree[ds]?|accurate|yes|looks\s+good|correct)\b|نعم|أؤكد|صحيح|موافق/i.test(lower);
+    const hasCorrection =
+      hasNegatedConfirm ||
+      /(?:actually|not\s+right|instead|wrong|incorrect|correction|change|budget\s+is|timeline\s+is|not\s+until|shifted|moved\s+to|ليس|تعديل|خطأ)/i.test(
+        lower
+      );
     const hasDeprioritize = /not a priority|defer|hold off|later|not now|ليس أولوية|لاحقاً/i.test(lower);
 
     let verdict: 'Confirmed' | 'Correction' | 'Not mentioned' | 'Not a priority' = 'Not mentioned';
@@ -9988,11 +10011,11 @@ function deterministicParseReply(account: Record<string, unknown>, replyText: st
       verdict = 'Confirmed';
       recommendedStatus = 'Confirmed';
       rationale = 'Buyer explicitly confirmed alignment with this priority.';
-    } else if (idx === 1 && hasCorrection) {
+    } else if ((idx === 0 && hasNegatedConfirm) || (idx === 1 && hasCorrection)) {
       verdict = 'Correction';
       // BEHAVIOUR 6: Correction ALWAYS maps to 'Buyer stated', never 'Confirmed'
       recommendedStatus = 'Buyer stated';
-      rationale = 'Buyer corrected or refined this point — mapped to Buyer stated per Behaviour 6.';
+      rationale = 'Buyer pushed back or corrected this point — mapped to Buyer stated per Behaviour 6.';
     } else if (hasDeprioritize && idx === points.length - 1) {
       verdict = 'Not a priority';
       recommendedStatus = existingStatus === 'Confirmed' ? 'Buyer stated' : 'Hypothesis';

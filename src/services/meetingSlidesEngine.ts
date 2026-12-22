@@ -280,7 +280,7 @@ export function toTitleCase(title: string, preserveNames: string[] = []): string
 // ============================================================================
 
 const SENSITIVE_HARD_BLOCK_PATTERN =
-  /\b(?:data\s+breach|security\s+breach|cyber\s*attack|ransomware|regulatory\s+fine|fined|financial\s+penalty|enforcement\s+action|layoffs?|job\s+cuts?|redundancies|workforce\s+reduction|website\s+visit|tracking\s+pixel|class\s+action|lawsuit|litigation|fraud\s+investigation|whistleblower|scandal|outage|latency\s+incident)\b/i;
+  /\b(?:data\s+breach|security\s+breach|cyber\s*attack|ransomware|regulatory\s+fine|fined|impos(?:es?|ed|ing)\s+[^.!?]{0,30}\bfine\b|\bfine\s+of\b|financial\s+penalty|enforcement\s+action|layoffs?|laid\s+off|laying\s+off|job\s+cuts?|cut(?:ting)?\s+\d[\d,]*\s+jobs?|workforce\s+reduction|redundancies|downsizing|website\s+visit|tracking\s+pixel|class\s+action|lawsuit|litigation|fraud\s+investigation|whistleblower|scandal|outage|latency\s+incident|impatient\s+with\s+vendors?|your\s+(?:primary\s+)?competitor|primary\s+competitor|how\s+to\s+treat\s+them|lock\s+cfo\s+approval)\b/i;
 
 const MEDDPICC_AND_QUAL_PATTERN =
   /\b(?:meddpicc|meddic|spiced|economic\s+buyer|paper\s+process|decision\s+criteria|decision\s+process|identify\s+pain|champion\s+status|qualification\s+evidence|confirmed\s+verbal|buyer\s+stated|hubspot\s+deal|crm\s+write-?back|stage\s+[12]\s+recap|selling\s+motion)\b/i;
@@ -1105,6 +1105,23 @@ function extractCompactMetricFromEvent(text: string): { number: string; line: st
   return null;
 }
 
+function compactFactNumber(raw: string): string {
+  const clean = cleanSlideText(raw)
+    .replace(/\b(\d+(?:[.,]\d+)?)\s*billions?\b/gi, '$1B')
+    .replace(/\b(\d+(?:[.,]\d+)?)\s*millions?\b/gi, '$1M')
+    .replace(/\b(\d+(?:[.,]\d+)?)\s*thousands?\b/gi, '$1K')
+    .replace(/\b(\d+(?:[.,]\d+)?)\s*bn\b/gi, '$1B')
+    .replace(/\b(\d+(?:[.,]\d+)?)\s*mn\b/gi, '$1M')
+    .replace(/\b(\d+(?:[.,]\d+)?)\s*percent\b/gi, '$1%')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (clean.length <= SLIDE_CHAR_LIMITS.factTileNumber) return clean;
+  // Compact currency + space (e.g. "AED 71.1B" -> "AED71.1B" only if needed to preserve the B/M unit)
+  const tight = clean.replace(/^(AED|USD|SAR|QAR|GBP|EUR)\s+/i, '$1');
+  if (tight.length <= SLIDE_CHAR_LIMITS.factTileNumber) return tight;
+  return shortenToLimit(tight, SLIDE_CHAR_LIMITS.factTileNumber);
+}
+
 function selectSlide4FactTiles(
   account: AccountRecord,
   fw: FirewallContext,
@@ -1183,7 +1200,7 @@ function selectSlide4FactTiles(
 
     if (!sourceName || !date || /^undated$/i.test(date)) continue;
 
-    const shortNum = shortenToLimit(num, SLIDE_CHAR_LIMITS.factTileNumber);
+    const shortNum = compactFactNumber(num);
     const shortLine = shortenToLimit(line, SLIDE_CHAR_LIMITS.factTileLine);
     if (isDuplicateConcept(shortNum, shortLine)) continue;
 
@@ -1662,10 +1679,9 @@ function selectSlide6Understanding(
     [`Deliver ${orgLabel}'s strategic priorities`, 'Sustain growth and margin discipline']
   );
 
-  // Function box: 2 distinct bullet lines (<= 40 chars each)
+  // Function box: 2 distinct bullet lines (<= 40 chars each) — NEVER pull private personProfile.summary!
   const functionCandidates = [
     ...(brief?.mappingRows || []).map((r) => r.personaPriority),
-    brief?.personProfile?.summary,
     contactTitle && !contactTitle.startsWith('[')
       ? `${contactTitle} enables delivery at pace`
       : undefined,
@@ -1919,10 +1935,10 @@ function selectSlide7Understanding(
     return null;
   }
 
+  // NEVER pull private personProfile.summary, personProfile.trackRecord, or seller-oriented techEstate.clearOutNote!
   const objectiveCandidates = [
     brief?.mappingRows?.[1]?.personaPriority,
     brief?.mappingRows?.[0]?.personaPriority,
-    brief?.personProfile?.summary,
   ].filter((c): c is string => isBuyerSafe(c, fw));
   const objectiveLines = buildTwoBulletLines(
     objectiveCandidates,
@@ -1937,9 +1953,8 @@ function selectSlide7Understanding(
       : rawCurrentTools
     : '';
   const functionCandidates = [
-    brief?.techEstate?.clearOutNote,
     humanizedTools ? `Build alongside ${humanizedTools}` : undefined,
-    brief?.personProfile?.trackRecord,
+    brief?.mappingRows?.[2]?.personaPriority,
   ].filter((c): c is string => isBuyerSafe(c, fw));
   const functionLines = buildTwoBulletLines(
     functionCandidates,
@@ -2035,6 +2050,24 @@ function applyPreservedEdits(
   for (const key of editedKeys) {
     // Support keys like "slide4.statedPriority" or "slides.slide4.statedPriority"
     const normalizedPath = key.startsWith('slides.') ? key.slice(7) : key;
+    // Never allow editing a verbatim quote into non-verbatim text across Regenerate
+    if (normalizedPath === 'slide5.quote.text') continue;
+
+    // For factTiles array edits, guard against positional drift when the underlying fact changed
+    const tileMatch = /^slide4\.factTiles\.(\d+)\.(number|line)$/.exec(normalizedPath);
+    if (tileMatch) {
+      const idx = Number(tileMatch[1]);
+      const prevTile = previousDeck.slides.slide4.factTiles[idx];
+      const nextTile = targetDeck.slides.slide4.factTiles[idx];
+      if (!prevTile || !nextTile) continue;
+      // Only carry over the edit if the tile at this slot still represents the same source or figure
+      const sameAnchor =
+        (prevTile.sourceUrl && nextTile.sourceUrl && prevTile.sourceUrl === nextTile.sourceUrl) ||
+        prevTile.number === nextTile.number ||
+        (prevTile.source === nextTile.source && prevTile.date === nextTile.date);
+      if (!sameAnchor) continue;
+    }
+
     const prevVal = getNestedValue(previousDeck.slides, normalizedPath);
     if (prevVal !== undefined) {
       setNestedValue(targetDeck.slides, normalizedPath, structuredCloneSafe(prevVal));
@@ -2164,7 +2197,7 @@ export function validateAndAuditDeck(
       notes.push(`slide4.factTile dropped: ${violations.join(', ')}`);
       continue;
     }
-    const num = shortenToLimit(tile.number, SLIDE_CHAR_LIMITS.factTileNumber);
+    const num = compactFactNumber(tile.number);
     const line = shortenToLimit(tile.line, SLIDE_CHAR_LIMITS.factTileLine);
     const source = formatSourceDisplayName(tile.source, tile.sourceUrl);
     const date = cleanSlideText(tile.date);
@@ -2395,7 +2428,9 @@ export function validateAndAuditDeck(
       if (knownCount < 2) {
         allOurRead = true;
         u.initiatives = u.initiatives.map((i) => ({ ...i, tag: 'Our read' }));
-        u.question = 'What have we missed?';
+        if (!deck.editedFields['slide6.question'] && !deck.editedFields['slides.slide6.question']) {
+          u.question = 'What have we missed?';
+        }
       }
     }
 
@@ -2458,11 +2493,35 @@ export function validateAndAuditDeck(
     slide7Omitted: !deck.slides.slide7 || !deck.includeSlide7,
   };
 
+  // Final post-scrub verification across buyer-only Slides 4-7 so firewallAudit.passed reflects actual state
+  const residualViolations: string[] = [];
+  const postCheckFields: Array<[string, string | undefined, boolean]> = [
+    ['slide4.statedPriority', deck.slides.slide4.statedPriority, true],
+    ['slide4.question', deck.slides.slide4.question, true],
+    ['slide5.question', deck.slides.slide5.question, true],
+    ['slide6.question', deck.slides.slide6.question, true],
+    ...(deck.slides.slide5.quote ? [['slide5.quote', deck.slides.slide5.quote.text, false] as [string, string, boolean]] : []),
+    ...deck.slides.slide4.factTiles.map((t, i) => [`slide4.tile${i}`, `${t.number} ${t.line}`, true] as [string, string, boolean]),
+    ...deck.slides.slide5.events.map((e, i) => [`slide5.event${i}`, e.text, true] as [string, string, boolean]),
+    ...deck.slides.slide6.initiatives.map((it, i) => [`slide6.init${i}`, it.text, true] as [string, string, boolean]),
+    ...(deck.slides.slide7
+      ? [
+          ['slide7.question', deck.slides.slide7.question, true] as [string, string, boolean],
+          ...deck.slides.slide7.initiatives.map((it, i) => [`slide7.init${i}`, it.text, true] as [string, string, boolean]),
+        ]
+      : []),
+  ];
+  for (const [label, val, blockPeople] of postCheckFields) {
+    if (!val) continue;
+    const v = checkTextAgainstFirewall(val, fw, { blockSellerTerms: true, blockPeopleNames: blockPeople });
+    if (v.length > 0) residualViolations.push(`${label}: ${v.join(', ')}`);
+  }
+
   deck.firewallAudit = {
-    passed: true,
+    passed: residualViolations.length === 0,
     blockedCount,
     checksRun,
-    notes,
+    notes: [...notes, ...residualViolations],
   };
 
   return deck;
@@ -2763,6 +2822,15 @@ export function extractShortenableDraftFields(deck: MeetingSlidesDeck): Record<s
   };
 }
 
+function preservesOriginalNumbers(candidate: string, original: string): boolean {
+  const extractNums = (s: string) =>
+    (s.match(/\d+(?:[.,]\d+)?/g) || []).map((n) => n.replace(/,/g, ''));
+  const origNums = new Set(extractNums(original));
+  const candNums = extractNums(candidate);
+  // Every numeric token in the shortened text must exist in the original input (prevents LLM hallucinated figures like "$999B")
+  return candNums.every((n) => origNums.has(n));
+}
+
 export function applyShortenedFieldsToDeck(
   deck: MeetingSlidesDeck,
   shortened: Record<string, unknown>,
@@ -2774,6 +2842,13 @@ export function applyShortenedFieldsToDeck(
   next.generationMode = mode;
 
   const isEdited = (path: string) => Boolean(next.editedFields[path] || next.editedFields[`slides.${path}`]);
+  const acceptSafe = (cand: unknown, orig: string): string | null => {
+    if (typeof cand !== 'string') return null;
+    const trimmed = cand.trim();
+    if (!trimmed) return null;
+    if (!preservesOriginalNumbers(trimmed, orig)) return null;
+    return trimmed;
+  };
 
   const s4 = shortened.slide4 as Record<string, unknown> | undefined;
   if (s4 && typeof s4 === 'object') {
@@ -2782,23 +2857,21 @@ export function applyShortenedFieldsToDeck(
         const target = next.slides.slide4.factTiles[idx];
         if (!target || !ft || typeof ft !== 'object') return;
         const obj = ft as Record<string, unknown>;
-        if (typeof obj.number === 'string' && obj.number.trim() && !isEdited(`slide4.factTiles.${idx}.number`)) {
-          target.number = obj.number.trim();
-        }
-        if (typeof obj.line === 'string' && obj.line.trim() && !isEdited(`slide4.factTiles.${idx}.line`)) {
-          target.line = obj.line.trim();
-        }
+        const nextNum = !isEdited(`slide4.factTiles.${idx}.number`) ? acceptSafe(obj.number, target.number) : null;
+        if (nextNum) target.number = nextNum;
+        const nextLine = !isEdited(`slide4.factTiles.${idx}.line`) ? acceptSafe(obj.line, target.line) : null;
+        if (nextLine) target.line = nextLine;
       });
     }
-    if (typeof s4.statedPriority === 'string' && s4.statedPriority.trim() && !isEdited('slide4.statedPriority')) {
-      next.slides.slide4.statedPriority = s4.statedPriority.trim();
-    }
+    const nextPrio = !isEdited('slide4.statedPriority')
+      ? acceptSafe(s4.statedPriority, next.slides.slide4.statedPriority)
+      : null;
+    if (nextPrio) next.slides.slide4.statedPriority = nextPrio;
     if (typeof s4.statedPriorityHighlight === 'string' && s4.statedPriorityHighlight.trim()) {
       next.slides.slide4.statedPriorityHighlight = s4.statedPriorityHighlight.trim();
     }
-    if (typeof s4.question === 'string' && s4.question.trim() && !isEdited('slide4.question')) {
-      next.slides.slide4.question = s4.question.trim();
-    }
+    const nextQ4 = !isEdited('slide4.question') ? acceptSafe(s4.question, next.slides.slide4.question) : null;
+    if (nextQ4) next.slides.slide4.question = nextQ4;
   }
 
   const s5 = shortened.slide5 as Record<string, unknown> | undefined;
@@ -2808,17 +2881,15 @@ export function applyShortenedFieldsToDeck(
         const target = next.slides.slide5.events[idx];
         if (!target || !ev || typeof ev !== 'object') return;
         const obj = ev as Record<string, unknown>;
-        if (typeof obj.text === 'string' && obj.text.trim() && !isEdited(`slide5.events.${idx}.text`)) {
-          target.text = obj.text.trim();
-        }
+        const nextEv = !isEdited(`slide5.events.${idx}.text`) ? acceptSafe(obj.text, target.text) : null;
+        if (nextEv) target.text = nextEv;
         if (typeof obj.highlight === 'string' && obj.highlight.trim()) {
           target.highlight = obj.highlight.trim();
         }
       });
     }
-    if (typeof s5.question === 'string' && s5.question.trim() && !isEdited('slide5.question')) {
-      next.slides.slide5.question = s5.question.trim();
-    }
+    const nextQ5 = !isEdited('slide5.question') ? acceptSafe(s5.question, next.slides.slide5.question) : null;
+    if (nextQ5) next.slides.slide5.question = nextQ5;
   }
 
   const applyUnderstanding = (key: 'slide6' | 'slide7', target: MeetingSlideUnderstanding | null) => {
@@ -2826,34 +2897,28 @@ export function applyShortenedFieldsToDeck(
     const raw = shortened[key] as Record<string, unknown> | undefined;
     if (!raw || typeof raw !== 'object') return;
     if (Array.isArray(raw.objectiveLines) && raw.objectiveLines.length >= 2) {
-      if (typeof raw.objectiveLines[0] === 'string' && !isEdited(`${key}.objectiveLines.0`)) {
-        target.objectiveLines[0] = raw.objectiveLines[0].trim();
-      }
-      if (typeof raw.objectiveLines[1] === 'string' && !isEdited(`${key}.objectiveLines.1`)) {
-        target.objectiveLines[1] = raw.objectiveLines[1].trim();
-      }
+      const o0 = !isEdited(`${key}.objectiveLines.0`) ? acceptSafe(raw.objectiveLines[0], target.objectiveLines[0]) : null;
+      if (o0) target.objectiveLines[0] = o0;
+      const o1 = !isEdited(`${key}.objectiveLines.1`) ? acceptSafe(raw.objectiveLines[1], target.objectiveLines[1]) : null;
+      if (o1) target.objectiveLines[1] = o1;
     }
     if (Array.isArray(raw.functionLines) && raw.functionLines.length >= 2) {
-      if (typeof raw.functionLines[0] === 'string' && !isEdited(`${key}.functionLines.0`)) {
-        target.functionLines[0] = raw.functionLines[0].trim();
-      }
-      if (typeof raw.functionLines[1] === 'string' && !isEdited(`${key}.functionLines.1`)) {
-        target.functionLines[1] = raw.functionLines[1].trim();
-      }
+      const f0 = !isEdited(`${key}.functionLines.0`) ? acceptSafe(raw.functionLines[0], target.functionLines[0]) : null;
+      if (f0) target.functionLines[0] = f0;
+      const f1 = !isEdited(`${key}.functionLines.1`) ? acceptSafe(raw.functionLines[1], target.functionLines[1]) : null;
+      if (f1) target.functionLines[1] = f1;
     }
     if (Array.isArray(raw.initiatives)) {
       raw.initiatives.forEach((item, idx) => {
         const dest = target.initiatives[idx];
         if (!dest || isEdited(`${key}.initiatives.${idx}.text`)) return;
-        const text = typeof item === 'string' ? item : (item as { text?: string })?.text;
-        if (typeof text === 'string' && text.trim()) {
-          dest.text = text.trim();
-        }
+        const rawText = typeof item === 'string' ? item : (item as { text?: string })?.text;
+        const safeText = acceptSafe(rawText, dest.text);
+        if (safeText) dest.text = safeText;
       });
     }
-    if (typeof raw.question === 'string' && raw.question.trim() && !isEdited(`${key}.question`)) {
-      target.question = raw.question.trim();
-    }
+    const nextQ = !isEdited(`${key}.question`) ? acceptSafe(raw.question, target.question) : null;
+    if (nextQ) target.question = nextQ;
   };
 
   applyUnderstanding('slide6', next.slides.slide6);

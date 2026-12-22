@@ -14,7 +14,11 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { AccountRecord, CrmWriteBackField, SellerProfile } from '../../types/whyline';
-import { ApiConnectionsConfig } from '../../services/liveApiClient';
+import {
+  ApiConnectionsConfig,
+  getStoredConnections,
+  syncCrmWriteBack,
+} from '../../services/liveApiClient';
 import { isCrmFieldPlaceholder } from '../../utils/crmFields';
 
 interface AeUpdateCrmStepProps {
@@ -442,15 +446,19 @@ function formatDisplayOpportunityId(raw: string | null | undefined): string {
 export function AeUpdateCrmStep({
   account,
   profile,
+  connections,
+  onOpenConnections,
   onBackToAccounts,
   onPrevStage,
   onUpdateAccount,
 }: AeUpdateCrmStepProps) {
   const [dealIdInput, setDealIdInput] = useState(formatDisplayOpportunityId(account.hubspotDealId));
   const [toast, setToast] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const [syncingTarget, setSyncingTarget] = useState<string | null>(null);
   const [expandedPayloads, setExpandedPayloads] = useState<Record<string, boolean>>({});
   const [fullPayloadView, setFullPayloadView] = useState<Record<1 | 2, boolean>>({ 1: false, 2: false });
+  const activeConnections = connections ?? getStoredConnections();
 
   const stage1Fields = account.crmFields.filter((f) => f.stage === 1);
   const stage2Fields = account.crmFields.filter((f) => f.stage === 2);
@@ -474,7 +482,12 @@ export function AeUpdateCrmStep({
   }, [account.id]);
 
   const handleAttachDeal = () => {
-    const trimmed = dealIdInput.trim() || `OPP-${Math.floor(10000 + Math.random() * 89999)}`;
+    const trimmed = dealIdInput.trim();
+    if (!trimmed) {
+      setSyncError('Enter a real HubSpot Deal / Opportunity ID before linking.');
+      return;
+    }
+    setSyncError(null);
     setDealIdInput(trimmed);
     onUpdateAccount((acc) => ({
       ...acc,
@@ -493,9 +506,30 @@ export function AeUpdateCrmStep({
     if (isFieldEmptyOrPlaceholder(field, effectiveVal, debriefCaptured)) return;
 
     setSyncingTarget(fieldId);
+    setSyncError(null);
+    setToast(null);
     try {
-      await new Promise((resolve) => window.setTimeout(resolve, 180));
-      const timeLabel = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' GST';
+      const res = await syncCrmWriteBack(activeConnections, {
+        hubspotCompanyId: account.hubspotCompanyId,
+        hubspotDealId: account.hubspotDealId || null,
+        fields: [
+          {
+            hubspotProperty: field.hubspotProperty,
+            value: effectiveVal,
+            ownerType: field.ownerType,
+          },
+        ],
+      });
+
+      if (res.mode !== 'live') {
+        setSyncError(
+          res.note ||
+            'HubSpot is not connected yet — connect your HubSpot token in Connections before pushing updates.'
+        );
+        return;
+      }
+
+      const timeLabel = new Date(res.syncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' GST';
       onUpdateAccount((acc) => ({
         ...acc,
         crmFields: acc.crmFields.map((f) =>
@@ -509,7 +543,7 @@ export function AeUpdateCrmStep({
             : f
         ),
       }));
-      setToast('Approved fields synced cleanly to your CRM record without overwriting team-owned fields.');
+      setToast(res.note || 'Synced to HubSpot cleanly without overwriting team-owned fields.');
     } finally {
       setSyncingTarget(null);
     }
@@ -525,9 +559,28 @@ export function AeUpdateCrmStep({
     if (pendingEligibleFields.length === 0) return;
 
     setSyncingTarget(`stage-${stage}`);
+    setSyncError(null);
+    setToast(null);
     try {
-      await new Promise((resolve) => window.setTimeout(resolve, 220));
-      const timeLabel = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' GST';
+      const res = await syncCrmWriteBack(activeConnections, {
+        hubspotCompanyId: account.hubspotCompanyId,
+        hubspotDealId: account.hubspotDealId || null,
+        fields: pendingEligibleFields.map((f) => ({
+          hubspotProperty: f.hubspotProperty,
+          value: getEffectiveFieldValue(f, account),
+          ownerType: f.ownerType,
+        })),
+      });
+
+      if (res.mode !== 'live') {
+        setSyncError(
+          res.note ||
+            'HubSpot is not connected yet — connect your HubSpot token in Connections before pushing updates.'
+        );
+        return;
+      }
+
+      const timeLabel = new Date(res.syncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' GST';
       onUpdateAccount((acc) => {
         const accDebriefCaptured = hasAccountDebriefCaptured(acc);
         return {
@@ -547,7 +600,7 @@ export function AeUpdateCrmStep({
           }),
         };
       });
-      setToast('Approved fields synced cleanly to your CRM record without overwriting team-owned fields.');
+      setToast(res.note || `Stage ${stage} synced to HubSpot cleanly without overwriting team-owned fields.`);
     } finally {
       setSyncingTarget(null);
     }
@@ -859,7 +912,7 @@ export function AeUpdateCrmStep({
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="eyebrow-rule !text-[#C4B5FD]">
-                STAGE 4 · SYNC CRM
+                STAGE 5 · SYNC CRM
               </span>
               <span className="inline-flex items-center gap-1 rounded-md border border-[#48B485]/35 bg-[#12804A]/45 px-2 py-0.5 text-[10px] font-bold text-[#E7F8EE] backdrop-blur-md">
                 <ShieldCheck className="h-3 w-3 text-[#6ED3A5]" /> CRM Sync Ready
@@ -1003,6 +1056,25 @@ export function AeUpdateCrmStep({
           </p>
         </div>
       </div>
+
+      {/* HubSpot Sync Error / Not Connected Banner */}
+      {syncError && (
+        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#F59E0B]/45 bg-[#FFFBEB] px-4 py-2.5 text-xs font-semibold text-[#92400E]">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0 text-[#D97706]" />
+            <span>{syncError}</span>
+          </div>
+          {onOpenConnections && (
+            <button
+              type="button"
+              onClick={onOpenConnections}
+              className="rounded-lg bg-[#D97706] hover:bg-[#B45309] px-3 py-1 text-[11px] font-semibold text-white cursor-pointer"
+            >
+              Connect HubSpot
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Sovereign Emerald Confirmation Banner */}
       {toast && (

@@ -76,6 +76,7 @@ import { SetupWizard } from './components/setup/SetupWizard';
 import { AeAccountsStep, type AePortfolioTab } from './components/ae/AeAccountsStep';
 import { AeBriefStep } from './components/ae/AeBriefStep';
 import { AeMeetingSlidesStep } from './components/ae/AeMeetingSlidesStep';
+import { validateAndAuditDeck } from './services/meetingSlidesEngine';
 import { downloadMeetingSlidesPptx } from './services/meetingSlidesPptx';
 import { resolveSafeHqCity } from './components/ae/AccountFastFactsStrip';
 import { AeAfterMeetingStep } from './components/ae/AeAfterMeetingStep';
@@ -657,16 +658,19 @@ export function App() {
   };
 
   const handleDownloadMeetingSlidesPptx = async (targetAccountId: string, deck: MeetingSlidesDeck) => {
-    await downloadMeetingSlidesPptx(deck, profile);
+    const targetAcc = accounts.find((a) => a.id === targetAccountId);
+    // Always re-run Buyer-Safe Privacy Firewall audit on seller-edited decks right before export
+    const auditedDeck = targetAcc ? validateAndAuditDeck(deck, targetAcc, profile) : deck;
+    await downloadMeetingSlidesPptx(auditedDeck, profile);
     handleUpdateAccountById(targetAccountId, (acc) => {
       if (!acc.meetingSlides) return acc;
       return {
         ...acc,
         meetingSlides: {
-          ...acc.meetingSlides,
+          ...auditedDeck,
           analytics: {
-            ...acc.meetingSlides.analytics,
-            downloadCount: (acc.meetingSlides.analytics.downloadCount || 0) + 1,
+            ...auditedDeck.analytics,
+            downloadCount: (auditedDeck.analytics.downloadCount || 0) + 1,
             lastDownloadedAt: new Date().toISOString(),
           },
         },

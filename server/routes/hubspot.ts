@@ -74,7 +74,7 @@ function inferRegion(country?: string, city?: string): string {
   ) {
     return 'UAE';
   }
-  return country ? country : 'UAE / GCC';
+  return country ? country : '';
 }
 
 async function hsFetch(token: string, path: string, init: RequestInit = {}): Promise<Response> {
@@ -255,8 +255,8 @@ export async function handleHubspotCompanies(ctx: RouteContext): Promise<RouteRe
         hubspotCompanyId: String(c.id),
         name: (p.name || '').trim() || `HubSpot Company #${c.id}`,
         domain: (p.domain || '').trim(),
-        industry: (p.industry || '').trim() || 'Enterprise',
-        city: (p.city || '').trim() || 'Dubai',
+        industry: (p.industry || '').trim(),
+        city: (p.city || '').trim(),
         region: inferRegion(p.country, p.city),
       };
     });

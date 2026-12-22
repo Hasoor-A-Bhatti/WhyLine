@@ -26,7 +26,7 @@ import {
   STATUS_META,
 } from '../../services/frameworkMapper';
 import { isCrmFieldPlaceholder } from '../../utils/crmFields';
-import { classifyScheduledMeeting, getDebriefStatus, type DebriefStatus } from '../../utils/dealProgress';
+import { classifyScheduledMeeting, evaluateCommitReadiness, getDebriefStatus, type DebriefStatus } from '../../utils/dealProgress';
 import { StatusPill } from '../shared/UiPrimitives';
 
 export interface CustomFrameworkCriterion {
@@ -80,7 +80,7 @@ function countConfirmedMeddpicc(a: AccountRecord): number {
 function getCommitVerdict(acc: AccountRecord): CommitVerdict {
   const stage = getEffectiveStage(acc);
   if (stage === 'Commit') {
-    return countConfirmedMeddpicc(acc) >= 6 ? 'Commit · Verified' : 'Commit · At Risk';
+    return evaluateCommitReadiness(acc).isCommitBacked ? 'Commit · Verified' : 'Commit · At Risk';
   }
   return stage;
 }

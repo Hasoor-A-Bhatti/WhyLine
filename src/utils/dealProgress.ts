@@ -42,6 +42,40 @@ const MEDDPICC_KEYS: MeddpiccLetter[] = ['M', 'E', 'D1', 'D2', 'P', 'I', 'C1', '
  * Computes real per-account deal stage completion from underlying evidence.
  * Strictly non-positional and Behaviour 8 compliant (NEVER a single % health score).
  */
+export const COMMIT_REQUIRED_LETTERS = ['M', 'E', 'I', 'C1'] as const;
+export type CommitRequiredLetter = (typeof COMMIT_REQUIRED_LETTERS)[number];
+
+export const COMMIT_CRITERION_LABELS: Record<CommitRequiredLetter, string> = {
+  M: 'Metrics',
+  E: 'Economic Buyer',
+  I: 'Identify Pain',
+  C1: 'Champion',
+};
+
+/**
+ * Single source of truth for Evidence-Backed Commit readiness shared by
+ * AE Qualification and Sales Leader views (eliminates AE vs Leader drift).
+ */
+export function evaluateCommitReadiness(account: AccountRecord): {
+  isCommitBacked: boolean;
+  missingLetters: CommitRequiredLetter[];
+  missingLabels: string[];
+  confirmedCount: number;
+} {
+  const letters = account.qualification.letters;
+  const isConfirmed = (status?: string) => status === 'Confirmed';
+  const missingLetters = COMMIT_REQUIRED_LETTERS.filter(
+    (k) => !isConfirmed(letters[k]?.status)
+  );
+  const confirmedCount = Object.values(letters).filter((l) => isConfirmed(l?.status)).length;
+  return {
+    isCommitBacked: missingLetters.length === 0,
+    missingLetters,
+    missingLabels: missingLetters.map((k) => COMMIT_CRITERION_LABELS[k]),
+    confirmedCount,
+  };
+}
+
 export function computeDealProgress(account: AccountRecord): DealProgress {
   const briefReady = Boolean(
     account.brief?.sixtySecondCard?.whyNow &&
