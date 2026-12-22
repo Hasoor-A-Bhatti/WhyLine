@@ -632,9 +632,8 @@ export function App() {
       const deck = await generateMeetingSlidesLive(connections, {
         account: targetAccount,
         sellerProfile: profile,
-        presenterName: profile.presenterName || authUser?.name || undefined,
-        presenterTitle: profile.presenterTitle || undefined,
-        presenterEmail: authUser?.email || undefined,
+        presenterName: profile.presenterName?.trim() || undefined,
+        presenterTitle: profile.presenterTitle?.trim() || undefined,
         previousDeck: options?.startAgain ? null : targetAccount.meetingSlides || null,
         preserveEdits,
         includeInfographics: targetAccount.meetingSlides?.includeInfographics ?? false,

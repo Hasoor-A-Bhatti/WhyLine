@@ -1424,8 +1424,9 @@ export function AeMeetingSlidesStep({
     switch (selectedSlide) {
       case 1: {
         const s1 = slides.slide1;
-        const presenterName = s1.presenterName || sellerProfile.presenterName || authUser?.name || '';
+        const presenterName = s1.presenterName || sellerProfile.presenterName || s1.sellerCompanyName;
         const presenterTitle = s1.presenterTitle || sellerProfile.presenterTitle || '';
+        const hasDateOrLocation = Boolean(s1.meetingDate?.trim() || s1.location?.trim());
         return (
           <div
             className="relative flex h-full w-full flex-col justify-between overflow-hidden px-8 sm:px-12 py-7 sm:py-9 text-white"
@@ -1541,8 +1542,12 @@ export function AeMeetingSlidesStep({
               </p>
             </div>
 
-            {/* Bottom metadata grid */}
-            <div className="relative grid grid-cols-3 gap-4 border-t border-white/15 pt-4 text-xs">
+            {/* Bottom metadata grid (omit Date & Location column when neither has been provided) */}
+            <div
+              className={`relative grid gap-6 border-t border-white/15 pt-4 text-xs ${
+                hasDateOrLocation ? 'grid-cols-3' : 'grid-cols-2'
+              }`}
+            >
               <div>
                 <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/55">
                   Prepared for
@@ -1610,70 +1615,82 @@ export function AeMeetingSlidesStep({
                     }
                   />
                 </div>
-                <div className="text-[11px] text-white/75">
-                  <InlineEditable
-                    fieldKey="slide1.presenterTitle"
-                    value={presenterTitle}
-                    slideId={1}
-                    label="Presenter Title"
-                    maxLength={55}
-                    darkSurface
-                    isEdited={Boolean(deck.editedFields['slide1.presenterTitle'])}
-                    activeEdit={activeEdit}
-                    onStartEdit={setActiveEdit}
-                    onSaveValue={(val) =>
-                      commitFieldEdit(1, 'slide1.presenterTitle', (prev) => ({
-                        ...prev,
-                        slide1: { ...prev.slide1, presenterTitle: val },
-                      }))
-                    }
-                  />
-                </div>
+                {presenterTitle && (
+                  <div className="text-[11px] text-white/75">
+                    <InlineEditable
+                      fieldKey="slide1.presenterTitle"
+                      value={presenterTitle}
+                      slideId={1}
+                      label="Presenter Title"
+                      maxLength={55}
+                      darkSurface
+                      isEdited={Boolean(deck.editedFields['slide1.presenterTitle'])}
+                      activeEdit={activeEdit}
+                      onStartEdit={setActiveEdit}
+                      onSaveValue={(val) =>
+                        commitFieldEdit(1, 'slide1.presenterTitle', (prev) => ({
+                          ...prev,
+                          slide1: { ...prev.slide1, presenterTitle: val },
+                        }))
+                      }
+                    />
+                  </div>
+                )}
               </div>
 
-              <div>
-                <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/55">
-                  Date &amp; Location
+              {hasDateOrLocation && (
+                <div>
+                  <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/55">
+                    {s1.meetingDate?.trim() && s1.location?.trim()
+                      ? 'Date & Location'
+                      : s1.meetingDate?.trim()
+                        ? 'Date'
+                        : 'Location'}
+                  </div>
+                  {s1.meetingDate?.trim() && (
+                    <div className="mt-1 font-bold text-white">
+                      <InlineEditable
+                        fieldKey="slide1.meetingDate"
+                        value={s1.meetingDate}
+                        slideId={1}
+                        label="Meeting Date"
+                        maxLength={35}
+                        darkSurface
+                        isEdited={Boolean(deck.editedFields['slide1.meetingDate'])}
+                        activeEdit={activeEdit}
+                        onStartEdit={setActiveEdit}
+                        onSaveValue={(val) =>
+                          commitFieldEdit(1, 'slide1.meetingDate', (prev) => ({
+                            ...prev,
+                            slide1: { ...prev.slide1, meetingDate: val },
+                          }))
+                        }
+                      />
+                    </div>
+                  )}
+                  {s1.location?.trim() && (
+                    <div className={s1.meetingDate?.trim() ? 'text-[11px] text-white/75' : 'mt-1 font-bold text-white'}>
+                      <InlineEditable
+                        fieldKey="slide1.location"
+                        value={s1.location}
+                        slideId={1}
+                        label="Location"
+                        maxLength={45}
+                        darkSurface
+                        isEdited={Boolean(deck.editedFields['slide1.location'])}
+                        activeEdit={activeEdit}
+                        onStartEdit={setActiveEdit}
+                        onSaveValue={(val) =>
+                          commitFieldEdit(1, 'slide1.location', (prev) => ({
+                            ...prev,
+                            slide1: { ...prev.slide1, location: val },
+                          }))
+                        }
+                      />
+                    </div>
+                  )}
                 </div>
-                <div className="mt-1 font-bold text-white">
-                  <InlineEditable
-                    fieldKey="slide1.meetingDate"
-                    value={s1.meetingDate}
-                    slideId={1}
-                    label="Meeting Date"
-                    maxLength={35}
-                    darkSurface
-                    isEdited={Boolean(deck.editedFields['slide1.meetingDate'])}
-                    activeEdit={activeEdit}
-                    onStartEdit={setActiveEdit}
-                    onSaveValue={(val) =>
-                      commitFieldEdit(1, 'slide1.meetingDate', (prev) => ({
-                        ...prev,
-                        slide1: { ...prev.slide1, meetingDate: val },
-                      }))
-                    }
-                  />
-                </div>
-                <div className="text-[11px] text-white/75">
-                  <InlineEditable
-                    fieldKey="slide1.location"
-                    value={s1.location}
-                    slideId={1}
-                    label="Location"
-                    maxLength={45}
-                    darkSurface
-                    isEdited={Boolean(deck.editedFields['slide1.location'])}
-                    activeEdit={activeEdit}
-                    onStartEdit={setActiveEdit}
-                    onSaveValue={(val) =>
-                      commitFieldEdit(1, 'slide1.location', (prev) => ({
-                        ...prev,
-                        slide1: { ...prev.slide1, location: val },
-                      }))
-                    }
-                  />
-                </div>
-              </div>
+              )}
             </div>
           </div>
         );

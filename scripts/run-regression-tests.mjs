@@ -288,7 +288,6 @@ try {
     const deck = engine.buildMeetingSlidesDraft({
       account: acc,
       sellerProfile,
-      presenterEmail: 'hasoor.bhatti@mlsense.ai',
     });
     assert(deck.firewallAudit.passed === true, `${acc.name}: firewallAudit.passed was false`);
     // Zero bracketed placeholders on Cover, Slide 3 (when seller has proof metrics), and Slide 6 (2 lines + 5 initiatives)
@@ -393,6 +392,19 @@ try {
       assert(!/fine|meddpicc/i.test(reaudited.slides.slide4.statedPriority), 'Manual edit firewall violation was NOT scrubbed at download audit!');
     }
   }
+
+  // Verify unbooked meeting omits date & location cleanly and never leaks login email into presenterName
+  const unbookedAcc = JSON.parse(JSON.stringify(rsGroup));
+  unbookedAcc.meetingDate = '';
+  const noPresenterProfile = { ...sellerProfile, presenterName: '', presenterTitle: '' };
+  const unbookedDeck = engine.buildMeetingSlidesDraft({
+    account: unbookedAcc,
+    sellerProfile: noPresenterProfile,
+    presenterEmail: 'someone@example.com',
+  });
+  assert(unbookedDeck.slides.slide1.meetingDate === '', `Expected empty meetingDate when none given, got "${unbookedDeck.slides.slide1.meetingDate}"`);
+  assert(unbookedDeck.slides.slide1.location === '', `Expected empty location when none given, got "${unbookedDeck.slides.slide1.location}"`);
+  assert(unbookedDeck.slides.slide1.presenterName === noPresenterProfile.companyName, `Expected seller company fallback when presenterName unset, got "${unbookedDeck.slides.slide1.presenterName}"`);
 
   // 3. Single-word & Arabic doNotRaise matcher tests
   const dnr = doNotRaiseMod.buildDoNotRaiseMatcher(['Huawei', 'تسريح الموظفين'], [], ['TestCo']);

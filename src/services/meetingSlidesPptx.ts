@@ -305,12 +305,29 @@ function renderSlide1Cover(
     line: { color: palette.slate, width: 1 },
   });
 
-  // 3 footer columns
-  const footerCols = [
-    { x: 0.9, w: 3.7, label: 'PREPARED FOR', primary: s1.contactName, secondary: s1.contactTitle },
-    { x: 4.9, w: 3.7, label: 'PRESENTED BY', primary: s1.presenterName, secondary: s1.presenterTitle },
-    { x: 8.9, w: 3.53, label: 'DATE', primary: s1.meetingDate, secondary: s1.location },
-  ];
+  // Footer columns (omit Date & Location column completely when neither is provided)
+  const hasDateOrLocation = Boolean(s1.meetingDate?.trim() || s1.location?.trim());
+  const dateLabel = s1.meetingDate?.trim() && s1.location?.trim()
+    ? 'DATE & LOCATION'
+    : s1.meetingDate?.trim()
+      ? 'DATE'
+      : 'LOCATION';
+  const footerCols = hasDateOrLocation
+    ? [
+        { x: 0.9, w: 3.7, label: 'PREPARED FOR', primary: s1.contactName, secondary: s1.contactTitle },
+        { x: 4.9, w: 3.7, label: 'PRESENTED BY', primary: s1.presenterName, secondary: s1.presenterTitle },
+        {
+          x: 8.9,
+          w: 3.53,
+          label: dateLabel,
+          primary: s1.meetingDate?.trim() || s1.location?.trim() || '',
+          secondary: s1.meetingDate?.trim() ? s1.location?.trim() || '' : '',
+        },
+      ]
+    : [
+        { x: 0.9, w: 5.5, label: 'PREPARED FOR', primary: s1.contactName, secondary: s1.contactTitle },
+        { x: 6.8, w: 5.6, label: 'PRESENTED BY', primary: s1.presenterName, secondary: s1.presenterTitle },
+      ];
 
   for (const col of footerCols) {
     slide.addText(col.label, {
@@ -325,28 +342,32 @@ function renderSlide1Cover(
       charSpacing: 1.5,
       margin: 0,
     });
-    slide.addText(col.primary, {
-      x: col.x,
-      y: 5.74,
-      w: col.w,
-      h: 0.36,
-      fontFace: FONT_FACE,
-      fontSize: col.primary.length > 26 ? 12.5 : 14,
-      bold: true,
-      color: palette.white,
-      margin: 0,
-    });
-    slide.addText(col.secondary, {
-      x: col.x,
-      y: 6.14,
-      w: col.w,
-      h: 0.72,
-      fontFace: FONT_FACE,
-      fontSize: 11,
-      color: palette.coverMuted,
-      valign: 'top',
-      margin: 0,
-    });
+    if (col.primary) {
+      slide.addText(col.primary, {
+        x: col.x,
+        y: 5.74,
+        w: col.w,
+        h: 0.36,
+        fontFace: FONT_FACE,
+        fontSize: col.primary.length > 26 ? 12.5 : 14,
+        bold: true,
+        color: palette.white,
+        margin: 0,
+      });
+    }
+    if (col.secondary) {
+      slide.addText(col.secondary, {
+        x: col.x,
+        y: 6.14,
+        w: col.w,
+        h: 0.72,
+        fontFace: FONT_FACE,
+        fontSize: 11,
+        color: palette.coverMuted,
+        valign: 'top',
+        margin: 0,
+      });
+    }
   }
 
   slide.addNotes(s1.speakerNotes);

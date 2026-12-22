@@ -1185,7 +1185,18 @@ function resolveMeetingDate(account: AccountRecord): string {
   }
   const intakeDate = extractDateFromText(account.repIntake?.meetingDateGoal);
   if (intakeDate) return intakeDate;
-  return formatReadableToday();
+  return '';
+}
+
+function resolveMeetingLocation(account: AccountRecord): string {
+  const raw = cleanSlideText(account.meetingDate);
+  if (raw) {
+    const paren = /\(([^)]+)\)/.exec(raw);
+    if (paren && paren[1]?.trim()) {
+      return paren[1].trim();
+    }
+  }
+  return '';
 }
 
 function resolveFunctionLabel(account: AccountRecord, contactTitle: string): string {
@@ -2840,22 +2851,15 @@ export function buildMeetingSlidesDraft(params: {
       ? `${rawContactTitle}, ${accountName}`
       : rawContactTitle;
   const presenterName =
-    cleanSlideText(params.presenterName || sellerProfile.presenterName) ||
-    formatEmailToDisplayName(params.presenterEmail) ||
-    `${sellerName} Team`;
-  const rawPresenterTitle =
-    cleanSlideText(params.presenterTitle || sellerProfile.presenterTitle) ||
-    (sellerProfile.isSalesManager ? 'Sales Leader' : 'Account Executive');
+    cleanSlideText(params.presenterName || sellerProfile.presenterName) || sellerName;
+  const rawPresenterTitle = cleanSlideText(params.presenterTitle || sellerProfile.presenterTitle);
   const presenterTitle =
     rawPresenterTitle &&
     !rawPresenterTitle.toLowerCase().includes(sellerName.toLowerCase())
       ? `${rawPresenterTitle}, ${sellerName}`
       : rawPresenterTitle;
   const meetingDate = resolveMeetingDate(account);
-  const location =
-    cleanSlideText(
-      account.hqCity || brief?.fastFacts?.headquarters || account.region
-    ) || 'Executive Briefing';
+  const location = resolveMeetingLocation(account);
 
   // Initial firewall context (before quote speaker is known)
   const fwInitial = buildFirewallContext(account, sellerProfile, contactName);
