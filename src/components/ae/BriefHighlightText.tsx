@@ -31,9 +31,11 @@ export function sanitizeBriefText(
       ''
     )
     .replace(/\bRule\s*12[a-z]?\b\s*[:\-–—]?\s*/gi, '')
-    // Strip internal platform jargon
+    // Strip internal platform jargon & prompt markers
     .replace(/\bWhyLine\s+Super\s+Intelligence\s+Control\s+Tower\b/gi, 'WhyLine')
     .replace(/\bSuper\s+Intelligence\s+Control\s+Tower\b/gi, 'account brief')
+    .replace(/\s*\(GAP\)/gi, '')
+    .replace(/\s*\(N\/A\s*\(([^)]+)\)\)/gi, ' ($1)')
     // Clean punctuation artifacts left behind after stripping
     .replace(/\(\s*\)/g, '')
     .replace(/\[\s*\]/g, '')

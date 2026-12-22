@@ -28,7 +28,12 @@ import {
   handleOutreachReveal,
   handleSearchOutreachPeople,
 } from '../server/routes/outreach.js';
-import { handleGoogleAuthVerify, handleMicrosoftAuthVerify } from '../server/routes/googleAuth.js';
+import {
+  handleEmailAuthRequestCode,
+  handleEmailAuthVerifyCode,
+  handleGoogleAuthVerify,
+} from '../server/routes/googleAuth.js';
+import { handleGenerateMeetingSlides } from '../server/routes/meetingSlides.js';
 import {
   handleMediaDownload,
   handleMediaUpload,
@@ -150,7 +155,9 @@ const ROUTES: Record<string, (ctx: RouteContext) => Promise<RouteResult>> = {
   '/outreach/draft': handleDraftOutreachMessage,
   '/outreach/reveal': handleOutreachReveal,
   '/auth/google': handleGoogleAuthVerify,
-  '/auth/microsoft': handleMicrosoftAuthVerify,
+  '/auth/email/request-code': handleEmailAuthRequestCode,
+  '/auth/email/verify-code': handleEmailAuthVerifyCode,
+  '/slides/generate': handleGenerateMeetingSlides,
   '/workspace/load': handleWorkspaceLoad,
   '/workspace/save': handleWorkspaceSave,
   '/media/upload': handleMediaUpload,

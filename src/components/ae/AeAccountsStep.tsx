@@ -269,7 +269,7 @@ const CATEGORY_CLASSIFIERS: Array<{
   {
     id: 'leadership',
     pattern:
-      /\b(?:appoints?|appointed|names?\s+(?:new\s+)?(?:ceo|cfo|cio|ciso|cto|cdo|coo|chief|head|president|chairman|managing\s+partner|director)|named\s+(?:as\s+)?(?:ceo|cfo|cio|ciso|cto|cdo|coo|chief|head|managing\s+partner)|joins?\s+as|steps?\s+down|succeeds?|new\s+(?:ceo|cfo|cio|ciso|cto|cdo|coo|chief|head\s+of|vp\s+of|managing\s+partner|chairman)|executive\s+(?:committee|reshuffle|leadership|appointment)|board\s+(?:appointment|member|shakeup)|promoted\s+to\s+(?:chief|vp|head|partner))\b/i,
+      /\b(?:appoints?|appointed|welcomes?\s+[A-Z][\w'.-]+\s+[A-Z][\w'.-]+\s+as\b|welcomed\s+[A-Z][\w'.-]+\s+[A-Z][\w'.-]+\s+as\b|names?\s+(?:new\s+)?(?:ceo|cfo|cio|ciso|cto|cdo|coo|cro|chief|head|president|chairman|managing\s+partner|director)|named\s+(?:as\s+)?(?:ceo|cfo|cio|ciso|cto|cdo|coo|cro|chief|head|managing\s+partner)|joins?\s+as|steps?\s+down|succeeds?|new\s+(?:ceo|cfo|cio|ciso|cto|cdo|coo|cro|chief|head\s+of|vp\s+of|managing\s+partner|chairman)|executive\s+(?:committee|reshuffle|leadership|appointment)|board\s+(?:appointment|member|shakeup)|promoted\s+to\s+(?:chief|vp|head|partner))\b/i,
   },
   {
     id: 'regulatory',

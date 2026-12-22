@@ -118,6 +118,12 @@ const EXCLUDED_PUBLIC_DOMAINS = [
   'bebee.com',
   'basecareer.co',
   'exa.ai',
+  'theofficialboard.com',
+  'theofficialboard.org',
+  'thewomenweadmire.com',
+  'mangaloremirror.com',
+  'humantic.ai',
+  'seedops.co',
 ];
 
 const DISCOVERY_EXCLUDED_DOMAINS = [
@@ -455,12 +461,35 @@ function sanitizeSourceType(sourceType: unknown, fallback?: SourceType): SourceT
   return found || fallback;
 }
 
+const DIRECTORY_SOURCE_RE =
+  /(?:^|\.)(?:theofficialboard\.[a-z]+|theorg\.com|crunchbase\.com|pitchbook\.com|owler\.com|equilar\.com|globaldata\.com|craft\.co|dnb\.com|tracxn\.com|growjo\.com|kompass\.com|thewomenweadmire\.com|marketscreener\.com|zoominfo\.com|apollo\.io|rocketreach\.co|lusha\.com|humantic\.ai|seedops\.co)$/i;
+
+function isDirectorySource(sourceUrl?: string | null, sourceName?: string | null): boolean {
+  const rawUrl = String(sourceUrl || '').trim();
+  if (rawUrl) {
+    try {
+      const host = new URL(rawUrl).hostname.replace(/^www\./, '').toLowerCase();
+      if (DIRECTORY_SOURCE_RE.test(host)) return true;
+    } catch {
+      // ignore invalid URL
+    }
+  }
+  const name = String(sourceName || '').toLowerCase();
+  return /\b(?:the\s+official\s+board|theofficialboard|the\s+org|crunchbase|pitchbook|zoominfo|apollo\.io|rocketreach|owler|equilar|women\s+we\s+admire|humantic|seedops)\b/.test(
+    name
+  );
+}
+
 function inferSourceType(
   sourceUrl?: string | null,
   sourceName?: string | null,
   origin?: string
 ): SourceType {
   if (origin === 'seller_note') return 'Rep context';
+  // Directory sites (e.g. The Official Board, The Org, Crunchbase) are never official registries
+  if (isDirectorySource(sourceUrl, sourceName)) {
+    return 'Industry data';
+  }
   const haystack = `${sourceUrl || ''} ${sourceName || ''}`.toLowerCase();
   if (
     origin === 'public_filing' ||
@@ -514,6 +543,8 @@ export function validateClaimLabel(
 ): ClaimLabel {
   if (label !== 'Known') return label;
   if (sourceType === 'Blog / Opinion') return 'Assumed';
+  // Directory / org-chart sites cannot back a 'Known' claim (R1)
+  if (isDirectorySource(sourceUrl)) return 'Assumed';
   if (sourceType !== 'Rep context' && (!sourceUrl || !sourceUrl.trim())) return 'Assumed';
   return 'Known';
 }
@@ -612,6 +643,10 @@ function stripInternalLeakTokens(node: unknown, keyName = '', allowControlTower 
       .replace(/\b(?:Behaviour|Behavior)\s*(?:1|6|12|13)\b\s*[:\-–—]?\s*/gi, '')
       .replace(/\bRule\s*(?:12|13)\b\s*[:\-–—]?\s*/gi, '')
       .replace(/\bSpec\s*0?9\b\s*[:\-–—]?\s*/gi, '')
+      .replace(/\bofficial\s+board\s+registry\b/gi, 'public executive directory')
+      // Strip internal prompt labels like "(GAP)" or nested "(N/A (Public Joint Stock Company))"
+      .replace(/\s*\(GAP\)/gi, '')
+      .replace(/\s*\(N\/A\s*\(([^)]+)\)\)/gi, ' ($1)')
       // Collapse consecutive duplicate inline citations e.g. [18][18] or [18] [18] -> [18]
       .replace(/(\[\d{1,2}\])(?:\s*\1)+/g, '$1');
     if (!allowControlTower) {
@@ -5837,6 +5872,61 @@ function enforceMetricDateConsistency<T extends Record<string, unknown>>(
   }
 
   // 9. Derived Sections claims
+  // 7. Also enforce Do-Not-Raise self-consistency on personaDoAndDoNot.dos, personProfile.publicVoice, and objections
+  const flaggedSourceNums = new Set<number>(
+    (Array.isArray(b.sourcesDirectory) ? (b.sourcesDirectory as Array<Record<string, unknown>>) : [])
+      .filter((s) => Boolean(s?.doNotMention))
+      .map((s) => Number(s.number))
+      .filter((n) => Number.isFinite(n) && n > 0)
+  );
+  const citesFlaggedSource = (rawText: unknown): boolean => {
+    if (flaggedSourceNums.size === 0) return false;
+    const text = String(rawText || '');
+    const re = /\[(\d{1,2})\]/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(text)) !== null) {
+      if (flaggedSourceNums.has(Number(m[1]))) return true;
+    }
+    return false;
+  };
+  const collidesOrCitesFlagged = (rawText: unknown): boolean =>
+    collidesWithDoNotRaise(rawText) || citesFlaggedSource(rawText);
+
+  if (Array.isArray(persona.dos)) {
+    const cleanDos = (persona.dos as unknown[])
+      .map((d) => String(d || '').trim())
+      .filter((d) => d && !collidesOrCitesFlagged(d));
+    if (cleanDos.length > 0) {
+      persona.dos = cleanDos;
+    }
+  }
+  const ppObj = b.personProfile as Record<string, unknown> | undefined;
+  if (ppObj && typeof ppObj.publicVoice === 'string' && collidesOrCitesFlagged(ppObj.publicVoice)) {
+    const safeVoice = ppObj.publicVoice
+      .split(/(?<=[.!?])\s+/)
+      .filter((s) => !collidesOrCitesFlagged(s))
+      .join(' ')
+      .trim();
+    ppObj.publicVoice = safeVoice;
+  }
+  if (Array.isArray(b.objections)) {
+    b.objections = (b.objections as Array<Record<string, unknown>>).map((obj) => {
+      if (!obj || typeof obj !== 'object') return obj;
+      if (!collidesOrCitesFlagged(obj.response)) return obj;
+      const safeSentences = String(obj.response || '')
+        .split(/(?<=[.!?])\s+/)
+        .filter((s) => !collidesOrCitesFlagged(s))
+        .join(' ')
+        .trim();
+      return {
+        ...obj,
+        response:
+          safeSentences ||
+          `Acknowledge their existing priorities and anchor the conversation on simplifying governance and execution for their current roadmap.`,
+      };
+    });
+  }
+
   if (Array.isArray(b.sections)) {
     b.sections = (b.sections as Array<Record<string, unknown>>).map((sec) => {
       if (!Array.isArray(sec.claims)) return sec;
@@ -6219,6 +6309,61 @@ function enforceDoNotRaiseGuardrail<T extends Record<string, unknown>>(
       );
     }
   }
+  // 7. Also enforce Do-Not-Raise self-consistency on personaDoAndDoNot.dos, personProfile.publicVoice, and objections
+  const flaggedSourceNums = new Set<number>(
+    (Array.isArray(b.sourcesDirectory) ? (b.sourcesDirectory as Array<Record<string, unknown>>) : [])
+      .filter((s) => Boolean(s?.doNotMention))
+      .map((s) => Number(s.number))
+      .filter((n) => Number.isFinite(n) && n > 0)
+  );
+  const citesFlaggedSource = (rawText: unknown): boolean => {
+    if (flaggedSourceNums.size === 0) return false;
+    const text = String(rawText || '');
+    const re = /\[(\d{1,2})\]/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(text)) !== null) {
+      if (flaggedSourceNums.has(Number(m[1]))) return true;
+    }
+    return false;
+  };
+  const collidesOrCitesFlagged = (rawText: unknown): boolean =>
+    collidesWithDoNotRaise(rawText) || citesFlaggedSource(rawText);
+
+  if (Array.isArray(persona.dos)) {
+    const cleanDos = (persona.dos as unknown[])
+      .map((d) => String(d || '').trim())
+      .filter((d) => d && !collidesOrCitesFlagged(d));
+    if (cleanDos.length > 0) {
+      persona.dos = cleanDos;
+    }
+  }
+  const ppObj = b.personProfile as Record<string, unknown> | undefined;
+  if (ppObj && typeof ppObj.publicVoice === 'string' && collidesOrCitesFlagged(ppObj.publicVoice)) {
+    const safeVoice = ppObj.publicVoice
+      .split(/(?<=[.!?])\s+/)
+      .filter((s) => !collidesOrCitesFlagged(s))
+      .join(' ')
+      .trim();
+    ppObj.publicVoice = safeVoice;
+  }
+  if (Array.isArray(b.objections)) {
+    b.objections = (b.objections as Array<Record<string, unknown>>).map((obj) => {
+      if (!obj || typeof obj !== 'object') return obj;
+      if (!collidesOrCitesFlagged(obj.response)) return obj;
+      const safeSentences = String(obj.response || '')
+        .split(/(?<=[.!?])\s+/)
+        .filter((s) => !collidesOrCitesFlagged(s))
+        .join(' ')
+        .trim();
+      return {
+        ...obj,
+        response:
+          safeSentences ||
+          `Acknowledge their existing priorities and anchor the conversation on simplifying governance and execution for their current roadmap.`,
+      };
+    });
+  }
+
   if (Array.isArray(b.sections)) {
     b.sections = (b.sections as Array<Record<string, unknown>>).map((sec) => {
       if (sec.number !== 1 && sec.number !== 2) return sec;
@@ -6913,7 +7058,8 @@ EDITORIAL STANDARD & ANALYTICAL BAR (MATCH & EXCEED TOP-TIER ANALYST BRIEFS):
    - Every label MUST be ONLY: "Known", "Assumed", "Hypothesis", "Gap", "Unknown", or "Seller says".
    - Every "Known" item MUST cite an exact verbatim sourceUrl from the provided list (or be "Rep context") AND a real dated source whose reporting period matches the claim. Never invent quotes, dates, executive names, or case studies.
    - PROOF POINT HONESTY & ZERO PLACEHOLDERS: Include proofPoint.publicExample ONLY if evidenced in seller wins or supplied sources. NEVER emit fill-in-the-blank bracket placeholders like "[Process]", "[Metric]", "[Outcome]", "[X%]", "[N weeks]", or "[Similar ...]". If sellerProfile.wins is empty and no verified public seller case study exists, set proofPoint.template to "" and proofPoint.permissionNote to "Add one customer win in Workspace Setup to include a tailored proof point in this brief.".
-9. DO-NOT-RAISE SELF-CONSISTENCY: Flagged sensitive signals AND every topic listed in personaDoAndDoNot.doNotRaise MUST NEVER appear in sixtySecondCard, meetingBridge, rapportHooks, factYouCouldNotHaveKnown, or sayThisThenAskThis. Put them ONLY in personaDoAndDoNot.doNotRaise and note them discreetly in yearTimelineHygieneCheck.
+9. DO-NOT-RAISE SELF-CONSISTENCY: Flagged sensitive signals AND every topic listed in personaDoAndDoNot.doNotRaise MUST NEVER appear in sixtySecondCard, meetingBridge, rapportHooks, factYouCouldNotHaveKnown, sayThisThenAskThis, personaDoAndDoNot.dos, personProfile.publicVoice, or objections. Put them ONLY in personaDoAndDoNot.doNotRaise and note them discreetly in yearTimelineHygieneCheck.
+10. PERIOD & HEADQUARTERS PRECISION: Never mix figures from different reporting periods (e.g., never cite H1 2026 operating income or YoY growth under a "9M 2026" heading — match every figure strictly to the exact period stated in its source). For headquarters, always state the company's legal/registered headquarters city (e.g. Fujairah for National Bank of Fujairah). Never output internal tokens like "(GAP)" or "(N/A (...))".
 10. PUBLIC PRIMARY SOURCES ONLY: Never cite LinkedIn scrapers, Lusha, Apollo, or ZoomInfo.
 11. E2 REP CONTEXT OVERRIDE: If account.repIntake.repKnownContext is provided, treat it as "Known" (Rep context) and override conflicting web results. Respect account.repIntake.avoidTopics in doNotRaise & doNots.
 12. BUYER-VS-COMPETITOR CLARITY: "${companyName}" is the target account "${sellerProfile.companyName || 'the Seller'}" is engaging. Treat direct seller competitors (${Array.isArray(sellerProfile.competitors) && sellerProfile.competitors.length > 0 ? sellerProfile.competitors.join(', ') : 'incumbent vendors'}) STRICTLY as incumbent tools or competitive alternatives.
@@ -7161,7 +7307,7 @@ Return strictly valid JSON matching this EXACT schema (embed inline [1] [2] cita
     "structuralFact": "2 crisp sentences on a key org-chart/governance reality to carry into the room + [n]",
     "profileVerificationWarning": "2-3 sentences contrasting which named executives are confirmed on official company pages vs older/self-reported profiles that must be verified gently in conversation + [n]",
     "missingRoles": [
-      { "roleTitle": "e.g. Regional Practice Lead or Internal Platform Owner", "whyItMatters": "1-2 sentences on why this role must exist and is not public (GAP)", "actionTag": "ASK" }
+      { "roleTitle": "e.g. Regional Practice Lead or Internal Platform Owner", "whyItMatters": "1-2 sentences on why this role matters and is not publicly named", "actionTag": "ASK" }
     ],
     "internalWarmIntroTip": "2 concrete sentences on an internal warm-intro path from the seller's own side + [n]"
   },
@@ -7627,7 +7773,7 @@ Return strictly valid JSON matching this EXACT schema (match gold-standard 14-pa
     "structuralFact": "2 crisp sentences on a key org-chart/governance reality to carry into the room + [n]",
     "profileVerificationWarning": "2-3 sentences contrasting which named executives are confirmed on official company pages vs older/self-reported profiles that must be verified gently in conversation + [n]",
     "missingRoles": [
-      { "roleTitle": "e.g. Regional Practice Lead or Internal Platform Owner", "whyItMatters": "1-2 sentences on why this role must exist and is not public (GAP)", "actionTag": "ASK" }
+      { "roleTitle": "e.g. Regional Practice Lead or Internal Platform Owner", "whyItMatters": "1-2 sentences on why this role matters and is not publicly named", "actionTag": "ASK" }
     ],
     "internalWarmIntroTip": "2 concrete sentences on an internal warm-intro path from the seller's own side + [n]"
   },

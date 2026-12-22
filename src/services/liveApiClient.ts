@@ -12,6 +12,7 @@ import {
   DebriefRecord,
   EnrichmentProvider,
   MeddpiccLetter,
+  MeetingSlidesDeck,
   OutreachProspect,
   QualificationStatus,
   RecapAndReplyRecord,
@@ -22,6 +23,13 @@ import {
 } from '../types/whyline';
 import { getStoredExaKey, searchPublicSignals, setStoredExaKey } from './exaService';
 import { buildBriefFromPublicSignals } from './dealIntelligence/briefBuilder';
+import {
+  applyShortenedFieldsToDeck,
+  buildMeetingSlidesDraft,
+  buildSellerBlockedTerms,
+  extractShortenableDraftFields,
+} from './meetingSlidesEngine';
+import { getAccountDoNotRaiseItems } from '../utils/doNotRaise';
 
 export interface ApiConnectionsConfig {
   exaApiKey: string;
@@ -1487,4 +1495,80 @@ export async function revealContactLive(
       note: `${providerLabel} enrichment is unavailable — direct email and phone are not fabricated.`,
     };
   }
+}
+
+// ============================================================================
+// EPIC E28: ONE-CLICK MEETING SLIDES GENERATION (STEP A + STEP B + STEP C)
+// ============================================================================
+
+export async function generateMeetingSlidesLive(
+  cfg: ApiConnectionsConfig,
+  input: {
+    account: AccountRecord;
+    sellerProfile: SellerProfile;
+    presenterName?: string;
+    presenterTitle?: string;
+    previousDeck?: MeetingSlidesDeck | null;
+    preserveEdits?: boolean;
+    includeInfographics?: boolean;
+  }
+): Promise<MeetingSlidesDeck> {
+  // Step A: Deterministic selection + Section 5 Hard Privacy Firewall
+  const draft = buildMeetingSlidesDraft({
+    account: input.account,
+    sellerProfile: input.sellerProfile,
+    presenterName: input.presenterName,
+    presenterTitle: input.presenterTitle,
+    previousDeck: input.previousDeck,
+    preserveEdits: input.preserveEdits,
+    includeInfographics: input.includeInfographics,
+  });
+
+  // Step B: Single fast LLM call to shorten buyer-safe fields to strict limits (quotes excluded!)
+  try {
+    const draftFields = extractShortenableDraftFields(draft);
+    const doNotRaiseTerms = getAccountDoNotRaiseItems(input.account);
+    const sellerProductTerms = buildSellerBlockedTerms(input.sellerProfile);
+    const payload = {
+      draftFields,
+      accountName: input.account.name,
+      sellerCompanyName: input.sellerProfile.companyName || 'Your Company',
+      doNotRaiseTerms,
+      sellerProductTerms,
+    };
+    let res = await postWhylineApi<{
+      mode?: 'llm_shortened' | 'deterministic';
+      shortened?: Record<string, unknown>;
+    }>('/slides/generate', cfg, payload);
+
+    // Retry once on transient LLM fallback so Regenerate does not silently downgrade polish
+    if (res?.mode !== 'llm_shortened') {
+      try {
+        const retryRes = await postWhylineApi<{
+          mode?: 'llm_shortened' | 'deterministic';
+          shortened?: Record<string, unknown>;
+        }>('/slides/generate', cfg, payload);
+        if (retryRes?.mode === 'llm_shortened' && retryRes.shortened) {
+          res = retryRes;
+        }
+      } catch {
+        // proceed with deterministic fallback
+      }
+    }
+
+    if (res?.shortened && typeof res.shortened === 'object') {
+      // Step C: Merge shortened fields (preserving any seller-edited fields) and re-run hard audit
+      return applyShortenedFieldsToDeck(
+        draft,
+        res.shortened,
+        input.account,
+        input.sellerProfile,
+        res.mode === 'llm_shortened' ? 'llm_shortened' : 'deterministic'
+      );
+    }
+  } catch {
+    // Graceful deterministic fallback — never blocks slide generation
+  }
+
+  return draft;
 }

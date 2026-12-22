@@ -768,7 +768,7 @@ export function stripPipelineCommentary(text?: string | null): string {
 }
 
 const PLACEHOLDER_TITLE_RE =
-  /^(?:presentation\s+title.*|.*title\s+(?:on\s+.*\s+)?goes\s+here.*|click\s+to\s+(?:add|edit)\s+title|untitled(?:\s+document)?|document\d*|powerpoint\s+presentation|lorem\s+ipsum.*|.{0,60}\bpublic\s+signal|(?:investor|corporate|company)\s+presentation|annual\s+report|press\s+release|fact\s*sheet|news|home(?:\s*page)?)$/i;
+  /^(?:presentation\s+title.*|.*title\s+(?:on\s+.*\s+)?goes\s+here.*|click\s+to\s+(?:add|edit)\s+title|untitled(?:\s+document)?|document\d*|powerpoint\s+presentation|presentation|slides|deck|brochure|pdf|lorem\s+ipsum.*|.{0,60}\bpublic\s+signal|(?:investor|corporate|company)\s+presentation|annual\s+report|press\s+release|fact\s*sheet|news|home(?:\s*page)?)$/i;
 
 const GENERIC_STATEMENT_RE =
   /\b(?:is\s+committed\s+to|are\s+committed\s+to|our\s+(?:mission|vision|values|purpose)|we\s+(?:are|provide|offer|deliver|help)\b|is\s+(?:a|an|the)\s+(?:leading|premier|trusted|pioneering|diversified)|is\s+one\s+of\s+the\s+(?:largest|leading|biggest)|leading\s+provider\s+of|about\s+us|who\s+we\s+are|welcome\s+to)\b/i;
@@ -825,7 +825,17 @@ export function displaySignalSummary(summary?: string | null, title?: string | n
 // ============================================================================
 
 const PROFILE_DIRECTORY_HOST_RE =
-  /(?:^|\.)(?:theorg\.com|globaldata\.com|equilar\.com|zoominfo\.com|crunchbase\.com|rocketreach\.co|craft\.co|owler\.com|cbinsights\.com|pitchbook\.com|dnb\.com|stockanalysis\.com|wikipedia\.org|glassdoor\.[a-z.]+|comparably\.com|leadiq\.com|signalhire\.com|apollo\.io|theofficialboard\.[a-z.]+|casestudies\.com|exa\.ai|grokipedia\.com|people\.bayt\.com|bold\.pro|dubaicon\.app|marketscreener\.com|craft\.co|tracxn\.com|growjo\.com|cbinsights\.com|kompass\.com|emis\.com|macrotrends\.net|companiesmarketcap\.com|usearch\.com|zaubacorp\.com|bizapedia\.com)$/i;
+  /(?:^|\.)(?:theorg\.com|globaldata\.com|equilar\.com|zoominfo\.com|crunchbase\.com|rocketreach\.co|craft\.co|owler\.com|cbinsights\.com|pitchbook\.com|dnb\.com|stockanalysis\.com|wikipedia\.org|glassdoor\.[a-z.]+|comparably\.com|leadiq\.com|signalhire\.com|apollo\.io|theofficialboard\.[a-z.]+|casestudies\.com|exa\.ai|grokipedia\.com|people\.bayt\.com|bold\.pro|dubaicon\.app|marketscreener\.com|tracxn\.com|growjo\.com|kompass\.com|emis\.com|macrotrends\.net|companiesmarketcap\.com|usearch\.com|zaubacorp\.com|bizapedia\.com|thewomenweadmire\.com|mangaloremirror\.com|reg4tech\.com|humantic\.ai|seedops\.co)$/i;
+
+export function isLowTrustOrDirectoryUrl(url?: string | null): boolean {
+  if (!url) return false;
+  const { host, path } = hostAndPath(String(url));
+  if (!host) return false;
+  if (PROFILE_DIRECTORY_HOST_RE.test(host)) return true;
+  if (/\.(icu|xyz|top|click|loan|gq|tk|ml|cf|buzz|monster|rest|cam|cfd|sbs)$/i.test(host)) return true;
+  if (/\/jobs\//i.test(path) && /(?:mirror|times|daily|news|post|herald|tribune)/i.test(host)) return true;
+  return false;
+}
 
 const PROFILE_DIRECTORY_PATH_RE =
   /\/(?:company|companies|profile|profiles|people|leadership|management|management-team|leadership-team|our-leadership|top-management|board-of-directors|executive-team|wiki)(?:\/[^/]+)?\/?$/i;

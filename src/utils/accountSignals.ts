@@ -66,6 +66,30 @@ export function mentionsAccount(
     host = '';
   }
   if (own && host && (host === own || host.endsWith(`.${own}`) || (ownRoot.length >= 4 && host.split('.')[0] === ownRoot))) return true;
+
+  // Reject headlines whose grammatical subject is a DIFFERENT company (e.g. "Ajman Bank appoints Dr. Joseph George as CTO" on ajmanbank.ae
+  // where the target account is only mentioned in the bio as a former employer)
+  const titleClean = String(sig.title || '').trim();
+  const leadSubjectMatch = titleClean.match(
+    /^([A-Z][A-Za-z0-9&.'-]*(?:\s+[A-Z][A-Za-z0-9&.'-]*){0,4})\s+(?:appoints?|appointed|names?|named|welcomes?|welcomed|hires?|hired|launches?|launched|acquires?|acquired|signs?|signed|reports?|reported|announces?|announced)\b/
+  );
+  if (leadSubjectMatch) {
+    const subjLower = leadSubjectMatch[1].toLowerCase().trim();
+    const acctLower = String(account.name || '').toLowerCase().trim();
+    const subjCompact = subjLower.replace(/[^a-z0-9]+/g, '');
+    const acctCompact = acctLower.replace(/[^a-z0-9]+/g, '');
+    const subjMatchesAccount =
+      (acctCompact.length >= 3 && (subjCompact.includes(acctCompact) || acctCompact.includes(subjCompact))) ||
+      (ownRoot.length >= 3 && new RegExp(`\\b${escapeRe(ownRoot)}\\b`).test(subjLower)) ||
+      acctLower
+        .split(/[^a-z0-9]+/)
+        .filter((w) => w.length >= 4 && !ENTITY_STOPWORDS.has(w))
+        .some((w) => new RegExp(`\\b${escapeRe(w)}\\b`).test(subjLower));
+    if (!subjMatchesAccount && subjLower.length >= 4) {
+      return false;
+    }
+  }
+
   let hayRaw = `${sig.title || ''} ${stripPipelineCommentary(sig.summary)} ${host}`;
   for (const [accountRe, namesakeRe] of KNOWN_NAMESAKES) {
     if (accountRe.test(account.name || '')) hayRaw = hayRaw.replace(namesakeRe, ' ');

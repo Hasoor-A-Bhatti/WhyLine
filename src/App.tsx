@@ -24,6 +24,7 @@ import {
   MessageSquare,
   Mic,
   PhoneCall,
+  Presentation,
   RotateCcw,
   Search,
   Send,
@@ -38,6 +39,7 @@ import {
   AccountRecord,
   CreditLedgerEntry,
   EnrichmentProvider,
+  MeetingSlidesDeck,
   OutreachProspect,
   SellerProfile,
   UserRole,
@@ -57,6 +59,7 @@ import {
   ApiConnectionsConfig,
   fetchServerKeyStatus,
   generateLiveBriefV12,
+  generateMeetingSlidesLive,
   getStoredConnections,
   hasLiveExa,
   hasLiveLlm,
@@ -72,6 +75,8 @@ import { ConnectionsModal } from './components/shared/ConnectionsModal';
 import { SetupWizard } from './components/setup/SetupWizard';
 import { AeAccountsStep, type AePortfolioTab } from './components/ae/AeAccountsStep';
 import { AeBriefStep } from './components/ae/AeBriefStep';
+import { AeMeetingSlidesStep } from './components/ae/AeMeetingSlidesStep';
+import { downloadMeetingSlidesPptx } from './services/meetingSlidesPptx';
 import { resolveSafeHqCity } from './components/ae/AccountFastFactsStrip';
 import { AeAfterMeetingStep } from './components/ae/AeAfterMeetingStep';
 import { AeQualificationStep } from './components/ae/AeQualificationStep';
@@ -224,18 +229,24 @@ const DEAL_WORKFLOW_STAGES: Array<{
   },
   {
     stage: 2,
+    title: 'Meeting Slides',
+    mobileTitle: 'Slides',
+    purpose: 'Optional 9-slide buyer deck',
+  },
+  {
+    stage: 3,
     title: 'After Meeting',
     mobileTitle: 'After',
     purpose: 'Debrief, recap & reply',
   },
   {
-    stage: 3,
+    stage: 4,
     title: 'Qualify Deal',
     mobileTitle: 'Qualify',
     purpose: 'Visual evidence wheel',
   },
   {
-    stage: 4,
+    stage: 5,
     title: 'Sync CRM',
     mobileTitle: 'CRM',
     purpose: 'Review & approve CRM record updates',
@@ -298,6 +309,8 @@ export function App() {
   const [aeStage, setAeStage] = useState<DealStageNumber>(1);
   const [aeBriefViewMode, setAeBriefViewMode] = useState<'light' | 'full' | 'signals'>('light');
   const [aeAfterMeetingTab, setAeAfterMeetingTab] = useState<'debrief' | 'recap' | 'reply'>('debrief');
+  const [slidesGeneratingAccountId, setSlidesGeneratingAccountId] = useState<string | null>(null);
+  const [slidesErrorByAccount, setSlidesErrorByAccount] = useState<Record<string, string | null>>({});
   const [aePortfolioTab, setAePortfolioTab] = useState<AePortfolioTab>('all');
   const [sdrTab, setSdrTab] = useState<SdrProspectTab>('ready');
   const [globalSearch, setGlobalSearch] = useState('');
@@ -607,6 +620,58 @@ export function App() {
 
   const handleUpdateAccountById = (id: string, updater: (acc: AccountRecord) => AccountRecord) => {
     setAccounts((prev) => prev.map((a) => (a.id === id ? updater(a) : a)));
+  };
+
+  const handleGenerateMeetingSlides = async (
+    targetAccount: AccountRecord,
+    options?: { preserveEdits?: boolean; startAgain?: boolean }
+  ) => {
+    const accId = targetAccount.id;
+    setSlidesGeneratingAccountId(accId);
+    setSlidesErrorByAccount((prev) => ({ ...prev, [accId]: null }));
+    try {
+      const preserveEdits = options?.startAgain
+        ? false
+        : options?.preserveEdits ?? Boolean(targetAccount.meetingSlides);
+      const deck = await generateMeetingSlidesLive(connections, {
+        account: targetAccount,
+        sellerProfile: profile,
+        presenterName: profile.presenterName || authUser?.name || undefined,
+        presenterTitle: profile.presenterTitle || undefined,
+        previousDeck: options?.startAgain ? null : targetAccount.meetingSlides || null,
+        preserveEdits,
+        includeInfographics: targetAccount.meetingSlides?.includeInfographics ?? false,
+      });
+      handleUpdateAccountById(accId, (acc) => ({
+        ...acc,
+        meetingSlides: deck,
+      }));
+    } catch (err) {
+      setSlidesErrorByAccount((prev) => ({
+        ...prev,
+        [accId]: err instanceof Error ? err.message : 'Unable to generate meeting slides.',
+      }));
+    } finally {
+      setSlidesGeneratingAccountId((prev) => (prev === accId ? null : prev));
+    }
+  };
+
+  const handleDownloadMeetingSlidesPptx = async (targetAccountId: string, deck: MeetingSlidesDeck) => {
+    await downloadMeetingSlidesPptx(deck, profile);
+    handleUpdateAccountById(targetAccountId, (acc) => {
+      if (!acc.meetingSlides) return acc;
+      return {
+        ...acc,
+        meetingSlides: {
+          ...acc.meetingSlides,
+          analytics: {
+            ...acc.meetingSlides.analytics,
+            downloadCount: (acc.meetingSlides.analytics.downloadCount || 0) + 1,
+            lastDownloadedAt: new Date().toISOString(),
+          },
+        },
+      };
+    });
   };
 
   const handleAddAccount = (newAcc: AccountRecord) => {
@@ -1334,7 +1399,7 @@ export function App() {
               {openedAccount.name}
             </span>
           </div>
-          <div className="glass-pill grid grid-cols-4 keep-4-col gap-1 rounded-xl p-1">
+          <div className="glass-pill grid grid-cols-5 gap-1 rounded-xl p-1">
             {DEAL_WORKFLOW_STAGES.map((wf) => {
               const stageInfo = openedDealProgress.stages.find((s) => s.stage === wf.stage);
               const active = aeStage === wf.stage;
@@ -1345,7 +1410,7 @@ export function App() {
                   key={wf.stage}
                   type="button"
                   onClick={() => {
-                    if (wf.stage === 2 && aeStage !== 2) {
+                    if (wf.stage === 3 && aeStage !== 3) {
                       setAeAfterMeetingTab('debrief');
                     }
                     setAeStage(wf.stage);
@@ -1519,7 +1584,7 @@ export function App() {
             </span>
           </div>
           <span className="shrink-0 rounded-md border border-[#12804A]/25 bg-[#E7F8EE]/90 px-2 py-0.5 text-[11px] font-semibold text-[#12804A] tabular-nums">
-            {completedStagesCount}/4 done
+            {completedStagesCount}/5 done
           </span>
         </div>
       )}
@@ -1592,13 +1657,52 @@ export function App() {
                 viewMode={aeBriefViewMode}
                 onChangeViewMode={setAeBriefViewMode}
                 onUpdateAccount={handleUpdateOpenedAccount}
+                isGeneratingSlides={slidesGeneratingAccountId === openedAccount.id}
+                onOpenMeetingSlides={(opts) => {
+                  setAeStage(2);
+                  if (opts?.autoGenerate) {
+                    void handleGenerateMeetingSlides(openedAccount, {
+                      preserveEdits: opts.preserveEdits,
+                    });
+                  }
+                }}
                 onNextStep={() => {
                   setAeAfterMeetingTab('debrief');
-                  setAeStage(2);
+                  setAeStage(3);
                 }}
               />
             )}
             {aeStage === 2 && (
+              <div className="rr-band-white mt-5 pt-7 pb-10">
+                <AeMeetingSlidesStep
+                  key={openedAccount.id}
+                  account={openedAccount}
+                  sellerProfile={profile}
+                  authUser={authUser}
+                  isGenerating={slidesGeneratingAccountId === openedAccount.id}
+                  generationError={slidesErrorByAccount[openedAccount.id] || null}
+                  onGenerateDeck={(opts) => {
+                    void handleGenerateMeetingSlides(openedAccount, opts);
+                  }}
+                  onUpdateDeck={(updater) =>
+                    handleUpdateOpenedAccount((acc) =>
+                      acc.meetingSlides ? { ...acc, meetingSlides: updater(acc.meetingSlides) } : acc
+                    )
+                  }
+                  onDownloadPptx={(deck) => handleDownloadMeetingSlidesPptx(openedAccount.id, deck)}
+                  onBackToBrief={() => setAeStage(1)}
+                  onOpenSetupBranding={() => {
+                    setInSetup(true);
+                    setStepByMode((prev) => ({ ...prev, setup: 1 }));
+                  }}
+                  onNextStep={() => {
+                    setAeAfterMeetingTab('debrief');
+                    setAeStage(3);
+                  }}
+                />
+              </div>
+            )}
+            {aeStage === 3 && (
               <div className="rr-band-white mt-5 pt-7 pb-10">
                 <AeAfterMeetingStep
                   key={openedAccount.id}
@@ -1609,11 +1713,11 @@ export function App() {
                   initialSubTab={aeAfterMeetingTab}
                   onSubTabChange={setAeAfterMeetingTab}
                   onUpdateAccount={handleUpdateOpenedAccount}
-                  onNextStep={() => setAeStage(3)}
+                  onNextStep={() => setAeStage(4)}
                 />
               </div>
             )}
-            {aeStage === 3 && (
+            {aeStage === 4 && (
               <div className="rr-band-white mt-5 pt-7 pb-10">
                 <AeQualificationStep
                   key={openedAccount.id}
@@ -1631,11 +1735,11 @@ export function App() {
                     }))
                   }
                   onUpdateAccount={handleUpdateOpenedAccount}
-                  onNextStep={() => setAeStage(4)}
+                  onNextStep={() => setAeStage(5)}
                 />
               </div>
             )}
-            {aeStage === 4 && (
+            {aeStage === 5 && (
               <div className="rr-band-white mt-5 pt-7 pb-10">
                 <AeUpdateCrmStep
                   key={openedAccount.id}
@@ -1643,7 +1747,7 @@ export function App() {
                   profile={profile}
                   connections={connections}
                   onBackToAccounts={handleCloseDeal}
-                  onPrevStage={() => setAeStage(3)}
+                  onPrevStage={() => setAeStage(4)}
                   onUpdateAccount={handleUpdateOpenedAccount}
                 />
               </div>
@@ -1788,18 +1892,40 @@ export function App() {
         ],
       },
       {
-        title: 'After Meeting',
+        title: 'Meeting Slides',
         stageNum: 2,
+        items: [
+          {
+            id: 'stage-slides',
+            label: 'Meeting Slides',
+            icon: Presentation,
+            active: aeStage === 2,
+            statusLabel: openedDealProgress.slidesReady
+              ? `${
+                  openedAccount.meetingSlides?.includeSlide7 &&
+                  openedAccount.meetingSlides?.slides?.slide7
+                    ? 9
+                    : 8
+                } slides`
+              : 'Optional',
+            statusTone: openedDealProgress.slidesReady ? 'done' : 'neutral',
+            onClick: () => setAeStage(2),
+          },
+        ],
+      },
+      {
+        title: 'After Meeting',
+        stageNum: 3,
         items: [
           {
             id: 'after-debrief',
             label: 'Meeting Debrief',
             icon: Mic,
-            active: aeStage === 2 && aeAfterMeetingTab === 'debrief',
+            active: aeStage === 3 && aeAfterMeetingTab === 'debrief',
             statusLabel: openedDealProgress.debriefDone ? 'Done' : 'Due',
             statusTone: openedDealProgress.debriefDone ? 'done' : 'attention',
             onClick: () => {
-              setAeStage(2);
+              setAeStage(3);
               setAeAfterMeetingTab('debrief');
             },
           },
@@ -1807,11 +1933,11 @@ export function App() {
             id: 'after-recap',
             label: 'Follow-Up Recap',
             icon: Mail,
-            active: aeStage === 2 && aeAfterMeetingTab === 'recap',
+            active: aeStage === 3 && aeAfterMeetingTab === 'recap',
             statusLabel: openedDealProgress.recapReady ? 'Ready' : 'Draft',
             statusTone: openedDealProgress.recapReady ? 'done' : 'neutral',
             onClick: () => {
-              setAeStage(2);
+              setAeStage(3);
               setAeAfterMeetingTab('recap');
             },
           },
@@ -1819,11 +1945,11 @@ export function App() {
             id: 'after-reply',
             label: 'Buyer Reply',
             icon: MessageSquare,
-            active: aeStage === 2 && aeAfterMeetingTab === 'reply',
+            active: aeStage === 3 && aeAfterMeetingTab === 'reply',
             statusLabel: openedDealProgress.replyVerified ? 'Verified' : 'Awaiting',
             statusTone: openedDealProgress.replyVerified ? 'done' : 'neutral',
             onClick: () => {
-              setAeStage(2);
+              setAeStage(3);
               setAeAfterMeetingTab('reply');
             },
           },
@@ -1831,13 +1957,13 @@ export function App() {
       },
       {
         title: 'Qualification',
-        stageNum: 3,
+        stageNum: 4,
         items: [
           {
             id: 'stage-qualify',
             label: 'Qualification Wheel',
             icon: ShieldCheck,
-            active: aeStage === 3,
+            active: aeStage === 4,
             statusLabel: `${openedDealProgress.confirmedLettersCount}/${openedDealProgress.totalLettersCount}`,
             statusTone:
               openedDealProgress.confirmedLettersCount >= 4
@@ -1845,19 +1971,19 @@ export function App() {
                 : openedDealProgress.confirmedLettersCount > 0
                   ? 'attention'
                   : 'neutral',
-            onClick: () => setAeStage(3),
+            onClick: () => setAeStage(4),
           },
         ],
       },
       {
         title: 'Update CRM',
-        stageNum: 4,
+        stageNum: 5,
         items: [
           {
             id: 'stage-crm',
             label: 'Update CRM',
             icon: Database,
-            active: aeStage === 4,
+            active: aeStage === 5,
             statusLabel: openedDealProgress.crmSynced
               ? 'Synced'
               : openedDealProgress.crmPendingCount > 0
@@ -1868,7 +1994,7 @@ export function App() {
               : openedDealProgress.crmPendingCount > 0
                 ? 'attention'
                 : 'neutral',
-            onClick: () => setAeStage(4),
+            onClick: () => setAeStage(5),
           },
         ],
       },
@@ -1933,13 +2059,13 @@ export function App() {
                 </span>
               </span>
               <span className="rounded-md border border-[#19674B]/50 bg-[#12804A]/45 px-2 py-0.5 text-[10px] font-semibold text-[#B9E8D3] tabular-nums">
-                {completedStagesCount}/4 stages
+                {completedStagesCount}/5 stages
               </span>
             </div>
 
-            {/* 4-Stage Visual Progress Track */}
+            {/* 5-Stage Visual Progress Track */}
             <div className="space-y-1.5">
-              <div className="grid grid-cols-4 gap-1.5" aria-label="Deal stages progress">
+              <div className="grid grid-cols-5 gap-1.5" aria-label="Deal stages progress">
                 {openedDealProgress.stages.map((st) => {
                   const isCurrent = aeStage === st.stage;
                   return (

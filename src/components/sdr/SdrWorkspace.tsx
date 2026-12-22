@@ -26,6 +26,7 @@ import {
 } from '../../types/whyline';
 import { formatAccountPlace } from '../../utils/accountNormalization';
 import { cleanContactIdentity } from '../../utils/contactHygiene';
+import { computeAccountSignalScore } from '../../utils/signalScoring';
 import {
   AccountLogo,
   Behaviour13Badge,
@@ -157,6 +158,27 @@ export function SdrWorkspace({
       ),
     [accounts]
   );
+
+  // R5: Match Accounts view — only top-3 highest-scoring active accounts show "Act now";
+  // remaining active accounts show "Active · Queue" instead of raw "Approach now: sit alongside".
+  const topActNowIds = useMemo(() => {
+    const scored = accounts
+      .filter((acc) => isApproachNowVerdict(acc.timingVerdict))
+      .map((acc) => ({
+        id: acc.id,
+        score: computeAccountSignalScore(acc, profile).score,
+        order: VERDICT_SORT[acc.timingVerdict] ?? 3,
+      }))
+      .sort((a, b) => b.score - a.score || a.order - b.order);
+    return new Set(scored.slice(0, 3).map((x) => x.id));
+  }, [accounts, profile]);
+
+  const formatTimingDisplay = (acc: AccountRecord): string => {
+    if (isApproachNowVerdict(acc.timingVerdict)) {
+      return topActNowIds.has(acc.id) ? 'Act now' : 'Active · Queue';
+    }
+    return acc.timingVerdict;
+  };
 
   // Build flat, scannable prospect rows: real prospects per account, or target persona fallback
   const allRows = useMemo<SdrProspectRow[]>(() => {
@@ -759,8 +781,13 @@ export function SdrWorkspace({
                   <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
                     <div className="hidden sm:block">
                       <TimingBadge
-                        verdict={account.timingVerdict}
+                        verdict={formatTimingDisplay(account)}
                         leaveLabel={account.leaveUntilLabel}
+                        title={
+                          isApproachNowVerdict(account.timingVerdict)
+                            ? `${formatTimingDisplay(account)} (${account.timingVerdict})`
+                            : undefined
+                        }
                       />
                     </div>
                     <button
@@ -799,7 +826,7 @@ export function SdrWorkspace({
                     {/* Mobile Timing Strip inside expanded card */}
                     <div className="flex items-center justify-between border-b border-[#ECEEF4]/80 px-4 py-2 sm:hidden">
                       <TimingBadge
-                        verdict={account.timingVerdict}
+                        verdict={formatTimingDisplay(account)}
                         leaveLabel={account.leaveUntilLabel}
                       />
                     </div>

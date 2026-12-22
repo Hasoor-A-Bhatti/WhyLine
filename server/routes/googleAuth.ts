@@ -1,25 +1,35 @@
 /// <reference path="./nodeBuiltins.d.ts" />
 // ============================================================================
-// WhyLine Server Route: Google & Microsoft Entra ID Token Verification
+// WhyLine Server Route: Google SSO & Universal Work-Email Auth
 // Endpoints:
 //   - POST /api/whyline/auth/google
-//   - POST /api/whyline/auth/microsoft
+//   - POST /api/whyline/auth/email/request-code
+//   - POST /api/whyline/auth/email/verify-code
 // ============================================================================
 
-import { createPublicKey, verify as cryptoVerify } from 'node:crypto';
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  randomInt,
+  timingSafeEqual,
+} from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { RouteContext, RouteResult } from './hubspot';
 
 declare module 'node:crypto' {
-  export function createPublicKey(key: {
-    key: JsonWebKey;
-    format: 'jwk';
-  }): unknown;
-  export function verify(
-    algorithm: string | null | undefined,
-    data: Uint8Array,
-    key: unknown,
-    signature: Uint8Array
-  ): boolean;
+  export interface Hmac {
+    update(data: string | Uint8Array, inputEncoding?: 'utf8' | 'ascii' | 'latin1'): Hmac;
+    digest(encoding: 'hex' | 'base64' | 'base64url'): string;
+  }
+
+  export function createHmac(algorithm: string, key: string | Uint8Array): Hmac;
+  export function randomBytes(
+    size: number
+  ): Uint8Array & { toString(encoding?: 'hex' | 'base64' | 'base64url'): string };
+  export function randomInt(min: number, max: number): number;
+  export function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean;
 }
 
 interface GoogleTokenInfoResponse {
@@ -40,20 +50,301 @@ interface GoogleTokenInfoResponse {
   error_description?: string;
 }
 
+interface EmailChallengePayload {
+  email: string;
+  name?: string;
+  codeHash: string;
+  salt: string;
+  exp: number;
+}
+
+interface NodeBufferStatic {
+  from(
+    input: string,
+    encoding?: string
+  ): Uint8Array & { toString(encoding?: string): string };
+}
+
+interface NodeProcessLike {
+  env?: Record<string, string | undefined>;
+  cwd?: () => string;
+}
+
 const VALID_GOOGLE_ISSUERS = new Set([
   'https://accounts.google.com',
   'accounts.google.com',
 ]);
 
+const EMAIL_CODE_TTL_SEC = 600; // 10 minutes
+const EMAIL_REGEX =
+  /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
+
+let cachedLocalEnv: Record<string, string> | null = null;
+let localEnvLoadedAt = 0;
+const LOCAL_ENV_CACHE_MS = 15000;
+
+function getNodeProcess(): NodeProcessLike | undefined {
+  return (globalThis as { process?: NodeProcessLike }).process;
+}
+
+function getNodeBuffer(): NodeBufferStatic | undefined {
+  return (globalThis as { Buffer?: NodeBufferStatic }).Buffer;
+}
+
+function parseDotEnvText(content: string): Record<string, string> {
+  const result: Record<string, string> = {};
+  const lines = content.split(/\r?\n/);
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const cleaned = line.startsWith('export ') ? line.slice(7).trim() : line;
+    const eqIdx = cleaned.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const key = cleaned.slice(0, eqIdx).trim();
+    let val = cleaned.slice(eqIdx + 1).trim();
+    if (
+      (val.startsWith('"') && val.endsWith('"') && val.length >= 2) ||
+      (val.startsWith("'") && val.endsWith("'") && val.length >= 2)
+    ) {
+      val = val.slice(1, -1);
+    }
+    if (key) {
+      result[key] = val;
+    }
+  }
+  return result;
+}
+
+/**
+ * Lazily reads `.env` and `.env.local` for local Vite dev servers when
+ * server-only env vars are not already injected into `process.env`.
+ * Safely no-ops on Vercel/serverless environments where local env files are absent.
+ */
+function loadLocalEnvFallback(): Record<string, string> {
+  const now = Date.now();
+  if (cachedLocalEnv && now - localEnvLoadedAt < LOCAL_ENV_CACHE_MS) {
+    return cachedLocalEnv;
+  }
+
+  const merged: Record<string, string> = {};
+  try {
+    const cwd = getNodeProcess()?.cwd?.() || '.';
+    for (const filename of ['.env', '.env.local']) {
+      const fullPath = resolve(cwd, filename);
+      if (existsSync(fullPath)) {
+        const text = readFileSync(fullPath, 'utf8');
+        Object.assign(merged, parseDotEnvText(text));
+      }
+    }
+  } catch {
+    // Ignore filesystem errors in restricted/serverless environments
+  }
+
+  cachedLocalEnv = merged;
+  localEnvLoadedAt = now;
+  return merged;
+}
+
 function getEnv(key: string): string {
-  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
-  return (env?.[key] || '').trim();
+  const processVal = (getNodeProcess()?.env?.[key] || '').trim();
+  if (processVal) return processVal;
+  const localEnv = loadLocalEnvFallback();
+  return (localEnv[key] || '').trim();
 }
 
 function resolveExpectedClientId(bodyClientId: string): string {
   const serverClientId = getEnv('GOOGLE_CLIENT_ID') || getEnv('VITE_GOOGLE_CLIENT_ID');
   if (serverClientId) return serverClientId;
   return bodyClientId.trim();
+}
+
+function resolveEmailSigningSecret(): string {
+  return (
+    getEnv('AUTH_EMAIL_SECRET') ||
+    getEnv('GOOGLE_CLIENT_ID') ||
+    getEnv('VITE_GOOGLE_CLIENT_ID') ||
+    getEnv('GEMINI_API_KEY') ||
+    'whyline-stateless-email-auth-v1-secret'
+  );
+}
+
+function sha256Hex(value: string): string {
+  return createHash('sha256').update(value, 'utf8').digest('hex');
+}
+
+function encodeUtf8Bytes(input: string): Uint8Array {
+  const NodeBuf = getNodeBuffer();
+  if (NodeBuf) {
+    return NodeBuf.from(input, 'utf8');
+  }
+  return new TextEncoder().encode(input);
+}
+
+function encodeBase64UrlJson(value: unknown): string {
+  const json = JSON.stringify(value);
+  const NodeBuf = getNodeBuffer();
+  if (NodeBuf) {
+    return NodeBuf.from(json, 'utf8').toString('base64url');
+  }
+  const bytes = new TextEncoder().encode(json);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function decodeBase64UrlJson(segment: string): Record<string, unknown> | null {
+  try {
+    if (!segment || !/^[A-Za-z0-9_-]+$/.test(segment)) return null;
+    const NodeBuf = getNodeBuffer();
+    let jsonText: string;
+    if (NodeBuf) {
+      jsonText = NodeBuf.from(segment, 'base64url').toString('utf8');
+    } else {
+      let base64 = segment.replace(/-/g, '+').replace(/_/g, '/');
+      const pad = base64.length % 4;
+      if (pad) {
+        base64 += '='.repeat(4 - pad);
+      }
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      jsonText = new TextDecoder('utf-8').decode(bytes);
+    }
+    const parsed = JSON.parse(jsonText);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+function timingSafeEqualStrings(a: string, b: string): boolean {
+  const bufA = encodeUtf8Bytes(a);
+  const bufB = encodeUtf8Bytes(b);
+  if (bufA.byteLength !== bufB.byteLength) return false;
+  return timingSafeEqual(bufA, bufB);
+}
+
+function signChallengeSegment(payloadB64: string): string {
+  return createHmac('sha256', resolveEmailSigningSecret())
+    .update(payloadB64, 'utf8')
+    .digest('base64url');
+}
+
+function normalizeEmail(raw: unknown): string {
+  return typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+}
+
+function isValidEmail(email: string): boolean {
+  return email.length > 0 && email.length <= 254 && EMAIL_REGEX.test(email);
+}
+
+function normalizeDisplayNameInput(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/\s+/g, ' ').trim().slice(0, 120);
+}
+
+function capitalizeWord(word: string): string {
+  if (!word) return '';
+  return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+}
+
+function deriveUserNameParts(
+  email: string,
+  providedName?: string
+): { name: string; givenName?: string; familyName?: string } {
+  const cleanProvided = normalizeDisplayNameInput(providedName);
+  if (cleanProvided) {
+    const tokens = cleanProvided.split(/\s+/).filter(Boolean);
+    const givenName = tokens[0];
+    const familyName = tokens.length > 1 ? tokens.slice(1).join(' ') : undefined;
+    return {
+      name: cleanProvided,
+      givenName,
+      familyName,
+    };
+  }
+
+  const localPart = email.split('@')[0] || '';
+  const rawTokens = localPart
+    .split(/[._+-]+/)
+    .map((t) => t.replace(/[^a-zA-Z0-9]/g, '').trim())
+    .filter(Boolean);
+
+  if (rawTokens.length === 0) {
+    return { name: email };
+  }
+
+  const formatted = rawTokens.map(capitalizeWord);
+  const givenName = formatted[0];
+  const familyName = formatted.length > 1 ? formatted.slice(1).join(' ') : undefined;
+  return {
+    name: formatted.join(' '),
+    givenName,
+    familyName,
+  };
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function buildSignInEmailContent(params: {
+  code: string;
+  email: string;
+  recipientName?: string;
+}): { subject: string; html: string; text: string } {
+  const greetingName = params.recipientName
+    ? params.recipientName.split(/\s+/)[0]
+    : '';
+  const subject = `Your WhyLine sign-in code: ${params.code}`;
+  const greetingLine = greetingName ? `Hi ${greetingName},` : 'Hello,';
+
+  const text = [
+    greetingLine,
+    '',
+    `Your WhyLine verification code is: ${params.code}`,
+    '',
+    'Enter this 6-digit code in WhyLine to finish signing in. The code expires in 10 minutes.',
+    '',
+    'If you did not request this sign-in code, you can safely ignore this email.',
+    '',
+    '— WhyLine Executive Deal Intelligence',
+  ].join('\n');
+
+  const html = `<!doctype html>
+<html lang="en">
+  <body style="margin:0;padding:24px;background-color:#F8F9FC;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111827;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;margin:0 auto;background:#FFFFFF;border:1px solid #E5E7EB;border-radius:16px;overflow:hidden;">
+      <tr>
+        <td style="background:#110F18;padding:24px 28px;border-bottom:2px solid #8B5CF6;">
+          <div style="font-size:15px;font-weight:700;letter-spacing:0.18em;color:#F8F9FC;text-transform:uppercase;">WHYLINE</div>
+          <div style="margin-top:4px;font-size:11px;letter-spacing:0.14em;color:#C4B5FD;text-transform:uppercase;">Executive Deal Intelligence</div>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:28px;">
+          <p style="margin:0 0 12px;font-size:14px;line-height:1.5;color:#111827;">${escapeHtml(greetingLine)}</p>
+          <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#4B5563;">Use the 6-digit verification code below to sign in to WhyLine as <strong>${escapeHtml(params.email)}</strong>:</p>
+          <div style="margin:0 0 20px;padding:18px 20px;background:#F3EFFE;border:1px solid #C4B5FD;border-radius:12px;text-align:center;">
+            <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:32px;font-weight:700;letter-spacing:0.28em;color:#110F18;">${escapeHtml(params.code)}</span>
+          </div>
+          <p style="margin:0 0 8px;font-size:12.5px;line-height:1.5;color:#6B7280;">This code expires in 10 minutes. If you did not request it, you can safely ignore this message.</p>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+
+  return { subject, html, text };
 }
 
 /**
@@ -190,354 +481,296 @@ export async function handleGoogleAuthVerify(ctx: RouteContext): Promise<RouteRe
   };
 }
 
-interface MicrosoftJwtPayload {
-  iss?: string;
-  sub?: string;
-  oid?: string;
-  aud?: string | string[];
-  tid?: string;
-  email?: string;
-  preferred_username?: string;
-  upn?: string;
-  name?: string;
-  given_name?: string;
-  family_name?: string;
-  picture?: string;
-  email_verified?: boolean | string;
-  exp?: number | string;
-  nbf?: number | string;
-  iat?: number | string;
-}
-
-interface NodeBufferStatic {
-  from(
-    input: string,
-    encoding?: string
-  ): Uint8Array & { toString(encoding?: string): string };
-}
-
-interface MicrosoftJwk extends JsonWebKey {
-  kid?: string;
-  kty?: string;
-  use?: string;
-  alg?: string;
-  n?: string;
-  e?: string;
-}
-
-interface MicrosoftJwksResponse {
-  keys?: MicrosoftJwk[];
-}
-
-const MICROSOFT_JWKS_URL = 'https://login.microsoftonline.com/common/discovery/v2.0/keys';
-const MICROSOFT_JWKS_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
-
-let cachedMicrosoftJwks: { keys: MicrosoftJwk[]; fetchedAt: number } | null = null;
-
-function decodeBase64UrlBytes(segment: string): Uint8Array | null {
-  try {
-    if (!segment || !/^[A-Za-z0-9_-]+$/.test(segment)) return null;
-    let base64 = segment.replace(/-/g, '+').replace(/_/g, '/');
-    const pad = base64.length % 4;
-    if (pad) {
-      base64 += '='.repeat(4 - pad);
-    }
-    const NodeBuf = (globalThis as { Buffer?: NodeBufferStatic }).Buffer;
-    if (NodeBuf) {
-      return NodeBuf.from(base64, 'base64');
-    }
-    const binary = atob(base64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i += 1) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    return bytes;
-  } catch {
-    return null;
-  }
-}
-
-function encodeUtf8Bytes(input: string): Uint8Array {
-  const NodeBuf = (globalThis as { Buffer?: NodeBufferStatic }).Buffer;
-  if (NodeBuf) {
-    return NodeBuf.from(input, 'utf8');
-  }
-  return new TextEncoder().encode(input);
-}
-
-function decodeBase64UrlJson(segment: string): Record<string, unknown> | null {
-  try {
-    const bytes = decodeBase64UrlBytes(segment);
-    if (!bytes) return null;
-    const jsonText = new TextDecoder('utf-8').decode(bytes);
-    const parsed = JSON.parse(jsonText);
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
-}
-
-async function fetchMicrosoftJwks(forceRefresh = false): Promise<MicrosoftJwk[]> {
-  if (
-    !forceRefresh &&
-    cachedMicrosoftJwks &&
-    Date.now() - cachedMicrosoftJwks.fetchedAt < MICROSOFT_JWKS_TTL_MS
-  ) {
-    return cachedMicrosoftJwks.keys;
+/**
+ * POST /api/whyline/auth/email/request-code
+ * Body: { email: string, name?: string, fullName?: string }
+ */
+export async function handleEmailAuthRequestCode(ctx: RouteContext): Promise<RouteResult> {
+  const email = normalizeEmail(ctx.body.email);
+  if (!isValidEmail(email)) {
+    return {
+      status: 400,
+      data: {
+        sent: false,
+        error: 'Please enter a valid work email address.',
+      },
+    };
   }
 
-  const response = await fetch(MICROSOFT_JWKS_URL, {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
-    signal: AbortSignal.timeout(10000),
-  });
+  const cleanName = normalizeDisplayNameInput(ctx.body.name ?? ctx.body.fullName);
+  const code = String(randomInt(100000, 1000000));
+  const salt = randomBytes(16).toString('hex');
+  const codeHash = sha256Hex(code + salt);
 
-  if (!response.ok) {
-    throw new Error(`Microsoft JWKS endpoint returned HTTP ${response.status}`);
-  }
-
-  const parsed = (await response.json().catch(() => ({}))) as MicrosoftJwksResponse;
-  if (!Array.isArray(parsed.keys) || parsed.keys.length === 0) {
-    throw new Error('Microsoft JWKS response did not contain signing keys.');
-  }
-
-  cachedMicrosoftJwks = {
-    keys: parsed.keys,
-    fetchedAt: Date.now(),
+  const payload: EmailChallengePayload = {
+    email,
+    name: cleanName || undefined,
+    codeHash,
+    salt,
+    exp: Date.now() + EMAIL_CODE_TTL_SEC * 1000,
   };
-  return parsed.keys;
-}
 
-async function findMicrosoftSigningJwk(kid: string): Promise<MicrosoftJwk | null> {
-  const keys = await fetchMicrosoftJwks(false);
-  const matched = keys.find(
-    (k) => k.kid === kid && k.kty === 'RSA' && Boolean(k.n) && Boolean(k.e)
-  );
-  if (matched) return matched;
+  const payloadB64 = encodeBase64UrlJson(payload);
+  const sigB64 = signChallengeSegment(payloadB64);
+  const challengeToken = `${payloadB64}.${sigB64}`;
 
-  // Unknown kid may indicate Microsoft key rotation; force a fresh JWKS fetch once.
-  const refreshedKeys = await fetchMicrosoftJwks(true);
-  return (
-    refreshedKeys.find(
-      (k) => k.kid === kid && k.kty === 'RSA' && Boolean(k.n) && Boolean(k.e)
-    ) || null
-  );
-}
+  const resendApiKey = getEnv('RESEND_API_KEY');
+  const postmarkApiToken = getEnv('POSTMARK_API_TOKEN');
+  const fromEmail = getEnv('AUTH_FROM_EMAIL') || 'WhyLine <onboarding@resend.dev>';
 
-function isValidMicrosoftIssuer(iss: string): boolean {
-  const clean = iss.trim();
-  return (
-    /^https:\/\/login\.microsoftonline\.com\/[^/]+\/v2\.0\/?$/i.test(clean) ||
-    /^https:\/\/sts\.windows\.net\/[^/]+\/?$/i.test(clean)
-  );
-}
+  if (resendApiKey) {
+    const { subject, html, text } = buildSignInEmailContent({
+      code,
+      email,
+      recipientName: cleanName || undefined,
+    });
 
-function resolveExpectedMicrosoftClientId(bodyClientId: string): string {
-  const serverClientId =
-    getEnv('MICROSOFT_CLIENT_ID') || getEnv('VITE_MICROSOFT_CLIENT_ID');
-  if (serverClientId) return serverClientId;
-  return bodyClientId.trim();
+    try {
+      const response = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendApiKey}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          from: fromEmail,
+          to: [email],
+          subject,
+          html,
+          text,
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+
+      if (!response.ok) {
+        const errBody = (await response.json().catch(() => ({}))) as {
+          message?: string;
+          error?: string;
+        };
+        return {
+          status: 502,
+          data: {
+            sent: false,
+            error:
+              errBody.message ||
+              errBody.error ||
+              `Email provider returned HTTP ${response.status}.`,
+          },
+        };
+      }
+
+      return {
+        status: 200,
+        data: {
+          sent: true,
+          delivery: 'email',
+          challengeToken,
+          expiresInSec: EMAIL_CODE_TTL_SEC,
+          email,
+        },
+      };
+    } catch (err) {
+      return {
+        status: 502,
+        data: {
+          sent: false,
+          error: `Unable to send sign-in email: ${
+            err instanceof Error ? err.message : 'network error'
+          }`,
+        },
+      };
+    }
+  }
+
+  if (postmarkApiToken) {
+    const { subject, html, text } = buildSignInEmailContent({
+      code,
+      email,
+      recipientName: cleanName || undefined,
+    });
+
+    try {
+      const response = await fetch('https://api.postmarkapp.com/email', {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          'X-Postmark-Server-Token': postmarkApiToken,
+        },
+        body: JSON.stringify({
+          From: fromEmail,
+          To: email,
+          Subject: subject,
+          HtmlBody: html,
+          TextBody: text,
+          MessageStream: getEnv('POSTMARK_MESSAGE_STREAM') || 'outbound',
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+
+      if (!response.ok) {
+        const errBody = (await response.json().catch(() => ({}))) as {
+          Message?: string;
+        };
+        return {
+          status: 502,
+          data: {
+            sent: false,
+            error:
+              errBody.Message ||
+              `Postmark email delivery failed with HTTP ${response.status}.`,
+          },
+        };
+      }
+
+      return {
+        status: 200,
+        data: {
+          sent: true,
+          delivery: 'email',
+          challengeToken,
+          expiresInSec: EMAIL_CODE_TTL_SEC,
+          email,
+        },
+      };
+    } catch (err) {
+      return {
+        status: 502,
+        data: {
+          sent: false,
+          error: `Unable to send sign-in email: ${
+            err instanceof Error ? err.message : 'network error'
+          }`,
+        },
+      };
+    }
+  }
+
+  // Pilot mode: no email provider API key configured yet — return preview code directly
+  return {
+    status: 200,
+    data: {
+      sent: true,
+      delivery: 'pilot_preview',
+      pilotCode: code,
+      challengeToken,
+      expiresInSec: EMAIL_CODE_TTL_SEC,
+      email,
+      notice:
+        'Pilot mode: email delivery is not configured on this server yet. Enter the 6-digit verification code shown below to sign in.',
+    },
+  };
 }
 
 /**
- * POST /api/whyline/auth/microsoft
- * Body: { credential?: string, idToken?: string, id_token?: string, clientId?: string }
+ * POST /api/whyline/auth/email/verify-code
+ * Body: { email: string, code: string, challengeToken: string, name?: string, fullName?: string }
  */
-export async function handleMicrosoftAuthVerify(ctx: RouteContext): Promise<RouteResult> {
-  const rawToken =
-    typeof ctx.body.credential === 'string'
-      ? ctx.body.credential
-      : typeof ctx.body.idToken === 'string'
-        ? ctx.body.idToken
-        : typeof ctx.body.id_token === 'string'
-          ? ctx.body.id_token
-          : '';
-
-  const idToken = rawToken.trim();
-  const parts = idToken.split('.');
-  if (!idToken || parts.length !== 3) {
+export async function handleEmailAuthVerifyCode(ctx: RouteContext): Promise<RouteResult> {
+  const email = normalizeEmail(ctx.body.email);
+  if (!isValidEmail(email)) {
     return {
       status: 400,
       data: {
         verified: false,
-        error: 'Missing or malformed Microsoft ID token.',
+        error: 'Please enter a valid work email address.',
       },
     };
   }
 
-  const header = decodeBase64UrlJson(parts[0]);
-  const payload = decodeBase64UrlJson(parts[1]) as MicrosoftJwtPayload | null;
-  if (!header || !payload) {
+  const rawCode = typeof ctx.body.code === 'string' ? ctx.body.code : '';
+  const cleanCode = rawCode.replace(/[\s-]+/g, '').trim();
+  if (!/^\d{6}$/.test(cleanCode)) {
     return {
       status: 400,
       data: {
         verified: false,
-        error: 'Unable to decode Microsoft ID token.',
+        error: 'Please enter the 6-digit verification code.',
       },
     };
   }
 
-  const alg = typeof header.alg === 'string' ? header.alg.trim() : '';
-  if (alg !== 'RS256') {
+  const challengeToken =
+    typeof ctx.body.challengeToken === 'string' ? ctx.body.challengeToken.trim() : '';
+  const tokenParts = challengeToken.split('.');
+  if (tokenParts.length !== 2 || !tokenParts[0] || !tokenParts[1]) {
+    return {
+      status: 400,
+      data: {
+        verified: false,
+        error: 'Missing or invalid verification session. Please request a new code.',
+      },
+    };
+  }
+
+  const [payloadB64, providedSig] = tokenParts;
+  const expectedSig = signChallengeSegment(payloadB64);
+  if (!timingSafeEqualStrings(providedSig, expectedSig)) {
     return {
       status: 401,
       data: {
         verified: false,
-        error: 'Microsoft ID token uses an unsupported signature algorithm.',
+        error: 'Verification challenge signature is invalid. Please request a new code.',
       },
     };
   }
 
-  const kid = typeof header.kid === 'string' ? header.kid.trim() : '';
-  const signatureBuf = decodeBase64UrlBytes(parts[2]);
-  if (!kid || !signatureBuf || signatureBuf.byteLength === 0) {
+  const parsed = decodeBase64UrlJson(payloadB64);
+  if (
+    !parsed ||
+    typeof parsed.email !== 'string' ||
+    typeof parsed.codeHash !== 'string' ||
+    typeof parsed.salt !== 'string' ||
+    typeof parsed.exp !== 'number'
+  ) {
     return {
       status: 401,
       data: {
         verified: false,
-        error: 'Invalid Microsoft ID token signature.',
+        error: 'Verification session is corrupted. Please request a new code.',
       },
     };
   }
 
-  let signingJwk: MicrosoftJwk | null;
-  try {
-    signingJwk = await findMicrosoftSigningJwk(kid);
-  } catch (err) {
-    return {
-      status: 503,
-      data: {
-        verified: false,
-        offline: true,
-        error: `Unable to reach Microsoft JWKS verification service: ${
-          err instanceof Error ? err.message : 'network error'
-        }`,
-      },
-    };
-  }
-
-  if (!signingJwk) {
+  if (parsed.exp <= Date.now()) {
     return {
       status: 401,
       data: {
         verified: false,
-        error: 'Invalid Microsoft ID token signature.',
+        error: 'This verification code has expired. Please request a new code.',
       },
     };
   }
 
-  const signingInput = `${parts[0]}.${parts[1]}`;
-  let signatureValid = false;
-  try {
-    const publicKey = createPublicKey({
-      key: signingJwk as JsonWebKey,
-      format: 'jwk',
-    });
-    signatureValid = cryptoVerify(
-      'RSA-SHA256',
-      encodeUtf8Bytes(signingInput),
-      publicKey,
-      signatureBuf
-    );
-  } catch {
-    signatureValid = false;
-  }
-
-  if (!signatureValid) {
+  if (parsed.email.toLowerCase() !== email) {
     return {
       status: 401,
       data: {
         verified: false,
-        error: 'Invalid Microsoft ID token signature.',
+        error: 'Email address does not match the verification challenge.',
       },
     };
   }
 
-  const iss = typeof payload.iss === 'string' ? payload.iss.trim() : '';
-  if (!iss || !isValidMicrosoftIssuer(iss)) {
+  const actualHash = sha256Hex(cleanCode + parsed.salt);
+  if (!timingSafeEqualStrings(actualHash, parsed.codeHash)) {
     return {
       status: 401,
       data: {
         verified: false,
-        error: 'Token issuer is not Microsoft Entra ID.',
+        error: 'Incorrect verification code. Please double-check the 6 digits and try again.',
       },
     };
   }
 
-  const nowMs = Date.now();
-  const expSec = Number(payload.exp);
-  if (payload.exp === undefined || Number.isNaN(expSec) || expSec * 1000 <= nowMs) {
-    return {
-      status: 401,
-      data: {
-        verified: false,
-        error: 'Microsoft ID token has expired. Please sign in again.',
-      },
-    };
-  }
+  const providedName =
+    normalizeDisplayNameInput(ctx.body.name ?? ctx.body.fullName) ||
+    normalizeDisplayNameInput(parsed.name);
 
-  if (payload.nbf !== undefined) {
-    const nbfSec = Number(payload.nbf);
-    if (!Number.isNaN(nbfSec) && (nbfSec - 60) * 1000 > nowMs) {
-      return {
-        status: 401,
-        data: {
-          verified: false,
-          error: 'Microsoft ID token is not yet valid.',
-        },
-      };
-    }
-  }
-
-  const bodyClientId = typeof ctx.body.clientId === 'string' ? ctx.body.clientId.trim() : '';
-  const expectedClientId = resolveExpectedMicrosoftClientId(bodyClientId);
-  if (expectedClientId && payload.aud !== undefined) {
-    const audiences = Array.isArray(payload.aud)
-      ? payload.aud.map((a) => String(a).trim())
-      : [String(payload.aud).trim()];
-    if (!audiences.includes(expectedClientId)) {
-      return {
-        status: 401,
-        data: {
-          verified: false,
-          error: 'Microsoft ID token audience does not match the configured Application (client) ID.',
-        },
-      };
-    }
-  }
-
-  const sub = String(payload.sub || payload.oid || '').trim();
-  const email = String(
-    payload.email || payload.preferred_username || payload.upn || ''
-  ).trim();
-  if (!sub || !email) {
-    return {
-      status: 401,
-      data: {
-        verified: false,
-        error: 'Microsoft ID token is missing required user identity claims.',
-      },
-    };
-  }
-
-  const rawName = String(payload.name || '').trim();
-  const givenName = payload.given_name
-    ? String(payload.given_name).trim()
-    : rawName
-      ? rawName.split(/\s+/)[0]
-      : undefined;
-  const familyName = payload.family_name
-    ? String(payload.family_name).trim()
-    : rawName && rawName.includes(' ')
-      ? rawName.split(/\s+/).slice(1).join(' ')
-      : undefined;
-  const displayName =
-    rawName || [givenName, familyName].filter(Boolean).join(' ') || email;
-  const emailVerified =
-    payload.email_verified === false ||
-    String(payload.email_verified || '').toLowerCase() === 'false'
-      ? false
-      : true;
+  const { name, givenName, familyName } = deriveUserNameParts(email, providedName || undefined);
+  const domain = email.split('@')[1] || undefined;
+  const sub = `email_${sha256Hex(email).slice(0, 24)}`;
 
   return {
     status: 200,
@@ -546,15 +779,12 @@ export async function handleMicrosoftAuthVerify(ctx: RouteContext): Promise<Rout
       user: {
         sub,
         email,
-        name: displayName,
+        name,
         givenName,
         familyName,
-        picture: typeof payload.picture === 'string' && payload.picture.trim()
-          ? payload.picture.trim()
-          : undefined,
-        emailVerified,
-        hd: typeof payload.tid === 'string' && payload.tid.trim() ? payload.tid.trim() : undefined,
-        provider: 'microsoft',
+        emailVerified: true,
+        hd: domain,
+        provider: 'email',
       },
     },
   };

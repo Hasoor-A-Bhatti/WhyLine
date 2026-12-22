@@ -9,10 +9,14 @@ import {
   ChevronDown,
   FileSpreadsheet,
   Globe,
+  Image as ImageIcon,
   Layers,
   Loader2,
+  Palette,
   Plus,
+  Presentation,
   RefreshCw,
+  RotateCcw,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -27,6 +31,8 @@ import {
   EnrichmentProvider,
   FrameworkKey,
   SellerProfile,
+  SellerProofPoint,
+  SellerWayToStart,
   TimingVerdict,
   UploadedAccountItem,
   UserRole,
@@ -144,6 +150,122 @@ const DEAL_PROCESS_META: Array<{ key: DealProcessType; label: string; badge: str
 
 const PARCHMENT_INPUT_CLASS =
   'w-full rounded-xl border border-[#C4B5FD] bg-white/92 px-4 py-2.5 text-sm text-[#111827] placeholder:text-[#948C82] shadow-xs outline-none transition focus:border-[#8B5CF6] focus:bg-white focus:ring-4 focus:ring-[#8B5CF6]/18';
+
+const DEFAULT_DECK_PRIMARY_COLOR = '#14254F';
+const DEFAULT_DECK_ACCENT_COLOR = '#2F5BEA';
+const MAX_LOGO_BYTES = 1024 * 1024; // 1MB
+
+type WaysToStartPresetKey = 'banking' | 'energy' | 'government' | 'enterprise';
+
+const WAYS_TO_START_PRESET_LABELS: Record<WaysToStartPresetKey, string> = {
+  banking: 'Banking',
+  energy: 'Energy',
+  government: 'Government',
+  enterprise: 'Enterprise',
+};
+
+const WAYS_TO_START_PRESETS: Record<WaysToStartPresetKey, SellerWayToStart[]> = {
+  banking: [
+    {
+      title: 'Technical Deep Dive',
+      line1: '90-minute architecture session with your IT & security leads',
+      line2: 'Validate integration patterns against your core banking stack',
+    },
+    {
+      title: 'Peer Bank Case Study',
+      line1: 'Walkthrough of a Tier-1 regional bank deployment',
+      line2: 'Real timelines, governance lessons & measurable outcomes',
+    },
+    {
+      title: 'Security and Compliance Review',
+      line1: 'In-country data residency & regulatory control pack',
+      line2: 'Pre-answered InfoSec questionnaire for rapid sign-off',
+    },
+    {
+      title: 'Proof of Value',
+      line1: 'Scoped 30-day pilot on one high-priority workflow',
+      line2: 'Clear success criteria agreed upfront with zero disruption',
+    },
+  ],
+  energy: [
+    {
+      title: 'OT & Cloud Architecture Review',
+      line1: 'Joint technical session with engineering & reliability leads',
+      line2: 'Map deployment boundaries across field and corporate assets',
+    },
+    {
+      title: 'Regional Energy Peer Brief',
+      line1: 'Lessons from a national energy operator rollout',
+      line2: 'Quantified uptime, safety & compliance gains',
+    },
+    {
+      title: 'Security & Sovereignty Audit',
+      line1: 'Full compliance review for critical infrastructure standards',
+      line2: 'Local hosting, encryption & audit-trail verification',
+    },
+    {
+      title: 'Scoped Site Pilot',
+      line1: 'Focused 4-week proof of value on one operating unit',
+      line2: 'Measurable KPIs defined before any production commitment',
+    },
+  ],
+  government: [
+    {
+      title: 'Sovereign Architecture Briefing',
+      line1: 'Dedicated review of in-country hosting & data controls',
+      line2: 'Aligned to national cloud and cybersecurity frameworks',
+    },
+    {
+      title: 'Public Sector Reference Session',
+      line1: 'Case study from a ministry or sovereign entity rollout',
+      line2: 'Practical insights on procurement and change management',
+    },
+    {
+      title: 'Compliance & Assurance Pack',
+      line1: 'Pre-built accreditation documentation for security teams',
+      line2: 'Accelerates technical and legal review cycles',
+    },
+    {
+      title: 'Controlled Pilot Programme',
+      line1: 'Low-risk 30-day evaluation within one directorate',
+      line2: 'Clear governance gates and citizen-service metrics',
+    },
+  ],
+  enterprise: [
+    {
+      title: 'Executive Architecture Review',
+      line1: 'Focused 60-minute deep dive with your technical leaders',
+      line2: 'Validate fit alongside your existing platform investments',
+    },
+    {
+      title: 'Peer Customer Walkthrough',
+      line1: 'Real-world deployment story from a comparable enterprise',
+      line2: 'Concrete timeline, adoption plan & verified ROI',
+    },
+    {
+      title: 'Security & Risk Assessment',
+      line1: 'Complete InfoSec, privacy & residency review package',
+      line2: 'Designed for fast procurement and legal clearance',
+    },
+    {
+      title: '30-Day Proof of Value',
+      line1: 'Time-boxed pilot on one priority team or business line',
+      line2: 'Mutually agreed exit criteria with minimal lift',
+    },
+  ],
+};
+
+function detectIndustryPresetKey(industry?: string): WaysToStartPresetKey {
+  const lower = (industry || '').toLowerCase();
+  if (lower.includes('bank') || lower.includes('financ') || lower.includes('insur')) return 'banking';
+  if (lower.includes('energy') || lower.includes('utilit') || lower.includes('oil') || lower.includes('gas')) {
+    return 'energy';
+  }
+  if (lower.includes('gov') || lower.includes('public') || lower.includes('sovereign') || lower.includes('ministry')) {
+    return 'government';
+  }
+  return 'enterprise';
+}
 
 const VALID_TIMING_VERDICTS: TimingVerdict[] = [
   'Approach now: sit alongside',
@@ -383,8 +505,139 @@ export function SetupWizard({
   const [enrichingWebsite, setEnrichingWebsite] = useState(false);
   const [websiteEnrichNote, setWebsiteEnrichNote] = useState<string | null>(null);
   const [manualDetailsOpen, setManualDetailsOpen] = useState<boolean>(() => !profile.websiteSummary);
+  const [deckBrandingOpen, setDeckBrandingOpen] = useState<boolean>(false);
+  const [logoUploadError, setLogoUploadError] = useState<string | null>(null);
   const lastEnrichedUrlRef = useRef<string>(profile.websiteSummary ? profile.website.trim().toLowerCase() : '');
   const accountFileInputRef = useRef<HTMLInputElement | null>(null);
+  const logoFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const deckPrimaryColor = profile.brandPrimaryColor || DEFAULT_DECK_PRIMARY_COLOR;
+  const deckAccentColor = profile.brandAccentColor || DEFAULT_DECK_ACCENT_COLOR;
+  const detectedPresetKey = detectIndustryPresetKey(profile.icpIndustries[0]);
+  const proofPointRows: SellerProofPoint[] = [0, 1, 2, 3].map(
+    (idx) => profile.whyUsProofPoints?.[idx] || { number: '', label: '' }
+  );
+  const wayToStartRows: SellerWayToStart[] = [0, 1, 2, 3].map(
+    (idx) => profile.waysToStartOptions?.[idx] || { title: '', line1: '', line2: '' }
+  );
+  const filledProofCount = proofPointRows.filter((p) => p.number.trim() || p.label.trim()).length;
+  const filledWaysCount = wayToStartRows.filter(
+    (o) => o.title.trim() || o.line1.trim() || o.line2.trim()
+  ).length;
+
+  const handleLogoUpload = (file: File | undefined) => {
+    if (!file) return;
+    setLogoUploadError(null);
+    const lowerName = file.name.toLowerCase();
+    const validType =
+      file.type === 'image/png' ||
+      file.type === 'image/svg+xml' ||
+      lowerName.endsWith('.png') ||
+      lowerName.endsWith('.svg');
+    if (!validType) {
+      setLogoUploadError('Please upload a PNG or SVG logo file.');
+      return;
+    }
+    if (file.size > MAX_LOGO_BYTES) {
+      setLogoUploadError('Logo file must be 1 MB or smaller.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      if (!result) {
+        setLogoUploadError('Unable to read logo image. Please try another file.');
+        return;
+      }
+      setProfile((prev) => ({
+        ...prev,
+        companyLogoDataUrl: result,
+        companyLogoFileName: file.name,
+      }));
+    };
+    reader.onerror = () => {
+      setLogoUploadError('Unable to read logo image. Please try another file.');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleClearLogo = () => {
+    setLogoUploadError(null);
+    if (logoFileInputRef.current) {
+      logoFileInputRef.current.value = '';
+    }
+    setProfile((prev) => ({
+      ...prev,
+      companyLogoDataUrl: undefined,
+      companyLogoFileName: undefined,
+    }));
+  };
+
+  const handleResetDeckColors = () => {
+    setProfile((prev) => ({
+      ...prev,
+      brandPrimaryColor: undefined,
+      brandAccentColor: undefined,
+    }));
+  };
+
+  const handleUpdateProofPoint = (idx: number, field: 'number' | 'label', value: string) => {
+    const capped = field === 'number' ? value.slice(0, 10) : value.slice(0, 50);
+    setProfile((prev) => {
+      const next: SellerProofPoint[] = [0, 1, 2, 3].map(
+        (i) => prev.whyUsProofPoints?.[i] || { number: '', label: '' }
+      );
+      next[idx] = { ...next[idx], [field]: capped };
+      const hasAny = next.some((item) => item.number.trim() || item.label.trim());
+      return {
+        ...prev,
+        whyUsProofPoints: hasAny ? next : [],
+      };
+    });
+  };
+
+  const handleClearProofPoints = () => {
+    setProfile((prev) => ({
+      ...prev,
+      whyUsProofPoints: [],
+    }));
+  };
+
+  const handleUpdateWayToStart = (
+    idx: number,
+    field: 'title' | 'line1' | 'line2',
+    value: string
+  ) => {
+    setProfile((prev) => {
+      const next: SellerWayToStart[] = [0, 1, 2, 3].map(
+        (i) => prev.waysToStartOptions?.[i] || { title: '', line1: '', line2: '' }
+      );
+      next[idx] = { ...next[idx], [field]: value };
+      const hasAny = next.some(
+        (item) => item.title.trim() || item.line1.trim() || item.line2.trim()
+      );
+      return {
+        ...prev,
+        waysToStartOptions: hasAny ? next : [],
+      };
+    });
+  };
+
+  const handleLoadIndustryWaysToStart = (presetOverride?: WaysToStartPresetKey) => {
+    const key = presetOverride || detectedPresetKey;
+    const preset = WAYS_TO_START_PRESETS[key].map((item) => ({ ...item }));
+    setProfile((prev) => ({
+      ...prev,
+      waysToStartOptions: preset,
+    }));
+  };
+
+  const handleClearWaysToStart = () => {
+    setProfile((prev) => ({
+      ...prev,
+      waysToStartOptions: [],
+    }));
+  };
 
   const handleEnrichFromWebsite = async (urlOverride?: string) => {
     const rawUrl = (urlOverride ?? profile.website).trim();
@@ -1906,6 +2159,382 @@ export function SetupWizard({
               </div>
             </>
           )}
+
+          {/* ================================================================
+              EPIC E28: MEETING SLIDES BRANDING & REUSABLE SLIDES (STEP 1)
+              Visible in both Solo Setup Step 1 and Full Team Setup Step 1
+             ================================================================ */}
+          <div className="glass-inset mt-6 rounded-2xl border border-[#E9E3FC] p-4 sm:p-5">
+            <button
+              type="button"
+              onClick={() => setDeckBrandingOpen((v) => !v)}
+              aria-expanded={deckBrandingOpen}
+              className="flex w-full items-center justify-between gap-3 text-left cursor-pointer"
+            >
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#14254F] text-white">
+                    <Presentation className="h-3.5 w-3.5" />
+                  </span>
+                  <span className="text-xs font-bold uppercase tracking-[0.12em] text-[#6D28D9]">
+                    Meeting Slides Branding &amp; Reusable Slides (Optional)
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-md border border-[#8B5CF6]/35 bg-[#F3EFFE] px-2 py-0.5 text-[10px] font-semibold text-[#6D28D9]">
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ backgroundColor: deckPrimaryColor }}
+                    />
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ backgroundColor: deckAccentColor }}
+                    />
+                    <span>
+                      {profile.companyLogoDataUrl ? 'Logo set' : 'Default cover'}
+                      {filledProofCount > 0 ? ` · ${filledProofCount}/4 Slide 3` : ''}
+                      {filledWaysCount > 0 ? ` · ${filledWaysCount}/4 Slide 9` : ''}
+                    </span>
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-[#4B5563]">
+                  Configure once for every one-click PowerPoint deck: cover logo, brand colours, presenter details, &ldquo;Why Us&rdquo; proof points (Slide 3), and &ldquo;Ways to Start&rdquo; options (Slide 9).
+                </p>
+              </div>
+              <span className="btn-parchment compact-pill inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#4B5563]">
+                <ChevronDown
+                  className={`h-4 w-4 transition-transform duration-200 ${deckBrandingOpen ? 'rotate-180' : ''}`}
+                />
+              </span>
+            </button>
+
+            {deckBrandingOpen && (
+              <div className="animate-accordion mt-4 space-y-5 border-t border-[#E9E3FC] pt-4">
+                {/* Row 1: Company Logo + Brand Colours */}
+                <div className="grid gap-4 md:grid-cols-2">
+                  {/* 1. Company Logo (PNG or SVG) */}
+                  <div className="rounded-xl border border-[#ECEEF4] bg-white p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <ImageIcon className="h-4 w-4 text-[#6D28D9]" />
+                        <span className="text-xs font-bold text-[#111827]">
+                          Company Logo (PNG or SVG)
+                        </span>
+                      </div>
+                      {profile.companyLogoDataUrl && (
+                        <button
+                          type="button"
+                          onClick={handleClearLogo}
+                          className="compact-pill inline-flex items-center gap-1 rounded-lg border border-[#ECEEF4] bg-[#F8F9FC] px-2 py-0.5 text-[11px] font-semibold text-[#4B5563] hover:border-[#8C2434]/40 hover:text-[#8C2434] cursor-pointer"
+                        >
+                          <Trash2 className="h-3 w-3" /> Clear
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-[#6B7280]">
+                      Appears on the Slide 1 cover. PNG or SVG up to 1 MB.
+                    </p>
+
+                    {profile.companyLogoDataUrl ? (
+                      <div className="flex items-center gap-3 rounded-xl border border-[#ECEEF4] p-2.5 bg-[#F8F9FC]">
+                        <div
+                          className="flex h-12 w-28 shrink-0 items-center justify-center rounded-lg p-2"
+                          style={{ backgroundColor: deckPrimaryColor }}
+                        >
+                          <img
+                            src={profile.companyLogoDataUrl}
+                            alt="Uploaded company logo"
+                            className="max-h-8 max-w-full object-contain rounded bg-white/95 px-1.5 py-0.5"
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-xs font-semibold text-[#111827]">
+                            {profile.companyLogoFileName || 'Company logo'}
+                          </div>
+                          <label className="mt-1 inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[#6D28D9] hover:underline">
+                            Replace file
+                            <input
+                              ref={logoFileInputRef}
+                              type="file"
+                              accept=".png,.svg,image/png,image/svg+xml"
+                              className="hidden"
+                              onChange={(e) => handleLogoUpload(e.target.files?.[0])}
+                            />
+                          </label>
+                        </div>
+                      </div>
+                    ) : (
+                      <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#8B5CF6]/50 bg-[#F3EFFE]/60 px-4 py-3 text-xs font-semibold text-[#6D28D9] transition hover:border-[#8B5CF6] hover:bg-[#F3EFFE]">
+                        <UploadCloud className="h-4 w-4 text-[#7C3AED]" />
+                        <span>Upload PNG or SVG logo (max 1 MB)</span>
+                        <input
+                          ref={logoFileInputRef}
+                          type="file"
+                          accept=".png,.svg,image/png,image/svg+xml"
+                          className="hidden"
+                          onChange={(e) => handleLogoUpload(e.target.files?.[0])}
+                        />
+                      </label>
+                    )}
+
+                    {logoUploadError && (
+                      <p className="text-[11px] font-semibold text-[#991B1B]">{logoUploadError}</p>
+                    )}
+                  </div>
+
+                  {/* 2. Brand Colours (Optional) */}
+                  <div className="rounded-xl border border-[#ECEEF4] bg-white p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <Palette className="h-4 w-4 text-[#6D28D9]" />
+                        <span className="text-xs font-bold text-[#111827]">
+                          Brand Colours (Optional)
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleResetDeckColors}
+                        className="compact-pill inline-flex items-center gap-1 rounded-lg border border-[#ECEEF4] bg-[#F8F9FC] px-2 py-0.5 text-[11px] font-semibold text-[#4B5563] hover:text-[#111827] cursor-pointer"
+                      >
+                        <RotateCcw className="h-3 w-3" /> Use WhyLine defaults
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-[#6B7280]">
+                      Replaces template navy (<code className="text-[10.5px]">#14254F</code>) and accent blue (<code className="text-[10.5px]">#2F5BEA</code>).
+                    </p>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="mb-1 block text-[10.5px] font-bold uppercase tracking-wider text-[#6B7280]">
+                          Primary (Navy)
+                        </label>
+                        <div className="flex items-center gap-2 rounded-xl border border-[#C4B5FD] bg-white px-2 py-1.5">
+                          <input
+                            type="color"
+                            aria-label="Brand primary colour"
+                            value={/^#[0-9a-fA-F]{6}$/.test(deckPrimaryColor) ? deckPrimaryColor : DEFAULT_DECK_PRIMARY_COLOR}
+                            onChange={(e) =>
+                              setProfile((prev) => ({ ...prev, brandPrimaryColor: e.target.value }))
+                            }
+                            className="h-6 w-7 shrink-0 cursor-pointer rounded border-0 bg-transparent p-0"
+                          />
+                          <input
+                            value={deckPrimaryColor}
+                            onChange={(e) =>
+                              setProfile((prev) => ({ ...prev, brandPrimaryColor: e.target.value }))
+                            }
+                            placeholder={DEFAULT_DECK_PRIMARY_COLOR}
+                            className="min-w-0 flex-1 bg-transparent font-mono text-xs text-[#111827] outline-none"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="mb-1 block text-[10.5px] font-bold uppercase tracking-wider text-[#6B7280]">
+                          Accent (Blue)
+                        </label>
+                        <div className="flex items-center gap-2 rounded-xl border border-[#C4B5FD] bg-white px-2 py-1.5">
+                          <input
+                            type="color"
+                            aria-label="Brand accent colour"
+                            value={/^#[0-9a-fA-F]{6}$/.test(deckAccentColor) ? deckAccentColor : DEFAULT_DECK_ACCENT_COLOR}
+                            onChange={(e) =>
+                              setProfile((prev) => ({ ...prev, brandAccentColor: e.target.value }))
+                            }
+                            className="h-6 w-7 shrink-0 cursor-pointer rounded border-0 bg-transparent p-0"
+                          />
+                          <input
+                            value={deckAccentColor}
+                            onChange={(e) =>
+                              setProfile((prev) => ({ ...prev, brandAccentColor: e.target.value }))
+                            }
+                            placeholder={DEFAULT_DECK_ACCENT_COLOR}
+                            className="min-w-0 flex-1 bg-transparent font-mono text-xs text-[#111827] outline-none"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Row 2: Presenter Name & Title (Optional) */}
+                <div className="rounded-xl border border-[#ECEEF4] bg-white p-4">
+                  <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="text-xs font-bold text-[#111827]">
+                      Presenter Name &amp; Title (Optional · Slide 1 Cover)
+                    </span>
+                    <span className="text-[11px] text-[#6B7280]">
+                      Pre-fills &ldquo;Presented by&rdquo; on every generated cover slide
+                    </span>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <input
+                      value={profile.presenterName || ''}
+                      onChange={(e) =>
+                        setProfile((prev) => ({ ...prev, presenterName: e.target.value }))
+                      }
+                      placeholder="Presenter name (e.g. Sarah Al-Mansoori)"
+                      className={PARCHMENT_INPUT_CLASS}
+                    />
+                    <input
+                      value={profile.presenterTitle || ''}
+                      onChange={(e) =>
+                        setProfile((prev) => ({ ...prev, presenterTitle: e.target.value }))
+                      }
+                      placeholder="Presenter title (e.g. Enterprise Account Executive)"
+                      className={PARCHMENT_INPUT_CLASS}
+                    />
+                  </div>
+                </div>
+
+                {/* Row 3: "Why Us" Proof Points (Slide 3) */}
+                <div className="rounded-xl border border-[#ECEEF4] bg-white p-4 space-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <span className="text-xs font-bold text-[#111827]">
+                        &ldquo;Why Us&rdquo; Proof Points (Slide 3)
+                      </span>
+                      <p className="mt-0.5 text-[11px] text-[#6B7280]">
+                        Four numbers with a concise label each. Leave blank to keep the dashed INSERT placeholder on Slide 3.
+                      </p>
+                    </div>
+                    {filledProofCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleClearProofPoints}
+                        className="compact-pill inline-flex items-center gap-1 rounded-lg border border-[#ECEEF4] bg-[#F8F9FC] px-2.5 py-1 text-[11px] font-semibold text-[#4B5563] hover:text-[#8C2434] cursor-pointer"
+                      >
+                        <Trash2 className="h-3 w-3" /> Clear all
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    {proofPointRows.map((pt, idx) => (
+                      <div
+                        key={idx}
+                        className="flex items-center gap-2 rounded-xl border border-[#ECEEF4] bg-[#F8F9FC]/70 p-2"
+                      >
+                        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#F3EFFE] text-[10.5px] font-bold text-[#6D28D9]">
+                          {idx + 1}
+                        </span>
+                        <div className="w-24 shrink-0">
+                          <input
+                            value={pt.number}
+                            maxLength={10}
+                            onChange={(e) => handleUpdateProofPoint(idx, 'number', e.target.value)}
+                            placeholder={idx === 0 ? '40+' : idx === 1 ? '99.99%' : idx === 2 ? '14 days' : 'ISO'}
+                            className="w-full rounded-lg border border-[#C4B5FD] bg-white px-2.5 py-1.5 text-xs font-bold text-[#111827] placeholder:font-normal placeholder:text-[#9CA3AF] outline-none focus:border-[#8B5CF6]"
+                          />
+                          <div className="mt-0.5 text-right text-[9.5px] text-[#6B7280] tabular-nums">
+                            {pt.number.length}/10
+                          </div>
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <input
+                            value={pt.label}
+                            maxLength={50}
+                            onChange={(e) => handleUpdateProofPoint(idx, 'label', e.target.value)}
+                            placeholder={
+                              idx === 0
+                                ? 'Enterprise banks across EMEA'
+                                : idx === 1
+                                  ? 'Verified production uptime SLA'
+                                  : idx === 2
+                                    ? 'Average time to first pilot value'
+                                    : 'In-country residency & compliance'
+                            }
+                            className="w-full rounded-lg border border-[#C4B5FD] bg-white px-2.5 py-1.5 text-xs text-[#111827] placeholder:text-[#9CA3AF] outline-none focus:border-[#8B5CF6]"
+                          />
+                          <div className="mt-0.5 text-right text-[9.5px] text-[#6B7280] tabular-nums">
+                            {pt.label.length}/50
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Row 4: "Ways to Start" Options (Slide 9) */}
+                <div className="rounded-xl border border-[#ECEEF4] bg-white p-4 space-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <span className="text-xs font-bold text-[#111827]">
+                        &ldquo;Ways to Start&rdquo; Options (Slide 9)
+                      </span>
+                      <p className="mt-0.5 text-[11px] text-[#6B7280]">
+                        Four low-friction next steps with two lines each. Leave blank to keep the dashed INSERT placeholder on Slide 9.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleLoadIndustryWaysToStart()}
+                        className="btn-champagne compact-pill inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
+                      >
+                        <Wand2 className="h-3 w-3" /> Load industry defaults ({WAYS_TO_START_PRESET_LABELS[detectedPresetKey]})
+                      </button>
+                      {(['banking', 'energy', 'government', 'enterprise'] as WaysToStartPresetKey[])
+                        .filter((k) => k !== detectedPresetKey)
+                        .map((presetKey) => (
+                          <button
+                            key={presetKey}
+                            type="button"
+                            onClick={() => handleLoadIndustryWaysToStart(presetKey)}
+                            className="compact-pill rounded-lg border border-[#ECEEF4] bg-[#F8F9FC] hover:border-[#C4B5FD] px-2 py-1 text-[10.5px] font-semibold text-[#4B5563] hover:text-[#111827] cursor-pointer"
+                          >
+                            {WAYS_TO_START_PRESET_LABELS[presetKey]}
+                          </button>
+                        ))}
+                      {filledWaysCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleClearWaysToStart}
+                          className="compact-pill inline-flex items-center gap-1 rounded-lg border border-[#ECEEF4] bg-[#F8F9FC] px-2 py-1 text-[10.5px] font-semibold text-[#4B5563] hover:text-[#8C2434] cursor-pointer"
+                        >
+                          <Trash2 className="h-3 w-3" /> Clear
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid gap-3 md:grid-cols-2">
+                    {wayToStartRows.map((opt, idx) => (
+                      <div
+                        key={idx}
+                        className="rounded-xl border border-[#ECEEF4] bg-[#F8F9FC]/70 p-3 space-y-2"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded bg-[#14254F] text-[10px] font-bold text-white">
+                            {idx + 1}
+                          </span>
+                          <input
+                            value={opt.title}
+                            maxLength={40}
+                            onChange={(e) => handleUpdateWayToStart(idx, 'title', e.target.value)}
+                            placeholder={`Option ${idx + 1} title (e.g. Technical Deep Dive)`}
+                            className="min-w-0 flex-1 rounded-lg border border-[#C4B5FD] bg-white px-2.5 py-1.5 text-xs font-bold text-[#111827] placeholder:font-normal placeholder:text-[#9CA3AF] outline-none focus:border-[#8B5CF6]"
+                          />
+                        </div>
+                        <input
+                          value={opt.line1}
+                          maxLength={65}
+                          onChange={(e) => handleUpdateWayToStart(idx, 'line1', e.target.value)}
+                          placeholder="Line 1 (what happens in this option)"
+                          className="w-full rounded-lg border border-[#D1D5DB] bg-white px-2.5 py-1.5 text-xs text-[#111827] placeholder:text-[#9CA3AF] outline-none focus:border-[#8B5CF6]"
+                        />
+                        <input
+                          value={opt.line2}
+                          maxLength={65}
+                          onChange={(e) => handleUpdateWayToStart(idx, 'line2', e.target.value)}
+                          placeholder="Line 2 (concrete buyer outcome or deliverable)"
+                          className="w-full rounded-lg border border-[#D1D5DB] bg-white px-2.5 py-1.5 text-xs text-[#111827] placeholder:text-[#9CA3AF] outline-none focus:border-[#8B5CF6]"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
 
           <div className="mt-6 flex items-center justify-between border-t border-[#ECEEF4] pt-5">
             <span className="text-xs font-medium text-[#6B7280]">

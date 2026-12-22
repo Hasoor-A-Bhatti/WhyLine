@@ -2,7 +2,7 @@ import { AccountRecord, MeddpiccLetter } from '../types/whyline';
 import { isCrmFieldPlaceholder } from './crmFields';
 import { extractScheduledMeetingDate } from '../services/dealIntelligence/briefBuilder';
 
-export type DealStageNumber = 1 | 2 | 3 | 4;
+export type DealStageNumber = 1 | 2 | 3 | 4 | 5;
 export type DealStageStatus = 'done' | 'attention' | 'idle';
 
 export interface DealStageInfo {
@@ -23,6 +23,7 @@ export interface DealNextAction {
 
 export interface DealProgress {
   briefReady: boolean;
+  slidesReady: boolean;
   debriefDone: boolean;
   recapReady: boolean;
   replyVerified: boolean;
@@ -46,6 +47,7 @@ export function computeDealProgress(account: AccountRecord): DealProgress {
     account.brief?.sixtySecondCard?.whyNow &&
       (account.brief.sourceCount > 0 || account.signals.length > 0)
   );
+  const slidesReady = Boolean(account.meetingSlides?.slides?.slide1);
   const debriefDone = Boolean(account.debrief?.transcript && account.debrief.transcript.trim().length > 0);
   const recapReady = Boolean(account.recap?.points && account.recap.points.length > 0);
   const replyVerified = Boolean(account.recap?.parsedPoints && account.recap.parsedPoints.length > 0);
@@ -80,27 +82,27 @@ export function computeDealProgress(account: AccountRecord): DealProgress {
   } else if (!debriefDone) {
     nextAction = {
       label: 'Record Debrief',
-      stage: 2,
+      stage: 3,
       subTab: 'debrief',
       subHint: 'Capture 60-sec voice note or handwritten notes',
     };
   } else if (!replyVerified) {
     nextAction = {
       label: 'Read Buyer Reply',
-      stage: 2,
+      stage: 3,
       subTab: 'reply',
       subHint: 'Verify buyer reply point by point',
     };
   } else if (confirmedLettersCount < 4) {
     nextAction = {
       label: 'Review Wheel',
-      stage: 3,
+      stage: 4,
       subHint: `${confirmedLettersCount}/8 letters verified — review missing proof`,
     };
   } else if (crmPendingCount > 0) {
     nextAction = {
       label: `Approve ${crmPendingCount} CRM Field${crmPendingCount === 1 ? '' : 's'}`,
-      stage: 4,
+      stage: 5,
       subHint: 'Review and sync verified fields to your CRM',
     };
   } else {
@@ -113,21 +115,24 @@ export function computeDealProgress(account: AccountRecord): DealProgress {
 
   const stage1Status: DealStageStatus = briefReady ? 'done' : 'attention';
 
-  const stage2Status: DealStageStatus =
+  // Stage 2 (Meeting Slides) is optional per Spec 18 — never blocks moving to After Meeting
+  const stage2Status: DealStageStatus = slidesReady ? 'done' : 'idle';
+
+  const stage3Status: DealStageStatus =
     debriefDone && replyVerified
       ? 'done'
       : debriefDone || Boolean(scheduledMeetingDate)
         ? 'attention'
         : 'idle';
 
-  const stage3Status: DealStageStatus =
+  const stage4Status: DealStageStatus =
     confirmedLettersCount >= 4
       ? 'done'
       : replyVerified || confirmedLettersCount > 0
         ? 'attention'
         : 'idle';
 
-  const stage4Status: DealStageStatus = crmSynced
+  const stage5Status: DealStageStatus = crmSynced
     ? 'done'
     : crmPendingCount > 0
       ? 'attention'
@@ -138,7 +143,14 @@ export function computeDealProgress(account: AccountRecord): DealProgress {
     2: stage2Status,
     3: stage3Status,
     4: stage4Status,
+    5: stage5Status,
   };
+
+  const activeSlideCount = account.meetingSlides
+    ? account.meetingSlides.includeSlide7 && account.meetingSlides.slides.slide7
+      ? 9
+      : 8
+    : 0;
 
   const stages: DealStageInfo[] = [
     {
@@ -151,9 +163,19 @@ export function computeDealProgress(account: AccountRecord): DealProgress {
     },
     {
       stage: 2,
+      label: 'Meeting Slides',
+      short: 'Slides',
+      status: stage2Status,
+      badge: slidesReady ? `${activeSlideCount} slides` : 'Optional',
+      detail: slidesReady
+        ? 'Buyer-safe PowerPoint deck ready to preview & download'
+        : 'Optional 1-click buyer deck from this brief',
+    },
+    {
+      stage: 3,
       label: 'After the meeting',
       short: 'Debrief',
-      status: stage2Status,
+      status: stage3Status,
       badge:
         debriefDone && replyVerified
           ? 'Verified'
@@ -170,10 +192,10 @@ export function computeDealProgress(account: AccountRecord): DealProgress {
             : 'Record voice note, photo, or transcript',
     },
     {
-      stage: 3,
+      stage: 4,
       label: 'Qualification',
       short: 'Wheel',
-      status: stage3Status,
+      status: stage4Status,
       badge: `${confirmedLettersCount}/${totalLettersCount} letters`,
       detail:
         confirmedLettersCount >= 4
@@ -181,10 +203,10 @@ export function computeDealProgress(account: AccountRecord): DealProgress {
           : 'Click letters to confirm buyer proof',
     },
     {
-      stage: 4,
+      stage: 5,
       label: 'Sync CRM',
       short: 'CRM',
-      status: stage4Status,
+      status: stage5Status,
       badge: crmSynced
         ? 'Synced'
         : crmPendingCount > 0
@@ -200,6 +222,7 @@ export function computeDealProgress(account: AccountRecord): DealProgress {
 
   return {
     briefReady,
+    slidesReady,
     debriefDone,
     recapReady,
     replyVerified,

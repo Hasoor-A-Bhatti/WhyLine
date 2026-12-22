@@ -23,6 +23,7 @@ import {
   Loader2,
   MessageSquareQuote,
   MoreHorizontal,
+  Presentation,
   Printer,
   RefreshCw,
   SearchX,
@@ -91,6 +92,8 @@ interface AeBriefStepProps {
   onChangeViewMode?: (mode: 'light' | 'full' | 'signals') => void;
   onUpdateAccount: (updater: (acc: AccountRecord) => AccountRecord) => void;
   onNextStep: () => void;
+  isGeneratingSlides?: boolean;
+  onOpenMeetingSlides?: (options?: { autoGenerate?: boolean; preserveEdits?: boolean }) => void;
 }
 
 /**
@@ -357,7 +360,20 @@ export function AeBriefStep({
   onChangeViewMode,
   onUpdateAccount,
   onNextStep,
+  isGeneratingSlides = false,
+  onOpenMeetingSlides,
 }: AeBriefStepProps) {
+  const existingDeck = account.meetingSlides;
+  const deckNeedsRegenerate = Boolean(
+    existingDeck && existingDeck.briefGeneratedAt !== account.brief.generatedAt
+  );
+  const slidesCtaLabel = isGeneratingSlides
+    ? 'Building slides...'
+    : deckNeedsRegenerate
+      ? 'Regenerate slides'
+      : existingDeck
+        ? `Meeting slides (${existingDeck.includeSlide7 && existingDeck.slides.slide7 ? 9 : 8})`
+        : 'Generate meeting slides';
   // Behaviour 1: Always opens in 60-Sec Brief (Light) view first
   const [localViewMode, setLocalViewMode] = useState<'light' | 'full' | 'signals'>('light');
   const viewMode = controlledViewMode ?? localViewMode;
@@ -1550,7 +1566,10 @@ export function AeBriefStep({
           <span>
             <strong className="text-[#111827]">Company check:</strong>{' '}
             <strong className="text-[#111827]">{stripHighlightMarkup(brief.companyCheck.matchedEntity)}</strong>
-            {brief.companyCheck.parentGroup ? ` (${brief.companyCheck.parentGroup})` : ''}
+            {brief.companyCheck.parentGroup &&
+            !/^n\/?a$/i.test(brief.companyCheck.parentGroup.trim())
+              ? ` (${brief.companyCheck.parentGroup.replace(/^n\/?a\s*\(([^)]+)\)$/i, '$1').trim()})`
+              : ''}
           </span>
         </div>
         {brief.companyCheck.excludedNamesakes && brief.companyCheck.excludedNamesakes.length > 0 && (
@@ -1812,6 +1831,26 @@ export function AeBriefStep({
           </LiquidGlassTrack>
 
           <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
+            {onOpenMeetingSlides && (
+              <button
+                type="button"
+                disabled={isGeneratingSlides}
+                onClick={() =>
+                  onOpenMeetingSlides({
+                    autoGenerate: !existingDeck || deckNeedsRegenerate,
+                    preserveEdits: deckNeedsRegenerate,
+                  })
+                }
+                className="compact-pill inline-flex items-center justify-center gap-1.5 rounded-[10px] border border-[#C4B5FD]/55 bg-[#7C3AED] px-3.5 py-2 text-xs font-bold text-white shadow-[0_8px_20px_-8px_rgba(124,58,237,0.75)] transition hover:bg-[#6D28D9] cursor-pointer disabled:opacity-70 shrink-0"
+              >
+                {isGeneratingSlides ? (
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                ) : (
+                  <Presentation className="h-3.5 w-3.5 shrink-0" />
+                )}
+                <span>{slidesCtaLabel}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setOutreachOpen(true)}
@@ -2101,13 +2140,13 @@ export function AeBriefStep({
               </div>
 
               {brief.accountAtAGlance?.entitySummary ? (
-                <p className="text-[13.5px] leading-[1.68] text-[#272438]">
+                <div className="text-[13.5px] leading-[1.68] text-[#272438]">
                   <BriefHighlightText
                     text={brief.accountAtAGlance.entitySummary}
                     multiline
                     sources={resolvedSources}
                   />
-                </p>
+                </div>
               ) : (
                 <p className="text-[13.5px] leading-[1.68] text-[#272438]">
                   {account.name} ({account.domain}) — {account.industry || 'Company'} in {accountLocationLabel}.
@@ -2290,13 +2329,35 @@ export function AeBriefStep({
                 <BookOpen className="h-3.5 w-3.5 text-[#6D28D9]" />
                 Open Complete Extended Brief (Sections 01–08)
               </button>
-              <button
-                type="button"
-                onClick={onNextStep}
-                className="btn-claret inline-flex items-center gap-2 rounded-[10px] px-5 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer"
-              >
-                Next: After Meeting <ArrowRight className="h-4 w-4" />
-              </button>
+              <div className="flex flex-wrap items-center gap-2.5">
+                {onOpenMeetingSlides && (
+                  <button
+                    type="button"
+                    disabled={isGeneratingSlides}
+                    onClick={() =>
+                      onOpenMeetingSlides({
+                        autoGenerate: !existingDeck || deckNeedsRegenerate,
+                        preserveEdits: deckNeedsRegenerate,
+                      })
+                    }
+                    className="btn-claret inline-flex items-center gap-2 rounded-[10px] px-4 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer disabled:opacity-70"
+                  >
+                    {isGeneratingSlides ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Presentation className="h-4 w-4 text-[#C4B5FD]" />
+                    )}
+                    {slidesCtaLabel}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onNextStep}
+                  className="btn-parchment inline-flex items-center gap-2 rounded-[10px] px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#111827] cursor-pointer"
+                >
+                  Skip to After Meeting <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -3087,13 +3148,13 @@ export function AeBriefStep({
                 {brief.accountAtAGlance && (
                   <div className="space-y-4">
                     {brief.accountAtAGlance.entitySummary && (
-                      <p className="text-[13.5px] leading-[1.68] text-[#272438]">
+                      <div className="text-[13.5px] leading-[1.68] text-[#272438]">
                         <BriefHighlightText
                           text={brief.accountAtAGlance.entitySummary}
                           multiline
                           sources={resolvedSources}
                         />
-                      </p>
+                      </div>
                     )}
                     {brief.accountAtAGlance.kpiTiles.length > 0 &&
                       renderKpiTilesGrid(brief.accountAtAGlance.kpiTiles, 'full')}
@@ -3653,7 +3714,7 @@ export function AeBriefStep({
                     brief.peopleMapInsights.missingRoles.length > 0 && (
                       <div className="space-y-2.5">
                         <div className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#6B7280]">
-                          Roles the account must have · names not found (GAP)
+                          Key roles not publicly named
                         </div>
                         <div className="grid gap-3 md:grid-cols-2">
                           {brief.peopleMapInsights.missingRoles.map((mr, idx) => (
@@ -4181,13 +4242,35 @@ export function AeBriefStep({
                 <Zap className="h-3.5 w-3.5 text-[#6D28D9]" />
                 Back to 60-Sec Brief
               </button>
-              <button
-                type="button"
-                onClick={onNextStep}
-                className="btn-claret inline-flex items-center gap-2 rounded-[10px] px-5 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer"
-              >
-                Next: After Meeting <ArrowRight className="h-4 w-4" />
-              </button>
+              <div className="flex flex-wrap items-center gap-2.5">
+                {onOpenMeetingSlides && (
+                  <button
+                    type="button"
+                    disabled={isGeneratingSlides}
+                    onClick={() =>
+                      onOpenMeetingSlides({
+                        autoGenerate: !existingDeck || deckNeedsRegenerate,
+                        preserveEdits: deckNeedsRegenerate,
+                      })
+                    }
+                    className="btn-claret inline-flex items-center gap-2 rounded-[10px] px-4 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer disabled:opacity-70"
+                  >
+                    {isGeneratingSlides ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Presentation className="h-4 w-4 text-[#C4B5FD]" />
+                    )}
+                    {slidesCtaLabel}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onNextStep}
+                  className="btn-parchment inline-flex items-center gap-2 rounded-[10px] px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#111827] cursor-pointer"
+                >
+                  Skip to After Meeting <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
             </div>
           </div>
         </div>

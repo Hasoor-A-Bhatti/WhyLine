@@ -570,6 +570,165 @@ export interface AccountRecord {
   recap: RecapAndReplyRecord;
   qualification: QualificationRecord;
   crmFields: CrmWriteBackField[];
+  /** Epic E28: Structured buyer-facing 9-slide meeting deck record (linked to brief, preserves seller edits) */
+  meetingSlides?: MeetingSlidesDeck;
+}
+
+// ============================================================================
+// EPIC E28: BUYER-FACING MEETING SLIDES (STRICT SECTION 5 FIREWALL)
+// Never holds doNotRaise items, persona coaching, MEDDPICC, deal value, or PII.
+// ============================================================================
+
+export type MeetingSlideInitiativeTag = 'Known' | 'Our read';
+
+export interface SellerProofPoint {
+  number: string;
+  label: string;
+}
+
+export interface SellerWayToStart {
+  title: string;
+  line1: string;
+  line2: string;
+}
+
+export interface MeetingSlideFactTile {
+  number: string;
+  line: string;
+  source: string;
+  date: string;
+  sourceUrl?: string;
+}
+
+export interface MeetingSlideQuote {
+  text: string;
+  highlight?: string;
+  speakerName: string;
+  speakerTitle: string;
+  source: string;
+  date: string;
+  sourceUrl?: string;
+}
+
+export interface MeetingSlideEvent {
+  date: string;
+  text: string;
+  highlight?: string;
+  source: string;
+  sourceUrl?: string;
+}
+
+export interface MeetingSlideInitiative {
+  text: string;
+  tag: MeetingSlideInitiativeTag;
+  sourceUrl?: string;
+}
+
+export interface MeetingSlideUnderstanding {
+  title: string;
+  subjectLabel: string;
+  objectiveLines: [string, string];
+  functionLines: [string, string];
+  initiatives: MeetingSlideInitiative[];
+  question: string;
+  speakerNotes: string;
+}
+
+export interface MeetingSlidesThinBriefFlags {
+  factTileCount: number;
+  noQuoteFallback: boolean;
+  slide6AllOurRead: boolean;
+  slide7Omitted: boolean;
+}
+
+export interface MeetingSlidesFirewallAudit {
+  passed: boolean;
+  blockedCount: number;
+  checksRun: string[];
+  notes: string[];
+}
+
+export interface MeetingSlidesAnalytics {
+  generatedCount: number;
+  downloadCount: number;
+  lastDownloadedAt?: string;
+  editedSlideIds: number[];
+  editedFieldCount: number;
+}
+
+export interface MeetingSlidesDeck {
+  version: number;
+  accountId: string;
+  generatedAt: string;
+  briefGeneratedAt: string;
+  generationMode: 'llm_shortened' | 'deterministic';
+  includeSlide7: boolean;
+  includeInfographics: boolean;
+  editedFields: Record<string, boolean>;
+  thinBriefFlags: MeetingSlidesThinBriefFlags;
+  firewallAudit: MeetingSlidesFirewallAudit;
+  analytics: MeetingSlidesAnalytics;
+  slides: {
+    slide1: {
+      sellerCompanyName: string;
+      accountName: string;
+      title: string;
+      subtitle: string;
+      contactName: string;
+      contactTitle: string;
+      presenterName: string;
+      presenterTitle: string;
+      meetingDate: string;
+      location: string;
+      speakerNotes: string;
+    };
+    slide2: {
+      title: string;
+      steps: [string, string, string, string];
+      footnote: string;
+      speakerNotes: string;
+    };
+    slide3: {
+      title: string;
+      isInsertPlaceholder: boolean;
+      proofPoints: SellerProofPoint[];
+      speakerNotes: string;
+    };
+    slide4: {
+      title: string;
+      factTiles: MeetingSlideFactTile[];
+      statedPriority: string;
+      statedPriorityHighlight?: string;
+      statedPrioritySource: string;
+      question: string;
+      speakerNotes: string;
+    };
+    slide5: {
+      title: string;
+      mode: 'quote_and_events' | 'what_has_changed';
+      quote?: MeetingSlideQuote;
+      events: MeetingSlideEvent[];
+      question: string;
+      speakerNotes: string;
+    };
+    slide6: MeetingSlideUnderstanding;
+    slide7: MeetingSlideUnderstanding | null;
+    slide8: {
+      title: string;
+      sellerCompanyName: string;
+      step1Highlight: string;
+      step1Text: string;
+      step2Highlight: string;
+      step2Text: string;
+      speakerNotes: string;
+    };
+    slide9: {
+      title: string;
+      isInsertPlaceholder: boolean;
+      options: Array<{ title: string; description: string }>;
+      speakerNotes: string;
+    };
+  };
 }
 
 // ============================================================================
@@ -631,6 +790,15 @@ export interface UploadedAccountItem {
 export interface SellerProfile {
   companyName: string;
   website: string;
+  /** Epic E28: Seller deck branding & reusable slides (Set up Step 1) */
+  companyLogoDataUrl?: string;
+  companyLogoFileName?: string;
+  brandPrimaryColor?: string;
+  brandAccentColor?: string;
+  presenterName?: string;
+  presenterTitle?: string;
+  whyUsProofPoints?: SellerProofPoint[];
+  waysToStartOptions?: SellerWayToStart[];
   /** Auto-extracted company overview & product portfolio pulled directly from website */
   websiteSummary?: string;
   websiteEnrichedAt?: string;

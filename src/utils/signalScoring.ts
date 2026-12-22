@@ -179,7 +179,7 @@ const CATEGORY_DEFINITIONS: CategoryDefinition[] = [
     shortLabel: 'RFP / Switch',
     description: 'Open tender, procurement cycle, system replacement, or strategic vendor partnership.',
     pattern:
-      /\b(?:rfp|rfi|rfq|tender|procurement|contract\s+(?:award|signed|win)|awarded|selects?|selected|signs?\s+(?:a\s+|an\s+)?(?:deal|agreement|mou|contract)|signed\s+(?:a\s+|an\s+)?(?:deal|agreement|mou|contract)|partners?\s+with|partnership\s+with|joins?\s+forces|strategic\s+alliance|replac(?:e|es|ed|ing|ement)|migrat(?:e|es|ed|ing|ion)\s+(?:from|to|off)|decommission|multi-year\s+agreement|vendor\s+(?:selection|consolidation))\b/i,
+      /\b(?:rfp|rfi|rfq|tender|procurement|contract\s+(?:award|signed|win)|awarded\s+(?:a\s+|an\s+|the\s+)?(?:contract|deal|tender|project)|selects?\s+(?:[A-Z][\w&.-]+\s+){0,3}(?:for|to|as\s+(?:its|their)\s+(?:vendor|partner|platform|provider))|selected\s+(?:[A-Z][\w&.-]+\s+){0,3}(?:for|to|as\s+(?:its|their)\s+(?:vendor|partner|platform|provider))|signs?\s+(?:a\s+|an\s+)?(?:deal|agreement|mou|contract)|signed\s+(?:a\s+|an\s+)?(?:deal|agreement|mou|contract)|partners?\s+with|partnership\s+with|joins?\s+forces|strategic\s+alliance|replac(?:e|es|ed|ing|ement)\s+(?:its|their|legacy)|migrat(?:e|es|ed|ing|ion)\s+(?:from|to|off)|decommission|multi-year\s+agreement|vendor\s+(?:selection|consolidation))\b/i,
   },
   {
     id: 'digital_ai_initiative',
@@ -187,7 +187,7 @@ const CATEGORY_DEFINITIONS: CategoryDefinition[] = [
     shortLabel: 'AI / Digital',
     description: 'Active enterprise AI, sovereign cloud, data platform, or digital modernization programme.',
     pattern:
-      /\b(?:ai\b|artificial intelligence|genai|generative ai|llm|agentic|machine learning|digital transformation|cloud|sovereign|modernization|modernisation|automation|data platform|data cent(?:er|re)s?|cybersecurity|zero-trust|zero trust|platform launch|5g)\b/i,
+      /\b(?:(?:launch(?:es|ed|ing)?|deploy(?:s|ed|ing|ment)?|roll(?:s|ed|ing)?\s+out|implement(?:s|ed|ing|ation)?|modernis(?:e|es|ed|ing|ation)|moderniz(?:e|es|ed|ing|ation)|transform(?:s|ed|ing|ation)|invest(?:s|ed|ing|ment)?\s+in|build(?:s|ing)?|built|expand(?:s|ed|ing)?|migrat(?:e|es|ed|ing|ion)|adopt(?:s|ed|ing|ion)|unveil(?:s|ed)?|programme|program|initiative|roadmap|strategy|platform\s+launch)[^.!?]{0,60}(?:ai\b|artificial intelligence|genai|generative ai|llm|agentic|machine learning|digital|cloud|sovereign|automation|data platform|data cent(?:er|re)s?|cybersecurity|zero-trust|zero trust|5g)|(?:ai\b|artificial intelligence|genai|generative ai|digital transformation|sovereign cloud|cloud\s+(?:migration|transformation|rollout|programme|program|platform)|data platform|data cent(?:er|re)|cybersecurity\s+(?:programme|program|platform|moderni[sz]ation)|zero-trust|platform launch)[^.!?]{0,60}(?:launch(?:es|ed|ing)?|deploy(?:s|ed|ing|ment)?|roll(?:s|ed|ing)?\s+out|implement(?:s|ed|ing|ation)?|programme|program|initiative|roadmap|invest(?:s|ed|ing|ment)?|modernis(?:e|es|ed|ing|ation)|moderniz(?:e|es|ed|ing|ation)|expand(?:s|ed|ing)?|live))\b/i,
   },
   {
     id: 'strategic_hiring',
@@ -204,7 +204,7 @@ const CATEGORY_DEFINITIONS: CategoryDefinition[] = [
     shortLabel: 'Financial / FY',
     description: 'Earnings momentum, capex/funding allocation, M&A, or fiscal year-end buying window.',
     pattern:
-      /\b(?:revenue|earnings|results|q[1-4]\b|h[12]\b|fy\s*20\d{2}|fiscal|quarter|net\s+profit|profit|margin|capex|capital\s+expenditure|funding|raises|raised|acquisition|acquires?|acquired|merger|m&a|ipo|budget|annual\s+report|10-k|10-q|8-k|dividend|guidance)\b/i,
+      /\b(?:revenue|earnings|results|q[1-4]\b|h[12]\b|fy\s*20\d{2}|fiscal|quarter|net\s+profit|profit|margin|capex|capital\s+expenditure|funding|raises|raised|acquisition|acquires?|acquired|acquiring|stake\s+(?:in|increase|purchase|acquisition)|raises?\s+(?:its\s+)?stake|increases?\s+(?:its\s+)?stake|shareholding|equity\s+stake|merger|m&a|ipo|budget|annual\s+report|10-k|10-q|8-k|dividend|guidance)\b/i,
   },
   {
     id: 'regulatory_compliance',
@@ -697,6 +697,17 @@ export function computeAccountSignalScore(
 
   const doNotRaiseMatcher = buildAccountDoNotRaiseMatcher(account, sellerProfile?.companyName);
 
+  const cleanSourceName = (raw?: string | null, url?: string | null): string => {
+    const s = String(raw || '').trim();
+    if (/\.blob\.core\.windows\.net$/i.test(s) || /\.s3\.amazonaws\.com$/i.test(s)) {
+      return `${account.name} Disclosure`;
+    }
+    if (!s && url && /(?:\.blob\.core\.windows\.net|\.s3\.amazonaws\.com)/i.test(url)) {
+      return `${account.name} Disclosure`;
+    }
+    return s || account.domain;
+  };
+
   for (const sig of account.signals || []) {
     if (!sig || !sig.title) continue;
     const cleanTitle = stripMarkup(displaySignalTitle(sig.title, sig.summary));
@@ -738,7 +749,7 @@ export function computeAccountSignalScore(
       title: cleanTitle,
       summary: cleanSummary,
       publishedDate: sig.publishedDate || '',
-      sourceName: sig.sourceName || account.domain,
+      sourceName: cleanSourceName(sig.sourceName, sig.sourceUrl),
       sourceType: sig.sourceType || 'Major news',
       sourceUrl: sig.sourceUrl || '',
       label: sig.label || 'Assumed',
@@ -787,7 +798,7 @@ export function computeAccountSignalScore(
       title: headline,
       summary: cleanEvent,
       publishedDate,
-      sourceName: ev.sourceName || account.domain,
+      sourceName: cleanSourceName(ev.sourceName, ev.sourceUrl),
       sourceType: ev.sourceType || 'Major news',
       sourceUrl: ev.sourceUrl || '',
       label: ev.label || 'Assumed',
@@ -826,9 +837,25 @@ export function computeAccountSignalScore(
     if (item.group === 'tenders') hinted.push('rfp_tender');
     if (item.group === 'rules') hinted.push('regulatory_compliance');
 
-    const evidenced = CATEGORY_DEFINITIONS.filter(
-      (def) => def.pattern.test(hay) && (def.id !== 'leadership_change' || SENIOR_ROLE_RE.test(hay))
-    ).map((def) => def.id);
+    const isEquityOrStakeNews =
+      /\b(?:stake\s+in|raises?\s+(?:its\s+)?stake|increases?\s+(?:its\s+)?stake|shareholding|acquires?\s+(?:a\s+)?(?:\d+%\s+)?stake|equity\s+stake|acquires?\s+majority|takeover|buyout)\b/i.test(
+        hay
+      );
+    const isHiringOnly =
+      item.sourceType === 'Job advert' ||
+      /\b(?:is\s+hiring|now\s+hiring|job\s+(?:opening|posting|advert|listing)|open\s+role|vacancy|hiring\s+a\s+(?:senior\s+)?(?:manager|lead|engineer|architect|specialist))\b/i.test(
+        item.title
+      );
+
+    const evidenced = CATEGORY_DEFINITIONS.filter((def) => {
+      if (!def.pattern.test(hay)) return false;
+      if (def.id === 'leadership_change' && !SENIOR_ROLE_RE.test(hay)) return false;
+      // R2: Acquisitions / stake increases belong in Financial, not RFP / Tender
+      if (def.id === 'rfp_tender' && isEquityOrStakeNews) return false;
+      // R2: Hiring / job ads belong in Strategic Hiring, not Digital & AI Initiative
+      if (def.id === 'digital_ai_initiative' && isHiringOnly) return false;
+      return true;
+    }).map((def) => def.id);
     const candidates = [
       ...hinted.filter((id) => id === 'strategic_hiring' || evidenced.includes(id) || item.group === 'tenders' || item.group === 'rules'),
       ...evidenced

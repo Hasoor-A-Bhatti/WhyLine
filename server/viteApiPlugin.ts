@@ -27,7 +27,12 @@ import {
   handleOutreachReveal,
   handleSearchOutreachPeople,
 } from './routes/outreach';
-import { handleGoogleAuthVerify, handleMicrosoftAuthVerify } from './routes/googleAuth';
+import {
+  handleEmailAuthRequestCode,
+  handleEmailAuthVerifyCode,
+  handleGoogleAuthVerify,
+} from './routes/googleAuth';
+import { handleGenerateMeetingSlides } from './routes/meetingSlides';
 import {
   handleMediaDownload,
   handleMediaUpload,
@@ -187,7 +192,9 @@ function createWhylineMiddleware(): Connect.NextHandleFunction {
       '/outreach/draft': handleDraftOutreachMessage,
       '/outreach/reveal': handleOutreachReveal,
       '/auth/google': handleGoogleAuthVerify,
-      '/auth/microsoft': handleMicrosoftAuthVerify,
+      '/auth/email/request-code': handleEmailAuthRequestCode,
+      '/auth/email/verify-code': handleEmailAuthVerifyCode,
+      '/slides/generate': handleGenerateMeetingSlides,
       '/workspace/load': handleWorkspaceLoad,
       '/workspace/save': handleWorkspaceSave,
       '/media/upload': handleMediaUpload,
