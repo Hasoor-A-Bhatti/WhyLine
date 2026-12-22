@@ -348,6 +348,21 @@ function hasUnfilledProofPlaceholders(text?: string | null): boolean {
  * Flagged signals marked Do Not Mention and excluded from openers & 60s card.
  * Public primary sources ONLY (0 outreach contacts).
  */
+function formatRelationshipStatus(raw?: string | null): string {
+  const cleaned = stripHighlightMarkup(raw || '')
+    .replace(/\s*\[\d{1,2}\]/g, '')
+    // Strip long parenthetical explanations the LLM sometimes stuffs into the short status pill
+    .replace(/\s*\([^)]{16,}\)/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/[\s,;:\-–—]+$/, '')
+    .trim();
+  if (!cleaned) return 'Relationship status to confirm';
+  if (cleaned.length <= 60) return cleaned;
+  const cut = cleaned.slice(0, 60);
+  const lastBreak = Math.max(cut.lastIndexOf(' · '), cut.lastIndexOf(' — '), cut.lastIndexOf(' '));
+  return (lastBreak >= 20 ? cut.slice(0, lastBreak) : cut).replace(/[\s,;:\-–—·]+$/, '').trim();
+}
+
 export function AeBriefStep({
   account,
   sellerProfile,
@@ -2094,28 +2109,26 @@ export function AeBriefStep({
           {/* Seller-Account Commercial Relationship Callout (Partner / Customer / Alliance) */}
           {brief.sellerRelationship && (
             <div
-              className={`rounded-2xl border px-4 py-3.5 sm:px-5 ${
+              className={`rounded-2xl border px-5 py-4 space-y-2 ${
                 brief.sellerRelationship.isExistingPartnerOrCustomer
                   ? 'border-[#8B5CF6]/55 bg-[#F3EFFE]'
                   : 'border-[#E9E3FC] bg-[#F8F9FC]'
               }`}
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-md bg-[#111827] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#C4B5FD]">
-                    {brief.sellerRelationship.isExistingPartnerOrCustomer
-                      ? 'Existing Partner / Customer Relationship'
-                      : 'Account Relationship Status'}
-                  </span>
-                  <span className="text-xs font-bold text-[#111827]">
-                    {stripHighlightMarkup(brief.sellerRelationship.status)}
-                  </span>
-                </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="inline-flex items-center rounded-md bg-[#111827] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#C4B5FD]">
+                  {brief.sellerRelationship.isExistingPartnerOrCustomer
+                    ? 'Existing Partner / Customer'
+                    : 'Account Relationship Status'}
+                </span>
                 <ClaimBadge label={brief.sellerRelationship.label} />
               </div>
-              <p className="mt-1.5 text-[13px] leading-relaxed text-[#272438]">
+              <div className="font-display text-[15px] font-semibold leading-snug text-[#111827]">
+                {formatRelationshipStatus(brief.sellerRelationship.status)}
+              </div>
+              <div className="text-[13px] leading-relaxed text-[#374151]">
                 <BriefHighlightText text={brief.sellerRelationship.detail} sources={resolvedSources} />
-              </p>
+              </div>
             </div>
           )}
 
@@ -3192,23 +3205,26 @@ export function AeBriefStep({
 
                 {brief.sellerRelationship && (
                   <div
-                    className={`print-avoid-break rounded-xl border p-4 space-y-1.5 ${
+                    className={`print-avoid-break rounded-xl border p-4 space-y-2 ${
                       brief.sellerRelationship.isExistingPartnerOrCustomer
                         ? 'border-[#8B5CF6]/55 bg-[#F3EFFE]'
                         : 'border-[#E9E3FC] bg-[#F8F9FC]'
                     }`}
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-3">
                       <span className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#6D28D9]">
-                        Relationship With {sellerProfile.companyName}: {stripHighlightMarkup(brief.sellerRelationship.status)}
+                        Relationship With {sellerProfile.companyName}
                       </span>
                       <ClaimBadge label={brief.sellerRelationship.label} />
+                    </div>
+                    <div className="font-display text-[15px] font-semibold leading-snug text-[#111827]">
+                      {formatRelationshipStatus(brief.sellerRelationship.status)}
                     </div>
                     <BriefHighlightText
                       text={brief.sellerRelationship.detail}
                       multiline
                       sources={resolvedSources}
-                      className="text-[13px] text-[#272438]"
+                      className="text-[13px] text-[#374151]"
                     />
                   </div>
                 )}

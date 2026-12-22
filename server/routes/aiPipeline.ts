@@ -8530,8 +8530,19 @@ Return strictly valid JSON:
             const sourceUrl = verifyExaUrl(rawSellerRel.sourceUrl);
             const sourceName = rawSellerRel.sourceName ? String(rawSellerRel.sourceName) : undefined;
             const sourceType = sourceUrl || sourceName ? inferSourceType(sourceUrl, sourceName) : undefined;
+            const rawStatus = String(rawSellerRel.status || 'Relationship status to confirm')
+              .replace(/\s*\[\d{1,2}\]/g, '')
+              .replace(/\s*\([^)]{16,}\)/g, '')
+              .replace(/\s+/g, ' ')
+              .replace(/[\s,;:\-–—]+$/, '')
+              .trim();
+            const cleanStatus =
+              rawStatus.length <= 60
+                ? rawStatus || 'Relationship status to confirm'
+                : rawStatus.slice(0, 60).replace(/\s+\S*$/, '').replace(/[\s,;:\-–—·]+$/, '').trim() ||
+                  'Relationship status to confirm';
             return {
-              status: String(rawSellerRel.status || 'Relationship status to confirm').trim(),
+              status: cleanStatus,
               detail: String(rawSellerRel.detail).trim(),
               isExistingPartnerOrCustomer: Boolean(rawSellerRel.isExistingPartnerOrCustomer),
               label: validateClaimLabel(sanitizeLabel(rawSellerRel.label, 'Assumed'), sourceUrl, sourceType),
