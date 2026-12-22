@@ -197,7 +197,7 @@ function renderSlide1Cover(
   const slide = pptx.addSlide();
   slide.background = { color: palette.navy };
 
-  // Top-left seller logo OR dashed [Your logo] placeholder
+  // Top-left seller logo OR clean seller wordmark badge (no empty "[Your logo]" box)
   if (isSupportedLogoDataUrl(sellerProfile.companyLogoDataUrl)) {
     slide.addImage({
       data: sellerProfile.companyLogoDataUrl!.trim(),
@@ -211,20 +211,21 @@ function renderSlide1Cover(
     slide.addShape('roundRect', {
       x: 0.9,
       y: 0.7,
-      w: 2.0,
+      w: 2.05,
       h: 0.65,
-      fill: { color: palette.navy },
-      line: { color: palette.slate, width: 1.25, dashType: 'dash' },
+      fill: { color: palette.blue },
+      line: { type: 'none' },
       rectRadius: 0.1,
     });
-    slide.addText('[Your logo]', {
-      x: 0.9,
+    slide.addText((s1.sellerCompanyName || sellerProfile.companyName || 'Executive').slice(0, 24), {
+      x: 0.96,
       y: 0.7,
-      w: 2.0,
+      w: 1.93,
       h: 0.65,
       fontFace: FONT_FACE,
-      fontSize: 12,
-      color: palette.coverMuted,
+      fontSize: (s1.sellerCompanyName || '').length > 16 ? 11 : 13,
+      bold: true,
+      color: palette.white,
       align: 'center',
       valign: 'middle',
       margin: 0,

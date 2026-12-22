@@ -15,6 +15,34 @@ export const initialSellerProfile: SellerProfile = {
     'Pre-mapped to CBUAE, NCA ECC-2, SAMA CSF, and QCB frameworks out of the box',
     'Deploys read-only in 48 hours without slowing engineering sprints',
   ],
+  whyUsProofPoints: [
+    { number: '75%', label: 'Faster NCA & CBUAE cloud audit preparation' },
+    { number: '48 hrs', label: 'Read-only deployment with zero sprint drag' },
+    { number: '100%', label: 'UAE & KSA in-country data residency' },
+    { number: '140+', label: 'Regulated cloud accounts audited in 4 days' },
+  ],
+  waysToStartOptions: [
+    {
+      title: 'Technical Deep Dive',
+      line1: 'Architecture and residency review with',
+      line2: 'your cloud engineering and InfoSec leads.',
+    },
+    {
+      title: 'Peer Bank Case Study',
+      line1: 'Walkthrough of how a GCC bank cut audit',
+      line2: 'preparation from 6 weeks to 4 days.',
+    },
+    {
+      title: 'Security and Compliance Review',
+      line1: 'CBUAE, NCA ECC-2 and zero-egress control',
+      line2: 'verification with your risk team.',
+    },
+    {
+      title: 'Proof of Value',
+      line1: 'Read-only 48-hour pilot on one priority',
+      line2: 'workload with agreed success criteria.',
+    },
+  ],
   wins: [
     {
       id: 'win-1',

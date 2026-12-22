@@ -465,6 +465,15 @@ function resolveSourcesFromCitations(
   return nums.map((n) => byNum.get(n)).filter((s): s is BriefSourceItem => Boolean(s));
 }
 
+function normalizeUrlForMatch(url?: string | null): string {
+  if (!url) return '';
+  return url
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\/(?:www\.)?/, '')
+    .replace(/\/+$/, '');
+}
+
 function findMatchingSourceItem(
   sourceName: string | undefined,
   sourceUrl: string | undefined,
@@ -472,8 +481,9 @@ function findMatchingSourceItem(
 ): BriefSourceItem | undefined {
   if (sourcesDirectory.length === 0) return undefined;
   if (sourceUrl) {
+    const normTarget = normalizeUrlForMatch(sourceUrl);
     const byUrl = sourcesDirectory.find(
-      (s) => s.url && s.url.trim().toLowerCase() === sourceUrl.trim().toLowerCase()
+      (s) => s.url && normalizeUrlForMatch(s.url) === normTarget
     );
     if (byUrl) return byUrl;
   }
@@ -766,7 +776,10 @@ function buildTwoBulletLines(
     ];
   }
   if (bullets.length === 1) {
-    return [bullets[0], ''];
+    const secondFallback = shortenToLimit(fallbackPair[1] || fallbackPair[0], maxPerLine);
+    const firstKey = bullets[0].toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 18);
+    const secondKey = secondFallback.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 18);
+    return [bullets[0], secondKey !== firstKey ? secondFallback : shortenToLimit(fallbackPair[0], maxPerLine)];
   }
   return [bullets[0], bullets[1]];
 }
@@ -999,18 +1012,128 @@ function scrubDisallowedTokens(
 // Step A: Slide Selection Helpers
 // ============================================================================
 
+function formatEmailToDisplayName(email?: string): string {
+  const clean = (email || '').trim().toLowerCase();
+  if (!clean || !clean.includes('@')) return '';
+  const local = clean.split('@')[0].replace(/\+.*$/, '');
+  const parts = local
+    .split(/[._-]+/)
+    .map((p) => p.replace(/\d+$/, '').trim())
+    .filter((p) => p.length >= 2);
+  if (parts.length === 0) return '';
+  return parts
+    .slice(0, 3)
+    .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
+    .join(' ');
+}
+
+function formatReadableToday(): string {
+  try {
+    return new Date().toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
+export function deriveProofPointsFromSellerProfile(sellerProfile: SellerProfile): SellerProofPoint[] {
+  const results: SellerProofPoint[] = [];
+  const seen = new Set<string>();
+
+  const pushPoint = (rawNum: string, rawLabel: string) => {
+    if (results.length >= 4) return;
+    const num = compactFactNumber(rawNum);
+    const label = shortenToLimit(rawLabel, 50);
+    if (!num || num.length > 10 || label.length < 8) return;
+    const key = `${num.toLowerCase()}|${label.toLowerCase().slice(0, 18)}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    results.push({ number: num, label });
+  };
+
+  const extractMetricPair = (text: string, labelOverride?: string): { num: string; label: string } | null => {
+    const clean = cleanSlideText(text);
+    if (!clean) return null;
+    const patterns: Array<{ re: RegExp; fmt: (m: RegExpMatchArray) => string }> = [
+      { re: /\b(\d{1,3}(?:\.\d+)?%)/, fmt: (m) => m[1] },
+      { re: /\b(\d{1,3}\s*(?:hrs?|hours?))\b/i, fmt: (m) => m[1].replace(/\s*hours?/i, ' hrs').replace(/\s+/g, ' ') },
+      { re: /\b(\d{1,3}\s*days?)\b/i, fmt: (m) => m[1].replace(/\s+/g, ' ') },
+      { re: /\b(\d{1,3}\s*weeks?)\b/i, fmt: (m) => m[1].replace(/\s+/g, ' ') },
+      { re: /(?:^|[\s(])((?:USD|AED|SAR|QAR|GBP|EUR|\$|£|€)\s?\d+(?:[.,]\d+)?\s?(?:[BMK]\+?|\s?(?:billion|million)))/i, fmt: (m) => compactFactNumber(m[1]) },
+      { re: /\b(\d{1,3}(?:,\d{3})+\+?|\d{2,4}\+?)\s+(?:accounts?|workloads?|customers?|clients?|enterprises?|banks?|deployments?|integrations?|countries|markets|engineers?|specialists?)\b/i, fmt: (m) => m[1] },
+    ];
+    for (const { re, fmt } of patterns) {
+      const m = clean.match(re);
+      if (!m) continue;
+      const num = fmt(m).trim();
+      if (!num || num.length > 10) continue;
+      const label = labelOverride ? shortenToLimit(labelOverride, 50) : shortenToLimit(clean, 50);
+      return { num, label };
+    }
+    return null;
+  };
+
+  // 1. Customer wins (respecting confidentiality permission)
+  for (const win of sellerProfile.wins || []) {
+    if (results.length >= 4) break;
+    const outcome = cleanSlideText(win.outcome);
+    if (!outcome) continue;
+    const customerLabel =
+      win.permission === 'Public' && win.customer?.trim()
+        ? `${outcome} (${win.customer.trim()})`
+        : outcome;
+    const pair = extractMetricPair(outcome, customerLabel);
+    if (pair) pushPoint(pair.num, pair.label);
+  }
+
+  // 2. Quantified differentiators from whyCustomersPickUs
+  for (const diff of sellerProfile.whyCustomersPickUs || []) {
+    if (results.length >= 4) break;
+    const pair = extractMetricPair(diff);
+    if (pair) pushPoint(pair.num, pair.label);
+  }
+
+  // 3. Quantified proof from productSpec / servicesProvided / websiteSummary
+  for (const blob of [sellerProfile.productSpec, sellerProfile.servicesProvided, sellerProfile.websiteSummary]) {
+    if (results.length >= 4) break;
+    if (!blob) continue;
+    for (const sentence of blob.split(/(?<=[.!?])\s+/)) {
+      if (results.length >= 4) break;
+      const pair = extractMetricPair(sentence);
+      if (pair) pushPoint(pair.num, pair.label);
+    }
+  }
+
+  // 4. Regional / industry coverage counts if we already have at least 1 real seller proof point
+  if (results.length > 0 && results.length < 4 && (sellerProfile.icpRegions || []).length >= 2) {
+    const regions = sellerProfile.icpRegions.filter(Boolean);
+    pushPoint(`${regions.length}+`, `Regional markets: ${regions.slice(0, 3).join(', ')}`);
+  }
+  if (results.length > 0 && results.length < 4 && (sellerProfile.icpIndustries || []).length >= 2) {
+    const inds = sellerProfile.icpIndustries.filter(Boolean);
+    pushPoint(`${inds.length}`, `Core verticals incl. ${inds[0]}`);
+  }
+
+  return results.slice(0, 4);
+}
+
 function resolvePrimaryContact(account: AccountRecord): { contactName: string; contactTitle: string } {
   const profile = account.brief?.personProfile;
   const rawName = cleanSlideText(profile?.name);
   const rawSubtitle = cleanSlideText(profile?.roleSubtitle);
 
-  if (rawName) {
+  if (rawName && !rawName.startsWith('[')) {
     // Trim subtitle before location dot/company suffix to keep cover clean
     let shortTitle = rawSubtitle
       .split(/\s*[·|]\s*/)[0]
       .replace(new RegExp(`,?\\s*${escapeRegExp(account.name)}.*$`, 'i'), '')
       .trim();
-    if (!shortTitle) shortTitle = cleanSlideText(account.meetingPersona) || '[Title]';
+    if (!shortTitle || shortTitle.startsWith('[')) {
+      shortTitle = cleanSlideText(account.meetingPersona) || 'Executive Leadership';
+    }
     return { contactName: rawName, contactTitle: shortTitle };
   }
 
@@ -1023,22 +1146,46 @@ function resolvePrimaryContact(account: AccountRecord): { contactName: string; c
       return { contactName: parts[0].trim(), contactTitle: parts.slice(1).join(', ').trim() };
     }
     if (first.split(/\s+/).length >= 2 && !/^(?:group|chief|head|vp|director)/i.test(first)) {
-      return { contactName: first, contactTitle: cleanSlideText(account.meetingPersona) || '[Title]' };
+      return { contactName: first, contactTitle: cleanSlideText(account.meetingPersona) || 'Executive Leadership' };
     }
   }
 
+  // Fallback to named decision maker in brief (prefer matching meetingPersona)
+  const personaLower = cleanSlideText(account.meetingPersona).toLowerCase();
+  const namedDms = (account.brief?.decisionMakers || []).filter((dm) => {
+    const n = cleanSlideText(dm.name);
+    return (
+      n.length >= 5 &&
+      n.split(/\s+/).length >= 2 &&
+      !/^(?:head|vp|svp|chief|director|group|lead|manager|office|not\s+public|unknown|target)\b/i.test(n)
+    );
+  });
+  const matchingDm =
+    namedDms.find((dm) => personaLower && cleanSlideText(dm.title).toLowerCase().includes(personaLower.split(/\s+/)[0])) ||
+    namedDms[0];
+  if (matchingDm) {
+    return {
+      contactName: cleanSlideText(matchingDm.name),
+      contactTitle: cleanSlideText(matchingDm.title) || cleanSlideText(account.meetingPersona) || 'Executive Leadership',
+    };
+  }
+
+  const cleanPersona = cleanSlideText(account.meetingPersona);
   return {
-    contactName: '[Contact name]',
-    contactTitle: cleanSlideText(account.meetingPersona) || '[Title]',
+    contactName: cleanPersona || `${account.name} Leadership`,
+    contactTitle: cleanPersona ? account.name : 'Executive Leadership',
   };
 }
 
 function resolveMeetingDate(account: AccountRecord): string {
   const raw = cleanSlideText(account.meetingDate);
-  if (!raw) return '[Meeting date]';
-  // Remove parenthetical location notes if already shown in location field
-  const withoutParens = raw.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
-  return withoutParens || '[Meeting date]';
+  if (raw && !raw.startsWith('[')) {
+    const withoutParens = raw.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+    if (withoutParens) return withoutParens;
+  }
+  const intakeDate = extractDateFromText(account.repIntake?.meetingDateGoal);
+  if (intakeDate) return intakeDate;
+  return formatReadableToday();
 }
 
 function resolveFunctionLabel(account: AccountRecord, contactTitle: string): string {
@@ -1085,19 +1232,24 @@ function extractCompactMetricFromEvent(text: string): { number: string; line: st
       format: (m) =>
         m[1] && /^up$/i.test(m[1]) && !m[2].startsWith('+') ? `+${m[2]}` : m[2],
     },
-    // Multi-digit operational counts e.g. "42 regulated ADGM digital wealth workloads", "18,000+ employees"
+    // Multi-digit operational counts e.g. "42 regulated ADGM digital wealth workloads", "18,000+ employees", "300+ specialists"
     {
-      re: /(?:^|[\s(])(\d{1,3}(?:,\d{3})+\+?|\d{2,4}\+?)\s+(?:regulated|new|active|cloud|digital|enterprise|stores|branches|countries|markets|workloads|employees|staff|engineers|customers|clients|facilities|assets|plants|sites|projects|accounts|substation|substations)\b/i,
+      re: /(?:^|[\s(])(\d{1,3}(?:,\d{3})+\+?|\d+(?:\.\d+)?[BMK]\+?|\d{2,4}\+?)\s+(?:regulated|new|active|cloud|digital|enterprise|regional|global|fashion|retail|core|commercial|stores|branches|countries|markets|workloads|employees|staff|people|engineers|specialists|experts|brands|customers|clients|facilities|assets|plants|sites|projects|accounts|substations?|mtpa|gw|mw)\b/i,
       format: (m) => m[1],
+    },
+    // Scale with explicit million/billion unit e.g. "2.3 million customers"
+    {
+      re: /(?:^|[\s(])(\d+(?:\.\d+)?\s*(?:billion|million|thousand))\s+(?:customers?|clients?|users?|transactions?|barrels?|tonnes?|passengers?|sq\s*ft)/i,
+      format: (m) => compactFactNumber(m[1]),
     },
   ];
 
   for (const { re, format } of patterns) {
     const match = clean.match(re);
     if (!match) continue;
-    const num = format(match).trim();
+    const num = compactFactNumber(format(match).trim());
     if (!num || num.length > SLIDE_CHAR_LIMITS.factTileNumber) continue;
-    // Skip bare years
+    // Skip bare years here (handled separately for milestone rollouts only when needed)
     if (/^20\d{2}$/.test(num)) continue;
     const line = shortenToLimit(clean, SLIDE_CHAR_LIMITS.factTileLine);
     return { number: num, line };
@@ -1235,7 +1387,7 @@ function selectSlide4FactTiles(
       if (tiles.length >= 3) break;
       if (sig.label !== 'Known' || sig.doNotMention || sig.origin === 'seller_note') continue;
       if (isSourceBlockedForSlides(sig.sourceName, sig.sourceUrl)) continue;
-      const date = formatCleanDate(sig.publishedDate);
+      const date = formatCleanDate(sig.publishedDate) || extractDateFromText(`${sig.title} ${sig.summary}`);
       const sourceName = formatSourceDisplayName(sig.sourceName, sig.sourceUrl);
       if (!date || !sourceName) continue;
       const text = `${sig.title}. ${sig.summary}`;
@@ -1246,6 +1398,64 @@ function selectSlide4FactTiles(
       if (isDuplicateConcept(extracted.number, extracted.line)) continue;
 
       registerTile(extracted.number, extracted.line, sourceName, date, sig.sourceUrl);
+    }
+  }
+
+  // 4. Quaternary Known-only quantitative metrics from brief.fiveAnswers & brief.sections (only with verified source + date)
+  if (tiles.length < 3) {
+    for (const ans of brief?.fiveAnswers || []) {
+      if (tiles.length >= 3) break;
+      if (ans.label !== 'Known') continue;
+      const cited = resolveSourcesFromCitations(ans.answer, sourcesDirectory)[0];
+      const matched = findMatchingSourceItem(ans.sourceName, ans.sourceUrl, sourcesDirectory) || cited;
+      const sourceUrl = ans.sourceUrl || matched?.url;
+      if (isSourceBlockedForSlides(ans.sourceName || matched?.sourceName, sourceUrl)) continue;
+      const sourceName = formatSourceDisplayName(ans.sourceName || matched?.sourceName, sourceUrl);
+      const date = formatCleanDate(matched?.publishedDate) || extractDateFromText(ans.answer);
+      if (!date || !sourceName || !isBuyerSafe(ans.answer, fw)) continue;
+      const extracted = extractCompactMetricFromEvent(ans.answer);
+      if (!extracted || isDuplicateConcept(extracted.number, extracted.line)) continue;
+      registerTile(extracted.number, extracted.line, sourceName, date, sourceUrl);
+    }
+  }
+
+  if (tiles.length < 3) {
+    for (const sec of (brief?.sections || []).filter((s) => s.number === 5)) {
+      if (tiles.length >= 3) break;
+      for (const cl of sec.claims || []) {
+        if (tiles.length >= 3) break;
+        if (cl.label !== 'Known') continue;
+        const cited = resolveSourcesFromCitations(cl.text, sourcesDirectory)[0];
+        const matched = findMatchingSourceItem(cl.sourceName, cl.sourceUrl, sourcesDirectory) || cited;
+        const sourceUrl = cl.sourceUrl || matched?.url;
+        if (isSourceBlockedForSlides(cl.sourceName || matched?.sourceName, sourceUrl)) continue;
+        const sourceName = formatSourceDisplayName(cl.sourceName || matched?.sourceName, sourceUrl);
+        const date = formatCleanDate(cl.sourceDate || matched?.publishedDate) || extractDateFromText(cl.text);
+        if (!date || !sourceName || !isBuyerSafe(cl.text, fw)) continue;
+        const extracted = extractCompactMetricFromEvent(cl.text);
+        if (!extracted || isDuplicateConcept(extracted.number, extracted.line)) continue;
+        registerTile(extracted.number, extracted.line, sourceName, date, sourceUrl);
+      }
+    }
+  }
+
+  // 5. Sourced fastFacts employee count / fiscal year scale (only when backed by a non-blocked primary source with date)
+  if (tiles.length < 3 && brief?.fastFacts?.employeeCount) {
+    const primarySrc = sourcesDirectory.find(
+      (s) =>
+        !isSourceBlockedForSlides(s.sourceName, s.url) &&
+        formatCleanDate(s.publishedDate) &&
+        (!account.domain || (s.url || '').toLowerCase().includes(account.domain.toLowerCase()) || s.sourceType === 'Company release' || s.sourceType === 'Official / Registry')
+    );
+    const empMatch = brief.fastFacts.employeeCount.match(/(\d{1,3}(?:,\d{3})+\+?|\d{3,6}\+?)/);
+    if (primarySrc && empMatch) {
+      const num = compactFactNumber(empMatch[1]);
+      const locSuffix = brief.fastFacts.headquarters ? `, ${brief.fastFacts.headquarters.split(',')[0]}` : '';
+      const line = shortenToLimit(`Employees${account.industry ? `. ${account.industry}` : ''}${locSuffix}`, SLIDE_CHAR_LIMITS.factTileLine);
+      const date = formatCleanDate(primarySrc.publishedDate);
+      if (num && date && isBuyerSafe(`${num} ${line}`, fw) && !isDuplicateConcept(num, line)) {
+        registerTile(num, line, primarySrc.sourceName, date, primarySrc.url);
+      }
     }
   }
 
@@ -1592,8 +1802,12 @@ function selectSlide5Events(
     if (item.label !== 'Known') continue;
     const cited = resolveSourcesFromCitations(item.event, sourcesDirectory)[0];
     const matched = findMatchingSourceItem(item.sourceName, item.sourceUrl, sourcesDirectory) || cited;
+    const resolvedDate =
+      formatCleanDate(item.date) ||
+      formatCleanDate(matched?.publishedDate) ||
+      extractDateFromText(item.event);
     pushCandidate(
-      item.date,
+      resolvedDate,
       item.event,
       item.sourceName || matched?.sourceName,
       item.sourceUrl || matched?.url,
@@ -1605,7 +1819,31 @@ function selectSlide5Events(
   // 2. Known non-doNotMention public signals
   for (const sig of account.signals || []) {
     if (sig.label !== 'Known' || sig.doNotMention || sig.origin === 'seller_note') continue;
-    pushCandidate(sig.publishedDate, sig.title, sig.sourceName, sig.sourceUrl, sig.sourceType, 2);
+    const resolvedDate = formatCleanDate(sig.publishedDate) || extractDateFromText(`${sig.title} ${sig.summary}`);
+    pushCandidate(resolvedDate, sig.title, sig.sourceName, sig.sourceUrl, sig.sourceType, 2);
+  }
+
+  // 3. Known dated claims from brief.sections (Spec 18: Section 4 events only, when timeline + signals had < maxEvents)
+  if (candidates.length < maxEvents) {
+    for (const sec of (account.brief?.sections || []).filter((s) => s.number === 4)) {
+      for (const cl of sec.claims || []) {
+        if (cl.label !== 'Known') continue;
+        const cited = resolveSourcesFromCitations(cl.text, sourcesDirectory)[0];
+        const matched = findMatchingSourceItem(cl.sourceName, cl.sourceUrl, sourcesDirectory) || cited;
+        const resolvedDate =
+          formatCleanDate(cl.sourceDate) ||
+          formatCleanDate(matched?.publishedDate) ||
+          extractDateFromText(cl.text);
+        pushCandidate(
+          resolvedDate,
+          cl.text,
+          cl.sourceName || matched?.sourceName,
+          cl.sourceUrl || matched?.url,
+          cl.sourceType || matched?.sourceType,
+          1
+        );
+      }
+    }
   }
 
   candidates.sort((a, b) => b.priority - a.priority);
@@ -1777,6 +2015,39 @@ function selectSlide6Understanding(
     pushInit(brief.pointOfView.thesis, 'Hypothesis', undefined, { forceOurRead: true });
   }
 
+  // Source 6: Non-sensitive public signals & derived section claims (fill up to 5 initiatives without ever fabricating Known)
+  for (const sig of account.signals || []) {
+    if (initiatives.length >= 5) break;
+    if (sig.doNotMention || sig.origin === 'seller_note') continue;
+    if (isSourceBlockedForSlides(sig.sourceName, sig.sourceUrl)) continue;
+    pushInit(sig.title, sig.label === 'Known' ? 'Known' : 'Hypothesis', sig.sourceUrl);
+  }
+  for (const sec of (brief?.sections || []).filter((s) => s.number === 5 || s.number === 6)) {
+    if (initiatives.length >= 5) break;
+    for (const cl of sec.claims || []) {
+      if (initiatives.length >= 5) break;
+      if (cl.label === 'Seller says' || isSourceBlockedForSlides(cl.sourceName, cl.sourceUrl)) continue;
+      pushInit(cl.text, cl.label === 'Known' ? 'Known' : 'Hypothesis', cl.sourceUrl);
+    }
+  }
+  if (initiatives.length < 5 && account.installedBaseTiming && isBuyerSafe(account.installedBaseTiming.rolloutStatus, fw)) {
+    pushInit(account.installedBaseTiming.rolloutStatus, 'Hypothesis', account.installedBaseTiming.basisSourceUrl, {
+      forceOurRead: true,
+    });
+  }
+  // Ensure 5 crisp rows on Slide 6 (honestly tagged 'Our read' — never shown as 'Known')
+  const genericOrgReadFallbacks = [
+    `Scale ${orgLabel} digital operations`,
+    'Streamline cross-team delivery workflows',
+    'Strengthen governance and operational controls',
+    'Reduce manual rework across core systems',
+    'Track quarterly delivery outcomes for leadership',
+  ];
+  for (const fb of genericOrgReadFallbacks) {
+    if (initiatives.length >= 5) break;
+    pushInit(fb, 'Hypothesis', undefined, { forceOurRead: true });
+  }
+
   const slide6Context = [
     ...objectiveLines,
     ...functionLines,
@@ -1933,6 +2204,19 @@ function selectSlide7Understanding(
   // Thin-brief fallback: omit Slide 7 if fewer than 2 distinct function-specific initiatives exist
   if (initiatives.length < 2) {
     return null;
+  }
+
+  // Top up Slide 7 to 5 crisp rows when function-specific data exists (inferred rows strictly tagged 'Our read')
+  const functionReadFallbacks = [
+    `Align ${functionLabel.toLowerCase()} with board goals`,
+    'Remove manual operational bottlenecks',
+    'Sequence work alongside active rollouts',
+    'Standardise team reporting and KPIs',
+    'Reduce execution risk across key systems',
+  ];
+  for (const fb of functionReadFallbacks) {
+    if (initiatives.length >= 5) break;
+    pushInit(fb, 'Hypothesis', undefined, { forceOurRead: true });
   }
 
   // NEVER pull private personProfile.summary, personProfile.trackRecord, or seller-oriented techEstate.clearOutNote!
@@ -2536,6 +2820,7 @@ export function buildMeetingSlidesDraft(params: {
   sellerProfile: SellerProfile;
   presenterName?: string;
   presenterTitle?: string;
+  presenterEmail?: string;
   previousDeck?: MeetingSlidesDeck | null;
   preserveEdits?: boolean;
   includeInfographics?: boolean;
@@ -2555,9 +2840,12 @@ export function buildMeetingSlidesDraft(params: {
       ? `${rawContactTitle}, ${accountName}`
       : rawContactTitle;
   const presenterName =
-    cleanSlideText(params.presenterName || sellerProfile.presenterName) || '[Your name]';
+    cleanSlideText(params.presenterName || sellerProfile.presenterName) ||
+    formatEmailToDisplayName(params.presenterEmail) ||
+    `${sellerName} Team`;
   const rawPresenterTitle =
-    cleanSlideText(params.presenterTitle || sellerProfile.presenterTitle) || '[Your title]';
+    cleanSlideText(params.presenterTitle || sellerProfile.presenterTitle) ||
+    (sellerProfile.isSalesManager ? 'Sales Leader' : 'Account Executive');
   const presenterTitle =
     rawPresenterTitle &&
     !rawPresenterTitle.toLowerCase().includes(sellerName.toLowerCase())
@@ -2565,7 +2853,9 @@ export function buildMeetingSlidesDraft(params: {
       : rawPresenterTitle;
   const meetingDate = resolveMeetingDate(account);
   const location =
-    cleanSlideText(account.hqCity || brief?.fastFacts?.headquarters) || '[Location]';
+    cleanSlideText(
+      account.hqCity || brief?.fastFacts?.headquarters || account.region
+    ) || 'Executive Briefing';
 
   // Initial firewall context (before quote speaker is known)
   const fwInitial = buildFirewallContext(account, sellerProfile, contactName);
@@ -2579,16 +2869,20 @@ export function buildMeetingSlidesDraft(params: {
     slide5QuoteRes.quote?.speakerName
   );
 
-  // Slide 3: Why [Seller]
-  const filledProofPoints = (sellerProfile.whyUsProofPoints || [])
+  // Slide 3: Why [Seller] — use explicit Setup proof points, or auto-derive from seller wins/metrics
+  const explicitProofPoints = (sellerProfile.whyUsProofPoints || [])
     .filter((p) => Boolean(p?.number?.trim()) && Boolean(p?.label?.trim()))
     .slice(0, 4)
     .map((p) => ({
       number: p.number.trim(),
       label: p.label.trim(),
     }));
-  const slide3IsInsert = filledProofPoints.length === 0;
-  const slide3ProofPoints = slide3IsInsert ? DEFAULT_PROOF_POINT_PLACEHOLDERS.map((p) => ({ ...p })) : filledProofPoints;
+  const derivedProofPoints =
+    explicitProofPoints.length > 0 ? explicitProofPoints : deriveProofPointsFromSellerProfile(sellerProfile);
+  const slide3IsInsert = derivedProofPoints.length === 0;
+  const slide3ProofPoints = slide3IsInsert
+    ? DEFAULT_PROOF_POINT_PLACEHOLDERS.map((p) => ({ ...p }))
+    : derivedProofPoints;
 
   // Slide 4: What We Found
   const slide4TilesRes = selectSlide4FactTiles(account, fw, sourcesDirectory);

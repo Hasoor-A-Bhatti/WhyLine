@@ -1414,6 +1414,7 @@ export async function enrichSellerWebsiteLive(
   websiteSummary?: string;
   competitors?: string[];
   whyCustomersPickUs?: string[];
+  whyUsProofPoints?: Array<{ number: string; label: string }>;
   icpRoles?: string[];
   note: string;
 }> {
@@ -1519,6 +1520,7 @@ export async function generateMeetingSlidesLive(
     sellerProfile: SellerProfile;
     presenterName?: string;
     presenterTitle?: string;
+    presenterEmail?: string;
     previousDeck?: MeetingSlidesDeck | null;
     preserveEdits?: boolean;
     includeInfographics?: boolean;
@@ -1530,6 +1532,7 @@ export async function generateMeetingSlidesLive(
     sellerProfile: input.sellerProfile,
     presenterName: input.presenterName,
     presenterTitle: input.presenterTitle,
+    presenterEmail: input.presenterEmail,
     previousDeck: input.previousDeck,
     preserveEdits: input.preserveEdits,
     includeInfographics: input.includeInfographics,

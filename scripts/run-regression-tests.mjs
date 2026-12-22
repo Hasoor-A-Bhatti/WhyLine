@@ -91,6 +91,8 @@ try {
     base.brief.techEstate.tiles = techTiles;
     base.brief.techEstate.clearOutNote = clearOutNote;
     base.brief.fiveAnswers = [];
+    base.brief.sections = [];
+    base.brief.fastFacts = undefined;
     base.brief.pointOfView = {
       whatTheyWant: mappingRows[0]?.companyGoal || '',
       thesis: 'Align technology delivery with board-level growth targets',
@@ -283,8 +285,35 @@ try {
 
   // Run Spec 18 checks across all 7 accounts
   for (const acc of [rsGroup, namshi, kpmgMe, nbf, debswana, qatarEnergyThin, adversarial]) {
-    const deck = engine.buildMeetingSlidesDraft({ account: acc, sellerProfile });
+    const deck = engine.buildMeetingSlidesDraft({
+      account: acc,
+      sellerProfile,
+      presenterEmail: 'hasoor.bhatti@mlsense.ai',
+    });
     assert(deck.firewallAudit.passed === true, `${acc.name}: firewallAudit.passed was false`);
+    // Zero bracketed placeholders on Cover, Slide 3 (when seller has proof metrics), and Slide 6 (2 lines + 5 initiatives)
+    assert(
+      !/\[Contact name\]|\[Your name\]|\[Your title\]|\[Meeting date\]|\[Location\]/.test(
+        JSON.stringify(deck.slides.slide1)
+      ),
+      `${acc.name}: Cover slide still had bracketed placeholders: ${JSON.stringify(deck.slides.slide1)}`
+    );
+    assert(
+      deck.slides.slide3.isInsertPlaceholder === false && deck.slides.slide3.proofPoints.length >= 2,
+      `${acc.name}: Slide 3 should auto-derive seller proof points instead of showing [Number] placeholders`
+    );
+    assert(
+      Boolean(deck.slides.slide6.objectiveLines[0] && deck.slides.slide6.objectiveLines[1]),
+      `${acc.name}: Slide 6 objective box missing line 2`
+    );
+    assert(
+      Boolean(deck.slides.slide6.functionLines[0] && deck.slides.slide6.functionLines[1]),
+      `${acc.name}: Slide 6 function box missing line 2`
+    );
+    assert(
+      deck.slides.slide6.initiatives.length === 5,
+      `${acc.name}: Slide 6 expected 5 initiatives, got ${deck.slides.slide6.initiatives.length}`
+    );
 
     for (const t of deck.slides.slide4.factTiles) {
       assert(t.number.length <= 10, `${acc.name}: tile number > 10: ${t.number}`);

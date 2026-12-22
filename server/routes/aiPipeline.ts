@@ -10099,8 +10099,10 @@ Return strictly valid JSON:
   "websiteSummary": "Rich 6-8 sentence structured seller briefing covering full platform portfolio, recent product launches/acquisitions if present, target enterprise buyers, and partner/channel model",
   "competitors": ["4-6 primary enterprise competitors relevant to this seller"],
   "whyCustomersPickUs": ["3-4 crisp, specific differentiators grounded in the website"],
+  "whyUsProofPoints": [{"number": "Short metric <=10 chars strictly from website e.g. 500+, 99.9%, 48 hrs", "label": "Short <=50 char label grounded strictly in website"}],
   "icpRoles": ["4-6 ideal C-suite/VP buyer roles for this seller — put the MOST relevant primary buyer FIRST, e.g. CIO, CTO, VP IT Operations, CISO, Chief AI Officer, COO"]
-}`,
+}
+Only include items in "whyUsProofPoints" that have a real number or scale figure present in the supplied website content (up to 4 items; return [] if none appear).`,
     });
 
     const parsed = extractJsonObject(raw);
@@ -10118,6 +10120,15 @@ Return strictly valid JSON:
           : [],
         whyCustomersPickUs: Array.isArray(parsed.whyCustomersPickUs)
           ? parsed.whyCustomersPickUs.map((w) => String(w).trim()).filter(Boolean).slice(0, 5)
+          : [],
+        whyUsProofPoints: Array.isArray(parsed.whyUsProofPoints)
+          ? (parsed.whyUsProofPoints as Array<Record<string, unknown>>)
+              .map((p) => ({
+                number: String(p?.number || '').trim().slice(0, 10),
+                label: String(p?.label || '').trim().slice(0, 50),
+              }))
+              .filter((p) => Boolean(p.number && p.label && !/^\[/.test(p.number)))
+              .slice(0, 4)
           : [],
         icpRoles: Array.isArray(parsed.icpRoles)
           ? parsed.icpRoles.map((r) => String(r).trim()).filter(Boolean).slice(0, 6)

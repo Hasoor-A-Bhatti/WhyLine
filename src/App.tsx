@@ -634,6 +634,7 @@ export function App() {
         sellerProfile: profile,
         presenterName: profile.presenterName || authUser?.name || undefined,
         presenterTitle: profile.presenterTitle || undefined,
+        presenterEmail: authUser?.email || undefined,
         previousDeck: options?.startAgain ? null : targetAccount.meetingSlides || null,
         preserveEdits,
         includeInfographics: targetAccount.meetingSlides?.includeInfographics ?? false,
@@ -1688,6 +1689,13 @@ export function App() {
                   onOpenSetupBranding={() => {
                     setInSetup(true);
                     setStepByMode((prev) => ({ ...prev, setup: 1 }));
+                  }}
+                  onSaveSellerDeckDefaults={(patch) => {
+                    setProfile((prev) => ({
+                      ...prev,
+                      ...(patch.whyUsProofPoints ? { whyUsProofPoints: patch.whyUsProofPoints } : {}),
+                      ...(patch.waysToStartOptions ? { waysToStartOptions: patch.waysToStartOptions } : {}),
+                    }));
                   }}
                   onNextStep={() => {
                     setAeAfterMeetingTab('debrief');

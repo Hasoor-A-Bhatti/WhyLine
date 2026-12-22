@@ -17,12 +17,14 @@ import {
   Layers,
   Loader2,
   Palette,
+  Plus,
   Presentation,
   Quote,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
   Sparkles,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
@@ -31,6 +33,8 @@ import {
   MeetingSlidesDeck,
   MeetingSlideUnderstanding,
   SellerProfile,
+  SellerProofPoint,
+  SellerWayToStart,
 } from '../../types/whyline';
 
 export interface AeMeetingSlidesStepProps {
@@ -44,6 +48,10 @@ export interface AeMeetingSlidesStepProps {
   onDownloadPptx: (deck: MeetingSlidesDeck) => Promise<void> | void;
   onBackToBrief: () => void;
   onOpenSetupBranding: () => void;
+  onSaveSellerDeckDefaults?: (patch: {
+    whyUsProofPoints?: SellerProofPoint[];
+    waysToStartOptions?: SellerWayToStart[];
+  }) => void;
   onNextStep: () => void; // Skip or continue to After Meeting
 }
 
@@ -283,6 +291,7 @@ export function AeMeetingSlidesStep({
   onDownloadPptx,
   onBackToBrief,
   onOpenSetupBranding,
+  onSaveSellerDeckDefaults,
   onNextStep,
 }: AeMeetingSlidesStepProps) {
   const deck = account.meetingSlides;
@@ -295,6 +304,7 @@ export function AeMeetingSlidesStep({
   const [firewallDrawerOpen, setFirewallDrawerOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [sideEditorOpen, setSideEditorOpen] = useState(false);
+  const [savedDefaultsToast, setSavedDefaultsToast] = useState<'slide3' | 'slide9' | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [confirmStartAgain, setConfirmStartAgain] = useState(false);
@@ -1196,32 +1206,30 @@ export function AeMeetingSlidesStep({
                       }
                     />
                   </div>
-                  {u.objectiveLines[1] && (
-                    <div className="flex items-start gap-1.5 text-[#374151]">
-                      <span className="mt-0.5 text-[11px] font-bold" style={{ color: accentColor }}>•</span>
-                      <InlineEditable
-                        fieldKey={`${keyPrefix}.objectiveLines.1`}
-                        value={u.objectiveLines[1]}
-                        slideId={slideNum}
-                        label="Objective Line 2"
-                        maxLength={CHAR_LIMITS.objectiveLine}
-                        isEdited={Boolean(deck.editedFields[`${keyPrefix}.objectiveLines.1`])}
-                        activeEdit={activeEdit}
-                        onStartEdit={setActiveEdit}
-                        onSaveValue={(val) =>
-                          updateUnderstandingSlide(
-                            keyPrefix,
-                            slideNum,
-                            `${keyPrefix}.objectiveLines.1`,
-                            (prev) => ({
-                              ...prev,
-                              objectiveLines: [prev.objectiveLines[0], val],
-                            })
-                          )
-                        }
-                      />
-                    </div>
-                  )}
+                  <div className="flex items-start gap-1.5 text-[#374151]">
+                    <span className="mt-0.5 text-[11px] font-bold" style={{ color: accentColor }}>•</span>
+                    <InlineEditable
+                      fieldKey={`${keyPrefix}.objectiveLines.1`}
+                      value={u.objectiveLines[1]}
+                      slideId={slideNum}
+                      label="Objective Line 2"
+                      maxLength={CHAR_LIMITS.objectiveLine}
+                      isEdited={Boolean(deck.editedFields[`${keyPrefix}.objectiveLines.1`])}
+                      activeEdit={activeEdit}
+                      onStartEdit={setActiveEdit}
+                      onSaveValue={(val) =>
+                        updateUnderstandingSlide(
+                          keyPrefix,
+                          slideNum,
+                          `${keyPrefix}.objectiveLines.1`,
+                          (prev) => ({
+                            ...prev,
+                            objectiveLines: [prev.objectiveLines[0], val],
+                          })
+                        )
+                      }
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -1268,32 +1276,30 @@ export function AeMeetingSlidesStep({
                       }
                     />
                   </div>
-                  {u.functionLines[1] && (
-                    <div className="flex items-start gap-1.5 text-[#374151]">
-                      <span className="mt-0.5 text-[11px] font-bold" style={{ color: primaryColor }}>•</span>
-                      <InlineEditable
-                        fieldKey={`${keyPrefix}.functionLines.1`}
-                        value={u.functionLines[1]}
-                        slideId={slideNum}
-                        label="Function Line 2"
-                        maxLength={CHAR_LIMITS.functionLine}
-                        isEdited={Boolean(deck.editedFields[`${keyPrefix}.functionLines.1`])}
-                        activeEdit={activeEdit}
-                        onStartEdit={setActiveEdit}
-                        onSaveValue={(val) =>
-                          updateUnderstandingSlide(
-                            keyPrefix,
-                            slideNum,
-                            `${keyPrefix}.functionLines.1`,
-                            (prev) => ({
-                              ...prev,
-                              functionLines: [prev.functionLines[0], val],
-                            })
-                          )
-                        }
-                      />
-                    </div>
-                  )}
+                  <div className="flex items-start gap-1.5 text-[#374151]">
+                    <span className="mt-0.5 text-[11px] font-bold" style={{ color: primaryColor }}>•</span>
+                    <InlineEditable
+                      fieldKey={`${keyPrefix}.functionLines.1`}
+                      value={u.functionLines[1]}
+                      slideId={slideNum}
+                      label="Function Line 2"
+                      maxLength={CHAR_LIMITS.functionLine}
+                      isEdited={Boolean(deck.editedFields[`${keyPrefix}.functionLines.1`])}
+                      activeEdit={activeEdit}
+                      onStartEdit={setActiveEdit}
+                      onSaveValue={(val) =>
+                        updateUnderstandingSlide(
+                          keyPrefix,
+                          slideNum,
+                          `${keyPrefix}.functionLines.1`,
+                          (prev) => ({
+                            ...prev,
+                            functionLines: [prev.functionLines[0], val],
+                          })
+                        )
+                      }
+                    />
+                  </div>
                 </div>
               </div>
             </div>
@@ -1777,7 +1783,11 @@ export function AeMeetingSlidesStep({
 
       case 3: {
         const s3 = slides.slide3;
-        const proofRows = [0, 1, 2, 3].map((i) => s3.proofPoints[i] || { number: '', label: '' });
+        const proofRows = s3.isInsertPlaceholder
+          ? [0, 1, 2, 3].map((i) => s3.proofPoints[i] || { number: '', label: '' })
+          : s3.proofPoints.length > 0
+            ? s3.proofPoints.slice(0, 4)
+            : [0, 1, 2, 3].map((i) => ({ number: '', label: '' }));
         return (
           <div className="flex h-full w-full flex-col justify-between bg-white text-[#111827]">
             <div className="h-1.5 w-full shrink-0" style={{ backgroundColor: accentColor }} />
@@ -1812,11 +1822,31 @@ export function AeMeetingSlidesStep({
                     />
                   </h3>
                 </div>
-                {s3.isInsertPlaceholder && (
-                  <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2">
+                  {s3.isInsertPlaceholder && (
                     <span className="rounded-md border border-amber-400/50 bg-amber-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-800">
                       INSERT Placeholder
                     </span>
+                  )}
+                  {onSaveSellerDeckDefaults && !s3.isInsertPlaceholder && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const valid = s3.proofPoints
+                          .map((p) => ({ number: p.number.trim(), label: p.label.trim() }))
+                          .filter((p) => p.number && p.label && !p.number.startsWith('['));
+                        if (valid.length > 0) {
+                          onSaveSellerDeckDefaults({ whyUsProofPoints: valid });
+                          setSavedDefaultsToast('slide3');
+                          setTimeout(() => setSavedDefaultsToast((cur) => (cur === 'slide3' ? null : cur)), 2500);
+                        }
+                      }}
+                      className="rounded-lg border border-[#12804A]/30 bg-[#E7F8EE] hover:brightness-95 px-2.5 py-1 text-[11px] font-semibold text-[#12804A] transition cursor-pointer"
+                    >
+                      {savedDefaultsToast === 'slide3' ? 'Saved to Company Setup' : 'Save as company default'}
+                    </button>
+                  )}
+                  {s3.isInsertPlaceholder && (
                     <button
                       type="button"
                       onClick={onOpenSetupBranding}
@@ -1824,8 +1854,8 @@ export function AeMeetingSlidesStep({
                     >
                       Fill once in Company Setup
                     </button>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
 
               <div
@@ -1840,7 +1870,12 @@ export function AeMeetingSlidesStep({
                     Add your 4 proof points once in Company Setup — or click any tile below to edit for this deck.
                   </p>
                 )}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div
+                  className="grid gap-3"
+                  style={{
+                    gridTemplateColumns: `repeat(${Math.max(1, Math.min(4, proofRows.length))}, minmax(0, 1fr))`,
+                  }}
+                >
                   {proofRows.map((pt, idx) => (
                     <div
                       key={idx}
@@ -1869,13 +1904,15 @@ export function AeMeetingSlidesStep({
                                 (i) => prev.slide3.proofPoints[i] || { number: '', label: '' }
                               );
                               nextPts[idx] = { ...nextPts[idx], number: val };
-                              const hasAny = nextPts.some((p) => p.number.trim() || p.label.trim());
+                              const hasReal = nextPts.some(
+                                (p) => p.number.trim() && !p.number.trim().startsWith('[')
+                              );
                               return {
                                 ...prev,
                                 slide3: {
                                   ...prev.slide3,
                                   proofPoints: nextPts,
-                                  isInsertPlaceholder: !hasAny,
+                                  isInsertPlaceholder: !hasReal,
                                 },
                               };
                             })
@@ -1899,13 +1936,15 @@ export function AeMeetingSlidesStep({
                                 (i) => prev.slide3.proofPoints[i] || { number: '', label: '' }
                               );
                               nextPts[idx] = { ...nextPts[idx], label: val };
-                              const hasAny = nextPts.some((p) => p.number.trim() || p.label.trim());
+                              const hasReal = nextPts.some(
+                                (p) => p.number.trim() && !p.number.trim().startsWith('[')
+                              );
                               return {
                                 ...prev,
                                 slide3: {
                                   ...prev.slide3,
                                   proofPoints: nextPts,
-                                  isInsertPlaceholder: !hasAny,
+                                  isInsertPlaceholder: !hasReal,
                                 },
                               };
                             })
@@ -1971,74 +2010,150 @@ export function AeMeetingSlidesStep({
               </div>
 
               {/* Fact tiles (1, 2, or 3 — never filled with guesses) */}
-              <div
-                className="grid gap-3 my-auto"
-                style={{ gridTemplateColumns: `repeat(${tileCount}, minmax(0, 1fr))` }}
-              >
-                {s4.factTiles.slice(0, 3).map((tile, idx) => (
-                  <div
-                    key={idx}
-                    className="rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] p-4 flex flex-col justify-between min-h-[120px]"
+              {s4.factTiles.length === 0 ? (
+                <div className="my-auto rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-5 text-center space-y-2.5">
+                  <p className="text-xs font-medium text-[#4B5563]">
+                    No verified public numeric metrics were found in this brief (thin-brief Known-only rule).
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      commitFieldEdit(4, 'slide4.factTiles', (prev) => ({
+                        ...prev,
+                        slide4: {
+                          ...prev.slide4,
+                          factTiles: [
+                            ...prev.slide4.factTiles,
+                            {
+                              number: '100+',
+                              line: 'Add verified public metric',
+                              source: 'Company Disclosure',
+                              date: new Date().getFullYear().toString(),
+                            },
+                          ],
+                        },
+                      }));
+                      setSideEditorOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#8B5CF6]/40 bg-[#F3EFFE] hover:bg-[#EDE9FE] px-3 py-1.5 text-[11px] font-semibold text-[#6D28D9] cursor-pointer"
                   >
-                    <div>
-                      <div
-                        className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight"
-                        style={{ color: accentColor }}
-                      >
-                        <InlineEditable
-                          fieldKey={`slide4.factTiles.${idx}.number`}
-                          value={tile.number}
-                          slideId={4}
-                          label={`Fact Tile ${idx + 1} Number`}
-                          maxLength={CHAR_LIMITS.factNumber}
-                          isEdited={Boolean(deck.editedFields[`slide4.factTiles.${idx}.number`])}
-                          activeEdit={activeEdit}
-                          onStartEdit={setActiveEdit}
-                          onSaveValue={(val) =>
-                            commitFieldEdit(4, `slide4.factTiles.${idx}.number`, (prev) => ({
-                              ...prev,
-                              slide4: {
-                                ...prev.slide4,
-                                factTiles: prev.slide4.factTiles.map((t, i) =>
-                                  i === idx ? { ...t, number: val } : t
-                                ),
-                              },
-                            }))
-                          }
-                        />
+                    <Plus className="h-3.5 w-3.5" /> Add verified fact tile
+                  </button>
+                </div>
+              ) : (
+                <div
+                  className="grid gap-3 my-auto"
+                  style={{ gridTemplateColumns: `repeat(${tileCount}, minmax(0, 1fr))` }}
+                >
+                  {s4.factTiles.slice(0, 3).map((tile, idx) => (
+                    <div
+                      key={idx}
+                      className="rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] p-4 flex flex-col justify-between min-h-[120px]"
+                    >
+                      <div>
+                        <div
+                          className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight"
+                          style={{ color: accentColor }}
+                        >
+                          <InlineEditable
+                            fieldKey={`slide4.factTiles.${idx}.number`}
+                            value={tile.number}
+                            slideId={4}
+                            label={`Fact Tile ${idx + 1} Number`}
+                            maxLength={CHAR_LIMITS.factNumber}
+                            isEdited={Boolean(deck.editedFields[`slide4.factTiles.${idx}.number`])}
+                            activeEdit={activeEdit}
+                            onStartEdit={setActiveEdit}
+                            onSaveValue={(val) =>
+                              commitFieldEdit(4, `slide4.factTiles.${idx}.number`, (prev) => ({
+                                ...prev,
+                                slide4: {
+                                  ...prev.slide4,
+                                  factTiles: prev.slide4.factTiles.map((t, i) =>
+                                    i === idx ? { ...t, number: val } : t
+                                  ),
+                                },
+                              }))
+                            }
+                          />
+                        </div>
+                        <p className="mt-1.5 text-xs sm:text-[13px] font-semibold leading-snug text-[#111827]">
+                          <InlineEditable
+                            fieldKey={`slide4.factTiles.${idx}.line`}
+                            value={tile.line}
+                            slideId={4}
+                            label={`Fact Tile ${idx + 1} Line`}
+                            maxLength={CHAR_LIMITS.factLine}
+                            multiline
+                            isEdited={Boolean(deck.editedFields[`slide4.factTiles.${idx}.line`])}
+                            activeEdit={activeEdit}
+                            onStartEdit={setActiveEdit}
+                            onSaveValue={(val) =>
+                              commitFieldEdit(4, `slide4.factTiles.${idx}.line`, (prev) => ({
+                                ...prev,
+                                slide4: {
+                                  ...prev.slide4,
+                                  factTiles: prev.slide4.factTiles.map((t, i) =>
+                                    i === idx ? { ...t, line: val } : t
+                                  ),
+                                },
+                              }))
+                            }
+                          />
+                        </p>
                       </div>
-                      <p className="mt-1.5 text-xs sm:text-[13px] font-semibold leading-snug text-[#111827]">
-                        <InlineEditable
-                          fieldKey={`slide4.factTiles.${idx}.line`}
-                          value={tile.line}
-                          slideId={4}
-                          label={`Fact Tile ${idx + 1} Line`}
-                          maxLength={CHAR_LIMITS.factLine}
-                          multiline
-                          isEdited={Boolean(deck.editedFields[`slide4.factTiles.${idx}.line`])}
-                          activeEdit={activeEdit}
-                          onStartEdit={setActiveEdit}
-                          onSaveValue={(val) =>
-                            commitFieldEdit(4, `slide4.factTiles.${idx}.line`, (prev) => ({
-                              ...prev,
-                              slide4: {
-                                ...prev.slide4,
-                                factTiles: prev.slide4.factTiles.map((t, i) =>
-                                  i === idx ? { ...t, line: val } : t
-                                ),
-                              },
-                            }))
-                          }
-                        />
-                      </p>
+                      <div className="mt-2.5 border-t border-[#E5E7EB] pt-1.5 text-[10px] font-medium text-[#6B7280] flex items-center justify-between gap-1">
+                        <span className="truncate">
+                          <InlineEditable
+                            fieldKey={`slide4.factTiles.${idx}.source`}
+                            value={tile.source}
+                            slideId={4}
+                            label={`Fact Tile ${idx + 1} Source`}
+                            maxLength={40}
+                            isEdited={Boolean(deck.editedFields[`slide4.factTiles.${idx}.source`])}
+                            activeEdit={activeEdit}
+                            onStartEdit={setActiveEdit}
+                            onSaveValue={(val) =>
+                              commitFieldEdit(4, `slide4.factTiles.${idx}.source`, (prev) => ({
+                                ...prev,
+                                slide4: {
+                                  ...prev.slide4,
+                                  factTiles: prev.slide4.factTiles.map((t, i) =>
+                                    i === idx ? { ...t, source: val } : t
+                                  ),
+                                },
+                              }))
+                            }
+                          />
+                        </span>
+                        <span className="shrink-0 font-semibold">
+                          <InlineEditable
+                            fieldKey={`slide4.factTiles.${idx}.date`}
+                            value={tile.date}
+                            slideId={4}
+                            label={`Fact Tile ${idx + 1} Date`}
+                            maxLength={20}
+                            isEdited={Boolean(deck.editedFields[`slide4.factTiles.${idx}.date`])}
+                            activeEdit={activeEdit}
+                            onStartEdit={setActiveEdit}
+                            onSaveValue={(val) =>
+                              commitFieldEdit(4, `slide4.factTiles.${idx}.date`, (prev) => ({
+                                ...prev,
+                                slide4: {
+                                  ...prev.slide4,
+                                  factTiles: prev.slide4.factTiles.map((t, i) =>
+                                    i === idx ? { ...t, date: val } : t
+                                  ),
+                                },
+                              }))
+                            }
+                          />
+                        </span>
+                      </div>
                     </div>
-                    <div className="mt-2.5 border-t border-[#E5E7EB] pt-1.5 text-[10px] font-medium text-[#6B7280] flex items-center justify-between gap-1">
-                      <span className="truncate">{tile.source}</span>
-                      <span className="shrink-0 font-semibold">{tile.date}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
 
               {/* Your Stated Priority callout */}
               <div
@@ -2053,7 +2168,22 @@ export function AeMeetingSlidesStep({
                     Your Stated Priority
                   </span>
                   <span className="text-[10px] font-medium text-[#6B7280]">
-                    {s4.statedPrioritySource}
+                    <InlineEditable
+                      fieldKey="slide4.statedPrioritySource"
+                      value={s4.statedPrioritySource}
+                      slideId={4}
+                      label="Stated Priority Source"
+                      maxLength={65}
+                      isEdited={Boolean(deck.editedFields['slide4.statedPrioritySource'])}
+                      activeEdit={activeEdit}
+                      onStartEdit={setActiveEdit}
+                      onSaveValue={(val) =>
+                        commitFieldEdit(4, 'slide4.statedPrioritySource', (prev) => ({
+                          ...prev,
+                          slide4: { ...prev.slide4, statedPrioritySource: val },
+                        }))
+                      }
+                    />
                   </span>
                 </div>
                 <p className="mt-1 text-xs sm:text-sm font-semibold text-[#111827]">
@@ -2177,10 +2307,92 @@ export function AeMeetingSlidesStep({
                       “{renderHighlightedText(s5.quote.text, s5.quote.highlight, '#93C5FD')}”
                     </blockquote>
                     <div className="border-t border-white/15 pt-2.5 text-[11px]">
-                      <div className="font-bold text-white">{s5.quote.speakerName}</div>
-                      <div className="text-white/75">{s5.quote.speakerTitle}</div>
-                      <div className="mt-0.5 text-[10px] text-white/60">
-                        {s5.quote.source} · {s5.quote.date}
+                      <div className="font-bold text-white">
+                        <InlineEditable
+                          fieldKey="slide5.quote.speakerName"
+                          value={s5.quote.speakerName}
+                          slideId={5}
+                          label="Quote Speaker Name"
+                          maxLength={45}
+                          darkSurface
+                          isEdited={Boolean(deck.editedFields['slide5.quote.speakerName'])}
+                          activeEdit={activeEdit}
+                          onStartEdit={setActiveEdit}
+                          onSaveValue={(val) =>
+                            commitFieldEdit(5, 'slide5.quote.speakerName', (prev) => ({
+                              ...prev,
+                              slide5: {
+                                ...prev.slide5,
+                                quote: prev.slide5.quote ? { ...prev.slide5.quote, speakerName: val } : undefined,
+                              },
+                            }))
+                          }
+                        />
+                      </div>
+                      <div className="text-white/75">
+                        <InlineEditable
+                          fieldKey="slide5.quote.speakerTitle"
+                          value={s5.quote.speakerTitle}
+                          slideId={5}
+                          label="Quote Speaker Title"
+                          maxLength={52}
+                          darkSurface
+                          isEdited={Boolean(deck.editedFields['slide5.quote.speakerTitle'])}
+                          activeEdit={activeEdit}
+                          onStartEdit={setActiveEdit}
+                          onSaveValue={(val) =>
+                            commitFieldEdit(5, 'slide5.quote.speakerTitle', (prev) => ({
+                              ...prev,
+                              slide5: {
+                                ...prev.slide5,
+                                quote: prev.slide5.quote ? { ...prev.slide5.quote, speakerTitle: val } : undefined,
+                              },
+                            }))
+                          }
+                        />
+                      </div>
+                      <div className="mt-0.5 text-[10px] text-white/60 flex items-center gap-1">
+                        <InlineEditable
+                          fieldKey="slide5.quote.source"
+                          value={s5.quote.source}
+                          slideId={5}
+                          label="Quote Source"
+                          maxLength={40}
+                          darkSurface
+                          isEdited={Boolean(deck.editedFields['slide5.quote.source'])}
+                          activeEdit={activeEdit}
+                          onStartEdit={setActiveEdit}
+                          onSaveValue={(val) =>
+                            commitFieldEdit(5, 'slide5.quote.source', (prev) => ({
+                              ...prev,
+                              slide5: {
+                                ...prev.slide5,
+                                quote: prev.slide5.quote ? { ...prev.slide5.quote, source: val } : undefined,
+                              },
+                            }))
+                          }
+                        />
+                        <span>·</span>
+                        <InlineEditable
+                          fieldKey="slide5.quote.date"
+                          value={s5.quote.date}
+                          slideId={5}
+                          label="Quote Date"
+                          maxLength={20}
+                          darkSurface
+                          isEdited={Boolean(deck.editedFields['slide5.quote.date'])}
+                          activeEdit={activeEdit}
+                          onStartEdit={setActiveEdit}
+                          onSaveValue={(val) =>
+                            commitFieldEdit(5, 'slide5.quote.date', (prev) => ({
+                              ...prev,
+                              slide5: {
+                                ...prev.slide5,
+                                quote: prev.slide5.quote ? { ...prev.slide5.quote, date: val } : undefined,
+                              },
+                            }))
+                          }
+                        />
                       </div>
                     </div>
                   </div>
@@ -2197,10 +2409,51 @@ export function AeMeetingSlidesStep({
                             className="rounded-md px-2 py-0.5 text-[10px] font-bold text-white"
                             style={{ backgroundColor: accentColor }}
                           >
-                            {ev.date}
+                            <InlineEditable
+                              fieldKey={`slide5.events.${idx}.date`}
+                              value={ev.date}
+                              slideId={5}
+                              label={`Event ${idx + 1} Date`}
+                              maxLength={20}
+                              darkSurface
+                              isEdited={Boolean(deck.editedFields[`slide5.events.${idx}.date`])}
+                              activeEdit={activeEdit}
+                              onStartEdit={setActiveEdit}
+                              onSaveValue={(val) =>
+                                commitFieldEdit(5, `slide5.events.${idx}.date`, (prev) => ({
+                                  ...prev,
+                                  slide5: {
+                                    ...prev.slide5,
+                                    events: prev.slide5.events.map((item, i) =>
+                                      i === idx ? { ...item, date: val } : item
+                                    ),
+                                  },
+                                }))
+                              }
+                            />
                           </span>
                           <span className="truncate text-[10px] font-medium text-[#6B7280]">
-                            {ev.source}
+                            <InlineEditable
+                              fieldKey={`slide5.events.${idx}.source`}
+                              value={ev.source}
+                              slideId={5}
+                              label={`Event ${idx + 1} Source`}
+                              maxLength={40}
+                              isEdited={Boolean(deck.editedFields[`slide5.events.${idx}.source`])}
+                              activeEdit={activeEdit}
+                              onStartEdit={setActiveEdit}
+                              onSaveValue={(val) =>
+                                commitFieldEdit(5, `slide5.events.${idx}.source`, (prev) => ({
+                                  ...prev,
+                                  slide5: {
+                                    ...prev.slide5,
+                                    events: prev.slide5.events.map((item, i) =>
+                                      i === idx ? { ...item, source: val } : item
+                                    ),
+                                  },
+                                }))
+                              }
+                            />
                           </span>
                         </div>
                         <p className="mt-2 text-xs sm:text-[13px] font-semibold leading-snug text-[#111827]">
@@ -2236,49 +2489,125 @@ export function AeMeetingSlidesStep({
                 </div>
               ) : (
                 /* Thin-brief 3-event What Has Changed layout */
-                <div className="mt-3 grid flex-1 grid-cols-3 gap-3 items-stretch">
-                  {s5.events.slice(0, 3).map((ev, idx) => (
-                    <div
-                      key={idx}
-                      className="rounded-xl border border-[#E5E7EB] border-t-4 bg-[#F8FAFC] p-4 flex flex-col justify-between"
-                      style={{ borderTopColor: idx === 1 ? primaryColor : accentColor }}
-                    >
-                      <span
-                        className="w-fit rounded-md px-2 py-0.5 text-[10px] font-bold text-white"
-                        style={{ backgroundColor: primaryColor }}
-                      >
-                        {ev.date}
-                      </span>
-                      <p className="my-2 text-xs sm:text-[13px] font-semibold leading-snug text-[#111827]">
-                        <InlineEditable
-                          fieldKey={`slide5.events.${idx}.text`}
-                          value={ev.text}
-                          slideId={5}
-                          label={`Event ${idx + 1}`}
-                          maxLength={CHAR_LIMITS.eventLine}
-                          multiline
-                          isEdited={Boolean(deck.editedFields[`slide5.events.${idx}.text`])}
-                          activeEdit={activeEdit}
-                          onStartEdit={setActiveEdit}
-                          onSaveValue={(val) =>
-                            commitFieldEdit(5, `slide5.events.${idx}.text`, (prev) => ({
-                              ...prev,
-                              slide5: {
-                                ...prev.slide5,
-                                events: prev.slide5.events.map((item, i) =>
-                                  i === idx ? { ...item, text: val } : item
-                                ),
+                s5.events.length === 0 ? (
+                  <div className="my-auto rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-6 text-center space-y-2.5">
+                    <p className="text-xs font-medium text-[#4B5563]">
+                      No dated public events were found for this organisation yet. Add a verified milestone or ask the buyer what changed recently.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        commitFieldEdit(5, 'slide5.events', (prev) => ({
+                          ...prev,
+                          slide5: {
+                            ...prev.slide5,
+                            events: [
+                              {
+                                date: new Date().toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }),
+                                text: 'Add verified dated company announcement or shift',
+                                source: 'Company Release',
                               },
-                            }))
-                          }
-                        />
-                      </p>
-                      <div className="border-t border-[#E5E7EB] pt-2 text-[10px] font-medium text-[#6B7280] truncate">
-                        {ev.source}
+                            ],
+                          },
+                        }));
+                        setSideEditorOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#8B5CF6]/40 bg-[#F3EFFE] hover:bg-[#EDE9FE] px-3 py-1.5 text-[11px] font-semibold text-[#6D28D9] cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Add dated event
+                    </button>
+                  </div>
+                ) : (
+                  <div
+                    className="mt-3 grid flex-1 gap-3 items-stretch"
+                    style={{
+                      gridTemplateColumns: `repeat(${Math.max(1, Math.min(3, s5.events.length))}, minmax(0, 1fr))`,
+                    }}
+                  >
+                    {s5.events.slice(0, 3).map((ev, idx) => (
+                      <div
+                        key={idx}
+                        className="rounded-xl border border-[#E5E7EB] border-t-4 bg-[#F8FAFC] p-4 flex flex-col justify-between"
+                        style={{ borderTopColor: idx === 1 ? primaryColor : accentColor }}
+                      >
+                        <span
+                          className="w-fit rounded-md px-2 py-0.5 text-[10px] font-bold text-white"
+                          style={{ backgroundColor: primaryColor }}
+                        >
+                          <InlineEditable
+                            fieldKey={`slide5.events.${idx}.date`}
+                            value={ev.date}
+                            slideId={5}
+                            label={`Event ${idx + 1} Date`}
+                            maxLength={20}
+                            darkSurface
+                            isEdited={Boolean(deck.editedFields[`slide5.events.${idx}.date`])}
+                            activeEdit={activeEdit}
+                            onStartEdit={setActiveEdit}
+                            onSaveValue={(val) =>
+                              commitFieldEdit(5, `slide5.events.${idx}.date`, (prev) => ({
+                                ...prev,
+                                slide5: {
+                                  ...prev.slide5,
+                                  events: prev.slide5.events.map((item, i) =>
+                                    i === idx ? { ...item, date: val } : item
+                                  ),
+                                },
+                              }))
+                            }
+                          />
+                        </span>
+                        <p className="my-2 text-xs sm:text-[13px] font-semibold leading-snug text-[#111827]">
+                          <InlineEditable
+                            fieldKey={`slide5.events.${idx}.text`}
+                            value={ev.text}
+                            slideId={5}
+                            label={`Event ${idx + 1}`}
+                            maxLength={CHAR_LIMITS.eventLine}
+                            multiline
+                            isEdited={Boolean(deck.editedFields[`slide5.events.${idx}.text`])}
+                            activeEdit={activeEdit}
+                            onStartEdit={setActiveEdit}
+                            onSaveValue={(val) =>
+                              commitFieldEdit(5, `slide5.events.${idx}.text`, (prev) => ({
+                                ...prev,
+                                slide5: {
+                                  ...prev.slide5,
+                                  events: prev.slide5.events.map((item, i) =>
+                                    i === idx ? { ...item, text: val } : item
+                                  ),
+                                },
+                              }))
+                            }
+                          />
+                        </p>
+                        <div className="border-t border-[#E5E7EB] pt-2 text-[10px] font-medium text-[#6B7280] truncate">
+                          <InlineEditable
+                            fieldKey={`slide5.events.${idx}.source`}
+                            value={ev.source}
+                            slideId={5}
+                            label={`Event ${idx + 1} Source`}
+                            maxLength={40}
+                            isEdited={Boolean(deck.editedFields[`slide5.events.${idx}.source`])}
+                            activeEdit={activeEdit}
+                            onStartEdit={setActiveEdit}
+                            onSaveValue={(val) =>
+                              commitFieldEdit(5, `slide5.events.${idx}.source`, (prev) => ({
+                                ...prev,
+                                slide5: {
+                                  ...prev.slide5,
+                                  events: prev.slide5.events.map((item, i) =>
+                                    i === idx ? { ...item, source: val } : item
+                                  ),
+                                },
+                              }))
+                            }
+                          />
+                        </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )
               )}
             </div>
 
@@ -2521,20 +2850,55 @@ export function AeMeetingSlidesStep({
                     />
                   </h3>
                 </div>
-                {s9.isInsertPlaceholder && (
-                  <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2">
+                  {s9.isInsertPlaceholder && (
                     <span className="rounded-md border border-amber-400/50 bg-amber-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-800">
                       INSERT Placeholder
                     </span>
+                  )}
+                  {onSaveSellerDeckDefaults && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const opts: SellerWayToStart[] = optRows
+                          .filter((o) => o.title.trim())
+                          .map((o) => {
+                            const desc = o.description.trim();
+                            const mid = Math.ceil(desc.length / 2);
+                            const splitAt = desc.indexOf(' ', Math.max(0, mid - 10));
+                            const line1 = splitAt > 0 ? desc.slice(0, splitAt).trim() : desc;
+                            const line2 = splitAt > 0 ? desc.slice(splitAt + 1).trim() : '';
+                            return { title: o.title.trim(), line1, line2 };
+                          });
+                        if (opts.length > 0) {
+                          onSaveSellerDeckDefaults({ waysToStartOptions: opts });
+                          commitFieldEdit(9, 'slide9.isInsertPlaceholder', (prev) => ({
+                            ...prev,
+                            slide9: { ...prev.slide9, isInsertPlaceholder: false },
+                          }));
+                          setSavedDefaultsToast('slide9');
+                          setTimeout(() => setSavedDefaultsToast((cur) => (cur === 'slide9' ? null : cur)), 2500);
+                        }
+                      }}
+                      className="rounded-lg border border-[#12804A]/30 bg-[#E7F8EE] hover:brightness-95 px-2.5 py-1 text-[11px] font-semibold text-[#12804A] transition cursor-pointer"
+                    >
+                      {savedDefaultsToast === 'slide9'
+                        ? 'Saved to Company Setup'
+                        : s9.isInsertPlaceholder
+                          ? 'Use these defaults'
+                          : 'Save as company default'}
+                    </button>
+                  )}
+                  {s9.isInsertPlaceholder && (
                     <button
                       type="button"
                       onClick={onOpenSetupBranding}
                       className="rounded-lg border border-[#8B5CF6]/40 bg-[#F3EFFE] hover:bg-[#EDE9FE] px-2.5 py-1 text-[11px] font-semibold text-[#6D28D9] transition cursor-pointer"
                     >
-                      Fill once in Company Setup
+                      Edit in Company Setup
                     </button>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
 
               <div
@@ -2795,10 +3159,58 @@ export function AeMeetingSlidesStep({
             {fieldRow('s4-title', 'Title', slides.slide4.title, CHAR_LIMITS.title, (v) =>
               commitFieldEdit(4, 'slide4.title', (p) => ({ ...p, slide4: { ...p.slide4, title: v } }))
             )}
+            <div className="flex items-center justify-between pt-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#6B7280]">
+                Fact Tiles ({slides.slide4.factTiles.length}/3)
+              </span>
+              {slides.slide4.factTiles.length < 3 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    commitFieldEdit(4, 'slide4.factTiles', (p) => ({
+                      ...p,
+                      slide4: {
+                        ...p.slide4,
+                        factTiles: [
+                          ...p.slide4.factTiles,
+                          {
+                            number: '100+',
+                            line: 'Verified public metric',
+                            source: 'Company Disclosure',
+                            date: new Date().getFullYear().toString(),
+                          },
+                        ],
+                      },
+                    }))
+                  }
+                  className="inline-flex items-center gap-1 rounded-md border border-[#8B5CF6]/40 bg-[#F3EFFE] px-2 py-0.5 text-[10px] font-semibold text-[#6D28D9] cursor-pointer"
+                >
+                  <Plus className="h-3 w-3" /> Add tile
+                </button>
+              )}
+            </div>
             {slides.slide4.factTiles.map((t, idx) => (
               <div key={idx} className="rounded-xl border border-[#ECEEF4] bg-[#F8F9FC] p-2.5 space-y-2">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-[#6B7280]">
-                  Fact Tile {idx + 1} · {t.source} ({t.date})
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-[#6B7280]">
+                    Fact Tile {idx + 1}
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={`Remove fact tile ${idx + 1}`}
+                    onClick={() =>
+                      commitFieldEdit(4, 'slide4.factTiles', (p) => ({
+                        ...p,
+                        slide4: {
+                          ...p.slide4,
+                          factTiles: p.slide4.factTiles.filter((_, i) => i !== idx),
+                        },
+                      }))
+                    }
+                    className="rounded p-0.5 text-[#9CA3AF] hover:text-red-600 cursor-pointer"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
                 </div>
                 {fieldRow(`s4-n-${idx}`, 'Number', t.number, CHAR_LIMITS.factNumber, (v) =>
                   commitFieldEdit(4, `slide4.factTiles.${idx}.number`, (p) => ({
@@ -2818,12 +3230,38 @@ export function AeMeetingSlidesStep({
                     },
                   }))
                 )}
+                <div className="grid grid-cols-2 gap-2">
+                  {fieldRow(`s4-src-${idx}`, 'Source', t.source, 40, (v) =>
+                    commitFieldEdit(4, `slide4.factTiles.${idx}.source`, (p) => ({
+                      ...p,
+                      slide4: {
+                        ...p.slide4,
+                        factTiles: p.slide4.factTiles.map((item, i) => (i === idx ? { ...item, source: v } : item)),
+                      },
+                    }))
+                  )}
+                  {fieldRow(`s4-dt-${idx}`, 'Date', t.date, 20, (v) =>
+                    commitFieldEdit(4, `slide4.factTiles.${idx}.date`, (p) => ({
+                      ...p,
+                      slide4: {
+                        ...p.slide4,
+                        factTiles: p.slide4.factTiles.map((item, i) => (i === idx ? { ...item, date: v } : item)),
+                      },
+                    }))
+                  )}
+                </div>
               </div>
             ))}
             {fieldRow('s4-prio', 'Stated Priority', slides.slide4.statedPriority, CHAR_LIMITS.statedPriority, (v) =>
               commitFieldEdit(4, 'slide4.statedPriority', (p) => ({
                 ...p,
                 slide4: { ...p.slide4, statedPriority: v },
+              }))
+            )}
+            {fieldRow('s4-priosrc', 'Stated Priority Source', slides.slide4.statedPrioritySource, 65, (v) =>
+              commitFieldEdit(4, 'slide4.statedPrioritySource', (p) => ({
+                ...p,
+                slide4: { ...p.slide4, statedPrioritySource: v },
               }))
             )}
             {fieldRow('s4-q', 'Question Bar', slides.slide4.question, CHAR_LIMITS.question, (v) =>
@@ -2844,7 +3282,7 @@ export function AeMeetingSlidesStep({
             {slides.slide5.mode === 'quote_and_events' && slides.slide5.quote && (
               <div className="rounded-xl border border-[#ECEEF4] bg-[#F8F9FC] p-2.5 space-y-2">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-[#6B7280]">
-                  Verbatim Quote (do not reword)
+                  Verbatim Quote (never reword inside quotes)
                 </div>
                 {fieldRow('s5-qtxt', 'Quote Extract', slides.slide5.quote.text, CHAR_LIMITS.quote, (v) =>
                   commitFieldEdit(5, 'slide5.quote.text', (p) => ({
@@ -2855,19 +3293,129 @@ export function AeMeetingSlidesStep({
                     },
                   })), true
                 )}
+                {fieldRow('s5-qspk', 'Speaker Name', slides.slide5.quote.speakerName, 45, (v) =>
+                  commitFieldEdit(5, 'slide5.quote.speakerName', (p) => ({
+                    ...p,
+                    slide5: {
+                      ...p.slide5,
+                      quote: p.slide5.quote ? { ...p.slide5.quote, speakerName: v } : undefined,
+                    },
+                  }))
+                )}
+                {fieldRow('s5-qttl', 'Speaker Title', slides.slide5.quote.speakerTitle, 52, (v) =>
+                  commitFieldEdit(5, 'slide5.quote.speakerTitle', (p) => ({
+                    ...p,
+                    slide5: {
+                      ...p.slide5,
+                      quote: p.slide5.quote ? { ...p.slide5.quote, speakerTitle: v } : undefined,
+                    },
+                  }))
+                )}
+                <div className="grid grid-cols-2 gap-2">
+                  {fieldRow('s5-qsrc', 'Source', slides.slide5.quote.source, 40, (v) =>
+                    commitFieldEdit(5, 'slide5.quote.source', (p) => ({
+                      ...p,
+                      slide5: {
+                        ...p.slide5,
+                        quote: p.slide5.quote ? { ...p.slide5.quote, source: v } : undefined,
+                      },
+                    }))
+                  )}
+                  {fieldRow('s5-qdt', 'Date', slides.slide5.quote.date, 20, (v) =>
+                    commitFieldEdit(5, 'slide5.quote.date', (p) => ({
+                      ...p,
+                      slide5: {
+                        ...p.slide5,
+                        quote: p.slide5.quote ? { ...p.slide5.quote, date: v } : undefined,
+                      },
+                    }))
+                  )}
+                </div>
               </div>
             )}
-            {slides.slide5.events.map((ev, idx) =>
-              fieldRow(`s5-ev-${idx}`, `Event ${idx + 1} (${ev.date})`, ev.text, CHAR_LIMITS.eventLine, (v) =>
-                commitFieldEdit(5, `slide5.events.${idx}.text`, (p) => ({
-                  ...p,
-                  slide5: {
-                    ...p.slide5,
-                    events: p.slide5.events.map((item, i) => (i === idx ? { ...item, text: v } : item)),
-                  },
-                })), true
-              )
-            )}
+            <div className="flex items-center justify-between pt-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#6B7280]">
+                Dated Events ({slides.slide5.events.length}/{slides.slide5.mode === 'quote_and_events' ? 2 : 3})
+              </span>
+              {slides.slide5.events.length < (slides.slide5.mode === 'quote_and_events' ? 2 : 3) && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    commitFieldEdit(5, 'slide5.events', (p) => ({
+                      ...p,
+                      slide5: {
+                        ...p.slide5,
+                        events: [
+                          ...p.slide5.events,
+                          {
+                            date: new Date().toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }),
+                            text: 'Add dated public milestone',
+                            source: 'Company Release',
+                          },
+                        ],
+                      },
+                    }))
+                  }
+                  className="inline-flex items-center gap-1 rounded-md border border-[#8B5CF6]/40 bg-[#F3EFFE] px-2 py-0.5 text-[10px] font-semibold text-[#6D28D9] cursor-pointer"
+                >
+                  <Plus className="h-3 w-3" /> Add event
+                </button>
+              )}
+            </div>
+            {slides.slide5.events.map((ev, idx) => (
+              <div key={idx} className="rounded-xl border border-[#ECEEF4] bg-[#F8F9FC] p-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#6B7280]">
+                    Event {idx + 1}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Remove event ${idx + 1}`}
+                    onClick={() =>
+                      commitFieldEdit(5, 'slide5.events', (p) => ({
+                        ...p,
+                        slide5: {
+                          ...p.slide5,
+                          events: p.slide5.events.filter((_, i) => i !== idx),
+                        },
+                      }))
+                    }
+                    className="rounded p-0.5 text-[#9CA3AF] hover:text-red-600 cursor-pointer"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+                {fieldRow(`s5-ev-${idx}`, 'Event Line', ev.text, CHAR_LIMITS.eventLine, (v) =>
+                  commitFieldEdit(5, `slide5.events.${idx}.text`, (p) => ({
+                    ...p,
+                    slide5: {
+                      ...p.slide5,
+                      events: p.slide5.events.map((item, i) => (i === idx ? { ...item, text: v } : item)),
+                    },
+                  })), true
+                )}
+                <div className="grid grid-cols-2 gap-2">
+                  {fieldRow(`s5-ev-dt-${idx}`, 'Date', ev.date, 20, (v) =>
+                    commitFieldEdit(5, `slide5.events.${idx}.date`, (p) => ({
+                      ...p,
+                      slide5: {
+                        ...p.slide5,
+                        events: p.slide5.events.map((item, i) => (i === idx ? { ...item, date: v } : item)),
+                      },
+                    }))
+                  )}
+                  {fieldRow(`s5-ev-src-${idx}`, 'Source', ev.source, 40, (v) =>
+                    commitFieldEdit(5, `slide5.events.${idx}.source`, (p) => ({
+                      ...p,
+                      slide5: {
+                        ...p.slide5,
+                        events: p.slide5.events.map((item, i) => (i === idx ? { ...item, source: v } : item)),
+                      },
+                    }))
+                  )}
+                </div>
+              </div>
+            ))}
             {fieldRow('s5-q', 'Question Bar', slides.slide5.question, CHAR_LIMITS.question, (v) =>
               commitFieldEdit(5, 'slide5.question', (p) => ({ ...p, slide5: { ...p.slide5, question: v } }))
             )}
@@ -2912,8 +3460,32 @@ export function AeMeetingSlidesStep({
               }))
             )}
             <div className="space-y-2 pt-1">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#6B7280]">
-                Initiatives (click badge to toggle Known / Our read)
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[#6B7280]">
+                  Initiatives ({u.initiatives.length}/5 · toggle Known / Our read)
+                </div>
+                {u.initiatives.length < 5 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateUnderstandingSlide(
+                        keyPrefix,
+                        selectedSlide,
+                        `${keyPrefix}.initiatives`,
+                        (prev) => ({
+                          ...prev,
+                          initiatives: [
+                            ...prev.initiatives,
+                            { text: 'Add initiative', tag: 'Our read' },
+                          ],
+                        })
+                      )
+                    }
+                    className="inline-flex items-center gap-1 rounded-md border border-[#8B5CF6]/40 bg-[#F3EFFE] px-2 py-0.5 text-[10px] font-semibold text-[#6D28D9] cursor-pointer"
+                  >
+                    <Plus className="h-3 w-3" /> Add
+                  </button>
+                )}
               </div>
               {u.initiatives.map((init, idx) => (
                 <div key={idx} className="space-y-1">
@@ -2951,6 +3523,26 @@ export function AeMeetingSlidesStep({
                       >
                         {init.text.length}/{CHAR_LIMITS.initiative}
                       </span>
+                      {u.initiatives.length > 1 && (
+                        <button
+                          type="button"
+                          aria-label={`Remove initiative ${idx + 1}`}
+                          onClick={() =>
+                            updateUnderstandingSlide(
+                              keyPrefix,
+                              selectedSlide,
+                              `${keyPrefix}.initiatives`,
+                              (prev) => ({
+                                ...prev,
+                                initiatives: prev.initiatives.filter((_, i) => i !== idx),
+                              })
+                            )
+                          }
+                          className="rounded p-0.5 text-[#9CA3AF] hover:text-red-600 cursor-pointer"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      )}
                     </div>
                   </div>
                   <input

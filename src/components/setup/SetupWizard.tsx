@@ -674,6 +674,16 @@ export function SetupWizard({
             res.whyCustomersPickUs && res.whyCustomersPickUs.length > 0
               ? res.whyCustomersPickUs
               : prev.whyCustomersPickUs,
+          whyUsProofPoints:
+            (!prev.whyUsProofPoints || prev.whyUsProofPoints.length === 0) &&
+            res.whyUsProofPoints &&
+            res.whyUsProofPoints.length > 0
+              ? res.whyUsProofPoints
+              : prev.whyUsProofPoints,
+          waysToStartOptions:
+            !prev.waysToStartOptions || prev.waysToStartOptions.length === 0
+              ? WAYS_TO_START_PRESETS[detectIndustryPresetKey(prev.icpIndustries[0])].map((item) => ({ ...item }))
+              : prev.waysToStartOptions,
           icpRoles:
             res.icpRoles && res.icpRoles.length > 0 ? res.icpRoles : prev.icpRoles,
         }));
