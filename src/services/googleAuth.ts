@@ -14,6 +14,7 @@
 
 export const AUTH_USER_STORAGE_KEY = 'whyline_auth_user';
 export const GOOGLE_CLIENT_ID_STORAGE_KEY = 'whyline_google_client_id';
+export const DEFAULT_MICROSOFT_CLIENT_ID = '2d192c40-8de3-4495-b013-5405238df13a';
 
 export interface GoogleCredentialResponse {
   credential?: string;
@@ -70,8 +71,14 @@ export interface GoogleAuthUser {
   picture?: string;
   emailVerified: boolean;
   hd?: string;
-  provider?: 'google' | 'email';
-  authMode: 'google_verified' | 'google_local_jwt' | 'email_verified' | 'demo';
+  provider?: 'google' | 'microsoft' | 'email';
+  authMode:
+    | 'google_verified'
+    | 'google_local_jwt'
+    | 'microsoft_verified'
+    | 'microsoft_local_jwt'
+    | 'email_verified'
+    | 'demo';
   signedInAt: string;
 }
 
@@ -98,7 +105,7 @@ interface BackendVerifyResponse {
     picture?: string;
     emailVerified?: boolean;
     hd?: string;
-    provider?: 'google' | 'email';
+    provider?: 'google' | 'microsoft' | 'email';
   };
 }
 
@@ -128,6 +135,11 @@ export function getStoredGoogleClientId(): string {
 
 export function getEffectiveGoogleClientId(): string {
   return getEnvGoogleClientId() || getStoredGoogleClientId();
+}
+
+export function getEffectiveMicrosoftClientId(): string {
+  const val = (import.meta.env.VITE_MICROSOFT_CLIENT_ID as string | undefined) || '';
+  return val.trim() || DEFAULT_MICROSOFT_CLIENT_ID;
 }
 
 export function saveRuntimeGoogleClientId(clientId: string): string {
@@ -180,6 +192,8 @@ export function getStoredAuthUser(): GoogleAuthUser | null {
     const isKnownAuthMode =
       parsed.authMode === 'google_verified' ||
       parsed.authMode === 'google_local_jwt' ||
+      parsed.authMode === 'microsoft_verified' ||
+      parsed.authMode === 'microsoft_local_jwt' ||
       parsed.authMode === 'email_verified' ||
       parsed.authMode === 'demo';
     if (parsed.authMode && !isKnownAuthMode) {
@@ -191,13 +205,17 @@ export function getStoredAuthUser(): GoogleAuthUser | null {
       : 'google_local_jwt';
 
     const provider: GoogleAuthUser['provider'] =
-      parsed.provider === 'google' || parsed.provider === 'email'
+      parsed.provider === 'google' ||
+      parsed.provider === 'microsoft' ||
+      parsed.provider === 'email'
         ? parsed.provider
         : authMode === 'email_verified'
           ? 'email'
-          : authMode === 'google_verified' || authMode === 'google_local_jwt'
-            ? 'google'
-            : undefined;
+          : authMode === 'microsoft_verified' || authMode === 'microsoft_local_jwt'
+            ? 'microsoft'
+            : authMode === 'google_verified' || authMode === 'google_local_jwt'
+              ? 'google'
+              : undefined;
 
     return {
       sub: String(parsed.sub),
@@ -638,6 +656,289 @@ export function consumeGoogleOAuthRedirectHash(): GoogleOAuthHashResult | null {
   }
 
   return { idToken };
+}
+
+// ============================================================================
+// Microsoft Entra ID (Multitenant + Personal) OAuth 2.0 Auth Code + PKCE
+// ============================================================================
+
+const MS_OAUTH_STATE_KEY = 'whyline_ms_oauth_state';
+const MS_OAUTH_NONCE_KEY = 'whyline_ms_oauth_nonce';
+const MS_OAUTH_VERIFIER_KEY = 'whyline_ms_oauth_verifier';
+
+function bytesToBase64Url(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+async function generatePkcePair(): Promise<{ verifier: string; challenge: string }> {
+  const bytes = new Uint8Array(48);
+  crypto.getRandomValues(bytes);
+  const verifier = bytesToBase64Url(bytes);
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  const challenge = bytesToBase64Url(new Uint8Array(digest));
+  return { verifier, challenge };
+}
+
+/**
+ * Starts Microsoft Entra ID OAuth 2.0 Authorization Code + PKCE flow on `/common`,
+ * supporting ALL Microsoft 365 / Entra ID work accounts AND personal Microsoft accounts.
+ */
+export async function startMicrosoftOAuthRedirect(clientIdOverride?: string): Promise<void> {
+  const clientId = (clientIdOverride || getEffectiveMicrosoftClientId()).trim();
+  if (!clientId) {
+    throw new Error('Microsoft Client ID is not configured.');
+  }
+
+  const { verifier, challenge } = await generatePkcePair();
+  const state = `microsoft:${generateRandomToken(16)}`;
+  const nonce = generateRandomToken(16);
+
+  try {
+    sessionStorage.setItem(MS_OAUTH_STATE_KEY, state);
+    sessionStorage.setItem(MS_OAUTH_NONCE_KEY, nonce);
+    sessionStorage.setItem(MS_OAUTH_VERIFIER_KEY, verifier);
+  } catch {
+    throw new Error('Browser storage is blocked. Please allow session storage to sign in with Microsoft.');
+  }
+
+  const redirectUri = window.location.origin;
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    response_type: 'code',
+    response_mode: 'query',
+    scope: 'openid profile email',
+    code_challenge: challenge,
+    code_challenge_method: 'S256',
+    state,
+    nonce,
+    prompt: 'select_account',
+  });
+
+  window.location.assign(
+    `https://login.microsoftonline.com/common/oauth2/v2.0/authorize?${params.toString()}`
+  );
+}
+
+export interface MicrosoftOAuthCallbackResult {
+  code?: string;
+  codeVerifier?: string;
+  nonce?: string;
+  error?: string;
+}
+
+/**
+ * Extracts and clears `?code=...&state=microsoft:...` or `?error=...` returned by Microsoft Entra ID.
+ */
+export function consumeMicrosoftOAuthRedirectQuery(): MicrosoftOAuthCallbackResult | null {
+  if (typeof window === 'undefined') return null;
+  const rawSearch = window.location.search || '';
+  if (!rawSearch || rawSearch.length <= 1) return null;
+
+  const params = new URLSearchParams(rawSearch);
+  const returnedState = params.get('state')?.trim() || '';
+  const code = params.get('code')?.trim() || '';
+  const error = params.get('error')?.trim() || '';
+  const errorDesc = params.get('error_description')?.trim() || '';
+
+  // Only consume Microsoft callbacks (leave unrelated query params like ?admin=1 untouched)
+  if (!returnedState.startsWith('microsoft:')) {
+    return null;
+  }
+
+  // Clean Microsoft OAuth parameters out of the URL immediately
+  try {
+    params.delete('code');
+    params.delete('state');
+    params.delete('session_state');
+    params.delete('error');
+    params.delete('error_description');
+    params.delete('error_uri');
+    const cleanQuery = params.toString();
+    window.history.replaceState(
+      null,
+      '',
+      window.location.pathname + (cleanQuery ? `?${cleanQuery}` : '') + window.location.hash
+    );
+  } catch {
+    // ignore history errors
+  }
+
+  let expectedState = '';
+  let expectedNonce = '';
+  let codeVerifier = '';
+  try {
+    expectedState = sessionStorage.getItem(MS_OAUTH_STATE_KEY) || '';
+    expectedNonce = sessionStorage.getItem(MS_OAUTH_NONCE_KEY) || '';
+    codeVerifier = sessionStorage.getItem(MS_OAUTH_VERIFIER_KEY) || '';
+    sessionStorage.removeItem(MS_OAUTH_STATE_KEY);
+    sessionStorage.removeItem(MS_OAUTH_NONCE_KEY);
+    sessionStorage.removeItem(MS_OAUTH_VERIFIER_KEY);
+  } catch {
+    // ignore storage errors
+  }
+
+  if (error) {
+    if (error === 'access_denied') {
+      return {
+        error:
+          'Microsoft sign-in was cancelled or requires your organisation’s IT approval. You can also sign in right now using your work email below.',
+      };
+    }
+    if (/admin|consent|AADSTS65001|AADSTS90094/i.test(`${error} ${errorDesc}`)) {
+      return {
+        error:
+          'Your Microsoft organisation requires IT admin approval for new apps. Use "Sign in with work email" below for instant access.',
+      };
+    }
+    return { error: errorDesc || `Microsoft sign-in failed (${error}).` };
+  }
+
+  if (expectedState && returnedState !== expectedState) {
+    return { error: 'Microsoft sign-in session mismatch. Please tap Continue with Microsoft again.' };
+  }
+
+  if (!code || !codeVerifier) {
+    return { error: 'Microsoft sign-in session expired. Please tap Continue with Microsoft again.' };
+  }
+
+  return { code, codeVerifier, nonce: expectedNonce || undefined };
+}
+
+function buildLocalMicrosoftJwtUser(idToken: string): GoogleAuthUser {
+  const payload = decodeGoogleJwtPayload(idToken);
+  if (!payload) {
+    throw new Error('Unable to decode Microsoft sign-in credential.');
+  }
+  const email = String(payload.email || payload.preferred_username || payload.upn || '')
+    .trim()
+    .toLowerCase();
+  const oidOrSub = String(payload.oid || payload.sub || '').trim();
+  if (!email || !oidOrSub) {
+    throw new Error('Microsoft sign-in credential is missing email or account identifier.');
+  }
+  const safeId = oidOrSub.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || email;
+  const fullName = String(payload.name || email.split('@')[0] || email).trim();
+  const domain = email.includes('@') ? email.split('@')[1] : undefined;
+
+  return {
+    sub: `ms_${safeId}`,
+    email,
+    name: fullName,
+    givenName: typeof payload.given_name === 'string' ? payload.given_name.trim() : undefined,
+    familyName: typeof payload.family_name === 'string' ? payload.family_name.trim() : undefined,
+    emailVerified: true,
+    hd: domain,
+    provider: 'microsoft',
+    authMode: 'microsoft_local_jwt',
+    signedInAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * Redeems the Microsoft SPA PKCE authorization code for an ID token and verifies
+ * its RS256 signature cryptographically via `POST /api/whyline/auth/microsoft`.
+ */
+export async function completeMicrosoftOAuthSignIn(params: {
+  code: string;
+  codeVerifier: string;
+  nonce?: string;
+  clientId?: string;
+}): Promise<GoogleAuthUser> {
+  const clientId = (params.clientId || getEffectiveMicrosoftClientId()).trim();
+  const redirectUri = window.location.origin;
+
+  const tokenBody = new URLSearchParams({
+    client_id: clientId,
+    grant_type: 'authorization_code',
+    code: params.code,
+    redirect_uri: redirectUri,
+    code_verifier: params.codeVerifier,
+    scope: 'openid profile email',
+  });
+
+  const tokenRes = await fetch('https://login.microsoftonline.com/common/oauth2/v2.0/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: tokenBody.toString(),
+  });
+
+  const tokenJson = (await tokenRes.json().catch(() => ({}))) as {
+    id_token?: string;
+    error?: string;
+    error_description?: string;
+  };
+
+  if (!tokenRes.ok || !tokenJson.id_token) {
+    throw new Error(
+      tokenJson.error_description ||
+        tokenJson.error ||
+        'Microsoft token exchange failed. Please try signing in again.'
+    );
+  }
+
+  const idToken = tokenJson.id_token.trim();
+  let shouldFallbackToLocalJwt = false;
+
+  try {
+    const res = await fetch('/api/whyline/auth/microsoft', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        idToken,
+        clientId,
+        nonce: params.nonce,
+      }),
+    });
+
+    const data = (await res.json().catch(() => ({}))) as BackendVerifyResponse;
+
+    if (res.ok && data.verified && data.user) {
+      const verifiedUser: GoogleAuthUser = {
+        sub: data.user.sub,
+        email: data.user.email,
+        name: data.user.name || data.user.email,
+        givenName: data.user.givenName,
+        familyName: data.user.familyName,
+        picture: data.user.picture,
+        emailVerified: true,
+        hd: data.user.hd,
+        provider: 'microsoft',
+        authMode: 'microsoft_verified',
+        signedInAt: new Date().toISOString(),
+      };
+      saveStoredAuthUser(verifiedUser);
+      return verifiedUser;
+    }
+
+    if (res.status === 400 || res.status === 401) {
+      throw new Error(data.error || 'Microsoft sign-in verification failed.');
+    }
+
+    shouldFallbackToLocalJwt = true;
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      !err.message.toLowerCase().includes('fetch') &&
+      !err.message.toLowerCase().includes('network') &&
+      !shouldFallbackToLocalJwt
+    ) {
+      throw err;
+    }
+    shouldFallbackToLocalJwt = true;
+  }
+
+  if (shouldFallbackToLocalJwt) {
+    const fallbackUser = buildLocalMicrosoftJwtUser(idToken);
+    saveStoredAuthUser(fallbackUser);
+    return fallbackUser;
+  }
+
+  throw new Error('Unable to complete Microsoft sign-in.');
 }
 
 /**

@@ -30,6 +30,8 @@ try {
   const accountSignals = await vite.ssrLoadModule('/src/utils/accountSignals.ts');
   const signalHygiene = await vite.ssrLoadModule('/src/utils/signalHygiene.ts');
   const aiPipeline = await vite.ssrLoadModule('/server/routes/aiPipeline.ts');
+  const authRoute = await vite.ssrLoadModule('/server/routes/googleAuth.ts');
+  const routerMod = await vite.ssrLoadModule('/server/router.ts');
   const seedData = await vite.ssrLoadModule('/src/data/seedData.ts');
 
   const sellerProfile = {
@@ -508,6 +510,18 @@ try {
   assert(dealProgress.evaluateCommitReadiness(commitAcc).isCommitBacked === true, 'Commit readiness failed when M/E/I/C1 Confirmed');
   commitAcc.qualification.letters.C1.status = 'Buyer stated';
   assert(dealProgress.evaluateCommitReadiness(commitAcc).isCommitBacked === false, 'Commit readiness should fail when C1 not Confirmed');
+
+  // 8. Microsoft Entra ID auth route registered & enforces strict token validation
+  assert(typeof routerMod.WHYLINE_POST_ROUTES['/auth/microsoft'] === 'function', '/auth/microsoft missing from unified router');
+  const msEmpty = await authRoute.handleMicrosoftAuthVerify({ headers: {}, body: {} });
+  assert(msEmpty.status === 400, `Expected 400 for missing Microsoft token, got ${msEmpty.status}`);
+  const msBadAlg = await authRoute.handleMicrosoftAuthVerify({
+    headers: {},
+    body: {
+      idToken: `${Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url')}.${Buffer.from(JSON.stringify({ email: 'spoof@corp.com' })).toString('base64url')}.sig`,
+    },
+  });
+  assert(msBadAlg.status === 401, `Expected 401 for unsigned alg:none Microsoft token, got ${msBadAlg.status}`);
 
   if (failures.length > 0) {
     console.error('\n❌ REGRESSION FAILURES:');

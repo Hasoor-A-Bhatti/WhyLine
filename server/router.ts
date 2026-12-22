@@ -31,6 +31,7 @@ import {
   handleEmailAuthRequestCode,
   handleEmailAuthVerifyCode,
   handleGoogleAuthVerify,
+  handleMicrosoftAuthVerify,
 } from './routes/googleAuth.js';
 import { handleGenerateMeetingSlides } from './routes/meetingSlides.js';
 import {
@@ -75,6 +76,7 @@ export const WHYLINE_POST_ROUTES: Record<string, (ctx: RouteContext) => Promise<
   '/outreach/draft': handleDraftOutreachMessage,
   '/outreach/reveal': handleOutreachReveal,
   '/auth/google': handleGoogleAuthVerify,
+  '/auth/microsoft': handleMicrosoftAuthVerify,
   '/auth/email/request-code': handleEmailAuthRequestCode,
   '/auth/email/verify-code': handleEmailAuthVerifyCode,
   '/slides/generate': handleGenerateMeetingSlides,

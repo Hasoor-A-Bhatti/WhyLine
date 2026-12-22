@@ -10,6 +10,8 @@
 import {
   createHash,
   createHmac,
+  createPublicKey,
+  createVerify,
   randomBytes,
   randomInt,
   timingSafeEqual,
@@ -710,6 +712,289 @@ export async function handleEmailAuthVerifyCode(ctx: RouteContext): Promise<Rout
         emailVerified: true,
         hd: domain,
         provider: 'email',
+      },
+    },
+  };
+}
+
+// ============================================================================
+// Microsoft Entra ID (Multitenant + Personal Accounts) OIDC ID Token Verifier
+// POST /api/whyline/auth/microsoft
+// Cryptographically verifies RS256 ID tokens against Microsoft's official
+// `/common/discovery/v2.0/keys` JWKS with zero external dependencies.
+// ============================================================================
+
+const DEFAULT_MICROSOFT_CLIENT_ID = '2d192c40-8de3-4495-b013-5405238df13a';
+const MICROSOFT_JWKS_URL = 'https://login.microsoftonline.com/common/discovery/v2.0/keys';
+const MICROSOFT_JWKS_CACHE_MS = 60 * 60 * 1000; // 1 hour
+
+interface JwkKey extends Record<string, unknown> {
+  kid?: string;
+  kty?: string;
+  n?: string;
+  e?: string;
+}
+
+let cachedMicrosoftJwks: { keys: JwkKey[]; fetchedAt: number } | null = null;
+
+function resolveExpectedMicrosoftClientId(bodyClientId: string): string {
+  const serverClientId =
+    getEnv('MICROSOFT_CLIENT_ID') || getEnv('VITE_MICROSOFT_CLIENT_ID');
+  if (serverClientId) return serverClientId;
+  return bodyClientId.trim() || DEFAULT_MICROSOFT_CLIENT_ID;
+}
+
+async function fetchMicrosoftJwks(forceRefresh = false): Promise<JwkKey[]> {
+  const now = Date.now();
+  if (
+    !forceRefresh &&
+    cachedMicrosoftJwks &&
+    now - cachedMicrosoftJwks.fetchedAt < MICROSOFT_JWKS_CACHE_MS
+  ) {
+    return cachedMicrosoftJwks.keys;
+  }
+
+  const res = await fetch(MICROSOFT_JWKS_URL, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!res.ok) {
+    throw new Error(`Microsoft JWKS endpoint returned HTTP ${res.status}.`);
+  }
+  const json = (await res.json()) as { keys?: JwkKey[] };
+  const keys = Array.isArray(json?.keys) ? json.keys : [];
+  if (keys.length === 0) {
+    throw new Error('Microsoft JWKS endpoint returned no signing keys.');
+  }
+  cachedMicrosoftJwks = { keys, fetchedAt: now };
+  return keys;
+}
+
+/**
+ * POST /api/whyline/auth/microsoft
+ * Body: { idToken?: string, credential?: string, clientId?: string, nonce?: string }
+ */
+export async function handleMicrosoftAuthVerify(ctx: RouteContext): Promise<RouteResult> {
+  const rawToken =
+    typeof ctx.body.idToken === 'string'
+      ? ctx.body.idToken.trim()
+      : typeof ctx.body.credential === 'string'
+        ? ctx.body.credential.trim()
+        : typeof ctx.body.id_token === 'string'
+          ? ctx.body.id_token.trim()
+          : '';
+
+  const bodyClientId = typeof ctx.body.clientId === 'string' ? ctx.body.clientId.trim() : '';
+  const expectedNonce = typeof ctx.body.nonce === 'string' ? ctx.body.nonce.trim() : '';
+
+  if (!rawToken) {
+    return {
+      status: 400,
+      data: {
+        verified: false,
+        error: 'Missing Microsoft ID token.',
+      },
+    };
+  }
+
+  const parts = rawToken.split('.');
+  if (parts.length !== 3) {
+    return {
+      status: 400,
+      data: {
+        verified: false,
+        error: 'Malformed Microsoft ID token.',
+      },
+    };
+  }
+
+  const [headerB64, payloadB64, signatureB64] = parts;
+  const header = decodeBase64UrlJson(headerB64);
+  const payload = decodeBase64UrlJson(payloadB64);
+
+  if (!header || !payload) {
+    return {
+      status: 400,
+      data: {
+        verified: false,
+        error: 'Unable to decode Microsoft ID token.',
+      },
+    };
+  }
+
+  const alg = String(header.alg || '');
+  const kid = String(header.kid || '').trim();
+  if (alg !== 'RS256' || !kid) {
+    return {
+      status: 401,
+      data: {
+        verified: false,
+        error: 'Unsupported Microsoft ID token signature algorithm.',
+      },
+    };
+  }
+
+  // Fetch Microsoft OIDC signing key matching `kid` (refresh once on key rotation miss)
+  let jwk: JwkKey | undefined;
+  try {
+    let keys = await fetchMicrosoftJwks(false);
+    jwk = keys.find((k) => k.kid === kid);
+    if (!jwk) {
+      keys = await fetchMicrosoftJwks(true);
+      jwk = keys.find((k) => k.kid === kid);
+    }
+  } catch (err) {
+    return {
+      status: 503,
+      data: {
+        verified: false,
+        offline: true,
+        error: `Unable to reach Microsoft token verification keys (${
+          err instanceof Error ? err.message : 'network error'
+        }).`,
+      },
+    };
+  }
+
+  if (!jwk) {
+    return {
+      status: 401,
+      data: {
+        verified: false,
+        error: 'Microsoft signing key not found. Please sign in again.',
+      },
+    };
+  }
+
+  try {
+    const publicKey = createPublicKey({ key: jwk, format: 'jwk' });
+    const verifier = createVerify('RSA-SHA256');
+    verifier.update(`${headerB64}.${payloadB64}`, 'utf8');
+    verifier.end();
+    const signatureValid = verifier.verify(publicKey, signatureB64, 'base64url');
+    if (!signatureValid) {
+      return {
+        status: 401,
+        data: {
+          verified: false,
+          error: 'Invalid Microsoft ID token signature.',
+        },
+      };
+    }
+  } catch (err) {
+    return {
+      status: 401,
+      data: {
+        verified: false,
+        error: `Microsoft token cryptographic verification failed (${
+          err instanceof Error ? err.message : 'error'
+        }).`,
+      },
+    };
+  }
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const exp = Number(payload.exp);
+  if (!Number.isFinite(exp) || exp <= nowSec - 60) {
+    return {
+      status: 401,
+      data: {
+        verified: false,
+        error: 'Microsoft sign-in token has expired. Please sign in again.',
+      },
+    };
+  }
+
+  const nbf = payload.nbf !== undefined ? Number(payload.nbf) : undefined;
+  if (nbf !== undefined && Number.isFinite(nbf) && nbf > nowSec + 120) {
+    return {
+      status: 401,
+      data: {
+        verified: false,
+        error: 'Microsoft sign-in token is not yet valid.',
+      },
+    };
+  }
+
+  const expectedClientId = resolveExpectedMicrosoftClientId(bodyClientId);
+  const aud = String(payload.aud || '').trim();
+  if (expectedClientId && aud !== expectedClientId) {
+    return {
+      status: 401,
+      data: {
+        verified: false,
+        error: 'Microsoft ID token audience does not match this WhyLine application.',
+      },
+    };
+  }
+
+  const tid = String(payload.tid || '').trim();
+  const iss = String(payload.iss || '').trim();
+  const expectedIss = tid ? `https://login.microsoftonline.com/${tid}/v2.0` : '';
+  if (!tid || !expectedIss || iss !== expectedIss) {
+    return {
+      status: 401,
+      data: {
+        verified: false,
+        error: 'Untrusted Microsoft ID token issuer.',
+      },
+    };
+  }
+
+  if (expectedNonce && String(payload.nonce || '').trim() !== expectedNonce) {
+    return {
+      status: 401,
+      data: {
+        verified: false,
+        error: 'Microsoft sign-in nonce mismatch. Please try signing in again.',
+      },
+    };
+  }
+
+  const rawEmail = String(
+    payload.email || payload.preferred_username || payload.upn || ''
+  )
+    .trim()
+    .toLowerCase();
+  const oidOrSub = String(payload.oid || payload.sub || '').trim();
+
+  if (!rawEmail || !oidOrSub) {
+    return {
+      status: 401,
+      data: {
+        verified: false,
+        error: 'Microsoft token is missing email or account identifier.',
+      },
+    };
+  }
+
+  const safeId = oidOrSub.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || sha256Hex(rawEmail).slice(0, 24);
+  const { name, givenName, familyName } = deriveUserNameParts(
+    rawEmail,
+    typeof payload.name === 'string' ? payload.name : undefined
+  );
+  const domain = rawEmail.includes('@') ? rawEmail.split('@')[1] : undefined;
+
+  return {
+    status: 200,
+    data: {
+      verified: true,
+      user: {
+        sub: `ms_${safeId}`,
+        email: rawEmail,
+        name,
+        givenName:
+          typeof payload.given_name === 'string' && payload.given_name.trim()
+            ? payload.given_name.trim()
+            : givenName,
+        familyName:
+          typeof payload.family_name === 'string' && payload.family_name.trim()
+            ? payload.family_name.trim()
+            : familyName,
+        emailVerified: true,
+        hd: domain,
+        provider: 'microsoft',
       },
     },
   };

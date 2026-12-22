@@ -14,8 +14,16 @@ declare module 'node:crypto' {
     digest(encoding: 'hex' | 'base64' | 'base64url'): string;
   }
 
+  export interface Verify {
+    update(data: string | Uint8Array, inputEncoding?: 'utf8' | 'ascii' | 'latin1'): Verify;
+    end(): void;
+    verify(publicKey: unknown, signature: string, signatureFormat: 'base64' | 'base64url' | 'hex'): boolean;
+  }
+
   export function createSign(algorithm: string): Sign;
   export function createHash(algorithm: string): Hash;
+  export function createPublicKey(input: { key: Record<string, unknown>; format: 'jwk' }): unknown;
+  export function createVerify(algorithm: string): Verify;
 }
 
 declare module 'node:fs' {

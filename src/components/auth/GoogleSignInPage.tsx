@@ -13,14 +13,18 @@ import {
 } from 'lucide-react';
 import {
   clearRuntimeGoogleClientId,
+  completeMicrosoftOAuthSignIn,
   consumeGoogleOAuthRedirectHash,
+  consumeMicrosoftOAuthRedirectQuery,
   getEffectiveGoogleClientId,
+  getEffectiveMicrosoftClientId,
   getEnvGoogleClientId,
   GoogleAuthUser,
   isLikelyGoogleClientId,
   requestWorkEmailCode,
   saveRuntimeGoogleClientId,
   startGoogleOAuthRedirect,
+  startMicrosoftOAuthRedirect,
   verifyGoogleCredential,
   verifyWorkEmailCode,
   WorkEmailCodeResponse,
@@ -53,6 +57,8 @@ export function GoogleSignInPage({ onAuthenticated }: GoogleSignInPageProps) {
   const [draftClientId, setDraftClientId] = useState<string>(() => getEffectiveGoogleClientId());
   const [redirectingGoogle, setRedirectingGoogle] = useState<boolean>(false);
   const [verifyingGoogle, setVerifyingGoogle] = useState<boolean>(false);
+  const [redirectingMicrosoft, setRedirectingMicrosoft] = useState<boolean>(false);
+  const [verifyingMicrosoft, setVerifyingMicrosoft] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [copiedOrigin, setCopiedOrigin] = useState<boolean>(false);
 
@@ -75,9 +81,20 @@ export function GoogleSignInPage({ onAuthenticated }: GoogleSignInPageProps) {
     verifyPromise?: Promise<GoogleAuthUser>;
   } | null>(null);
 
+  const consumedMicrosoftRef = useRef<{
+    result: NonNullable<ReturnType<typeof consumeMicrosoftOAuthRedirectQuery>>;
+    verifyPromise?: Promise<GoogleAuthUser>;
+  } | null>(null);
+
+  const microsoftClientId = getEffectiveMicrosoftClientId();
   const isRuntimeOverride = !envClientId && Boolean(clientId);
   const isBusy =
-    verifyingGoogle || redirectingGoogle || requestingCode || verifyingCode;
+    verifyingGoogle ||
+    redirectingGoogle ||
+    verifyingMicrosoft ||
+    redirectingMicrosoft ||
+    requestingCode ||
+    verifyingCode;
   const currentOrigin =
     typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173';
 
@@ -146,6 +163,71 @@ export function GoogleSignInPage({ onAuthenticated }: GoogleSignInPageProps) {
     };
   }, [clientId]);
 
+  // Complete Microsoft Entra ID OAuth 2.0 Auth Code + PKCE callback when `?code=...&state=microsoft:...` returns.
+  useEffect(() => {
+    if (!consumedMicrosoftRef.current) {
+      const msResult = consumeMicrosoftOAuthRedirectQuery();
+      if (msResult) {
+        consumedMicrosoftRef.current = { result: msResult };
+      }
+    }
+
+    const pending = consumedMicrosoftRef.current;
+    if (!pending) return;
+
+    const { result: msCallback } = pending;
+    if (msCallback.error) {
+      setErrorMessage(msCallback.error);
+      consumedMicrosoftRef.current = null;
+      return;
+    }
+
+    if (!msCallback.code || !msCallback.codeVerifier) {
+      consumedMicrosoftRef.current = null;
+      return;
+    }
+
+    let cancelled = false;
+    setVerifyingMicrosoft(true);
+    setErrorMessage(null);
+
+    if (!pending.verifyPromise) {
+      pending.verifyPromise = completeMicrosoftOAuthSignIn({
+        code: msCallback.code,
+        codeVerifier: msCallback.codeVerifier,
+        nonce: msCallback.nonce,
+        clientId: microsoftClientId,
+      });
+    }
+
+    void pending.verifyPromise
+      .then((user) => {
+        if (!cancelled) {
+          consumedMicrosoftRef.current = null;
+          onAuthenticatedRef.current(user);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          consumedMicrosoftRef.current = null;
+          setErrorMessage(
+            err instanceof Error
+              ? err.message
+              : 'Unable to complete Microsoft Sign-In. Please try again.'
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setVerifyingMicrosoft(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [microsoftClientId]);
+
   // Auto-focus 6-digit code input upon entering Step 2
   useEffect(() => {
     if (emailStep === 'verify') {
@@ -170,6 +252,20 @@ export function GoogleSignInPage({ onAuthenticated }: GoogleSignInPageProps) {
       setRedirectingGoogle(false);
       setErrorMessage(
         err instanceof Error ? err.message : 'Unable to start Google Sign-In. Please try again.'
+      );
+    }
+  };
+
+  const handleMicrosoftSignInClick = async () => {
+    consumedMicrosoftRef.current = null;
+    setErrorMessage(null);
+    setRedirectingMicrosoft(true);
+    try {
+      await startMicrosoftOAuthRedirect(microsoftClientId);
+    } catch (err) {
+      setRedirectingMicrosoft(false);
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Unable to start Microsoft Sign-In. Please try again.'
       );
     }
   };
@@ -362,7 +458,7 @@ export function GoogleSignInPage({ onAuthenticated }: GoogleSignInPageProps) {
                   Sign in to WhyLine
                 </h2>
                 <p className="mt-2 text-center text-[13px] leading-relaxed text-[#4B5563]">
-                  Sign in with Google Workspace or any corporate work email.
+                  Sign in with Google, Microsoft 365, or any corporate work email.
                 </p>
 
                 <hr className="luxury-divider my-5" />
@@ -428,6 +524,39 @@ export function GoogleSignInPage({ onAuthenticated }: GoogleSignInPageProps) {
                           />
                         </svg>
                         <span>Continue with Google</span>
+                      </>
+                    )}
+                  </button>
+
+                  {/* MICROSOFT ENTRA ID (WORK & PERSONAL ACCOUNTS) SSO */}
+                  <button
+                    type="button"
+                    onClick={() => void handleMicrosoftSignInClick()}
+                    disabled={isBusy}
+                    className="group relative flex min-h-[52px] w-full items-center justify-center gap-3 rounded-2xl border border-[#ECEEF4] bg-white px-5 py-3 text-[14.5px] font-semibold text-[#111827] shadow-[0_12px_32px_-16px_rgba(17,15,24,0.18),inset_0_1px_0_rgba(255,255,255,1)] transition hover:border-[#8B5CF6]/75 hover:bg-[#F3EFFE] hover:shadow-[0_16px_36px_-14px_rgba(17,15,24,0.22)] active:scale-[0.99] disabled:opacity-75 cursor-pointer"
+                  >
+                    {verifyingMicrosoft || redirectingMicrosoft ? (
+                      <>
+                        <Loader2 className="h-4.5 w-4.5 animate-spin text-[#7C3AED]" />
+                        <span>
+                          {verifyingMicrosoft
+                            ? 'Verifying Microsoft account…'
+                            : 'Connecting to Microsoft…'}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <svg
+                          className="h-5 w-5 shrink-0"
+                          viewBox="0 0 21 21"
+                          aria-hidden="true"
+                        >
+                          <rect x="1" y="1" width="9" height="9" fill="#F25022" />
+                          <rect x="11" y="1" width="9" height="9" fill="#7FBA00" />
+                          <rect x="1" y="11" width="9" height="9" fill="#00A4EF" />
+                          <rect x="11" y="11" width="9" height="9" fill="#FFB900" />
+                        </svg>
+                        <span>Continue with Microsoft</span>
                       </>
                     )}
                   </button>
