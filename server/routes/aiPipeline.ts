@@ -4133,10 +4133,29 @@ function buildDeterministicBrief(
     };
   });
 
+  const isStaticNavOrNoiseSignal = (s: { title: string; sourceUrl?: string; publishedDate?: string }): boolean => {
+    const t = String(s.title || '').trim();
+    if (!t || t.length < 10) return true;
+    if (
+      /^(?:our\s+leadership|about\s+us|leadership\s+team|executive\s+(?:team|committee|leadership)|board\s+of\s+directors|who\s+we\s+are|contact\s+us|home\s*page|investor\s+relations|latest\s+news|press\s+releases|careers|privacy\s+policy|terms\s+of\s+use)\b/i.test(
+        t
+      ) ||
+      /\b(?:about\s+us\s*[-–|]|ex-?dividend\s+date|days\s+left\s+to\s+buy|stock\s+price\s+today)\b/i.test(t)
+    ) {
+      return true;
+    }
+    const url = String(s.sourceUrl || '').toLowerCase();
+    if (/\/(?:about-us|our-leadership|leadership|board-of-directors|contact-us|privacy-policy)\/?$/.test(url)) {
+      return true;
+    }
+    return false;
+  };
+
   const safeSignals = validatedSignals.filter((s) => !s.doNotMention);
   const flaggedSignals = validatedSignals.filter((s) => s.doNotMention);
-  const top = safeSignals[0] || null;
-  const secondary = safeSignals[1] || safeSignals[0] || null;
+  const substantiveSignals = safeSignals.filter((s) => !isStaticNavOrNoiseSignal(s));
+  const top = substantiveSignals[0] || null;
+  const secondary = substantiveSignals[1] || substantiveSignals[0] || null;
   const sellerName = String(sellerProfile.companyName || 'WhyLine Seller');
   const sellerServices = String(
     sellerProfile.servicesProvided || sellerProfile.productSpec || 'enterprise modernisation & governance'
@@ -9681,7 +9700,7 @@ Rules:
 1. Base the ENTIRE email (subject, greeting, numbered points, and closing) strictly on the latest debrief transcript, extracted "Buyer said" points, and structured summary (priorities, confirmed pains, objections/requirements, and next-step commitments).
 2. Incorporate EVERY substantive detail from the latest voice note / transcript (specific metrics, pricing/budgets, timelines, stakeholders, requirements, and agreed next steps) so the seller can literally copy and send this email to the buyer.
 3. Do NOT fabricate details or carry over generic boilerplate that was not mentioned in the debrief. Do NOT present "Still a guess" rep assumptions as confirmed buyer facts (either omit unconfirmed guesses or frame only explicitly discussed topics).
-4. Capture 2-5 crisp, verifiable bullet points mapped to MEDDPICC letters (M, E, D1, D2, P, I, C1, C2), matching the actual points discussed.
+4. Capture 2-5 crisp, verifiable bullet points mapped to MEDDPICC letters (M, E, D1, D2, P, I, C1, C2), matching the actual points discussed. Map agreed next steps, follow-up meetings, workshops, timelines, and approval steps to D2 (Decision Process) — NEVER map next steps or meetings to C2 (Competition); use C2 ONLY for explicit competitor or incumbent vendor comparisons.
 5. Translate each point into crisp Modern Standard / GCC Executive Arabic (natural for a CISO/CIO/CFO in Dubai or Riyadh — never stiff machine translation).
 6. Use this enterprise glossary consistently: ${JSON.stringify(GCC_ENTERPRISE_GLOSSARY)}.
 7. Output strictly valid JSON.`,
@@ -9732,9 +9751,22 @@ Return JSON with this exact schema:
               })
               .filter((g) => g.en && g.ar)
           : [];
+        let letter = sanitizeLetter(obj.letter, 'I');
+        // Never mis-tag agreed next steps / follow-up meetings as C2 (Competition)
+        if (
+          letter === 'C2' &&
+          /\b(?:next\s+step|architecture\s+review|working\s+session|follow[- ]?up|schedule[d]?|next\s+(?:week|tuesday|monday|wednesday|thursday|friday|month)|pilot\s+kick-?off|workshop)\b/i.test(
+            english
+          ) &&
+          !/\b(?:competitor|competing|incumbent|alternative\s+vendor|wiz|prisma|crowdstrike|palo\s+alto|servicenow|splunk|sentinel)\b/i.test(
+            english
+          )
+        ) {
+          letter = 'D2';
+        }
         return {
           id: String(obj.id || `rp-${idx + 1}`),
-          letter: sanitizeLetter(obj.letter, 'I'),
+          letter,
           english,
           arabic,
           backTranslation: '',
@@ -9865,9 +9897,9 @@ function deterministicParseReply(account: Record<string, unknown>, replyText: st
       rationale = 'Buyer explicitly confirmed alignment with this priority.';
     } else if ((idx === 0 && hasNegatedConfirm) || (idx === 1 && hasCorrection)) {
       verdict = 'Correction';
-      // BEHAVIOUR 6: Correction ALWAYS maps to 'Buyer stated', never 'Confirmed'
+      // Correction always maps to 'Buyer stated', never straight to 'Confirmed'
       recommendedStatus = 'Buyer stated';
-      rationale = 'Buyer pushed back or corrected this point — mapped to Buyer stated per Behaviour 6.';
+      rationale = 'Buyer pushed back or corrected this point — set to Buyer stated until re-confirmed.';
     } else if (hasDeprioritize && idx === points.length - 1) {
       verdict = 'Not a priority';
       recommendedStatus = existingStatus === 'Confirmed' ? 'Buyer stated' : 'Hypothesis';
@@ -9905,7 +9937,7 @@ export async function handleParseReply(ctx: RouteContext): Promise<RouteResult> 
         mode: 'fallback',
         parsedPoints: fallbackParsed,
         note: !creds.llmKey
-          ? 'No LLM API key configured — parsed buyer reply deterministically (Behaviour 6 enforced).'
+          ? 'No LLM API key configured — parsed buyer reply deterministically (corrections require re-confirmation).'
           : 'No reply text or screenshot provided — preserved existing qualification statuses.',
       },
     };
@@ -10007,7 +10039,7 @@ Return JSON:
             (verdict === 'Not mentioned'
               ? 'Not mentioned in buyer reply — existing qualification status preserved.'
               : verdict === 'Correction'
-                ? 'Buyer corrected point — set to Buyer stated per Behaviour 6.'
+                ? 'Buyer corrected point — set to Buyer stated until re-confirmed.'
                 : 'Evaluated from buyer reply.')
         ),
       };
@@ -10020,7 +10052,7 @@ Return JSON:
         parsedPoints: normalized,
         note: `Parsed buyer reply via WhyLine Deep Analysis${
           screenshotBase64 ? ' Vision' : ''
-        } (Behaviour 6 & existing-status preservation enforced).`,
+        } (corrections require re-confirmation; unmentioned points unchanged).`,
       },
     };
   } catch (err) {
@@ -10029,7 +10061,7 @@ Return JSON:
       data: {
         mode: 'fallback',
         parsedPoints: fallbackParsed,
-        note: 'Evaluated buyer reply with Behaviour 6 rules.',
+        note: 'Evaluated buyer reply with strict confirmation rules.',
         apiDiagnostic: `LLM reply parser error (${creds.llmProvider}): ${err instanceof Error ? err.message : 'error'}`,
       },
     };

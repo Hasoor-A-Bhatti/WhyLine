@@ -405,6 +405,8 @@ try {
   assert(unbookedDeck.slides.slide1.meetingDate === '', `Expected empty meetingDate when none given, got "${unbookedDeck.slides.slide1.meetingDate}"`);
   assert(unbookedDeck.slides.slide1.location === '', `Expected empty location when none given, got "${unbookedDeck.slides.slide1.location}"`);
   assert(unbookedDeck.slides.slide1.presenterName === noPresenterProfile.companyName, `Expected seller company fallback when presenterName unset, got "${unbookedDeck.slides.slide1.presenterName}"`);
+  assert(engine.formatSourceDisplayName('data.fca.org.uk') === 'FCA', `Expected data.fca.org.uk -> FCA, got "${engine.formatSourceDisplayName('data.fca.org.uk')}"`);
+  assert(engine.formatSourceDisplayName('news.bbc.co.uk') === 'BBC News', `Expected news.bbc.co.uk -> BBC News, got "${engine.formatSourceDisplayName('news.bbc.co.uk')}"`);
 
   // 3. Single-word & Arabic doNotRaise matcher tests
   const dnr = doNotRaiseMod.buildDoNotRaiseMatcher(['Huawei', 'تسريح الموظفين'], [], ['TestCo']);

@@ -348,6 +348,12 @@ const KNOWN_SOURCE_DISPLAY_NAMES: Record<string, string> = {
   'dfm.ae': 'DFM',
   'filings.xbrl.org': 'Annual Financial Filing',
   'xbrl.org': 'Annual Financial Filing',
+  'data.fca.org.uk': 'FCA',
+  'fca.org.uk': 'FCA',
+  'outlookmiddleeast.com': 'Outlook Middle East',
+  'paramountassure.com': 'Paramount Assure',
+  'cxoinsightme.com': 'CXO Insight Middle East',
+  'reveliolabs.com': 'Revelio Labs',
   'rsgroup.com': 'RS Group',
   'qatarenergy.qa': 'QatarEnergy',
   'nbf.ae': 'National Bank of Fujairah',
@@ -381,15 +387,24 @@ export function formatSourceDisplayName(rawSource?: string | null, sourceUrl?: s
       if (/\.blob\.core\.windows\.net$/i.test(candidateHost) || /\.s3\.amazonaws\.com$/i.test(candidateHost)) {
         return 'Company Disclosure';
       }
-      // Check parent domain match (e.g. "ir.rsgroup.com" -> "RS Group")
+      // Check parent domain match (handles multi-part TLDs like .org.uk, .co.uk, .gov.uk, .com.sa)
       const parts = candidateHost.split('.');
+      const MULTI_PART_SECOND_LEVEL = new Set(['co', 'org', 'gov', 'ac', 'com', 'net', 'edu']);
+      const isMultiPartTld =
+        parts.length >= 3 &&
+        parts[parts.length - 1].length === 2 &&
+        MULTI_PART_SECOND_LEVEL.has(parts[parts.length - 2]);
       if (parts.length > 2) {
-        const parent = parts.slice(-2).join('.');
+        const parent = isMultiPartTld ? parts.slice(-3).join('.') : parts.slice(-2).join('.');
         if (KNOWN_SOURCE_DISPLAY_NAMES[parent]) {
           return KNOWN_SOURCE_DISPLAY_NAMES[parent];
         }
       }
-      const rootLabel = parts.length >= 2 ? parts[parts.length - 2] : parts[0];
+      const rootLabel = isMultiPartTld
+        ? parts[parts.length - 3]
+        : parts.length >= 2
+          ? parts[parts.length - 2]
+          : parts[0];
       return toTitleCase(rootLabel.replace(/[-_]+/g, ' '));
     }
   }
@@ -517,6 +532,12 @@ function formatCleanDate(raw?: string | null): string {
     const mIdx = Number(isoYm[2]) - 1;
     const mon = months[mIdx];
     return mon ? `${mon} ${isoYm[1]}` : isoYm[1];
+  }
+  // Normalize full or ALL-CAPS month names like "SEPTEMBER 2026" -> "Sep 2026"
+  const monthYear = /^(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\s+(20\d{2})$/i.exec(s);
+  if (monthYear) {
+    const shortMon = monthYear[1].slice(0, 3);
+    return `${shortMon.charAt(0).toUpperCase()}${shortMon.slice(1).toLowerCase()} ${monthYear[2]}`;
   }
   return s;
 }

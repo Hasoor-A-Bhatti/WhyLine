@@ -307,10 +307,23 @@ export function buildBriefFromPublicSignals(
   region?: string
 ): BriefV12 {
   const validatedSignals = signals.map(validateSignalE5);
-  // Behaviour 12: NEVER fall back to a doNotMention signal in openers or 60-second card
+  // Behaviour 12: NEVER fall back to a doNotMention signal or static navigation page in openers / 60-second card
   const safeSignals = validatedSignals.filter((s) => !s.doNotMention);
-  const topSignal = safeSignals[0] || null;
-  const secondarySignal = safeSignals[1] || safeSignals[0] || null;
+  const substantiveSignals = safeSignals.filter((s) => {
+    const t = String(s.title || '').trim();
+    if (!t || t.length < 10) return false;
+    if (
+      /^(?:our\s+leadership|about\s+us|leadership\s+team|executive\s+(?:team|committee|leadership)|board\s+of\s+directors|who\s+we\s+are|contact\s+us|home\s*page|investor\s+relations|latest\s+news|press\s+releases|careers)\b/i.test(
+        t
+      ) ||
+      /\b(?:about\s+us\s*[-–|]|ex-?dividend\s+date|days\s+left\s+to\s+buy)\b/i.test(t)
+    ) {
+      return false;
+    }
+    return true;
+  });
+  const topSignal = substantiveSignals[0] || null;
+  const secondarySignal = substantiveSignals[1] || substantiveSignals[0] || null;
   const today = new Date().toISOString().slice(0, 10);
   const regionLabel = (region || '').trim() || 'in-country';
   const marketScope = (region || '').trim() || 'regional';
